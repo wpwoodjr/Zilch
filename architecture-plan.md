@@ -313,6 +313,7 @@ Decisions taken "for now", and ideas deliberately deferred:
 7. **Regular-expression search**, search wrap-around.
 8. **Undo tree** instead of linear history.
 9. **Private checkpoint folder** as an option.
+10. **Session switches.** For now `--session FILE` sets both the file restored and the file saved, and `--no-session` turns both off; every exit saves, so a quick `zilch notes.txt` in a project replaces the project's session (as the original did). Alternatives: the original's separate `--save FILE` and `--restore FILE` (with `--no-save`, the one that matters); or saving only when the session was restored, so naming files is a quick edit.
 
 ## 11. Open questions
 
