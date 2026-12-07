@@ -1,0 +1,301 @@
+# Zilch redevelopment: architecture and implementation plan
+
+Status: **draft for review**. The original Ratfor on the `window-last` branch is the authority on behaviour; see `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
+
+## 1. Goals and decisions so far
+
+| Topic | Decision |
+|---|---|
+| Language | Rust (latest stable via `rustup`) |
+| Structure | One UI-free **core** library, with separate front ends |
+| Front ends | **Terminal first**; web later (core compiled to WebAssembly + thin TypeScript UI) |
+| Key bindings | Keep `.BND` files, loaded at start-up (no compile step). Commands are built into Rust; files bind keys to commands and define macros. Scripting may come later. |
+| Text | Unicode (UTF-8) throughout |
+| Legacy 8-bit files | Must round-trip byte-for-byte. Windows-1252 by default, Latin-1 as the alternative; other 8-bit encodings (CP437, DEC MCS) only if a file needs them |
+| ASCII fast path | Only if measurement shows a real gain |
+| Undo / redo | In the first version. **`^Z` undo, `^Y` redo** in every mode (also Ctrl-Shift-Z where the terminal can report it) |
+| "Get out now" | Moves from `^Z` to **`^Q`**: leaves insert/overstrike mode without popping mappings; in control mode, writes all modified files and exits (section 8) |
+| Esc | Enters and leaves insert mode, as in the standard original. `` ` `` is an ordinary character. |
+| Checkpoints | Next to the file, named **`.~FILENAME`** (`notes.txt` → `.~notes.txt`). **Timer-based**: a buffer changed since its last checkpoint is checkpointed once the interval (default 30 s) has passed, at the next short pause in typing. Also written in emergencies (crash, hang-up, termination). Deleted after a successful save; read back with `--recover`. `!` checkpoints now; `n!` sets the interval in seconds. |
+| Hang-up / terminal loss | **Write checkpoints only**, then exit. (The original wrote every modified file under its real name, `KEY1.BND:38`.) |
+| Cross-lines | **On by default** (deleting and word movement cross line boundaries); `--no-cross-lines` turns it off |
+| Insert-mode screen behaviour | **Kept as in the original** for now: while inserting, the rest of the line is hidden or pushed to a new line, and Return opens blank lines (`INSERT.RAT:9-101`). Neither undo nor checkpoints may ever see the hidden text as removed. |
+| Kill and Save buffers | **As in the original** for now: each kill replaces `kill`, each `s`/`^E` replaces `Save` (section 3.10). Accumulating kills is on the later-review list. |
+| `^C`, `^X`, `^V` | **Terminal:** original meanings kept (`^C` interrupt, `^V` exdent, `^X` unused); an optional `cua.bnd` binds `^C`/`^X`/`^V` to copy/cut/paste (`s`/`^E`/`^A`), with interrupt on `^G`. **Web:** `^C`/`^X`/`^V` by default, as browsers expect. |
+| System clipboard | `s` and `^E` also copy to the system clipboard; pasting from the system clipboard inserts at the cursor (section 3.10) |
+| Search | As in the original: case-insensitive, literal, no wrap-around. Regular expressions later. |
+| VT keypad | Not supported for now. The keypad stays in numeric mode; `%keypad` is accepted and ignored. |
+| Licence | New code dual-licensed **MIT OR Apache-2.0** (Rust convention). The original source on the `window-*` branches keeps its Apache 2.0 licence. |
+| Syntax highlighting | Later (tree-sitter likely); LSP after that |
+| File versioning | Later |
+
+## 2. Repository layout
+
+```
+Cargo.toml                 workspace
+crates/
+  zilch-core/              library: no terminal, DOM or OS dependencies
+  zilch-term/              binary `zilch`: terminal front end (crossterm)
+  zilch-web/               later: wasm-bindgen wrapper + TypeScript UI
+bindings/
+  default.bnd              standard Zilch bindings (built into the binaries)
+  term.bnd                 terminal overlay (initially empty)
+  web.bnd                  later: web overlay (keys browsers reserve)
+docs/                      behaviour notes per command, with Ratfor references
+LICENSE-MIT, LICENSE-APACHE
+```
+
+## 3. Core architecture
+
+### 3.1 Event-driven, never blocking
+
+The original reads keys inside commands (for example, a prompt loops until Return). A web front end can't block, so the core is a state machine that only reacts to events:
+
+```rust
+editor.handle_key(key)            // a key, in canonical form (section 3.7)
+editor.handle_paste(text)         // bracketed paste: inserted as text, never run as commands
+editor.handle_text(text)          // text committed by an input method: typed, not pasted
+editor.handle_resize(w, h)        // screen size; layout and scrolling depend on it
+editor.handle_response(response)  // the result of an earlier request (section 3.9)
+editor.handle_tick(now_ms)        // a timer the editor asked for has come due
+editor.render() -> Frame          // pure: styled rows + cursor; easy to snapshot-test
+editor.take_requests()            // -> file reads/writes, wildcard expansion, clipboard, shell, exit, bell
+editor.next_wakeup()              // -> when to call handle_tick next, if at all
+```
+
+- **Waiting states are data, not callbacks.** A prompt ("Save file [y]?", a file name, a search string) or an outstanding file read is stored as an enum describing what to do next, holding only IDs (buffer, window), which are re-checked when it resumes. Data can be compared in tests, saved in sessions and cancelled when its buffer is killed. Multi-step commands (exit → a save prompt per modified buffer → a failed write → another prompt) are a resumable `Task` enum stepped by events.
+- **Input waits while a request is outstanding.** Typed keys and queued macro keys are held until the response arrives, so a macro can't run ahead of a file read on the web. The terminal front end uses the same queue, so this path is exercised from M0.
+- **An undo group belongs to the command**, and stays open while the command waits for a response.
+- **Macros and repeat counts** feed keys back through the same queue (the old push-back buffer). Because prompts are states, macros that answer prompts work naturally.
+- **Errors stop everything pending**, as in the original: the repeat count, the rest of a running macro and any type-ahead (`KEY1.BND:69-71`, `MESSAGE.RAT:102-116`). "Repeat a macro until the search fails" depends on this. Errors ring the bell.
+- **Interrupt:** a key (originally `^C`, `IOBUFFER.RAT:82-104`) stops repeats and macros. Long repeats run in slices so the interrupt key is seen between them.
+- **No OS access and no clock in the core.** Time is passed in as milliseconds. `clippy.toml` forbids `Instant`, `SystemTime`, `std::fs`, `std::process`, `std::thread` and `std::env` in `zilch-core`, as these compile for WebAssembly but fail or panic when run there.
+- **Paths are opaque values** supplied by the front end, which also works out `.~FILE` names and expands wildcards, so Unix, Windows and web path rules stay out of the core.
+
+### 3.2 Modules
+
+| Module | Responsibility | Original |
+|---|---|---|
+| `text` | Rope storage (`ropey` 1.6 behind a `CharIdx` newtype), line lookup, grapheme and display-width helpers | `TEXT`, gap buffer |
+| `encoding` | Detect, decode and encode: UTF-8 (with BOM preserved), Windows-1252, Latin-1; line endings | — |
+| `buffer` | Name, path, text, encoding, line-ending style, positions (marks and window cursors), language mode, indent, case flag, undo history, save point | `BUFFER` |
+| `edit` | **The single choke point for every change**: `Buffer::apply(change)` updates text, all positions, the undo log, modified state, and (later) highlighting and LSP | — |
+| `undo` | Per-buffer log of edit groups; linear undo/redo | new |
+| `window` | Buffer, height, IDs of its cursor and top-of-window positions; movement helpers (`find_bol`, `find_eol`, `goto_column`, hug column) | `WINDOW`, `EDFUNC` |
+| `page` | A set of windows; page switching | `PAGE` |
+| `keys` | Canonical key type (section 3.7) | — |
+| `bindings` | `.BND` parser; per-mode key tables with multi-key prefixes; macros | `BIND`, `makebind` |
+| `dispatch` | Mode, pending prefix, repeat count, input queue, undo grouping, error handling | `ky_edit` |
+| `commands` | Registry of named commands (`next_character`, `goto_last_lines_of_file`, …). Each command owns its count rule. | `KEY1.BND` bodies, `EDFUNC`, `INSERT`, … |
+| `prompt` | Prompt line editing and recall | `PROMPT`, `PROMPT.BND` |
+| `search` | Search forward/reverse, query replace (CHANGE mode) | `SEARCH`, `CHANGE.BND` |
+| `region` | Marks, the `kill` and `Save` buffers, saved location, clipboard | `REGION`, `MARK` |
+| `mappings` | Language templates (section 3.11) | `MAPPINGS` |
+| `screen` | Builds a `Frame`: window rows, mode lines, message/prompt line, semantic styles | `SCREEN` |
+| `requests` | Requests to and responses from the front end | `FILEIO`, `DCL` |
+| `checkpoint` | Timer-driven checkpoints and recovery | `CHECKP` |
+
+### 3.3 Data model
+
+- The whole editor has a **single owner** (`Editor`). Commands are plain functions that take `&mut Editor`.
+- **Buffers, windows and pages live in tables and refer to each other by ID** (the `slotmap` library), never by pointers between objects. This is the original's numbered memory-pool design (`me_mem`), and it avoids the thing Rust makes hardest: objects that point back at each other. Generation-checked IDs make a stale ID harmless.
+- **Every position lives in its buffer:** marks 1 and 2, the saved location, and each window's cursor and top-of-window. Windows hold the IDs of their positions. An edit therefore only needs the buffer it changes, and undo can restore cursors directly.
+
+### 3.4 Text, Unicode and encodings
+
+- **Storage:** each buffer's text is a rope: `ropey` 1.6 (stable, character-indexed), built with `default-features = false, features = ["simd"]` so that **only LF ends a line**. (Its default also counts lone `\r`, form feed and U+0085 as line breaks, which would break the mixed-line-ending rule below. `ropey` 2 is in beta and byte-indexed; the `CharIdx` newtype keeps a later move possible.)
+- **Positions** are character indices, as in the original (dot, marks, top of window). They're converted only at boundaries: tree-sitter counts bytes, and language servers count UTF-16 units by default.
+- **Characters are what users see:** cursor movement steps over whole grapheme clusters (accents, emoji, flags), using `unicode-segmentation`'s `GraphemeCursor` over the rope's chunks. A position left inside a cluster by an edit is snapped to the cluster's start when used. **Columns** use display width per cluster (`unicode-width`; CJK = 2, combining marks = 0), with tabs and control characters handled first.
+- **Files** are detected on read:
+  - Valid UTF-8 is read as UTF-8; a BOM is remembered and written back.
+  - Anything else is treated as 8-bit, decoded as Windows-1252 by default. A command switches a buffer to Latin-1.
+  - Uniform CRLF files are stored with LF and written back as CRLF. Files with **mixed** line endings keep their `\r` characters as text, so nothing changes on save.
+  - Whether the file ended with a newline is remembered.
+- **Encoding tables are our own**, not `encoding_rs` (which maps "Latin-1" to Windows-1252). Latin-1 needs no table (byte *n* = U+00*n*). Windows-1252 differs in 32 places (0x80–0x9F); its five undefined bytes decode to the same-numbered C1 characters so that they round-trip.
+- **Saving an 8-bit file** containing characters its encoding can't represent: warn and offer to convert the file to UTF-8. Never change it silently.
+- **Round-trip guarantee:** property tests check that `encode(decode(bytes)) == bytes` for every supported encoding.
+- **Pasted text** has CRLF and lone CR converted to LF (terminals send pasted line breaks as CR).
+- The encoding is shown on the mode line.
+
+### 3.5 Undo and redo
+
+- **Groups:** each top-level command is one group, including its repeat count (`5^D` undoes in one step). An insert-mode session is one group **per line**: Return starts a new group, so undo never discards more than the current line's typing. A macro run is one group.
+- `^Z` pressed in insert mode closes the open group first, then undoes it.
+- Each group records its edits (position, removed text, inserted text) plus positions before and after.
+- **A log of edits, not snapshots.** Snapshots would be simpler with a rope, but the log records exactly what changed, which tree-sitter and language servers need to update incrementally, including after an undo.
+- **Linear history:** a new edit after an undo discards the redo history. An undo tree can come later.
+- **Save point:** undoing or redoing back to the last-saved state clears "modified".
+
+### 3.6 Bindings files
+
+- **Syntax kept from the original:** `command keys…`; `%mode` (including user modes `0`–`9`), `%include`; key notation `^X`, `\177`, `\40`, ranges `a-z`; `macro_N`, `macro_x`, `mode_N`, `udk_N` and `udk_replace_N` with indented key-sequence bodies; multi-key commands (`wv`, `xdcl`).
+- **Accepted and ignored:** `%keypad`, `%restart`, `%alternate_escape`.
+- **New:** named keys such as `<Up>`, `<F1>`, `<C-S-z>`.
+- **Not supported:** Ratfor code bodies. Indented code under a non-macro command is ignored with a warning, so the original `.BND` files can still be loaded.
+- **Every command is available by name**, including those the original left unbound (`self_insert`, `open_line`, `delete_next_character`, `kill_to_end_of_line`, `beginning_of_line`, `end_of_line`, `goto_end_of_file`, `message`, `increment_page`, `null_operation`, `delete_next_window`, …; `KEY1.BND:476-558`), so personalities such as Wood's `EMACS`, `EDT` and `TRY` sets can be rebuilt. None of those sets contains Ratfor code; they only bind named commands and define macros.
+- **Loading order:** the built-in `default.bnd`, then the front end's overlay (`term.bnd` or `web.bnd`), then the user's file (`~/.config/zilch/zilch.bnd`, or `--bindings FILE`).
+- **Default set** = the original standard set (`KEY1`, `KEY2`, `PROMPT`, `CHANGE`, `CALC`) with the deviations listed in section 8. (Standard Zilch also loaded `WOOD/VT.BND` through `WOOD/ZBIND.BND`; its keypad and `^C` escape handling aren't needed.)
+
+### 3.7 Keys: one canonical form
+
+Bindings must mean the same thing in every front end, so front ends convert keys to Zilch's form before the core sees them:
+
+- **Control-key equivalences are kept**, as Zilch relies on them: Tab = `^I`, Enter = `^M`, Esc = `^[`, Backspace = Rubout (`\177`). Terminals already send these codes; browsers and terminals using the kitty keyboard protocol report them as distinct keys, so those front ends fold them back.
+- **Alt+key becomes Esc followed by the key.** Zilch binds no Alt keys, so "Esc then `p`" behaves the same however the terminal encoded it. Ctrl+Alt+key is *not* folded: on Windows, AltGr characters (such as `@` on a German keyboard) arrive as Ctrl+Alt.
+- **Named keys** (arrows, function keys) stay named.
+- **Shift with Ctrl** is kept only where the front end can report it (Ctrl-Shift-Z); bindings for such keys always have a plain alternative.
+
+### 3.8 Screen model (as in the original, except where noted)
+
+- Windows are stacked vertically. Each has its text rows plus a **mode line** in reverse video showing the buffer name, prefixed `<I> ` in insert mode and `<O> ` in overstrike (`KEY1.BND:362-366`). **New:** the encoding and a modified flag. (The original showed "modified" only in the buffer list and `%` status.)
+- The bottom row is the **message / prompt line**.
+- **Long lines are truncated**, with `$` in the last column; the cursor is clamped to that column. A wide character that would cross the `$` column is replaced by padding.
+- **Control characters** display as `^X`; DEL as `\177` (`SCREEN.RAT:153-173`). **New:** other characters that can't be shown safely (C1 controls U+0080–U+009F, bidi overrides, a mid-file U+FEFF, unassigned code points) display as an escape such as `<U+0085>`. Raw C1 characters are never sent to the terminal, because some terminals treat U+009B as the start of a control sequence.
+- **Tabs** stop every 8 columns.
+- **Scrolling:** `j k u i ^J ^K` scroll one line when the cursor would leave the window (`EDFUNC.RAT:51-127`); `g b y n t e` place the text explicitly (`EDFUNC.RAT:129-291`); any other jump off screen recentres the window, placing the cursor line `(height-1)/2` rows from the top (`SCREEN.RAT:128-137`). Scroll adjustment happens at the end of each event.
+- **Insert-mode display** as in the original (section 1).
+- A `Frame` is rows of styled spans plus a cursor position.
+- **Styles describe meaning, not colour:** "mode line", "message", "keyword", "comment" and so on. Each front end maps them to what its display supports (16, 256 or 24-bit colour in a terminal; CSS on the web), so themes live in the front ends.
+- **Mouse** (later): a click arrives as a row and column, and the core, which knows the layout, maps it to a text position.
+
+### 3.9 Requests to the front end
+
+All access to the outside world is a **request** that the front end carries out and answers later with a response event. The terminal front end answers at once; the web front end answers when the browser's promise resolves.
+
+- **Files:** read; write; wildcard expansion; metadata. All saving goes through one routine, so checkpoints and versioning plug in there. Write requests carry a cheap copy of the rope, so a front end can write large files on a background thread without stalling typing.
+- **Safe saving:**
+  - Normally write a temporary file in the same folder, then rename it over the original, keeping its permissions.
+  - Follow symlinks and write to the real file, so the link survives.
+  - Write in place instead (once a checkpoint exists) when the file has other hard links, belongs to another user, or the folder isn't writable.
+  - Checkpoints get the original file's permissions, and fall back to a private folder when the file's folder is read-only.
+- **Clipboard:** set and get the system clipboard (section 3.10).
+- **Timers:** the core reports its next wake-up time (`next_wakeup`), used for checkpoints. The terminal front end waits for input with a timeout until then; the web front end uses `setTimeout`.
+- **Shell:** later, for `XDCL`-style commands (output to a "Session log" buffer, `DCL.RAT:62-74`) and dropping to a shell. Not available on the web, where it reports "not supported".
+- **Exit and bell.**
+
+### 3.10 Regions, kill and Save buffers, clipboard
+
+As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
+
+- **`kill`** and **`Save`** are ordinary named buffers that can be opened in a window (`wx`/`wb`).
+- **Control `^U`** deletes from the cursor through the end of the line into `kill`; **insert `^U`** deletes back to the start of the line. Each kill **replaces** `kill` (so `5^U` leaves only the last line in `kill`). **`^R`** inserts `kill`: after the cursor in control mode, before it in insert mode.
+- **Marks** 1 and 2 (`,` `.` and `<` `>`) bound the region. **`s`** copies it to `Save`, **`^E`** cuts it to `Save`, **`^D`** deletes it without saving; `^D` and `^E` clear the marks. **`^A`** inserts `Save` and sets the marks around it. **`^P`** writes the region to a file or printer.
+- **Saved location:** `=` saves the cursor and top of window, `*` exchanges, `^` returns (`MARK.RAT:94-122`).
+- **Case:** `x^` forces the region to lower case (upper case in upper-case buffers); `w^` switches upper-case typing on and off.
+- **New: system clipboard.**
+  - `s` and `^E` also copy the region to the system clipboard. The terminal front end uses the OSC 52 escape sequence, which most modern terminals support (some only after the user allows it); the web front end uses the browser's clipboard API.
+  - Pasting from the system clipboard (the terminal's or browser's paste key) inserts at the cursor via `handle_paste`.
+  - Terminals rarely let programs *read* the clipboard, so in the terminal, text comes in only through paste. On the web, `^A` could insert the clipboard when it's newer than `Save`; to be decided with the web front end.
+
+### 3.11 Language templates (mappings)
+
+- Insert-mode `\x` expands entry `x` from the current language's template file (format as in `CMAP`/`RATMAP`; `MAPPINGS.RAT:9-53`). Parts after a stop are held back; **Esc in insert mode inserts the next held-back part**, adjusting indentation, and leaves insert mode only when none are left (`MAPPINGS.RAT:80-149`, `INSERT.RAT:79-87`). `^Q` abandons the rest.
+- `\[` inserts a block, `\{` moves to the comment column (41; 49 for Fortran and Ratfor), and `\` then Rubout cancels.
+- The language comes from the file extension (`MAPPINGS.RAT:151-190`); `wm` changes it. C and Fortran indent to column 9 by default; Fortran's minimum is 7.
+- Template files are found in a configuration folder, overridable on the command line (originally `EDIT.RAT:100-114`).
+
+### 3.12 Start-up, sessions and exit
+
+- **File arguments:** files separated by spaces open in windows on one page; files separated by commas open on separate pages; windows that don't fit move to new pages (`ZILCH.HLP:14-17`, `BUFFER.RAT:43-100`). With no files, the last session is restored (`EDIT.RAT:160-172`). Prompt recall starts with the file names from the command line.
+- **Exit** is **`^M`** in control mode (`KEY1.BND:80`): it asks "Save file [y]?" for the current buffer if modified, then "Modified files exist; exit [n]?" if others are (`EDIT.RAT:187-205`), and saves the session. In the help page and buffer list, `^M` returns to the previous page instead.
+- **Pages:** switching to a page that doesn't exist copies the current page's layout (`PAGE.RAT:8-30`). Help and the buffer list live on a hidden page that `+`/`-` skip.
+- **Options** (section 4) include an initialisation keystroke file run at start-up (originally `/INITIALIZE`, `EDIT.RAT:371-388`), session save/restore files, word classes (originally `/WORD`; needs a Unicode default) and the default macro file.
+
+## 4. Terminal front end (`zilch-term`)
+
+- **crossterm:** raw mode, alternate screen, bracketed paste, resize events, input decoding. If testing over ssh or tmux shows Esc problems, replace the Unix input decoding with our own (with a 0.2 s wait after a lone Esc, the original's figure, `IOBUFFER.RAT:259-273`).
+- **Keyboard enhancement** (the kitty protocol) is enabled where the terminal supports it (kitty, WezTerm, Ghostty, foot, Alacritty, recent iTerm2). It lets Ctrl-Shift-Z differ from Ctrl-Z and makes the Esc key unambiguous. The flags are removed again on exit and on panic. Elsewhere, `^Y` is the redo key.
+- **Loop:** wait for an event or the next wake-up → `handle_*` → carry out requests and feed back responses → `render` → redraw only rows that changed.
+- **Esc handling:** on Unix the Esc key sends the same byte that starts arrow-key and function-key sequences. `crossterm` separates them by what arrives together, which usually works. Known edge cases:
+  - A slow remote link can split an arrow key's sequence, so the editor sees Esc then `[A`.
+  - Two quick Esc presses can arrive as one.
+  - tmux and screen hold back a lone Esc (tmux: 500 ms by default). Document `set -sg escape-time 10`.
+  - (The original faced the same problem: `WOOD/VT.BND` used `%alternate_escape ^C` and a 0.2 s wait to keep terminal sequences apart from the Esc key.)
+- **Windows:** `crossterm` reads key events from the console directly, so Esc is unambiguous there. Key-release events are discarded, or every key would arrive twice.
+- **Character width:** after any non-ASCII text in a row, the cursor is moved explicitly rather than trusting the running column count, so a terminal that draws an emoji wider or narrower than expected can't misplace later text.
+- **Panics:** the event loop catches panics, writes emergency checkpoints from the ropes, then restores the terminal.
+- **Command line:** file names and wildcards (expanded by Zilch too, as in the original), plus options carried over where they still make sense: `--bindings`, `--recover`, `--cross-lines` / `--no-cross-lines` (on by default), `--indent N`, `--checkpoint-interval SECONDS`, `--init FILE`, `--macros FILE`, `--session FILE`, `--word-classes`, `--case`, `--help`.
+- **Debug log** to a file, never to the screen.
+
+## 5. Web front end (later, notes only)
+
+- The core compiled to WebAssembly (`wasm-bindgen`), with a thin TypeScript layer for keyboard input, drawing, file access and the clipboard.
+- **Keyboard:** a hidden, focused `<textarea>` receives keys, pastes and input-method text. Keys are converted to the canonical form.
+- **Keys browsers reserve** (Ctrl-W, Ctrl-T, Ctrl-N; Ctrl-Q in Firefox) are rebound in `web.bnd`. In full-screen mode, the Keyboard Lock API can capture some of them, and is needed to stop Esc leaving full screen.
+- **Drawing:** one monospace row element per screen row; only changed rows are updated.
+- **Files:** the File System Access API (Chromium on desktop) or the browser's private file store; an installable app (PWA) for its own window and offline use.
+- **Checkpoints:** WebAssembly aborts on panic, so the web version keeps checkpoints in IndexedDB, written on the timer.
+- **Highlighting:** tree-sitter reportedly builds for WebAssembly with only `clang` needed. Plan one Rust highlighter, and try the grammar crates on WebAssembly early.
+
+## 6. Testing
+
+- **Unit tests** for text, encoding, positions, undo, keys and the bindings parser.
+- **Scripted behaviour tests:** start with given text, feed a key sequence, check the resulting text, cursor and rendered frame (snapshot tests). Each command's tests cite the Ratfor routine they reproduce.
+- **Property tests** for encoding round-trips and undo/redo (random edits, then undo everything, must give back the original).
+- **Request/response tests:** a fake front end that answers requests immediately, later, or with errors.
+- **CI** (GitHub Actions): `fmt`, `clippy` and tests on Linux, macOS and Windows; the behaviour tests are also **run** under WebAssembly (`wasm-bindgen-test` on Node), not just built.
+
+## 7. Risks and performance targets
+
+| Risk | Plan |
+|---|---|
+| Terminals drawing some characters at a different width than calculated | Explicit cursor positioning after non-ASCII text (section 4) |
+| Esc confused with terminal sequences | Kitty protocol where available; Alt folding; own input decoder if testing shows problems (section 4) |
+| OS calls slipping into the core and failing on the web | `clippy` bans plus tests run under WebAssembly (sections 3.1, 6) |
+| tree-sitter on the web | Early spike (section 5) |
+| Large files | Rope storage; background writes; measure against the targets below |
+
+**Performance targets**, measured from M0 onwards:
+
+- Start-up under 50 ms for normal-sized files.
+- Under 5 ms from keystroke to updated screen, including in a 100 MB file (once loaded).
+
+## 8. Deviations from the original
+
+| Key or behaviour | Original | New |
+|---|---|---|
+| `^Z` (all modes) | "Get out now": exit insert/overstrike mode without popping mappings; in control mode, write all modified files and exit | **Undo** |
+| `^Y` (all modes) | The VMS interrupt key: redraw (`KEY1.BND:40`); in prompts, redraw then insert `^Y` | **Redo** |
+| Ctrl-Shift-Z | (same as `^Z`) | Redo, where the terminal reports it |
+| `^Q` (insert, overstrike) | unbound | **Get out now**: return to control mode without popping mappings (the old insert/overstrike `^Z`) |
+| `^Q` (control mode) | unbound | **Write all modified files and exit** (the old control-mode `^Z`) |
+| `^Z` in prompt, change and calc modes | Calc exits on `^Z`, `` ` `` and Esc (`CALC.BND:60,68,69`) | To be settled per mode in M1/M4: `^Q` replaces `^Z` wherever it meant "exit" |
+| `n!` | Checkpoint every *n* commands | Checkpoint every *n* seconds |
+| Hang-up | Write all modified files, then exit | Write checkpoints, then exit |
+| Undo within insert mode | — | One step per line typed |
+| `s`, `^E` | Copy or cut to `Save` | Also copy to the system clipboard |
+| Non-printing characters | `^X` or `\ooo` | `^X`, `\177`, or `<U+XXXX>` for anything else unsafe to display |
+| Mode line | Buffer name | Buffer name, encoding, modified flag |
+| `x#` | VMS-only | Dropped |
+| VT keypad, `^S` prefix commands (`WOOD/VT.BND`) | Application keypad | Not supported for now |
+
+`^Q` keeps the original's consistent "get out now" meaning across modes, just on a new key. (Old terminals used `^Q` for flow control; raw mode turns that off. In a browser, Firefox on Linux and Windows quits on Ctrl-Q, so `web.bnd` may need a different key.)
+
+## 9. Milestones
+
+| # | Scope |
+|---|---|
+| **M0** | Workspace and CI (including WebAssembly test runs); core skeleton with the event/request loop and input queue; canonical keys; bindings loader (without macros) and `default.bnd`; the scripted key-sequence and frame-snapshot test harness; terminal front end shows a file with scrolling; encoding detection and round-trip; safe save (`^T`) and exit |
+| **M1** | Control-mode movement (`h j k l`, `u i` hugging the column, `p o` words, `m t e`, `n y b g`, `^J ^K`, `r`); insert mode (Esc, Return, Rubout, `^H ^L ^J ^K ^T ^P ^F ^I ^U`, `^Q`) with the original's insert-mode display; repeat counts and per-command count rules; errors stopping repeats; **undo/redo**; prompts with editing keys and recall (`^B ^D ^F ^E ^H ^U ^G`, Rubout, `\` quoting); exit with the save prompts |
+| **M2** | Marks and regions (`, . < > s ^D ^E ^A ^P`); `kill` and `Save` (`^U`/`^R`, insert `^R`/`^A`); system clipboard; saved location (`= * ^`); search (`/ \`) and query replace (`c`); indentation (`^I ^B ^V`, insert-mode `^E ^W ^D`); overstrike (with Tab, `^H ^L ^J ^K`); macros (`[ ]`, `^]`, space, user-definable keys, `^@`), interrupt; case commands; timer checkpoints for single buffers |
+| **M3** | Multiple files and buffers, windows (`w` commands), buffer list, help (`?`), `--recover`, start-up file layout (spaces and commas), `< >` and `^F` |
+| **M4** | Pages (`+ - #`), sessions (save/restore, restore on start-up); language modes and templates (C, Fortran, Pascal, Ratfor, text: indentation and procedure navigation `f v`); macro files (`xr xw xg`), initialisation file; shell commands; calculator; window status (`%`) |
+| **M5+** | Syntax highlighting, file versioning, LSP, mouse, web front end; possibly hypertext and sub-buffers |
+
+## 10. For later review
+
+Decisions taken "for now", and ideas deliberately deferred:
+
+1. **Kill buffer accumulation.** Each kill currently replaces `kill`, so `5^U` or repeated `^U` keeps only the last line. Alternatives: a count keeps all its lines; or consecutive kills add up (as in Emacs and nano), with any other command starting afresh.
+2. **Insert-mode screen behaviour** (hiding the rest of the line, Return opening blank lines): kept for now; revisit once the editor is in daily use.
+3. **More 8-bit encodings** (CP437, DEC MCS), if a file needs them.
+4. **VT keypad** and an EDT-style bindings set.
+5. **Own Unix input decoder**, if Esc problems appear (section 4).
+6. **Clipboard on the web:** whether `^A` inserts the system clipboard when it's newer than `Save`.
+7. **Regular-expression search**, search wrap-around.
+8. **Undo tree** instead of linear history.
+9. **Private checkpoint folder** as an option.
+
+## 11. Open questions
+
+None at present. Decisions made during review are recorded in section 1.
