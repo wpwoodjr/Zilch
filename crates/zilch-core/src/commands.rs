@@ -71,6 +71,12 @@ commands! {
     "previous_screen", Repeat, previous_screen;
     "next_screen", Repeat, next_screen;
     "ends_of_line", Repeat, ends_of_line;
+    "beginning_of_window", Ignore, beginning_of_window;
+    // Named in the original but left unbound there (KEY1.BND:492-497).
+    "beginning_of_line", Ignore, beginning_of_line_command;
+    "end_of_line", Ignore, end_of_line_command;
+    "goto_end_of_file", Ignore, goto_end_of_file;
+    "delete_next_character", Repeat, delete_next_character;
 }
 
 // ---- Movement, after the original's EDFUNC.RAT ----------------------------
@@ -253,6 +259,47 @@ fn goto_last_lines_of_file(e: &mut Editor) -> CommandResult {
         previous_line(e);
     }
     line_to_top_of_window(e);
+    Ok(())
+}
+
+/// Moves the cursor to the top line of the window (`wt`).
+fn beginning_of_window(e: &mut Editor) -> CommandResult {
+    e.set_dot(e.top());
+    Ok(())
+}
+
+fn beginning_of_line_command(e: &mut Editor) -> CommandResult {
+    beginning_of_line(e);
+    Ok(())
+}
+
+fn end_of_line_command(e: &mut Editor) -> CommandResult {
+    end_of_line(e);
+    Ok(())
+}
+
+/// Shows the last screenful of the file, with the cursor at the very end.
+fn goto_end_of_file(e: &mut Editor) -> CommandResult {
+    let end = e.text().len();
+    e.set_dot(end);
+    for _ in 1..e.window_height() {
+        previous_line(e);
+    }
+    line_to_top_of_window(e);
+    e.set_dot(end);
+    Ok(())
+}
+
+/// Deletes the character after the cursor (KEY1.BND:483-487). Without
+/// cross-lines it won't delete the line break at the end of a line.
+fn delete_next_character(e: &mut Editor) -> CommandResult {
+    let dot = e.dot();
+    let t = e.text();
+    if dot >= t.len() || (!e.cross_lines() && t.char_at(dot) == Some('\n')) {
+        return Ok(());
+    }
+    let next = t.next_grapheme(dot);
+    e.delete(dot, next);
     Ok(())
 }
 

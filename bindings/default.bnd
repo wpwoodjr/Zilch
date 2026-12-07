@@ -3,7 +3,14 @@
   # The syntax is the original's (see KEY1.BND on the window-last branch and
   # architecture-plan.md section 3.6). Commands are built in; this file only
   # binds keys to them. It grows as commands are implemented, and will end up
-  # as the original standard set with the deviations in section 8 of the plan.
+  # as the original standard set (KEY1, KEY2, PROMPT, CHANGE, CALC and the
+  # VT keys from WOOD/VT.BND) with the deviations in section 8 of the plan.
+  #
+  # Still to come with insert mode (M1): ` and Esc to enter and leave insert
+  # and overstrike modes; the arrows, Home, End, Page Up, Page Down and
+  # Delete in those modes; Insert (the VT Insert Here key) to enter insert
+  # mode and switch between insert and overstrike. With search and word
+  # deletion (M1-M2): F1-F4 as the VT keyboard's PF1-PF4.
 
 %mode					control
 repeat_count				0-9
@@ -23,3 +30,24 @@ next_half_screen			b
 previous_screen				y
 next_screen				n
 ends_of_line				m
+beginning_of_window			wt
+
+  # Arrow and page keys, as in the original's VT bindings (WOOD/VT.BND).
+  # Page Up and Page Down are the VT keyboard's Prev Screen and Next Screen:
+  # top of window, then a screen back or forward, so each press moves a
+  # whole screen.
+previous_line				<Up>
+next_line				<Down>
+previous_character			<Left>
+next_character				<Right>
+macro_x					<PageUp>	# Prev Screen (WTY)
+	wty
+macro_x					<PageDown>	# Next Screen (WTN)
+	wtn
+
+  # New: the VT keyboard had no Home or End keys.
+beginning_of_line			<Home>
+end_of_line				<End>
+
+  # Delete is the VT keyboard's Remove key.
+delete_next_character			<Delete>

@@ -15,20 +15,25 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use zilch_core::{Editor, Frame, IoError, IoErrorKind, Request, Response, Row, Style};
 
-const USAGE: &str = "usage: zilch [--bindings FILE] [FILE]
+const USAGE: &str = "usage: zilch [--bindings FILE] [--no-cross-lines] [FILE]
 
-Keys (control mode): j k next/previous line, h l character, n y screen,
-b g half screen, t e start/end of file, m ends of line, ^J ^K scroll,
-digits repeat count, ^T write the file, r redraw, Return exit.";
+Keys (control mode): j k or Down Up next/previous line, h l or Right Left
+character, n y screen (Page Down/Up always move a whole screen), b g half
+screen, t e start/end of file, m ends of line, Home End start/end of line,
+wt top of window, ^J ^K scroll, Delete delete the next character,
+digits repeat count, ^T write the file,
+r redraw, Return exit.";
 
 struct Options {
     files: Vec<String>,
     bindings: Option<String>,
+    cross_lines: bool,
 }
 
 fn parse_args() -> Result<Options, String> {
     let mut files = Vec::new();
     let mut bindings = None;
+    let mut cross_lines = true;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -41,12 +46,18 @@ fn parse_args() -> Result<Options, String> {
                 std::process::exit(0);
             }
             "--bindings" => bindings = Some(args.next().ok_or("--bindings needs a file")?),
+            "--cross-lines" => cross_lines = true,
+            "--no-cross-lines" => cross_lines = false,
             "--" => files.extend(args.by_ref()),
             s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option {s}")),
             _ => files.push(a),
         }
     }
-    Ok(Options { files, bindings })
+    Ok(Options {
+        files,
+        bindings,
+        cross_lines,
+    })
 }
 
 fn main() {
@@ -136,6 +147,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     let start = Instant::now();
     let mut out = io::stdout();
     let mut screen = Screen::default();
+    editor.set_cross_lines(options.cross_lines);
     editor.open_files(&options.files);
     if !warnings.is_empty() && editor.message().is_empty() {
         editor.set_message(&format!(

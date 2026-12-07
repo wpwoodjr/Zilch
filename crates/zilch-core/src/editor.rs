@@ -55,6 +55,8 @@ pub struct Editor {
     height: u16,
     /// Set by `exit` when modified buffers exist: a second `exit` confirms.
     exit_armed: bool,
+    /// Deleting and word movement cross line boundaries (`/CRoss_lines`).
+    cross_lines: bool,
     exiting: bool,
 }
 
@@ -90,6 +92,7 @@ impl Editor {
             width,
             height,
             exit_armed: false,
+            cross_lines: true,
             exiting: false,
         };
         e.load_bindings("default.bnd", DEFAULT_BINDINGS, &|_| None);
@@ -199,6 +202,16 @@ impl Editor {
         &self.message
     }
 
+    /// Whether deleting and word movement cross line boundaries. On by
+    /// default; the original's default was off (`/CRoss_lines`).
+    pub fn set_cross_lines(&mut self, on: bool) {
+        self.cross_lines = on;
+    }
+
+    pub(crate) fn cross_lines(&self) -> bool {
+        self.cross_lines
+    }
+
     pub fn set_message(&mut self, message: &str) {
         self.message = message.to_string();
     }
@@ -295,6 +308,11 @@ impl Editor {
         self.count = None;
         self.prefix.clear();
         self.input.clear();
+    }
+
+    /// Deletes `start..end` in the current buffer.
+    pub(crate) fn delete(&mut self, start: usize, end: usize) {
+        self.apply(Change::Delete { start, end });
     }
 
     fn paste(&mut self, text: &str) {

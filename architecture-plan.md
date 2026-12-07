@@ -1,6 +1,6 @@
 # Zilch redevelopment: architecture and implementation plan
 
-Status: **M0 done**; M1 next. The original Ratfor on the `window-last` branch is the authority on behaviour; see `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
+Status: **M0 done**; M1 next. The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
 
 ## 1. Goals and decisions so far
 
@@ -15,16 +15,17 @@ Status: **M0 done**; M1 next. The original Ratfor on the `window-last` branch is
 | ASCII fast path | Only if measurement shows a real gain |
 | Undo / redo | In the first version. **`^Z` undo, `^Y` redo** in every mode (also Ctrl-Shift-Z where the terminal can report it) |
 | "Get out now" | Moves from `^Z` to **`^Q`**: leaves insert/overstrike mode without popping mappings; in control mode, writes all modified files and exits (section 8) |
-| Esc | Enters and leaves insert mode, as in the standard original. `` ` `` is an ordinary character. |
+| Esc and `` ` `` | Both enter and leave insert and overstrike modes, as in the original (`ZILCH.DOC` 2.1-2.2; `WOOD/NEW.DOC` item 19.7). In insert mode and prompts, `` \` `` types a literal backtick. |
 | Checkpoints | Next to the file, named **`.~FILENAME`** (`notes.txt` → `.~notes.txt`). **Timer-based**: a buffer changed since its last checkpoint is checkpointed once the interval (default 30 s) has passed, at the next short pause in typing. Also written in emergencies (crash, hang-up, termination). Deleted after a successful save; read back with `--recover`. `!` checkpoints now; `n!` sets the interval in seconds. |
-| Hang-up / terminal loss | **Write checkpoints only**, then exit. (The original wrote every modified file under its real name, `KEY1.BND:38`.) |
+| Hang-up / terminal loss | **Write checkpoints and save the session**, then exit, as the release notes describe (`WOOD/ZREL.DOC` item 6). (The code in `KEY1.BND:38` also wrote every modified file under its real name.) |
 | Cross-lines | **On by default** (deleting and word movement cross line boundaries); `--no-cross-lines` turns it off |
 | Insert-mode screen behaviour | **Kept as in the original** for now: while inserting, the rest of the line is hidden or pushed to a new line, and Return opens blank lines (`INSERT.RAT:9-101`). Neither undo nor checkpoints may ever see the hidden text as removed. |
 | Kill and Save buffers | **As in the original** for now: each kill replaces `kill`, each `s`/`^E` replaces `Save` (section 3.10). Accumulating kills is on the later-review list. |
 | `^C`, `^X`, `^V` | **Terminal:** original meanings kept (`^C` interrupt, `^V` exdent, `^X` unused); an optional `cua.bnd` binds `^C`/`^X`/`^V` to copy/cut/paste (`s`/`^E`/`^A`), with interrupt on `^G`. **Web:** `^C`/`^X`/`^V` by default, as browsers expect. |
 | System clipboard | `s` and `^E` also copy to the system clipboard; pasting from the system clipboard inserts at the cursor (section 3.10) |
 | Search | As in the original: case-insensitive, literal, no wrap-around. Regular expressions later. |
-| VT keypad | Not supported for now. The keypad stays in numeric mode; `%keypad` is accepted and ignored. |
+| Arrow and page keys | As in the original: arrows move like `h j k l` (in overstrike, Up and Down keep the column); Page Up and Page Down are the VT keyboard's Prev Screen and Next Screen (`wty`, `wtn`), which always move a whole screen. **New:** Home and End go to the start and end of the line. |
+| Other VT keys | **F1-F4** act as the VT keyboard's PF1-PF4 (PC terminals send the same codes): search again backward, search again forward, delete previous word, delete next word. **Insert** is Insert Here: enter insert mode, and switch between insert and overstrike. **Delete** is Remove: delete the next character. Not carried over: the numeric keypad (most laptops lack one), F11-F13 (terminals often take F11), and the Help key (`?` remains). |
 | Licence | New code dual-licensed **MIT OR Apache-2.0** (Rust convention). The original source on the `window-*` branches keeps its Apache 2.0 licence. |
 | Syntax highlighting | Later (tree-sitter likely); LSP after that |
 | File versioning | Later |
@@ -134,7 +135,7 @@ editor.next_wakeup()              // -> when to call handle_tick next, if at all
 - **Not supported:** Ratfor code bodies. Indented code under a non-macro command is ignored with a warning, so the original `.BND` files can still be loaded.
 - **Every command is available by name**, including those the original left unbound (`self_insert`, `open_line`, `delete_next_character`, `kill_to_end_of_line`, `beginning_of_line`, `end_of_line`, `goto_end_of_file`, `message`, `increment_page`, `null_operation`, `delete_next_window`, …; `KEY1.BND:476-558`), so personalities such as Wood's `EMACS`, `EDT` and `TRY` sets can be rebuilt. None of those sets contains Ratfor code; they only bind named commands and define macros.
 - **Loading order:** the built-in `default.bnd`, then the front end's overlay (`term.bnd` or `web.bnd`), then the user's file (`~/.config/zilch/zilch.bnd`, or `--bindings FILE`).
-- **Default set** = the original standard set (`KEY1`, `KEY2`, `PROMPT`, `CHANGE`, `CALC`) with the deviations listed in section 8. (Standard Zilch also loaded `WOOD/VT.BND` through `WOOD/ZBIND.BND`; its keypad and `^C` escape handling aren't needed.)
+- **Default set** = the original standard set (`KEY1`, `KEY2`, `PROMPT`, `CHANGE`, `CALC`) with the deviations listed in section 8. Standard Zilch also loaded the VT keys from `WOOD/VT.BND` through `WOOD/ZBIND.BND`; the release notes say they were "merged with the default keys" (`WOOD/ZREL.DOC` item 8). Its `^C` escape handling isn't needed.
 
 ### 3.7 Keys: one canonical form
 
@@ -196,8 +197,8 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 
 ### 3.12 Start-up, sessions and exit
 
-- **File arguments:** files separated by spaces open in windows on one page; files separated by commas open on separate pages; windows that don't fit move to new pages (`ZILCH.HLP:14-17`, `BUFFER.RAT:43-100`). With no files, the last session is restored (`EDIT.RAT:160-172`). Prompt recall starts with the file names from the command line.
-- **Exit** is **`^M`** in control mode (`KEY1.BND:80`): it asks "Save file [y]?" for the current buffer if modified, then "Modified files exist; exit [n]?" if others are (`EDIT.RAT:187-205`), and saves the session. In the help page and buffer list, `^M` returns to the previous page instead.
+- **File arguments:** files separated by spaces open in windows on one page; files separated by commas open on separate pages; windows that don't fit move to new pages (`ZILCH.HLP:14-17`, `BUFFER.RAT:43-100`). With no files, the last session is restored (`EDIT.RAT:160-172`). Prompt recall starts with the file names from the command line and remembers 5 lines (`WOOD/NEW.DOC`, 17-Nov-1986). A file isn't read until its page is first shown (`WOOD/NEW.DOC`, 3-Dec-1986).
+- **Exit** is **`^M`** in control mode (`KEY1.BND:80`): it asks "Save file [y]?" for the current buffer if modified, then "Modified files exist; exit [n]?" if others are (`EDIT.RAT:187-205`), and saves the session. Anything but `n` to the first prompt saves; anything but `y` to the second stays in Zilch (`ZILCH.DOC` 2.1). Modified buffers without file names (scratch buffers) don't count unless the current window shows one (`WOOD/NEW.DOC`, 29-Oct-1986). In the help page and buffer list, `^M` returns to the previous page instead.
 - **Pages:** switching to a page that doesn't exist copies the current page's layout (`PAGE.RAT:8-30`). Help and the buffer list live on a hidden page that `+`/`-` skip.
 - **Options** (section 4) include an initialisation keystroke file run at start-up (originally `/INITIALIZE`, `EDIT.RAT:371-388`), session save/restore files, word classes (originally `/WORD`; needs a Unicode default) and the default macro file.
 
@@ -261,13 +262,16 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 | `^Q` (control mode) | unbound | **Write all modified files and exit** (the old control-mode `^Z`) |
 | `^Z` in prompt, change and calc modes | Calc exits on `^Z`, `` ` `` and Esc (`CALC.BND:60,68,69`) | To be settled per mode in M1/M4: `^Q` replaces `^Z` wherever it meant "exit" |
 | `n!` | Checkpoint every *n* commands | Checkpoint every *n* seconds |
-| Hang-up | Write all modified files, then exit | Write checkpoints, then exit |
+| Hang-up | Checkpoint, save the session, and write all modified files | Checkpoint and save the session |
 | Undo within insert mode | — | One step per line typed |
 | `s`, `^E` | Copy or cut to `Save` | Also copy to the system clipboard |
 | Non-printing characters | `^X` or `\ooo` | `^X`, `\177`, or `<U+XXXX>` for anything else unsafe to display |
 | Mode line | Buffer name | Buffer name, encoding, modified flag |
 | `x#` | VMS-only | Dropped |
-| VT keypad, `^S` prefix commands (`WOOD/VT.BND`) | Application keypad | Not supported for now |
+| Home, End | (not on VT keyboards) | Start and end of line |
+| PF1-PF4 | VT keys | F1-F4 |
+| Insert Here, Remove | VT keys | Insert, Delete. In control mode Delete stays in control mode (the original's Remove macro also entered insert mode) |
+| Numeric keypad, F11-F13, Help key | VT keys | Not carried over |
 
 `^Q` keeps the original's consistent "get out now" meaning across modes, just on a new key. (Old terminals used `^Q` for flow control; raw mode turns that off. In a browser, Firefox on Linux and Windows quits on Ctrl-Q, so `web.bnd` may need a different key.)
 
@@ -276,8 +280,8 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 | # | Scope |
 |---|---|
 | **M0** | Workspace and CI (including WebAssembly test runs); core skeleton with the event/request loop and input queue; canonical keys; bindings loader (without macros) and `default.bnd`; the scripted key-sequence and frame-snapshot test harness; terminal front end shows a file with scrolling; encoding detection and round-trip; safe save (`^T`) and exit |
-| **M1** | Control-mode movement (`h j k l`, `u i` hugging the column, `p o` words, `m t e`, `n y b g`, `^J ^K`, `r`); insert mode (Esc, Return, Rubout, `^H ^L ^J ^K ^T ^P ^F ^I ^U`, `^Q`) with the original's insert-mode display; repeat counts and per-command count rules; errors stopping repeats; **undo/redo**; prompts with editing keys and recall (`^B ^D ^F ^E ^H ^U ^G`, Rubout, `\` quoting); exit with the save prompts |
-| **M2** | Marks and regions (`, . < > s ^D ^E ^A ^P`); `kill` and `Save` (`^U`/`^R`, insert `^R`/`^A`); system clipboard; saved location (`= * ^`); search (`/ \`) and query replace (`c`); indentation (`^I ^B ^V`, insert-mode `^E ^W ^D`); overstrike (with Tab, `^H ^L ^J ^K`); macros (`[ ]`, `^]`, space, user-definable keys, `^@`), interrupt; case commands; timer checkpoints for single buffers |
+| **M1** | Control-mode movement (`h j k l`, `u i` hugging the column, `p o` words, `m t e`, `n y b g`, `^J ^K`, `r`); arrow, Home, End, page, Insert and Delete keys in every mode; insert mode (Esc and `` ` ``, Return, Rubout, `^H ^L ^J ^K ^T ^P ^F ^I ^U`, `^Q`) with the original's insert-mode display; repeat counts and per-command count rules; errors stopping repeats; **undo/redo**; prompts with editing keys and recall (`^B ^D ^F ^E ^H ^U ^G`, Rubout, `\` quoting); exit with the save prompts |
+| **M2** | Marks and regions (`, . < > s ^D ^E ^A ^P`); `kill` and `Save` (`^U`/`^R`, insert `^R`/`^A`); system clipboard; saved location (`= * ^`); search (`/ \`, and F1/F2 to search again) and query replace (`c`); indentation (`^I ^B ^V`, insert-mode `^E ^W ^D`); overstrike (with Tab, `^H ^L ^J ^K`); macros (`[ ]`, `^]`, space, user-definable keys, `^@`), interrupt; delete previous and next word (F3, F4); case commands; timer checkpoints for single buffers |
 | **M3** | Multiple files and buffers, windows (`w` commands), buffer list, help (`?`), `--recover`, start-up file layout (spaces and commas), `< >` and `^F` |
 | **M4** | Pages (`+ - #`), sessions (save/restore, restore on start-up); language modes and templates (C, Fortran, Pascal, Ratfor, text: indentation and procedure navigation `f v`); macro files (`xr xw xg`), initialisation file; shell commands; calculator; window status (`%`) |
 | **M5+** | Syntax highlighting, file versioning, LSP, mouse, web front end; possibly hypertext and sub-buffers |
@@ -289,7 +293,7 @@ Decisions taken "for now", and ideas deliberately deferred:
 1. **Kill buffer accumulation.** Each kill currently replaces `kill`, so `5^U` or repeated `^U` keeps only the last line. Alternatives: a count keeps all its lines; or consecutive kills add up (as in Emacs and nano), with any other command starting afresh.
 2. **Insert-mode screen behaviour** (hiding the rest of the line, Return opening blank lines): kept for now; revisit once the editor is in daily use.
 3. **More 8-bit encodings** (CP437, DEC MCS), if a file needs them.
-4. **VT keypad** and an EDT-style bindings set.
+4. An EDT-style bindings set.
 5. **Own Unix input decoder**, if Esc problems appear (section 4).
 6. **Clipboard on the web:** whether `^A` inserts the system clipboard when it's newer than `Save`.
 7. **Regular-expression search**, search wrap-around.

@@ -243,3 +243,81 @@ fn bindings_files_load_on_top_of_the_defaults() {
     h.keys("<Down>z");
     assert_eq!(h.cursor(), (0, 3));
 }
+
+#[test]
+fn arrow_keys_move_like_h_j_k_l() {
+    // WOOD/VT.BND: arrows bound to the same commands as h j k l.
+    let mut h = ten_rows(&numbered_lines(20));
+    h.keys("<Down><Down><Right><Right><Right>");
+    assert_eq!(h.cursor(), (3, 2));
+    h.keys("<Left><Up>");
+    // k goes to the start of the previous line.
+    assert_eq!(h.cursor(), (0, 1));
+}
+
+#[test]
+fn home_and_end() {
+    let mut h = ten_rows("hello world\n");
+    h.keys("lll<End>");
+    assert_eq!(h.cursor(), (11, 0));
+    h.keys("<End>");
+    assert_eq!(h.cursor(), (11, 0));
+    h.keys("<Home>");
+    assert_eq!(h.cursor(), (0, 0));
+}
+
+#[test]
+fn page_down_and_up_always_move_a_whole_screen() {
+    // WOOD/VT.BND: Next Screen is WTN, Prev Screen is WTY.
+    let mut h = ten_rows(&numbered_lines(40));
+    h.keys("jj<PageDown>");
+    // Unlike n, which would first bring line 3 to the top.
+    assert_eq!(h.rows()[0], "line 8");
+    assert_eq!(h.cursor(), (0, 0));
+    h.keys("<PageDown>");
+    assert_eq!(h.rows()[0], "line 15");
+    h.keys("<PageUp>");
+    assert_eq!(h.rows()[0], "line 8");
+    assert_eq!(h.cursor(), (0, 0));
+    h.keys("2<PageDown>");
+    assert_eq!(h.rows()[0], "line 22");
+    assert_eq!(h.bells, 0);
+}
+
+#[test]
+fn beginning_of_window() {
+    let mut h = ten_rows(&numbered_lines(40));
+    h.keys("jjjjlwt");
+    assert_eq!(h.cursor(), (0, 0));
+}
+
+#[test]
+fn default_bindings_load_cleanly() {
+    let h = ten_rows("");
+    assert!(
+        h.editor.binding_warnings().is_empty(),
+        "{:?}",
+        h.editor.binding_warnings()
+    );
+}
+
+#[test]
+fn delete_key_deletes_the_next_character() {
+    // KEY1.BND delete_next_character, bound to the VT Remove key.
+    let mut h = ten_rows("ab\ncd\n");
+    h.keys("<Delete>");
+    assert_eq!(h.text(), "b\ncd\n");
+    // With cross-lines (the default) it joins lines at a line end.
+    h.keys("<End><Delete>");
+    assert_eq!(h.text(), "bcd\n");
+    h.keys("3<Delete>");
+    assert_eq!(h.text(), "b");
+}
+
+#[test]
+fn without_cross_lines_delete_stops_at_the_line_end() {
+    let mut h = ten_rows("ab\ncd\n");
+    h.editor.set_cross_lines(false);
+    h.keys("<End><Delete>");
+    assert_eq!(h.text(), "ab\ncd\n");
+}
