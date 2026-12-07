@@ -3,6 +3,7 @@
 mod checkpoint;
 mod input;
 mod save;
+mod session;
 
 use crossterm::event::{
     self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyboardEnhancementFlags,
@@ -18,16 +19,21 @@ use zilch_core::{Editor, Frame, IoError, IoErrorKind, Request, Response, Row, St
 
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
 
-FILE,FILE,... share the screen, a window each (at least 4 lines; files that
-don't fit get buffers). Files after a space get buffers too, and will get
-pages of their own; so zilch * shows the first file and keeps the rest
-ready: wl lists them, wx shows one. Folders are skipped.
+FILE,FILE,... share a page, a window each (at least 4 lines; files that
+don't fit go on the next page). Each word starts a new page, so zilch *
+puts each file on a page of its own: + and - go through them. Files are
+read when their page is first shown. Folders are skipped.
+
+With no files, Zilch restores the session saved when it last exited in
+this folder (in .USERNAME.zil).
 
 Options:
   --bindings FILE     Read key bindings from FILE.
   --no-cross-lines    Deleting and word moves stop at line ends.
   --recover           Open files from their checkpoints (.~FILE), left by a
                       session that ended without saving.
+  --session FILE      Restore and save the session in FILE instead.
+  --no-session        Don't restore or save a session.
   -h, --help          Show this, and the keys (? in Zilch shows them too).
   -V, --version       Show the version.";
 
@@ -36,6 +42,8 @@ struct Options {
     bindings: Option<String>,
     cross_lines: bool,
     recover: bool,
+    /// The session file; `None` with `--no-session`.
+    session: Option<std::path::PathBuf>,
 }
 
 fn parse_args() -> Result<Options, String> {
@@ -43,6 +51,7 @@ fn parse_args() -> Result<Options, String> {
     let mut bindings = None;
     let mut cross_lines = true;
     let mut recover = false;
+    let mut session = Some(session::default_path());
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -58,6 +67,10 @@ fn parse_args() -> Result<Options, String> {
             "--cross-lines" => cross_lines = true,
             "--no-cross-lines" => cross_lines = false,
             "--recover" => recover = true,
+            "--session" => {
+                session = Some(args.next().ok_or("--session needs a file")?.into());
+            }
+            "--no-session" => session = None,
             "--" => files.extend(args.by_ref()),
             s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option {s}")),
             _ => files.push(a),
@@ -68,6 +81,7 @@ fn parse_args() -> Result<Options, String> {
         bindings,
         cross_lines,
         recover,
+        session,
     })
 }
 
@@ -106,6 +120,10 @@ fn main() {
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run(&mut editor, &options, &warnings)
     }));
+    // The session is saved however Zilch ends (WOOD/ZREL.DOC item 6).
+    let saved = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        save_session(&editor, &options)
+    }));
     match outcome {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
@@ -125,8 +143,18 @@ fn main() {
         }
     }
     restore_terminal();
+    if let Ok(Err(e)) = saved {
+        eprintln!("zilch: can't save the session: {e}");
+    }
     for w in &warnings {
         eprintln!("zilch: {w}");
+    }
+}
+
+fn save_session(editor: &Editor, options: &Options) -> io::Result<()> {
+    match (&options.session, editor.session()) {
+        (Some(path), Some(s)) => session::save(path, s),
+        _ => Ok(()),
     }
 }
 
@@ -194,7 +222,21 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     editor.set_cross_lines(options.cross_lines);
     let now = || start.elapsed().as_millis() as u64;
     let (groups, folders) = file_groups(&options.files, |f| Path::new(f).is_dir());
-    editor.open_file_groups(&groups, options.recover);
+    if options.files.is_empty() {
+        // No files: the session (EDIT.RAT:160-161).
+        if let Some(path) = &options.session {
+            match session::load(path) {
+                Ok(Some(s)) => editor.restore_session(&s, options.recover),
+                Ok(None) => {}
+                Err(e) => editor.set_message(&format!(
+                    "Can't restore the session from {}: {e}",
+                    path.display()
+                )),
+            }
+        }
+    } else {
+        editor.open_file_groups(&groups, options.recover);
+    }
     service(editor, &mut screen, &mut out)?;
     if folders > 0 {
         let s = if folders == 1 { "" } else { "s" };

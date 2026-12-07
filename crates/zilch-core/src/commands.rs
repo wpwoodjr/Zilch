@@ -12,7 +12,7 @@ use crate::region;
 use crate::requests::Request;
 use crate::search;
 use crate::word::{continues, primary_class};
-use crate::{files, windows};
+use crate::{files, pages, windows};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CommandError(pub String);
@@ -270,6 +270,12 @@ commands! {
     "read_named_file", Ignore, files::read_named_file;
     "insert_named_file", Ignore, files::insert_named_file;
     "write_named_file", Ignore, files::write_named_file;
+
+    // Pages (PAGE.RAT).
+    "next_page", Repeat, pages::next_page;
+    "previous_page", Repeat, pages::previous_page;
+    "switch_to_page", Ignore, pages::switch_to_page;
+    "display_window_status", Ignore, pages::display_window_status;
 
     // Prompt mode (PROMPT.BND).
     "pr_self_insert", Ignore, |e| match e.last_key() {

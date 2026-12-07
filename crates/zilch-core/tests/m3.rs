@@ -135,15 +135,19 @@ fn fill_window_fits_the_end_of_the_file() {
 
 #[test]
 fn buffer_list() {
-    // BUFFER.RAT:355-444: files first, then other buffers; M for modified.
-    let mut h = two_files();
+    // BUFFER.RAT:355-444: files first, then other buffers; M for modified;
+    // the page showing each, * for the current window"s.
+    let mut h = Harness::empty(80, 12);
+    h.files.insert("a.txt".into(), b"apple\nalpha\n".to_vec());
+    h.files.insert("b.txt".into(), b"banana\nbeta\n".to_vec());
+    h.open("a.txt");
     h.keys("wvb.txt^M`x`wbnotes^M");
     h.keys("wl");
     let rows = h.rows();
-    assert_eq!(rows[0], "  Name                  Size  File");
-    assert_eq!(rows[2], "  a.txt                   12  a.txt");
-    assert_eq!(rows[3], "M b.txt                   13  b.txt");
-    assert_eq!(rows[4], "  notes                    0");
+    assert_eq!(rows[0], "  Name                  Size    Page    Filename");
+    assert_eq!(rows[2], "  a.txt                   12       0    a.txt");
+    assert_eq!(rows[3], "M b.txt                   13       0    b.txt");
+    assert_eq!(rows[4], "  notes                    0       0*");
     assert_eq!(h.message(), "Type carriage-return to exit Buffer list.");
     assert!(h.rows()[10].starts_with("Buffer list"));
     h.keys("wl");
@@ -208,9 +212,9 @@ fn read_and_insert_files() {
 
 #[test]
 fn start_up_layout() {
-    // Commas share the screen; a space starts what will be a page. The
-    // windows are made equal and the top one is current (EDIT.RAT:146-165,
-    // with spaces and commas swapped).
+    // Commas share the screen; a space starts a page. The windows are made
+    // equal and the top one is current (EDIT.RAT:146-165, with spaces and
+    // commas swapped).
     let mut h = Harness::empty(40, 12);
     h.files.insert("a.txt".into(), b"a\n".to_vec());
     h.files.insert("b.txt".into(), b"b\n".to_vec());
@@ -224,9 +228,11 @@ fn start_up_layout() {
     assert_eq!(h.text(), "a\n");
     assert_eq!(
         h.message(),
-        "Opened 3 files; 1 in buffers: wl lists them, wx shows one."
+        "Opened 3 files on 2 pages; + and - go through them."
     );
-    h.keys("wxc.txt^M");
+    h.keys("+");
+    assert_eq!(h.message(), "Page 1");
+    assert_eq!(mode_lines(&h), [(10, "c.txt".into())]);
     assert_eq!(h.text(), "c\n");
 }
 
@@ -244,24 +250,27 @@ fn start_up_windows_get_four_lines() {
     assert_eq!(mode_lines(&h), [(5, "a.txt".into()), (10, "b.txt".into())]);
     assert_eq!(
         h.message(),
-        "Opened 4 files; 2 in buffers: wl lists them, wx shows one."
+        "Opened 4 files on 2 pages; + and - go through them."
     );
+    // Windows that don't fit go on the next page (BUFFER.RAT:43-63).
+    h.keys("+");
+    assert_eq!(mode_lines(&h), [(5, "c.txt".into()), (10, "d.txt".into())]);
 }
 
 #[test]
 fn files_without_windows_are_read_when_shown() {
     // BUFFER.RAT bu_ready: read when first shown.
-    let mut h = Harness::empty(40, 12);
+    let mut h = Harness::empty(80, 12);
     h.files.insert("a.txt".into(), b"a\n".to_vec());
     h.files.insert("b.txt".into(), b"b\n".to_vec());
     h.editor
         .open_file_groups(&[vec!["a.txt".into()], vec!["b.txt".into()]], false);
     h.service();
-    // Changed on disk before it's shown: the new text is what's read.
+    // Changed on disk before its page is shown: the new text is what"s read.
     h.files.insert("b.txt".into(), b"newer\n".to_vec());
     h.keys("wl");
-    assert_eq!(h.rows()[3], "  b.txt                       b.txt");
-    h.keys("^Mwxb.txt^M");
+    assert_eq!(h.rows()[3], "  b.txt                            1    b.txt");
+    h.keys("^M+");
     assert_eq!(h.text(), "newer\n");
 }
 

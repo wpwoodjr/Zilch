@@ -89,6 +89,11 @@ Files, windows and buffers (a buffer holds a file, or other text):
   w#                    Don't let other windows push this one below its
                           current size.
   wl                    List the buffers and files.
+  +  -                  Next or previous page (each page has its own
+                          windows).
+  #                     Go to a page by number; a new page starts as a
+                          copy of this one.
+  %                     Where the cursor is, and the buffer's state.
   !                     Write checkpoints (.~FILE) of changed files now.
   n!                    Write checkpoints n seconds after a change
                           (normally 30).  zilch --recover FILE reads one.

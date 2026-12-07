@@ -61,6 +61,9 @@ pub struct Buffer {
     pub view: Option<(PosId, PosId)>,
     /// Order of creation, for the buffer list.
     pub serial: u64,
+    /// From a restored session: marks and the rest, placed once the file
+    /// has been read.
+    pub restore: Option<Box<crate::session::SessionBuffer>>,
 }
 
 /// Checkpoint bookkeeping (plan section 1, "Checkpoints").
@@ -93,6 +96,7 @@ impl Buffer {
             checkpoint: CheckpointState::default(),
             view: None,
             serial: 0,
+            restore: None,
         }
     }
 

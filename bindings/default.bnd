@@ -111,6 +111,10 @@ read_named_file				wr
 insert_named_file			wi
 write_named_file			ww
 help					?
+next_page				+
+previous_page				\-
+switch_to_page				\#
+display_window_status			%
 
   # Arrow and page keys, as in the original's VT bindings (WOOD/VT.BND).
   # Page Up and Page Down are the VT keyboard's Prev Screen and Next Screen:

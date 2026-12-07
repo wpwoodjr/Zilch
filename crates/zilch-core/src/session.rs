@@ -1,0 +1,425 @@
+//! Sessions (the original's `ed_save_session` and `ed_restore_session`,
+//! `EDIT.RAT:219-370`): the pages and windows, what each shows and where,
+//! each buffer's marks, saved location, case and indent, the search string
+//! and the keyboard macros. Saved as JSON by the front end; the text of
+//! buffers isn't saved (checkpoints cover unsaved changes).
+//!
+//! Places are a line and a column, both counted from 1, the column in
+//! characters, so a session still lands close if a file has changed.
+
+use crate::bindings::{parse_notation, to_notation};
+use crate::buffer::{Buffer, BufferId, LoadState};
+use crate::editor::{Editor, Input, Origin};
+use crate::search::fold;
+use crate::text::Text;
+use crate::window::WindowId;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+pub const SESSION_VERSION: u32 = 1;
+
+/// A line and a column, both from 1; the column counts characters.
+pub type Place = [usize; 2];
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Session {
+    pub version: u32,
+    /// The screen's rows when saved: windows keep their sizes only on a
+    /// screen of the same size.
+    pub rows: u16,
+    pub current_page: i64,
+    pub pages: Vec<SessionPage>,
+    #[serde(default)]
+    pub buffers: Vec<SessionBuffer>,
+    #[serde(default)]
+    pub search: String,
+    /// Keyboard macros by number.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub macros: BTreeMap<u8, Vec<MacroPart>>,
+    #[serde(default = "default_indent_step")]
+    pub indent_step: usize,
+    #[serde(default = "default_checkpoint_seconds")]
+    pub checkpoint_seconds: u64,
+}
+
+fn default_indent_step() -> usize {
+    2
+}
+
+fn default_checkpoint_seconds() -> u64 {
+    30
+}
+
+fn one() -> usize {
+    1
+}
+
+/// Part of a keyboard macro: keys in bindings-file notation, or pasted
+/// text.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum MacroPart {
+    Keys(String),
+    Paste(String),
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionPage {
+    pub number: i64,
+    /// Which of the windows is current.
+    pub current_window: usize,
+    pub windows: Vec<SessionWindow>,
+}
+
+/// What a window or buffer entry is about: a file (its path, which a front
+/// end may make relative to the session file), or a buffer without one.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Shows {
+    File(String),
+    Buffer(String),
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionWindow {
+    #[serde(flatten)]
+    pub shows: Shows,
+    pub height: usize,
+    #[serde(default = "one")]
+    pub min_height: usize,
+    pub cursor: Place,
+    /// The first line shown.
+    pub top: usize,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionBuffer {
+    #[serde(flatten)]
+    pub shows: Shows,
+    #[serde(default)]
+    pub marks: [Option<Place>; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_location: Option<SavedLocation>,
+    #[serde(default)]
+    pub upper_case: bool,
+    /// Columns of indentation for insert-mode Tab.
+    #[serde(default)]
+    pub indent: usize,
+}
+
+/// The `=` location: the cursor and the top line of its window.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct SavedLocation {
+    pub cursor: Place,
+    pub top: usize,
+}
+
+/// A restored window's places, waiting for its file to be read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowPlaces {
+    pub cursor: Place,
+    pub top: usize,
+}
+
+fn place_of(t: &Text, pos: usize) -> Place {
+    let line = t.line_of(pos);
+    [line + 1, pos - t.line_start(line) + 1]
+}
+
+fn pos_of(t: &Text, [line, col]: Place) -> usize {
+    let line = line.saturating_sub(1).min(t.line_count().saturating_sub(1));
+    let start = t.line_start(line);
+    start + col.saturating_sub(1).min(t.eol(start) - start)
+}
+
+fn line_start_of(t: &Text, line: usize) -> usize {
+    t.line_start(line.saturating_sub(1).min(t.line_count().saturating_sub(1)))
+}
+
+impl Editor {
+    /// The session to save, or `None` if no window shows a file (so a
+    /// session is never replaced by an empty one).
+    pub fn session(&self) -> Option<Session> {
+        let here = match &self.special {
+            Some(s) => (s.order().to_vec(), s.current_window()),
+            None => (self.window_order.clone(), self.current),
+        };
+        let mut pages: Vec<(i64, Vec<WindowId>, WindowId)> = self
+            .pages
+            .iter()
+            .map(|(&n, p)| (n, p.windows.clone(), p.current))
+            .collect();
+        pages.push((self.page, here.0, here.1));
+        pages.retain(|(n, ws, _)| *n >= 0 && !ws.is_empty());
+        pages.sort_by_key(|p| p.0);
+        let shows_file = pages
+            .iter()
+            .flat_map(|p| &p.1)
+            .any(|&w| self.buffers[self.windows[w].buffer].path.is_some());
+        if !shows_file {
+            return None;
+        }
+        let mut seen: Vec<BufferId> = Vec::new();
+        let mut out_pages = Vec::new();
+        for (number, windows, current) in &pages {
+            let mut ws = Vec::new();
+            for &w in windows {
+                let win = &self.windows[w];
+                let b = &self.buffers[win.buffer];
+                if !seen.contains(&win.buffer) {
+                    seen.push(win.buffer);
+                }
+                let places = match (win.restore, b.load_state) {
+                    (Some(r), s) if s != LoadState::Ready => r,
+                    _ => WindowPlaces {
+                        cursor: place_of(&b.text, b.pos(win.dot)),
+                        top: b.text.line_of(b.pos(win.top)) + 1,
+                    },
+                };
+                ws.push(SessionWindow {
+                    shows: shows(b),
+                    height: win.height,
+                    min_height: win.min_height,
+                    cursor: places.cursor,
+                    top: places.top,
+                });
+            }
+            out_pages.push(SessionPage {
+                number: *number,
+                current_window: windows.iter().position(|w| w == current).unwrap_or(0),
+                windows: ws,
+            });
+        }
+        let buffers = seen
+            .iter()
+            .map(|&id| {
+                let b = &self.buffers[id];
+                if let (Some(r), false) = (&b.restore, b.load_state == LoadState::Ready) {
+                    return (**r).clone();
+                }
+                let t = &b.text;
+                SessionBuffer {
+                    shows: shows(b),
+                    marks: [0, 1].map(|i| b.mark(i).map(|p| place_of(t, p))),
+                    saved_location: b.saved_location.map(|(d, top)| SavedLocation {
+                        cursor: place_of(t, b.pos(d)),
+                        top: t.line_of(b.pos(top)) + 1,
+                    }),
+                    upper_case: b.upper_case,
+                    indent: b.indent,
+                }
+            })
+            .collect();
+        let macros = self
+            .keyboard_macros
+            .iter()
+            .enumerate()
+            .filter_map(|(i, m)| m.as_ref().map(|body| (i as u8, macro_parts(body))))
+            .collect();
+        Some(Session {
+            version: SESSION_VERSION,
+            rows: self.height,
+            current_page: if self.page >= 0 {
+                self.page
+            } else {
+                out_pages[0].number
+            },
+            pages: out_pages,
+            buffers,
+            search: self.search.iter().collect(),
+            macros,
+            indent_step: self.indent_step,
+            checkpoint_seconds: self.checkpoint_interval / 1000,
+        })
+    }
+
+    /// Restores a session into a new editor, in place of its empty buffer
+    /// (`zilch` with no files). Files are read as their pages are shown,
+    /// from their checkpoints if `recover`.
+    pub fn restore_session(&mut self, session: &Session, recover: bool) {
+        self.search = session.search.chars().map(fold).collect();
+        for (&n, parts) in &session.macros {
+            if let Some(slot) = self.keyboard_macros.get_mut(n as usize) {
+                *slot = Some(macro_body(parts));
+            }
+        }
+        self.indent_step = session.indent_step.max(1);
+        self.checkpoint_interval = session.checkpoint_seconds.max(1) * 1000;
+        let mut pages: Vec<&SessionPage> = session
+            .pages
+            .iter()
+            .filter(|p| !p.windows.is_empty())
+            .collect();
+        pages.sort_by_key(|p| p.number);
+        if pages.is_empty() {
+            return;
+        }
+        let start = self.windows[self.current].buffer;
+        let same_screen = session.rows == self.height;
+        for (k, page) in pages.iter().enumerate() {
+            let mut ws = Vec::new();
+            for sw in &page.windows {
+                let b = self.session_buffer(&sw.shows, recover);
+                let w = self.new_window(b, sw.height);
+                let win = &mut self.windows[w];
+                win.min_height = sw.min_height.max(1);
+                win.restore = Some(WindowPlaces {
+                    cursor: sw.cursor,
+                    top: sw.top,
+                });
+                ws.push(w);
+            }
+            if k == 0 {
+                for w in self.window_order.clone() {
+                    self.remove_window(w);
+                }
+            } else {
+                self.store_page();
+            }
+            self.page = page.number;
+            self.current = ws[page.current_window.min(ws.len() - 1)];
+            self.window_order = ws;
+            if same_screen {
+                self.fit_windows();
+            } else {
+                self.equalize_windows();
+            }
+        }
+        let current = if pages.iter().any(|p| p.number == session.current_page) {
+            session.current_page
+        } else {
+            pages[0].number
+        };
+        self.show_page(current);
+        for sb in &session.buffers {
+            let found = match &sb.shows {
+                Shows::File(p) => self
+                    .buffers
+                    .iter()
+                    .find(|(_, b)| b.path.as_deref() == Some(p.as_str()))
+                    .map(|(id, _)| id),
+                Shows::Buffer(n) => self.buffer_named(n),
+            };
+            if let Some(b) = found {
+                self.buffers[b].restore = Some(Box::new(sb.clone()));
+            }
+        }
+        // Buffers without files are ready now.
+        let ready: Vec<BufferId> = self
+            .buffers
+            .iter()
+            .filter(|(_, b)| b.load_state == LoadState::Ready)
+            .map(|(id, _)| id)
+            .collect();
+        for b in ready {
+            self.place_restored(b);
+        }
+        let shown = self.windows.values().any(|w| w.buffer == start);
+        let b = &self.buffers[start];
+        if !shown && b.path.is_none() && b.is_empty() && !b.is_modified() {
+            self.buffers.remove(start);
+        }
+        self.read_shown_files();
+    }
+
+    fn session_buffer(&mut self, shows: &Shows, recover: bool) -> BufferId {
+        match shows {
+            Shows::File(p) => self.file_buffer(p, recover),
+            Shows::Buffer(n) => match self.buffer_named(n) {
+                Some(b) => b,
+                None => self.add_buffer(Buffer::new(n.as_str(), None)),
+            },
+        }
+    }
+
+    /// Once a restored buffer's file has been read: its windows' places,
+    /// marks and the rest.
+    pub(crate) fn place_restored(&mut self, b: BufferId) {
+        let waiting: Vec<WindowId> = self
+            .windows
+            .iter()
+            .filter(|(_, w)| w.buffer == b && w.restore.is_some())
+            .map(|(id, _)| id)
+            .collect();
+        for w in waiting {
+            let win = &mut self.windows[w];
+            let Some(r) = win.restore.take() else {
+                continue;
+            };
+            let (dot, top) = (win.dot, win.top);
+            let buffer = &mut self.buffers[b];
+            let (d, t) = (
+                pos_of(&buffer.text, r.cursor),
+                line_start_of(&buffer.text, r.top),
+            );
+            buffer.set_pos(dot, d);
+            buffer.set_pos(top, t);
+        }
+        let buffer = &mut self.buffers[b];
+        let Some(sb) = buffer.restore.take() else {
+            return;
+        };
+        for (i, m) in sb.marks.iter().enumerate() {
+            if let Some(place) = m {
+                let p = pos_of(&buffer.text, *place);
+                buffer.set_mark(i, p);
+            }
+        }
+        if let Some(loc) = sb.saved_location {
+            if let Some((d, t)) = buffer.saved_location.take() {
+                buffer.remove_position(d);
+                buffer.remove_position(t);
+            }
+            let (d, t) = (
+                pos_of(&buffer.text, loc.cursor),
+                line_start_of(&buffer.text, loc.top),
+            );
+            let (d, t) = (buffer.new_position(d), buffer.new_position(t));
+            buffer.saved_location = Some((d, t));
+        }
+        buffer.upper_case = sb.upper_case;
+        buffer.indent = sb.indent;
+    }
+}
+
+fn shows(b: &Buffer) -> Shows {
+    match &b.path {
+        Some(p) => Shows::File(p.clone()),
+        None => Shows::Buffer(b.name.clone()),
+    }
+}
+
+fn macro_parts(body: &[Input]) -> Vec<MacroPart> {
+    let mut parts = Vec::new();
+    let mut keys = Vec::new();
+    for input in body {
+        match input {
+            Input::Key(k, _) => keys.push(*k),
+            Input::Paste(text) => {
+                if !keys.is_empty() {
+                    parts.push(MacroPart::Keys(to_notation(&std::mem::take(&mut keys))));
+                }
+                parts.push(MacroPart::Paste(text.clone()));
+            }
+            _ => {}
+        }
+    }
+    if !keys.is_empty() {
+        parts.push(MacroPart::Keys(to_notation(&keys)));
+    }
+    parts
+}
+
+fn macro_body(parts: &[MacroPart]) -> Rc<[Input]> {
+    parts
+        .iter()
+        .flat_map(|p| match p {
+            MacroPart::Keys(s) => parse_notation(s)
+                .into_iter()
+                .map(|k| Input::Key(k, Origin::Macro))
+                .collect::<Vec<_>>(),
+            MacroPart::Paste(t) => vec![Input::Paste(t.clone())],
+        })
+        .collect()
+}

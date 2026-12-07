@@ -326,6 +326,28 @@ fn split_name(line: &str) -> (&str, &str) {
     }
 }
 
+/// Keys written in bindings-file notation that [`parse_notation`] reads
+/// back exactly (for keyboard macros in sessions).
+pub fn to_notation(keys: &[Key]) -> String {
+    keys.iter()
+        .map(|k| match k {
+            Key::Char(c @ ('\\' | '^' | '#' | '<')) => format!("\\{c}"),
+            k => k.to_string(),
+        })
+        .collect()
+}
+
+/// Reads keys written by [`to_notation`].
+pub fn parse_notation(s: &str) -> Vec<Key> {
+    parse_keys(s, false)
+        .into_iter()
+        .filter_map(|t| match t {
+            Token::Key(k) => Some(k.key),
+            Token::Range => None,
+        })
+        .collect()
+}
+
 /// Removes a `#` comment, respecting `\#`.
 fn strip_comment(s: &str) -> &str {
     let mut escaped = false;
@@ -559,6 +581,28 @@ mod tests {
         let b = load("bogus_command z\n%mode nowhere\n");
         assert_eq!(b.warnings.len(), 2);
         assert_eq!(b.lookup(Mode::Control, &keys("z")), Lookup::Unbound);
+    }
+
+    #[test]
+    fn notation_round_trips() {
+        use crate::keys::Named;
+        let keys = [
+            Key::Char('\\'),
+            Key::Char('^'),
+            Key::Char('#'),
+            Key::Char('<'),
+            Key::Char(' '),
+            Key::Char('-'),
+            Key::Char('\t'),
+            Key::Char('\x7f'),
+            Key::Char('é'),
+            Key::Char('文'),
+            Key::ctrl('A'),
+            Key::Named(Named::PageDown),
+            Key::Named(Named::F(3)),
+            Key::CtrlShift('z'),
+        ];
+        assert_eq!(parse_notation(&to_notation(&keys)), keys);
     }
 
     #[test]

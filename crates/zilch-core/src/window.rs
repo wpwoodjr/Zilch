@@ -22,4 +22,7 @@ pub struct Window {
     pub height: usize,
     /// Other windows growing don't push this one below this size (`w#`).
     pub min_height: usize,
+    /// From a restored session: the cursor and top line, placed once the
+    /// file has been read.
+    pub restore: Option<crate::session::WindowPlaces>,
 }

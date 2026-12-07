@@ -1,2 +1,5 @@
 /target
+
+# Zilch checkpoints and sessions
 .~*
+.*.zil

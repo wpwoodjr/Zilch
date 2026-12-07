@@ -23,7 +23,7 @@ pub const DEFAULT_BINDINGS: &str = include_str!("../../../bindings/default.bnd")
 /// Input waiting to be processed. Typed keys, macro keys and pastes share one
 /// queue, which waits while a request is outstanding.
 #[derive(Clone, Debug)]
-enum Input {
+pub(crate) enum Input {
     Key(Key, Origin),
     Paste(String),
     /// The rest of a repeat count: run the command `remaining` more times.
@@ -45,7 +45,7 @@ const SLICE: usize = 2000;
 /// Where a key came from. A typed key in control mode starts a new undo
 /// group; keys from a macro don't, so a macro run undoes in one step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Origin {
+pub(crate) enum Origin {
     Typed,
     Macro,
 }
@@ -113,6 +113,10 @@ pub struct Editor {
     /// Windows on the screen, top to bottom.
     pub(crate) window_order: Vec<WindowId>,
     pub(crate) current: WindowId,
+    /// Pages not on the screen, by number.
+    pub(crate) pages: std::collections::BTreeMap<i64, crate::pages::Page>,
+    /// The number of the page on the screen.
+    pub(crate) page: i64,
     /// The buffer list or help, shown over the windows until Return.
     pub(crate) special: Option<crate::windows::Special>,
     /// Files written so far by `wa` or `^Q`.
@@ -146,14 +150,14 @@ pub struct Editor {
     /// Typed input since `[`, while defining a keyboard macro.
     recording: Option<Vec<Input>>,
     /// Keyboard macros 0-9; 0 is the one last defined (`MACRO.RAT`).
-    keyboard_macros: [Option<Rc<[Input]>>; 10],
+    pub(crate) keyboard_macros: [Option<Rc<[Input]>>; 10],
     /// The search string, folded to lower case (`SEARCH.RAT`).
     pub(crate) search: Vec<char>,
     /// A query replace in progress (`CHANGE.BND`).
     pub(crate) change: Option<crate::search::ChangeState>,
     /// Columns that `^B`, `^V` and insert-mode `^E`, `^W` indent by (the
     /// original's `se_indent`).
-    indent_step: usize,
+    pub(crate) indent_step: usize,
     /// The front end's clock, from the last tick, in milliseconds.
     pub(crate) now: u64,
     /// When input last arrived.
@@ -185,12 +189,15 @@ impl Editor {
             top,
             height: 1,
             min_height: 1,
+            restore: None,
         });
         let mut e = Editor {
             buffers,
             windows,
             window_order: vec![current],
             current,
+            pages: Default::default(),
+            page: 0,
             special: None,
             written: 0,
             next_serial: 1,
@@ -708,6 +715,7 @@ impl Editor {
                         let (text, format) = encoding::decode(&bytes);
                         buffer.set_text(&text, format);
                         buffer.load_state = LoadState::Ready;
+                        self.place_restored(b);
                     }
                     Err(IoError {
                         kind: IoErrorKind::NotFound,
@@ -715,6 +723,7 @@ impl Editor {
                     }) => {
                         buffer.load_state = LoadState::Ready;
                         self.message = format!("New file: {path}");
+                        self.place_restored(b);
                     }
                     Err(IoError {
                         kind: IoErrorKind::IsFolder,
@@ -793,6 +802,7 @@ impl Editor {
                         buffer.checkpoint.exists = true;
                         buffer.load_state = LoadState::Ready;
                         self.message = format!("Recovered {path} from its checkpoint.");
+                        self.place_restored(b);
                     }
                     Err(e) => {
                         if e.kind != IoErrorKind::NotFound {
@@ -1042,6 +1052,10 @@ impl Editor {
                 self.start_change(answer, count);
                 Ok(())
             }
+            Purpose::Page => {
+                self.switch_to_page(crate::pages::page_number(&answer));
+                Ok(())
+            }
             Purpose::VisitFile { new_window } => self.visit_file_answer(&answer, new_window),
             Purpose::VisitBuffer { new_window } => self.visit_buffer_answer(&answer, new_window),
             Purpose::ReadFile(b) | Purpose::InsertFile(b) => {
@@ -1199,6 +1213,10 @@ impl Editor {
         }
     }
 
+    pub(crate) fn current_buffer_ref(&self) -> &Buffer {
+        &self.buffers[self.buffer_id()]
+    }
+
     pub(crate) fn current_buffer(&mut self) -> &mut Buffer {
         let b = self.buffer_id();
         &mut self.buffers[b]
@@ -1320,6 +1338,7 @@ impl Editor {
     /// any window whose cursor has left it, placing the cursor line
     /// `(height-1)/2` rows from the top (`SCREEN.RAT:128-137`).
     fn adjust_windows(&mut self) {
+        self.read_shown_files();
         for &w in &self.window_order {
             let win = &self.windows[w];
             let buffer = &mut self.buffers[win.buffer];

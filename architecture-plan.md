@@ -1,6 +1,6 @@
 # Zilch redevelopment: architecture and implementation plan
 
-Status: **M3 done**; M4 next. The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
+Status: **M3 done**; M4 in progress (pages, sessions and window status done). The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
 
 ## 1. Goals and decisions so far
 
@@ -198,9 +198,10 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 
 ### 3.12 Start-up, sessions and exit
 
-- **File arguments:** files separated by spaces open in windows on one page; files separated by commas open on separate pages; windows that don't fit move to new pages (`ZILCH.HLP:14-17`, `BUFFER.RAT:43-100`). With no files, the last session is restored (`EDIT.RAT:160-172`). Prompt recall starts with the file names from the command line and remembers 5 lines (`WOOD/NEW.DOC`, 17-Nov-1986). A file isn't read until its page is first shown (`WOOD/NEW.DOC`, 3-Dec-1986).
+- **File arguments:** files separated by commas open in windows on one page, each at least 4 lines; each word of the command line starts a new page; windows that don't fit move to new pages (`BUFFER.RAT:43-100`; the original had spaces and commas the other way round, `ZILCH.HLP:14-17`, but a shell expands `*` into words). Folders are skipped. With no files, the folder's session is restored (`EDIT.RAT:160-172`). Prompt recall starts with the file names from the command line and remembers 5 lines (`WOOD/NEW.DOC`, 17-Nov-1986). A file isn't read until its page is first shown (`WOOD/NEW.DOC`, 3-Dec-1986).
 - **Exit** is **`^M`** in control mode (`KEY1.BND:80`): it asks "Save file [y]?" for the current buffer if modified, then "Modified files exist; exit [n]?" if others are (`EDIT.RAT:187-205`), and saves the session. Anything but `n` to the first prompt saves; anything but `y` to the second stays in Zilch (`ZILCH.DOC` 2.1). Modified buffers without file names (scratch buffers) don't count unless the current window shows one (`WOOD/NEW.DOC`, 29-Oct-1986). In the help page and buffer list, `^M` returns to the previous page instead.
-- **Pages:** switching to a page that doesn't exist copies the current page's layout (`PAGE.RAT:8-30`). Help and the buffer list live on a hidden page that `+`/`-` skip.
+- **Pages:** switching to a page that doesn't exist copies the current page's layout (`PAGE.RAT:8-30`). `+` and `-` step through pages numbered 0 and up; `#` goes to any number. Help and the buffer list are shown over the page until Return.
+- **Sessions:** one per folder, `.USERNAME.zil` in the folder Zilch starts in, as the original's login command set `/SAVE` and `/RESTORE` to `'username'.zil` (`LOGIN.INP`). JSON: the pages and windows (file or buffer, size, minimum size, cursor and top line), each shown buffer's marks, saved location, case and indent, the search string, the keyboard macros (in bindings-file notation), the indent step and the checkpoint interval. Places are line and column, from 1. Files inside the session's folder are saved relative to it, so the folder can move. Saved on every exit, including a lost terminal or a crash, unless no window shows a file. `--session FILE` uses another file; `--no-session` turns sessions off.
 - **Options** (section 4) include an initialisation keystroke file run at start-up (originally `/INITIALIZE`, `EDIT.RAT:371-388`), session save/restore files, word classes (originally `/WORD`; needs a Unicode default) and the default macro file.
 
 ## 4. Terminal front end (`zilch-term`)
@@ -277,9 +278,10 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 | Numeric keypad, F11-F13, Help key | VT keys | Not carried over |
 | Buffer names | Lower-cased file name and extension | The file name as it is; buffer names still match ignoring case |
 | Same file twice | File names compared ignoring case (VMS) | Paths compared exactly |
-| Spaces and commas on the command line | Spaces separate windows (squeezed down to one line each); commas and wildcard matches go on new pages | **Swapped**, because a shell expands `*` into words: commas separate windows, each at least 4 lines, and each word will be a page. Until pages (M4), files without a window get buffers, read when first shown (`wl` lists them). Folders are skipped |
+| Spaces and commas on the command line | Spaces separate windows (squeezed down to one line each); commas and wildcard matches go on new pages | **Swapped**, because a shell expands `*` into words: commas separate windows, each at least 4 lines, and each word starts a page. Folders are skipped. "Opened N files on P pages." |
 | A folder named in `wv`, `wc`, `wr`, `wi` | (VMS directories were files) | "NAME is a folder, not a file."; no buffer is made |
-| Buffer list (`wl`) | Columns for size, page and file name | Size and file name; no page column until M4 |
+| Session file | `/SAVE=` and `/RESTORE=` binary files, `'username'.zil` by the site's login command | JSON in `.USERNAME.zil`, one switch (`--session`) for both, on by default |
+| `%` | Mod, Size, Pos, Col, Page and the date and time | Also the line (`Line: 12/80`); no date and time (the clock is on screen elsewhere) |
 | `?` | Reads the file named by `/Help=` | Built-in help text, also printed by `zilch --help` |
 | Exit or `^T` on a buffer with no file | "Write to file: " | The same (M1 gave an error) |
 | `^C` | Checked between commands by the VMS terminal driver | Read between slices of work, so it stops long repeats, macros and query replaces as before |

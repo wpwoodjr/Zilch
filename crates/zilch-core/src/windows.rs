@@ -39,6 +39,18 @@ pub fn name_for_path(path: &str) -> &str {
         .unwrap_or(path)
 }
 
+impl Special {
+    /// The windows of the page underneath.
+    pub fn order(&self) -> &[WindowId] {
+        &self.order
+    }
+
+    /// The current window of the page underneath.
+    pub fn current_window(&self) -> WindowId {
+        self.current
+    }
+}
+
 impl Editor {
     // ---- Buffers -------------------------------------------------------------
 
@@ -85,6 +97,19 @@ impl Editor {
         let mut buffer = Buffer::new(name, Some(path.to_string()));
         buffer.load_state = LoadState::Unread { recover };
         self.add_buffer(buffer)
+    }
+
+    /// Starts reading the files shown on the screen that haven't been read
+    /// (`pa_ready`): a file isn't read until its page is first shown.
+    pub(crate) fn read_shown_files(&mut self) {
+        let shown: Vec<BufferId> = self
+            .window_order
+            .iter()
+            .map(|&w| self.windows[w].buffer)
+            .collect();
+        for b in shown {
+            self.start_read(b);
+        }
     }
 
     /// Starts reading a buffer's file if it hasn't been read.
@@ -183,8 +208,13 @@ impl Editor {
             .map_or((0, 0), |(d, t)| (buffer.pos(d), buffer.pos(t)))
     }
 
-    fn new_window(&mut self, b: BufferId, height: usize) -> WindowId {
-        self.start_read(b);
+    /// A window onto `b` filling the screen.
+    pub(crate) fn full_window(&mut self, b: BufferId) -> WindowId {
+        let height = self.window_rows() - 1;
+        self.new_window(b, height)
+    }
+
+    pub(crate) fn new_window(&mut self, b: BufferId, height: usize) -> WindowId {
         let (dot, top) = self.view_of(b);
         let buffer = &mut self.buffers[b];
         let (dot, top) = (buffer.new_position(dot), buffer.new_position(top));
@@ -194,6 +224,7 @@ impl Editor {
             top,
             height,
             min_height: 1,
+            restore: None,
         })
     }
 
@@ -221,7 +252,6 @@ impl Editor {
 
     /// Shows buffer `b` in window `w`.
     pub(crate) fn show_buffer(&mut self, w: WindowId, b: BufferId) {
-        self.start_read(b);
         if self.windows[w].buffer == b {
             return;
         }
@@ -233,7 +263,7 @@ impl Editor {
         (win.buffer, win.dot, win.top) = (b, dot, top);
     }
 
-    fn remove_window(&mut self, w: WindowId) {
+    pub(crate) fn remove_window(&mut self, w: WindowId) {
         self.detach(w);
         self.window_order.retain(|&x| x != w);
         self.windows.remove(w);
@@ -400,9 +430,8 @@ impl Editor {
         if self.special.is_some() {
             return Err(CommandError::msg(format!("Can't enter {what}!")));
         }
-        let height = self.window_rows() - 1;
         let order = std::mem::take(&mut self.window_order);
-        let w = self.new_window(b, height);
+        let w = self.full_window(b);
         self.special = Some(Special {
             order,
             current: self.current,
@@ -432,7 +461,9 @@ impl Editor {
         true
     }
 
-    /// The text of the buffer list.
+    /// The text of the buffer list (`BUFFER.RAT:355-444`): sizes end at
+    /// column 28, then the first page showing the buffer, with `*` for the
+    /// current window's, then the file name at column 41.
     fn buffer_list_text(&self) -> String {
         let mut ids: Vec<_> = self
             .buffers
@@ -441,8 +472,11 @@ impl Editor {
             .map(|(id, b)| (b.path.is_none(), b.serial, id))
             .collect();
         ids.sort();
-        // Sizes end at column 28, as in the original.
-        let mut s = format!("  Name{}Size  File\n\n", " ".repeat(18));
+        let current = match &self.special {
+            Some(s) => self.windows[s.current].buffer,
+            None => self.buffer_id(),
+        };
+        let mut s = format!("  Name{}Size    Page    Filename\n\n", " ".repeat(18));
         for (_, _, id) in ids {
             let b = &self.buffers[id];
             let flag = if b.is_modified() { "M " } else { "  " };
@@ -450,14 +484,20 @@ impl Editor {
                 LoadState::Ready => b.len().to_string(),
                 _ => String::new(),
             };
-            let name_width = b.name.width();
-            let pad = 26usize.saturating_sub(name_width + size.len()).max(1);
-            s.push_str(&format!(
-                "{flag}{}{}{size}  {}\n",
+            let page = self
+                .pages_showing(id)
+                .first()
+                .map_or(String::new(), i64::to_string);
+            let star = if id == current { "*" } else { " " };
+            let pad = 26usize.saturating_sub(b.name.width() + size.len()).max(1);
+            let line = format!(
+                "{flag}{}{}{size}{page:>8}{star}   {}",
                 b.name,
                 " ".repeat(pad),
                 b.path.as_deref().unwrap_or("")
-            ));
+            );
+            s.push_str(line.trim_end());
+            s.push('\n');
         }
         s
     }
@@ -481,13 +521,12 @@ impl Editor {
 
     // ---- Start-up --------------------------------------------------------------
 
-    /// Opens the files given on the command line. Each group is a word of
-    /// the command line, and will be a page (M4): the first group's files
-    /// share the screen, each window with at least [`MIN_START_LINES`]
-    /// lines. Files that don't get a window get a buffer, read when first
-    /// shown. (The original had these the other way round: spaces for
-    /// windows and commas for pages, `EDIT.RAT:146-165`; but a shell
-    /// expands `*` into words.)
+    /// Opens the files given on the command line. Each group (a word of
+    /// the command line) starts a page; its files share the page, each
+    /// window with at least [`MIN_START_LINES`] lines, and those that don't
+    /// fit go on the pages after. Files are read when their page is first
+    /// shown. (The original had spaces for windows and commas for pages,
+    /// `EDIT.RAT:146-165`; but a shell expands `*` into words.)
     pub(crate) fn open_layout(&mut self, groups: &[Vec<String>], recover: bool) {
         let all: Vec<&str> = groups.iter().flatten().map(String::as_str).collect();
         if all.is_empty() {
@@ -496,48 +535,63 @@ impl Editor {
         // Prompt recall starts with the file names (`pr_add_to_recall`).
         self.recall.add(&all.join(" "));
         let start = self.windows[self.current].buffer;
+        let first_page = self.page;
         let max_windows = (self.window_rows() / (MIN_START_LINES + 1)).max(1);
-        let mut windows = 0;
-        let mut unwindowed = 0;
+        let mut page = first_page;
+        let mut on_page = 0;
         for (i, group) in groups.iter().enumerate() {
-            for path in group {
+            for (j, path) in group.iter().enumerate() {
                 let b = self.file_buffer(path, recover);
-                if i > 0 || windows == max_windows {
-                    unwindowed += 1;
-                } else if windows == 0 {
+                let new_page = (i > 0 && j == 0) || on_page == max_windows;
+                if i == 0 && j == 0 {
                     self.show_buffer(self.current, b);
-                    windows += 1;
+                    on_page = 1;
+                } else if !new_page && let Ok(w) = self.pop_up_window() {
+                    self.show_buffer(w, b);
+                    on_page += 1;
                 } else {
-                    match self.pop_up_window() {
-                        Ok(w) => {
-                            self.show_buffer(w, b);
-                            windows += 1;
-                        }
-                        Err(_) => unwindowed += 1,
-                    }
+                    self.finish_start_page();
+                    page = self.next_free_page(page);
+                    self.start_page(page, b);
+                    on_page = 1;
                 }
             }
         }
+        self.finish_start_page();
+        self.show_page(first_page);
         // Drop the empty start-up buffer.
-        let shown = self
-            .window_order
-            .iter()
-            .any(|&w| self.windows[w].buffer == start);
+        let shown = self.windows.values().any(|w| w.buffer == start);
         let b = &self.buffers[start];
         if !shown && b.path.is_none() && b.is_empty() && !b.is_modified() {
             self.buffers.remove(start);
         }
-        self.equalize_windows();
-        self.current = self.window_order[0];
-        // The original said nothing unless files went on other pages.
         if all.len() > 1 {
             let n = all.len();
-            self.message = if unwindowed == 0 {
-                format!("Opened {n} files.")
+            let pages = self.page_count();
+            self.message = if pages > 1 {
+                format!("Opened {n} files on {pages} pages; + and - go through them.")
             } else {
-                format!("Opened {n} files; {unwindowed} in buffers: wl lists them, wx shows one.")
+                format!("Opened {n} files.")
             };
         }
+        self.read_shown_files();
+    }
+
+    /// A page made at start-up: windows equal, the top one current.
+    fn finish_start_page(&mut self) {
+        self.equalize_windows();
+        self.current = self.window_order[0];
+    }
+
+    /// The first unused page number after `n` (`pa_generate`).
+    fn next_free_page(&self, n: i64) -> i64 {
+        (n + 1..)
+            .find(|k| *k != self.page && !self.pages.contains_key(k))
+            .expect("a free page")
+    }
+
+    fn page_count(&self) -> usize {
+        self.pages.keys().filter(|&&n| n >= 0).count() + usize::from(self.page >= 0)
     }
 }
 

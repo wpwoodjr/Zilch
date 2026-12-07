@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 zilch-core = { path = "../zilch-core" }
 crossterm = "0.29"
+serde_json = "1"
 
 [lints]
 workspace = true

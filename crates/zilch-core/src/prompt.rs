@@ -41,6 +41,8 @@ pub enum Purpose {
     ReadFile(BufferId),
     /// `wi`: insert a file at the cursor.
     InsertFile(BufferId),
+    /// `#`: the page to go to.
+    Page,
     /// `ww`, or writing a buffer that has no file: the file to write it to,
     /// which becomes its file.
     WriteAs {

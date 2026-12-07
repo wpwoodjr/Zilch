@@ -10,3 +10,4 @@ Tab then text:	after a tab	中	end
 Symbols: € £ ¥ © ™ → ← ✓ ∑ ∞ ½
 Numbers and words: x2 3.5kg £10 (a) über2
 Long line: αβγδεζηθικλμνξοπρστυφχψω ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ 中文字 hi there 符中文字符中文字符中文字符
+Another line
