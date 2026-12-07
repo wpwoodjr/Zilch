@@ -120,6 +120,143 @@ Yes. The only exceptions are the same `DCL_FANCY` module, and the `_NEW` drafts,
 - **The `_NEW` drafts:** every change in them is in `window-last`'s normal files. That covers `q_switch_to_buffer(buf, na)`, `bu_last_buffer`, `pa_highest_n` / `pa_last_page` and `pa_make_current`, and every command bound in `KEY.BND_NEW` is bound in `window-last`.
 - **`WOOD/NOTES.DOC`**, the author's to-do list, carried over as `WOOD/NOTES` in `window-last`, with extra entries dated 1987.
 
+### Can window-bug be ignored?
+
+Yes, for functionality. Everything window-bug added is in `window-last`. The one thing `window-last` lacks, `DCL_FANCY`, also exists in window-old as an identical copy, so window-bug isn't the only place it lives.
+
+Only window-bug's own workspace files are found nowhere else in the current branches. Of those, three are worth knowing about:
+
+- **`WOOD/PAGEBUG.ZIL`**, the saved session that looks like a bug reproduction (see "Open question" below). It's the best clue to what "the bug" was.
+- **`WOOD/DOCK.ZIL`**, whose directory listing shows the whole development area at the time, including the `dcl_fancy` test program.
+- **`WOOD/EDIT.DOC`**, a memo by Wood and Cael arguing that Zilch should stay supported locally rather than be replaced by Emacs. It lists the editor's strengths and names its regular users. It's interesting as history, but has no effect on the code.
+
+The rest is scratch: data files, a compiler listing (`BUFFER.LIS`), and small `SEQ` scripts.
+
+Even those files exist outside the branch: the `WINDOWBUG/` folder of backup commit `85d68a5` holds a complete copy, and that commit is in the history of both `main` and `window-last`.
+
+So window-bug can be ignored for the redevelopment's functionality. It's only worth opening to dig into what the bug was, or into the project's history.
+
+## window-last: top level vs the `WOOD` subdirectory
+
+`WOOD` isn't a second copy of the editor. The top level holds the editor's source code; `WOOD` is the author's working folder, where the editor was built from, and it also holds tools, a C port, other key-binding sets and experiments. Only five file names appear in both places.
+
+### 1. The build depends on `WOOD`
+
+The editor can't be built from the top level alone:
+
+- **`WOOD/MAKEBIND.RAT`** is the key-binding compiler, built by `WOOD/MAKEBIND.COM`. The top-level `BIND.COM` runs it from `[-.wood]makebind`.
+- **`WOOD/ZBIND.BND`** is the master bindings file. It pulls in the top-level `KEY.BND` (which pulls in `KEY1.BND` and `KEY2.BND`), `PROMPT.BND`, `CHANGE.BND`, `CALC.BND`, and **`WOOD/VT.BND`**, which holds the extra VT100/VT200 keys.
+- `makebind` turns those into **`WOOD/ZBIND.RAT`** and `ZBIND.FNC`. The top-level `BUILD.COM` is run from `WOOD`: it compiles the top-level modules and links them with `zbind`. The top-level `ZILCHBIND.BND` is only a placeholder.
+- The generated `ZBIND.RAT` is in step with its sources. The only lines that differ are keystroke macros, which `makebind` turns into tables.
+
+The five files in both places are `INDENT.RAT`, `TABLES.CMN`, `BUILD.COM`, `X.COM` and `WOOD.ZIL`:
+
+- `BUILD.COM` and `X.COM` in `WOOD` are one-line wrappers that call the top-level scripts.
+- `WOOD.ZIL` is a saved session file.
+- `TABLES.CMN` in `WOOD` is an older version of the top-level file.
+- `INDENT.RAT` in `WOOD` is an older (1982) variant. It counts 8-bit characters as two columns wide, but the top-level screen code displays them as one, so it doesn't match the current editor.
+
+### 2. `WOOD/C`: a C port, about 87% done
+
+- It's a C translation from 1987–88 that can be built either for VMS (with VAX C) or for MS-DOS on an IBM PC.
+- `IBMPC.C` is MicroEMACS's IBM PC screen driver, emailed to Wood in August 1988. `XFR` and `DL` are scripts for copying the files to a PC.
+- **301 of the 344 Ratfor routines** have a C version:
+
+  | Module | Status in the port |
+  |---|---|
+  | `HYPER` (15 routines) | not ported |
+  | `FILEIO` (13) | still a Ratfor file inside `WOOD/C` |
+  | `SCREEN` (8) | still a Ratfor file inside `WOOD/C` |
+  | Others | missing only a few small routines, e.g. `me_size`, `getmcr`, `forward_eight_characters` |
+
+- It matches the top-level code as of 1987. It doesn't have the 1988 hypertext feature, and it uses the older `q_search_forward(count)` signature.
+- `WOOD/C/NOTES` is a checklist for the conversion: 0-based arrays, `&&` vs `&`, pass by value, and so on.
+
+### 3. Other key-binding sets
+
+| File | What it is |
+|---|---|
+| `ONLINE.BND` (1988) | Keys for an "ONLINE" hypertext reader. It's the only file that binds the top level's `hyp_*` commands from `HYPER.RAT`, which the standard bindings leave unbound. |
+| `EMACS.BND` | Emacs-style keys. It binds `execute_keyboard_macro`, which nothing defines, so it looks out of date. `NOEMACS.DOC` lists the Emacs commands Zilch lacks. |
+| `EDT.BND`, `EDT01.BND`, `KEYPAD.BND` | Emulation of DEC's EDT editor, including the keypad. |
+| `M11.BND`, `TRY.BND` | Smaller experimental sets. |
+
+### 4. Experiments that aren't in the editor
+
+- **`DCL_FANCY`**: the persistent DCL-session module, plus the `.COM` files that built it on its own.
+- **`INTERFACE.RAT`**: runs a filter program on the current buffer and puts the output in another buffer. It was tried with the `ROFF` text formatter in `TMP`. The top-level `TEXT.RAT` has an `_ifdef(INTERFACE)` hook, but it's switched off.
+- **Superseded or test files**:
+  - `UPDATE.OLD`, an old screen-update module
+  - `FINDFILE.RAT` and `OF.RAT`, tests of a bug in VMS's `lib$find_file`. The workaround is in the top-level `FILEIO.RAT`.
+  - `AA.RAT` and `BB.RAT`, terminal tests
+  - `VT125/`, a graphics-terminal demo
+- **Unrelated to Zilch**:
+  - `PTY/`, a third-party pseudo-terminal driver from CMU and Kevin Carosso
+  - `LEVEL.RAT`, `PLOTTEST.FOR` and `POCKET.RAT`
+  - `TMP/`, scratch documents
+
+### 5. Documentation and history
+
+- **Change history:**
+  - `NEW.DOC`, the changes since the 1982 DECUS tape release
+  - `REL.DOC` and `ZREL.DOC`, release notes. For example, `ZREL.DOC` says Jump mode search was removed on 30 Oct 1986.
+- **To-do list:** `NOTES`.
+- **Distribution lists:** `USERS` and `ZILCH.DIS`, people Zilch was sent to in 1987. These include names and work phone numbers.
+
+### What this means for the redevelopment
+
+- **Needed to rebuild the original:** the top-level files, plus `MAKEBIND`, `ZBIND.BND` and `VT.BND` from `WOOD`.
+- **Biggest head start:** `WOOD/C`. It's most of the editor already in C, behind only on hypertext, file I/O and screen output.
+- **Worth reading:** `NEW.DOC`, `REL.DOC` and `ZREL.DOC`, which together are the best record of how the editor's features developed.
+
+## window-last: the `SEQ` subdirectory
+
+`SEQ` holds **Sequence Editor Zilch**, a 1986–87 variant of the editor for editing DNA and protein sequences. It works by swapping a few modules in the normal build, and it's what the top level's sub-buffer machinery was built for.
+
+### How it's built
+
+- `SEQ/ASSIGN.COM` swaps six modules into the normal top-level build:
+  - `MAPPINGS`, `SCREEN`, `BUFFER` and `WINDOW` are replaced by the `SEQ` versions.
+  - `MAPSEQ` and `GENLIB` are added.
+- `SEQ/BUILD.COM` also links in the University of Wisconsin Genetics Computer Group (UWGCG) sequence libraries (`genoblib:genlib`, `plotoblib`).
+- `SEQ/X.COM` starts it together with the GCG package and Tektronix graphics.
+- Its own bindings file, `SEQ/ZBIND.BND`, uses `SEQ.BND` in place of the top-level `KEY.BND` and is compiled by `WOOD`'s `makebind`, like the standard bindings.
+
+### What it does
+
+- **A new file type:** files ending `.seq` or `.pep` get a new mapping type, `SEQ` (`SEQ/MAPPINGS.RAT`).
+- **Two-part buffers:** `q_fi_read_seq_file` (`MAPSEQ.RAT`) uses the GCG routine `loadseq` to read the sequence itself into a sub-buffer, and puts the file's header text in the main buffer.
+- **Split windows:** a SEQ window shows the header text, with the sequence in a sub-window two lines shorter (`seq_fill_window` in `SEQ/SCREEN.RAT`).
+- **Sequence mode:** the keypad Enter key toggles in and out of it (`SEQ.BND`). In sequence mode you can only type letters, move left and right, and use the save, extract, delete and add-text commands.
+- **Switching file type:** changing a buffer to or from SEQ re-reads the file. If there are unsaved edits, it first writes a checkpoint and reads that back (`q_mp_reread_buffer`).
+- **Buffer list:** sub-buffers are listed too.
+
+### How it relates to the top level
+
+- The `SEQ` copies of the four shared modules are the current top-level code plus the SEQ additions. Every top-level line they lack has been replaced by a SEQ-aware version, so they're up to date with the top level.
+- **The top level never mentions SEQ**, but its sub-buffer machinery was built for it:
+  - `bu_sub_buffers`, `wi_sub_windows`, `wi_switch_to_buffer` and `bu_parent` are used about 50 times across `BUFFER`, `WINDOW` and `PAGE`.
+  - That's the window rework that sets `window-last` apart from window-bug, so SEQ explains why `window-last`'s windows changed.
+  - The top level only uses it in its general form.
+
+### Other files
+
+- **`SEQED.FOR`** (3,056 lines) is a separate, third-party sequence editor, by Paul Haeberli and John Devereux, from EMBL and UWGCG, 1982–85. Zilch doesn't call any of it, so it looks like reference material.
+- **`COMMON.FOR`** is the UWGCG include library, also third-party.
+- **Sample data**, all public scientific data:
+  - `AAV2.SEQ` / `AAV2.VIRAL`: the adeno-associated virus 2 genome, a GenBank record
+  - `UKHUT.NBRF` / `UKHUT.NUCLEIC`: human tissue plasminogen activator, an NBRF protein record
+  - `TEST.SEQ`, `T.SEQ`: small tests
+- **`SEQ/NOTES`** shows it was still in progress. Known problems included:
+  - an infinite loop when switching a file's mapping type back and forth
+  - `WW` writing the wrong buffer name into seq files
+  - cursor position lost when re-reading a file
+
+### What this means for the redevelopment
+
+- `SEQ` is a niche feature that depends on the proprietary GCG libraries, so it's probably not worth carrying forward as it stands.
+- The general idea it introduced is worth keeping in mind: a buffer whose file is shown as several linked parts, each with its own window. It's what the top level's sub-buffer and sub-window code exists to support.
+
 ## Open question
 
 The name "window-bug" suggests that snapshot had a known window bug, probably the one main's window rework fixed. Nothing in the code or commit messages says what the bug was.
