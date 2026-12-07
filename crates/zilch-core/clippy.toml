@@ -1,0 +1,21 @@
+# The core must run unchanged in a browser (WebAssembly), where these compile
+# but fail or panic at run time. Time comes in as milliseconds and all OS access
+# goes through requests to the front end (architecture-plan.md section 3.1).
+disallowed-types = [
+    "std::time::Instant",
+    "std::time::SystemTime",
+    "std::fs::File",
+    "std::process::Command",
+]
+disallowed-methods = [
+    "std::time::Instant::now",
+    "std::time::SystemTime::now",
+    "std::fs::read",
+    "std::fs::read_to_string",
+    "std::fs::write",
+    "std::env::var",
+    "std::env::args",
+    "std::process::exit",
+    "std::thread::spawn",
+    "std::thread::sleep",
+]

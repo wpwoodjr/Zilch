@@ -1,0 +1,18 @@
+[package]
+name = "zilch-core"
+description = "Editor core for Zilch: no terminal, DOM or OS dependencies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# Only LF ends a line: ropey's default features also treat CR, FF and U+0085 as
+# line breaks (architecture-plan.md section 3.4).
+ropey = { version = "1.6", default-features = false, features = ["simd"] }
+slotmap = "1"
+unicode-segmentation = "1"
+unicode-width = "0.2"
+
+[lints]
+workspace = true

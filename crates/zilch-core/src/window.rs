@@ -1,0 +1,23 @@
+//! Windows onto buffers (the original's `WINDOW.RAT`).
+//!
+//! A window's cursor ("dot") and top line are positions stored in its buffer,
+//! so they move with every edit (plan section 3.3).
+
+use crate::buffer::{BufferId, PosId};
+use slotmap::new_key_type;
+
+new_key_type! {
+    pub struct WindowId;
+}
+
+#[derive(Debug)]
+pub struct Window {
+    pub buffer: BufferId,
+    /// The cursor.
+    pub dot: PosId,
+    /// The first character shown (the original's `wi_bow`, "beginning of
+    /// window"). Always kept at the start of a line.
+    pub top: PosId,
+    /// Rows of text, not counting the mode line.
+    pub height: usize,
+}

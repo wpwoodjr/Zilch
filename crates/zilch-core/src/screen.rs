@@ -1,0 +1,286 @@
+//! The rendered screen (plan section 3.8).
+//!
+//! A [`Frame`] is rows of styled spans plus a cursor. Each span has an explicit
+//! starting column, and every non-ASCII character gets its own span, so a front
+//! end can position the cursor before each one rather than trusting the
+//! terminal's idea of character widths.
+
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
+
+/// What a piece of the screen is, not what colour it is. Front ends choose
+/// the look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Style {
+    Text,
+    /// A control character or other character shown as an escape (`^X`,
+    /// `\177`, `<U+0085>`).
+    Escape,
+    /// The `$` marking a truncated line.
+    Truncated,
+    ModeLine,
+    Message,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Span {
+    pub col: u16,
+    pub text: String,
+    pub style: Style,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Row {
+    pub spans: Vec<Span>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Frame {
+    pub width: u16,
+    pub height: u16,
+    pub rows: Vec<Row>,
+    /// (column, row)
+    pub cursor: (u16, u16),
+}
+
+impl Frame {
+    /// The frame as plain text, one line per row, trailing spaces removed.
+    /// Wide characters are followed by nothing in their second column.
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        for row in &self.rows {
+            let mut line = String::new();
+            let mut col = 0usize;
+            for span in &row.spans {
+                while col < span.col as usize {
+                    line.push(' ');
+                    col += 1;
+                }
+                line.push_str(&span.text);
+                col += span.text.width();
+            }
+            out.push_str(line.trim_end());
+            out.push('\n');
+        }
+        out
+    }
+}
+
+/// One screen column.
+#[derive(Clone, Debug)]
+enum Cell {
+    Glyph(String, Style),
+    /// The second column of a wide character.
+    Continuation,
+}
+
+/// Lays out one line of text in `width` columns, as the original's
+/// `sc_fill_window` did: tabs every 8 columns, control characters as `^X`,
+/// DEL as `\177`, and a `$` in the last column when the line doesn't fit.
+pub struct LineLayout {
+    cells: Vec<Cell>,
+    width: usize,
+    full: bool,
+    /// Column of the cursor, if it was on this line.
+    pub cursor: Option<usize>,
+}
+
+impl LineLayout {
+    pub fn new(width: usize) -> Self {
+        LineLayout {
+            cells: Vec::with_capacity(width),
+            width,
+            full: false,
+            cursor: None,
+        }
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.full
+    }
+
+    pub fn col(&self) -> usize {
+        self.cells.len()
+    }
+
+    /// Marks the cursor at the current column (clamped to the last column).
+    pub fn mark_cursor(&mut self) {
+        if self.cursor.is_none() {
+            self.cursor = Some(self.cells.len().min(self.width.saturating_sub(1)));
+        }
+    }
+
+    fn push_cell(&mut self, text: &str, style: Style, w: usize) {
+        if self.full {
+            return;
+        }
+        if self.cells.len() + w > self.width {
+            // A wide character that doesn't fit: pad instead.
+            while self.cells.len() < self.width {
+                self.cells.push(Cell::Glyph(" ".into(), Style::Text));
+            }
+        } else {
+            self.cells.push(Cell::Glyph(text.into(), style));
+            for _ in 1..w {
+                self.cells.push(Cell::Continuation);
+            }
+        }
+        if self.cells.len() >= self.width {
+            self.full = true;
+        }
+    }
+
+    fn push_ascii(&mut self, s: &str, style: Style) {
+        for c in s.chars() {
+            let mut b = [0u8; 4];
+            self.push_cell(c.encode_utf8(&mut b), style, 1);
+        }
+    }
+
+    /// Adds one grapheme cluster.
+    pub fn push_grapheme(&mut self, g: &str) {
+        let mut chars = g.chars();
+        let first = chars.next().unwrap_or(' ');
+        let single = chars.next().is_none();
+        match first {
+            '\t' if single => {
+                let next = (self.col() / 8 + 1) * 8;
+                while self.col() < next.min(self.width) && !self.full {
+                    self.push_cell(" ", Style::Text, 1);
+                }
+            }
+            '\x7f' => self.push_ascii("\\177", Style::Escape),
+            c if (c as u32) < 0x20 => {
+                self.push_ascii(&format!("^{}", char::from(c as u8 + 0x40)), Style::Escape)
+            }
+            c if needs_escape(c) => {
+                self.push_ascii(&format!("<U+{:04X}>", c as u32), Style::Escape)
+            }
+            _ => {
+                let w = g.width();
+                if w == 0 {
+                    self.push_ascii(&format!("<U+{:04X}>", first as u32), Style::Escape);
+                } else {
+                    self.push_cell(g, Style::Text, w);
+                }
+            }
+        }
+    }
+
+    /// Finishes the row: a `$` in the last column if the line filled it.
+    pub fn into_row(mut self) -> Row {
+        if self.full && self.width > 0 {
+            let last = self.width - 1;
+            if matches!(self.cells[last], Cell::Continuation) && last > 0 {
+                self.cells[last - 1] = Cell::Glyph(" ".into(), Style::Text);
+            }
+            self.cells[last] = Cell::Glyph("$".into(), Style::Truncated);
+        }
+        cells_to_row(&self.cells)
+    }
+}
+
+/// Characters never sent to the terminal as themselves: C1 controls (some
+/// terminals treat U+009B as the start of a control sequence) and invisible
+/// formatting characters such as bidi overrides.
+fn needs_escape(c: char) -> bool {
+    matches!(c as u32,
+        0x80..=0x9F
+        | 0x200B..=0x200F
+        | 0x2028..=0x202E
+        | 0x2060..=0x2064
+        | 0x2066..=0x2069
+        | 0xFEFF
+        | 0xFFF9..=0xFFFB)
+}
+
+fn cells_to_row(cells: &[Cell]) -> Row {
+    let mut spans: Vec<Span> = Vec::new();
+    for (col, cell) in cells.iter().enumerate() {
+        let Cell::Glyph(text, style) = cell else {
+            continue;
+        };
+        let ascii = text.is_ascii();
+        match spans.last_mut() {
+            Some(last)
+                if ascii
+                    && last.style == *style
+                    && last.text.is_ascii()
+                    && last.col as usize + last.text.len() == col =>
+            {
+                last.text.push_str(text);
+            }
+            _ => spans.push(Span {
+                col: col as u16,
+                text: text.clone(),
+                style: *style,
+            }),
+        }
+    }
+    Row { spans }
+}
+
+/// A full-width row in one style, such as a mode line or message line.
+pub fn plain_row(text: &str, width: usize, style: Style, pad: bool) -> Row {
+    let mut cells = Vec::new();
+    for g in text.graphemes(true) {
+        let w = g.width().max(1);
+        if cells.len() + w > width {
+            break;
+        }
+        let shown = if g.chars().any(|c| (c as u32) < 0x20 || needs_escape(c)) {
+            "?"
+        } else {
+            g
+        };
+        cells.push(Cell::Glyph(shown.into(), style));
+        for _ in 1..w {
+            cells.push(Cell::Continuation);
+        }
+    }
+    if pad {
+        while cells.len() < width {
+            cells.push(Cell::Glyph(" ".into(), style));
+        }
+    }
+    cells_to_row(&cells)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layout(s: &str, width: usize) -> String {
+        let mut l = LineLayout::new(width);
+        for g in s.graphemes(true) {
+            l.push_grapheme(g);
+        }
+        Frame {
+            rows: vec![l.into_row()],
+            ..Frame::default()
+        }
+        .to_text()
+        .trim_end_matches('\n')
+        .to_string()
+    }
+
+    #[test]
+    fn tabs_controls_and_truncation() {
+        assert_eq!(layout("a\tb", 20), "a       b");
+        assert_eq!(layout("x\x01\x7f", 20), "x^A\\177");
+        assert_eq!(layout("abcdefghij", 10), "abcdefghi$");
+        assert_eq!(layout("abcdefghi", 10), "abcdefghi");
+        assert_eq!(layout("\u{85}", 20), "<U+0085>");
+    }
+
+    #[test]
+    fn wide_characters() {
+        assert_eq!(layout("\u{4E2D}\u{6587}", 20), "\u{4E2D}\u{6587}");
+        // A wide character crossing the edge is replaced by padding, then `$`.
+        assert_eq!(layout("abc\u{4E2D}", 4), "abc$");
+        let mut l = LineLayout::new(10);
+        l.push_grapheme("\u{4E2D}");
+        let row = l.into_row();
+        assert_eq!(row.spans.len(), 1);
+    }
+}

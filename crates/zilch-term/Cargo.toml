@@ -1,0 +1,18 @@
+[package]
+name = "zilch-term"
+description = "Terminal front end for the Zilch screen editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "zilch"
+path = "src/main.rs"
+
+[dependencies]
+zilch-core = { path = "../zilch-core" }
+crossterm = "0.29"
+
+[lints]
+workspace = true

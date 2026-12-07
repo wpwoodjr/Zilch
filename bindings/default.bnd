@@ -1,0 +1,25 @@
+  # Zilch default bindings.
+  #
+  # The syntax is the original's (see KEY1.BND on the window-last branch and
+  # architecture-plan.md section 3.6). Commands are built in; this file only
+  # binds keys to them. It grows as commands are implemented, and will end up
+  # as the original standard set with the deviations in section 8 of the plan.
+
+%mode					control
+repeat_count				0-9
+redraw					r
+exit					^M		# Carriage return
+write_current_buffer			^T
+goto_beginning_of_file			t
+goto_last_lines_of_file			e
+previous_character			h
+next_character				l
+previous_line				k
+next_line				j
+scroll_one_line_down			^K
+scroll_one_line_up			^J
+previous_half_screen			g
+next_half_screen			b
+previous_screen				y
+next_screen				n
+ends_of_line				m

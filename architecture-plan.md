@@ -1,6 +1,6 @@
 # Zilch redevelopment: architecture and implementation plan
 
-Status: **draft for review**. The original Ratfor on the `window-last` branch is the authority on behaviour; see `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
+Status: **M0 done**; M1 next. The original Ratfor on the `window-last` branch is the authority on behaviour; see `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
 
 ## 1. Goals and decisions so far
 
@@ -76,7 +76,7 @@ editor.next_wakeup()              // -> when to call handle_tick next, if at all
 
 | Module | Responsibility | Original |
 |---|---|---|
-| `text` | Rope storage (`ropey` 1.6 behind a `CharIdx` newtype), line lookup, grapheme and display-width helpers | `TEXT`, gap buffer |
+| `text` | Rope storage (`ropey` 1.6; the only module that touches it), line lookup, grapheme and display-width helpers | `TEXT`, gap buffer |
 | `encoding` | Detect, decode and encode: UTF-8 (with BOM preserved), Windows-1252, Latin-1; line endings | — |
 | `buffer` | Name, path, text, encoding, line-ending style, positions (marks and window cursors), language mode, indent, case flag, undo history, save point | `BUFFER` |
 | `edit` | **The single choke point for every change**: `Buffer::apply(change)` updates text, all positions, the undo log, modified state, and (later) highlighting and LSP | — |
@@ -103,7 +103,7 @@ editor.next_wakeup()              // -> when to call handle_tick next, if at all
 
 ### 3.4 Text, Unicode and encodings
 
-- **Storage:** each buffer's text is a rope: `ropey` 1.6 (stable, character-indexed), built with `default-features = false, features = ["simd"]` so that **only LF ends a line**. (Its default also counts lone `\r`, form feed and U+0085 as line breaks, which would break the mixed-line-ending rule below. `ropey` 2 is in beta and byte-indexed; the `CharIdx` newtype keeps a later move possible.)
+- **Storage:** each buffer's text is a rope: `ropey` 1.6 (stable, character-indexed), built with `default-features = false, features = ["simd"]` so that **only LF ends a line**. (Its default also counts lone `\r`, form feed and U+0085 as line breaks, which would break the mixed-line-ending rule below. `ropey` 2 is in beta and byte-indexed; keeping `ropey` inside the `text` module keeps a later move possible.)
 - **Positions** are character indices, as in the original (dot, marks, top of window). They're converted only at boundaries: tree-sitter counts bytes, and language servers count UTF-16 units by default.
 - **Characters are what users see:** cursor movement steps over whole grapheme clusters (accents, emoji, flags), using `unicode-segmentation`'s `GraphemeCursor` over the rope's chunks. A position left inside a cluster by an edit is snapped to the cluster's start when used. **Columns** use display width per cluster (`unicode-width`; CJK = 2, combining marks = 0), with tabs and control characters handled first.
 - **Files** are detected on read:
@@ -162,7 +162,7 @@ Bindings must mean the same thing in every front end, so front ends convert keys
 
 All access to the outside world is a **request** that the front end carries out and answers later with a response event. The terminal front end answers at once; the web front end answers when the browser's promise resolves.
 
-- **Files:** read; write; wildcard expansion; metadata. All saving goes through one routine, so checkpoints and versioning plug in there. Write requests carry a cheap copy of the rope, so a front end can write large files on a background thread without stalling typing.
+- **Files:** read; write; wildcard expansion; metadata. All saving goes through one routine, so checkpoints and versioning plug in there. Write requests carry the encoded bytes for now. Later they can carry a cheap copy of the rope instead, so a front end can encode and write large files on a background thread without stalling typing.
 - **Safe saving:**
   - Normally write a temporary file in the same folder, then rename it over the original, keeping its permissions.
   - Follow symlinks and write to the real file, so the link survives.
@@ -233,7 +233,7 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 - **Scripted behaviour tests:** start with given text, feed a key sequence, check the resulting text, cursor and rendered frame (snapshot tests). Each command's tests cite the Ratfor routine they reproduce.
 - **Property tests** for encoding round-trips and undo/redo (random edits, then undo everything, must give back the original).
 - **Request/response tests:** a fake front end that answers requests immediately, later, or with errors.
-- **CI** (GitHub Actions): `fmt`, `clippy` and tests on Linux, macOS and Windows; the behaviour tests are also **run** under WebAssembly (`wasm-bindgen-test` on Node), not just built.
+- **CI** (GitHub Actions): `fmt`, `clippy` and tests on Linux, macOS and Windows; the core is also built for the browser target (`wasm32-unknown-unknown`), and all its tests are **run** as WebAssembly (`wasm32-wasip1` under `wasmtime`), not just built.
 
 ## 7. Risks and performance targets
 
