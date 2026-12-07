@@ -6,16 +6,17 @@
   # as the original standard set (KEY1, KEY2, PROMPT, CHANGE, CALC and the
   # VT keys from WOOD/VT.BND) with the deviations in section 8 of the plan.
   #
-  # Still to come with insert mode (M1): ` and Esc to enter and leave insert
-  # and overstrike modes; the arrows, Home, End, Page Up, Page Down and
-  # Delete in those modes; Insert (the VT Insert Here key) to enter insert
-  # mode and switch between insert and overstrike. With search and word
-  # deletion (M1-M2): F1-F4 as the VT keyboard's PF1-PF4.
+  # <NonASCII> stands for any character beyond ASCII without a binding of its
+  # own, so typing works for all of Unicode.
+  #
+  # Still to come (M2): F1-F4 as the VT keyboard's PF1-PF4.
 
 %mode					control
 repeat_count				0-9
 redraw					r
 exit					^M		# Carriage return
+write_all_modified_files_and_exit	^Q		# The original's ^Z
+write_all_modified_files		wa
 write_current_buffer			^T
 goto_beginning_of_file			t
 goto_last_lines_of_file			e
@@ -23,31 +24,125 @@ previous_character			h
 next_character				l
 previous_line				k
 next_line				j
+previous_line_and_hug_column		i
+next_line_and_hug_column		u
 scroll_one_line_down			^K
 scroll_one_line_up			^J
 previous_half_screen			g
 next_half_screen			b
 previous_screen				y
 next_screen				n
+previous_word				o
+next_word				p
 ends_of_line				m
 beginning_of_window			wt
+delete_and_enter_insert_mode		\177		# Rubout
+delete_white_space			^F
+enter_insert_mode			^[		# Escape
+enter_insert_mode			`
+macro_x					\40		# Space
+	^[\40						# Enter insert, space
+enter_overstrike_mode			~
+undo					^Z
+redo					^Y
+redo					<C-S-z>
 
   # Arrow and page keys, as in the original's VT bindings (WOOD/VT.BND).
   # Page Up and Page Down are the VT keyboard's Prev Screen and Next Screen:
   # top of window, then a screen back or forward, so each press moves a
-  # whole screen.
+  # whole screen. Insert is Insert Here; Delete is Remove, which deletes the
+  # next character and enters insert mode. Home and End are new: the VT
+  # keyboard had neither.
 previous_line				<Up>
 next_line				<Down>
 previous_character			<Left>
 next_character				<Right>
-macro_x					<PageUp>	# Prev Screen (WTY)
-	wty
-macro_x					<PageDown>	# Next Screen (WTN)
-	wtn
-
-  # New: the VT keyboard had no Home or End keys.
+page_up					<PageUp>
+page_down				<PageDown>
 beginning_of_line			<Home>
 end_of_line				<End>
+enter_insert_mode			<Insert>
+delete_next_character_and_enter_insert_mode	<Delete>
 
-  # Delete is the VT keyboard's Remove key.
+%mode					insert
+in_self_insert				\40-~
+in_self_insert				<NonASCII>
+in_newline				^M		# Carriage return
+kill_to_beginning_of_line		^U
+in_delete_previous_character		\177		# Rubout
+in_delete_white_space			^F
+in_previous_character			^H
+in_next_character			^L
+in_previous_line			^K
+in_next_line				^J
+in_previous_word			^T
+in_next_word				^P
+tab_to_indent				^I		# Tab
+exit_insert_mode			^[		# Escape
+exit_insert_mode			`
+exit_insert_mode_without_popping_mappings	^Q		# The original's ^Z
+get_mapping				\\		# \` types a backtick
+undo					^Z
+redo					^Y
+redo					<C-S-z>
+in_previous_line			<Up>
+in_next_line				<Down>
+in_previous_character			<Left>
+in_next_character			<Right>
+page_up					<PageUp>
+page_down				<PageDown>
+beginning_of_line			<Home>
+end_of_line				<End>
 delete_next_character			<Delete>
+macro_x					<Insert>	# Insert Here
+	^[~						# switch to overstrike
+
+%mode					overstrike
+overstrike				\40-~
+overstrike				<NonASCII>
+overstrike				\\\0-\177
+overstrike				\\<NonASCII>
+newline					^M		# Carriage return
+overstrike_tab				^I		# Tab
+delete_previous_character		\177		# Rubout
+next_character				^L
+previous_character			^H
+next_line_and_hug_column		^J
+previous_line_and_hug_column		^K
+exit_overstrike_mode			^[		# Escape
+exit_overstrike_mode			`
+exit_overstrike_mode			^Q		# The original's ^Z
+undo					^Z
+redo					^Y
+redo					<C-S-z>
+previous_line_and_hug_column		<Up>
+next_line_and_hug_column		<Down>
+previous_character			<Left>
+next_character				<Right>
+page_up					<PageUp>
+page_down				<PageDown>
+beginning_of_line			<Home>
+end_of_line				<End>
+delete_next_character			<Delete>
+macro_x					<Insert>	# Insert Here
+	^[^[						# switch to insert
+
+%mode					prompt
+pr_self_insert				\1-\177
+pr_self_insert				<NonASCII>
+exit_prompt_mode			^M
+pr_kill_to_beginning_of_line		^U
+pr_delete_previous_character		\177		# Rubout
+pr_previous_line			^B
+pr_previous_character			^D
+pr_next_character			^F
+pr_end_of_line				^E
+pr_beginning_of_line			^H
+pr_abort				^G
+pr_special_character			\\
+pr_previous_line			<Up>
+pr_next_line				<Down>
+pr_previous_character			<Left>
+pr_next_character			<Right>
+pr_beginning_of_line			<Home>
+pr_end_of_line				<End>

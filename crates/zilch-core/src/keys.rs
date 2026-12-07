@@ -30,6 +30,10 @@ pub enum Named {
     Delete,
     BackTab,
     F(u8),
+    /// Not a real key: in bindings, `<NonASCII>` stands for any character
+    /// beyond ASCII that has no binding of its own, so self-inserting
+    /// commands can take all of Unicode.
+    NonAscii,
 }
 
 pub const ESC: Key = Key::Char('\x1b');
@@ -72,6 +76,7 @@ impl Key {
             "insert" => Named::Insert,
             "delete" => Named::Delete,
             "backtab" => Named::BackTab,
+            "nonascii" => Named::NonAscii,
             _ => {
                 if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
                     return (1..=24).contains(&n).then_some(Key::Named(Named::F(n)));
@@ -98,6 +103,7 @@ impl fmt::Display for Key {
             Key::Char(' ') => write!(f, "\\40"),
             Key::Char(c) => write!(f, "{c}"),
             Key::Named(Named::F(n)) => write!(f, "<F{n}>"),
+            Key::Named(Named::NonAscii) => write!(f, "<NonASCII>"),
             Key::Named(n) => write!(f, "<{n:?}>"),
             Key::CtrlShift(c) => write!(f, "<C-S-{c}>"),
         }

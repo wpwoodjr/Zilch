@@ -1,6 +1,6 @@
 # Zilch redevelopment: architecture and implementation plan
 
-Status: **M0 done**; M1 next. The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
+Status: **M1 done**; M2 next. The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
 
 ## 1. Goals and decisions so far
 
@@ -19,7 +19,7 @@ Status: **M0 done**; M1 next. The original on the `window-last` branch is the au
 | Checkpoints | Next to the file, named **`.~FILENAME`** (`notes.txt` → `.~notes.txt`). **Timer-based**: a buffer changed since its last checkpoint is checkpointed once the interval (default 30 s) has passed, at the next short pause in typing. Also written in emergencies (crash, hang-up, termination). Deleted after a successful save; read back with `--recover`. `!` checkpoints now; `n!` sets the interval in seconds. |
 | Hang-up / terminal loss | **Write checkpoints and save the session**, then exit, as the release notes describe (`WOOD/ZREL.DOC` item 6). (The code in `KEY1.BND:38` also wrote every modified file under its real name.) |
 | Cross-lines | **On by default** (deleting and word movement cross line boundaries); `--no-cross-lines` turns it off |
-| Insert-mode screen behaviour | **Kept as in the original** for now: while inserting, the rest of the line is hidden or pushed to a new line, and Return opens blank lines (`INSERT.RAT:9-101`). Neither undo nor checkpoints may ever see the hidden text as removed. |
+| Insert-mode screen behaviour | **Kept as in the original** for now: while inserting, the rest of the line is shown on the row below, starting at the cursor's column, so a blank row opens under the cursor (`INSERT.RAT:9-48`, the behaviour on terminals that could insert lines). The original did this by changing the text; here only the screen changes, so undo, saving and checkpoints never see it. |
 | Kill and Save buffers | **As in the original** for now: each kill replaces `kill`, each `s`/`^E` replaces `Save` (section 3.10). Accumulating kills is on the later-review list. |
 | `^C`, `^X`, `^V` | **Terminal:** original meanings kept (`^C` interrupt, `^V` exdent, `^X` unused); an optional `cua.bnd` binds `^C`/`^X`/`^V` to copy/cut/paste (`s`/`^E`/`^A`), with interrupt on `^G`. **Web:** `^C`/`^X`/`^V` by default, as browsers expect. |
 | System clipboard | `s` and `^E` also copy to the system clipboard; pasting from the system clipboard inserts at the cursor (section 3.10) |
@@ -155,6 +155,7 @@ Bindings must mean the same thing in every front end, so front ends convert keys
 - **Tabs** stop every 8 columns.
 - **Scrolling:** `j k u i ^J ^K` scroll one line when the cursor would leave the window (`EDFUNC.RAT:51-127`); `g b y n t e` place the text explicitly (`EDFUNC.RAT:129-291`); any other jump off screen recentres the window, placing the cursor line `(height-1)/2` rows from the top (`SCREEN.RAT:128-137`). Scroll adjustment happens at the end of each event.
 - **Insert-mode display** as in the original (section 1).
+- **Prompts** use the message line, with the cursor on it.
 - A `Frame` is rows of styled spans plus a cursor position.
 - **Styles describe meaning, not colour:** "mode line", "message", "keyword", "comment" and so on. Each front end maps them to what its display supports (16, 256 or 24-bit colour in a terminal; CSS on the web), so themes live in the front ends.
 - **Mouse** (later): a click arrives as a row and column, and the core, which knows the layout, maps it to a text position.
@@ -263,14 +264,16 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 | `^Z` in prompt, change and calc modes | Calc exits on `^Z`, `` ` `` and Esc (`CALC.BND:60,68,69`) | To be settled per mode in M1/M4: `^Q` replaces `^Z` wherever it meant "exit" |
 | `n!` | Checkpoint every *n* commands | Checkpoint every *n* seconds |
 | Hang-up | Checkpoint, save the session, and write all modified files | Checkpoint and save the session |
-| Undo within insert mode | — | One step per line typed |
+| Undo within insert mode | — | One step per line typed; leaving insert mode doesn't end the step, the next control-mode command does |
 | `s`, `^E` | Copy or cut to `Save` | Also copy to the system clipboard |
 | Non-printing characters | `^X` or `\ooo` | `^X`, `\177`, or `<U+XXXX>` for anything else unsafe to display |
 | Mode line | Buffer name | Buffer name, encoding, modified flag |
 | `x#` | VMS-only | Dropped |
 | Home, End | (not on VT keyboards) | Start and end of line |
 | PF1-PF4 | VT keys | F1-F4 |
-| Insert Here, Remove | VT keys | Insert, Delete. In control mode Delete stays in control mode (the original's Remove macro also entered insert mode) |
+| Insert Here, Remove | VT keys | Insert, Delete (as the originals: in control mode Delete deletes the next character and enters insert mode) |
+| Page keys in insert mode | Prev Screen and Next Screen left insert mode | Page Up and Page Down stay in insert mode, as the arrows do |
+| Characters beyond ASCII | 8-bit only | Typed as text in every mode that types text; bindings files name them all as `<NonASCII>` |
 | Numeric keypad, F11-F13, Help key | VT keys | Not carried over |
 
 `^Q` keeps the original's consistent "get out now" meaning across modes, just on a new key. (Old terminals used `^Q` for flow control; raw mode turns that off. In a browser, Firefox on Linux and Windows quits on Ctrl-Q, so `web.bnd` may need a different key.)
@@ -280,8 +283,8 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 | # | Scope |
 |---|---|
 | **M0** | Workspace and CI (including WebAssembly test runs); core skeleton with the event/request loop and input queue; canonical keys; bindings loader (without macros) and `default.bnd`; the scripted key-sequence and frame-snapshot test harness; terminal front end shows a file with scrolling; encoding detection and round-trip; safe save (`^T`) and exit |
-| **M1** | Control-mode movement (`h j k l`, `u i` hugging the column, `p o` words, `m t e`, `n y b g`, `^J ^K`, `r`); arrow, Home, End, page, Insert and Delete keys in every mode; insert mode (Esc and `` ` ``, Return, Rubout, `^H ^L ^J ^K ^T ^P ^F ^I ^U`, `^Q`) with the original's insert-mode display; repeat counts and per-command count rules; errors stopping repeats; **undo/redo**; prompts with editing keys and recall (`^B ^D ^F ^E ^H ^U ^G`, Rubout, `\` quoting); exit with the save prompts |
-| **M2** | Marks and regions (`, . < > s ^D ^E ^A ^P`); `kill` and `Save` (`^U`/`^R`, insert `^R`/`^A`); system clipboard; saved location (`= * ^`); search (`/ \`, and F1/F2 to search again) and query replace (`c`); indentation (`^I ^B ^V`, insert-mode `^E ^W ^D`); overstrike (with Tab, `^H ^L ^J ^K`); macros (`[ ]`, `^]`, space, user-definable keys, `^@`), interrupt; delete previous and next word (F3, F4); case commands; timer checkpoints for single buffers |
+| **M1** | Control-mode movement (`h j k l`, `u i` hugging the column, `p o` words, `m t e`, `n y b g`, `^J ^K`, `r`); arrow, Home, End, page, Insert and Delete keys in every mode; insert mode (Esc and `` ` ``, Return, Rubout, `^H ^L ^J ^K ^T ^P ^F ^I ^U`, `^Q`, `\` for a literal character) with the original's insert-mode display; overstrike (`~`, Tab, Rubout, `^H ^L ^J ^K`); Space, Rubout and `^F` entering insert mode; repeat counts and per-command count rules; errors stopping repeats; **undo/redo**; prompts with editing keys and recall (`^B ^D ^F ^E ^H ^U ^G`, Rubout, `\` quoting); exit with the save prompts; `wa` and `^Q` |
+| **M2** | Marks and regions (`, . < > s ^D ^E ^A ^P`); `kill` and `Save` (`^U`/`^R`, insert `^R`/`^A`); system clipboard; saved location (`= * ^`); search (`/ \`, and F1/F2 to search again) and query replace (`c`); indentation (`^I ^B ^V`, insert-mode `^E ^W ^D`); macros (`[ ]`, `^]`, space, user-definable keys, `^@`), interrupt; delete previous and next word (F3, F4); case commands; timer checkpoints for single buffers |
 | **M3** | Multiple files and buffers, windows (`w` commands), buffer list, help (`?`), `--recover`, start-up file layout (spaces and commas), `< >` and `^F` |
 | **M4** | Pages (`+ - #`), sessions (save/restore, restore on start-up); language modes and templates (C, Fortran, Pascal, Ratfor, text: indentation and procedure navigation `f v`); macro files (`xr xw xg`), initialisation file; shell commands; calculator; window status (`%`) |
 | **M5+** | Syntax highlighting, file versioning, LSP, mouse, web front end; possibly hypertext and sub-buffers |
@@ -291,7 +294,7 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 Decisions taken "for now", and ideas deliberately deferred:
 
 1. **Kill buffer accumulation.** Each kill currently replaces `kill`, so `5^U` or repeated `^U` keeps only the last line. Alternatives: a count keeps all its lines; or consecutive kills add up (as in Emacs and nano), with any other command starting afresh.
-2. **Insert-mode screen behaviour** (hiding the rest of the line, Return opening blank lines): kept for now; revisit once the editor is in daily use.
+2. **Insert-mode screen behaviour** (the rest of the line shown on the row below while inserting): kept for now; revisit once the editor is in daily use.
 3. **More 8-bit encodings** (CP437, DEC MCS), if a file needs them.
 4. An EDT-style bindings set.
 5. **Own Unix input decoder**, if Esc problems appear (section 4).

@@ -13,7 +13,7 @@ target/release/zilch FILE
 cargo test
 ```
 
-Milestone M0 so far: view a file, move and scroll (`j k h l n y b g t e m wt ^J ^K`, the arrows, Home, End, Page Up and Page Down, digits for a repeat count), paste, write it back with `^T`, and exit with Return. `zilch --help` lists the keys.
+Milestone M1 so far: move around a file (`j k h l u i p o n y b g t e m wt ^J ^K`, the arrows, Home, End, Page Up and Page Down, digits for a repeat count); type in insert mode (Esc or `` ` ``) and overstrike mode (`~`); undo with `^Z` and redo with `^Y`; paste; write with `^T` or `wa`; and exit with Return, which asks before discarding changes, or `^Q`, which writes everything first. `zilch --help` lists the keys.
 
 If you use tmux, set `set -sg escape-time 10` so Esc isn't delayed.
 

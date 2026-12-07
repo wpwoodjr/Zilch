@@ -1,0 +1,227 @@
+//! Undo and redo (plan section 3.5).
+//!
+//! Each buffer keeps a log of edit groups. A group is one command (with its
+//! repeat count), one macro run, or one line typed in insert mode. Groups
+//! record the edits themselves rather than snapshots of the text, plus the
+//! cursor before and after.
+
+/// One recorded change, with the text needed to reverse it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Edit {
+    Insert { at: usize, text: String },
+    Delete { at: usize, text: String },
+}
+
+impl Edit {
+    /// The edit that undoes this one.
+    pub fn inverse(&self) -> Edit {
+        match self {
+            Edit::Insert { at, text } => Edit::Delete {
+                at: *at,
+                text: text.clone(),
+            },
+            Edit::Delete { at, text } => Edit::Insert {
+                at: *at,
+                text: text.clone(),
+            },
+        }
+    }
+
+    /// Adds `next` to this edit when the two are one run of typing or of
+    /// deleting, so a typed line is a single edit rather than one per key.
+    fn merge(&mut self, next: &Edit) -> bool {
+        match (self, next) {
+            (Edit::Insert { at, text }, Edit::Insert { at: a2, text: t2 })
+                if *a2 == *at + text.chars().count() =>
+            {
+                text.push_str(t2);
+                true
+            }
+            // Deleting backwards (Rubout).
+            (Edit::Delete { at, text }, Edit::Delete { at: a2, text: t2 })
+                if *a2 + t2.chars().count() == *at =>
+            {
+                text.insert_str(0, t2);
+                *at = *a2;
+                true
+            }
+            // Deleting forwards (Delete).
+            (Edit::Delete { at, text }, Edit::Delete { at: a2, text: t2 }) if *a2 == *at => {
+                text.push_str(t2);
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Group {
+    id: u64,
+    pub edits: Vec<Edit>,
+    /// The cursor before the first edit and after the last.
+    pub before: usize,
+    pub after: usize,
+}
+
+#[derive(Debug)]
+pub struct UndoLog {
+    done: Vec<Group>,
+    undone: Vec<Group>,
+    /// Whether the last group in `done` still accepts edits.
+    open: bool,
+    next_id: u64,
+    /// The id of the last group in `done` when the file was last read or
+    /// written (0 for none); `None` once that state can't be reached again.
+    saved: Option<u64>,
+}
+
+impl Default for UndoLog {
+    fn default() -> Self {
+        UndoLog {
+            done: Vec::new(),
+            undone: Vec::new(),
+            open: false,
+            next_id: 1,
+            saved: Some(0),
+        }
+    }
+}
+
+impl UndoLog {
+    /// Records an edit in the open group, opening one if needed. `cursor` is
+    /// where the cursor was when the command began.
+    pub fn record(&mut self, edit: Edit, cursor: usize) {
+        if !self.undone.is_empty() {
+            if self
+                .saved
+                .is_some_and(|s| self.undone.iter().any(|g| g.id == s))
+            {
+                self.saved = None;
+            }
+            self.undone.clear();
+        }
+        if !self.open {
+            self.done.push(Group {
+                id: self.next_id,
+                edits: Vec::new(),
+                before: cursor,
+                after: cursor,
+            });
+            self.next_id += 1;
+            self.open = true;
+        }
+        let group = self.done.last_mut().expect("open group");
+        group.after = match &edit {
+            Edit::Insert { at, text } => at + text.chars().count(),
+            Edit::Delete { at, .. } => *at,
+        };
+        if let Some(last) = group.edits.last_mut()
+            && last.merge(&edit)
+        {
+            return;
+        }
+        group.edits.push(edit);
+    }
+
+    /// Closes the open group. `cursor`, if given, is where the cursor ended.
+    pub fn seal(&mut self, cursor: Option<usize>) {
+        if self.open {
+            self.open = false;
+            if let (Some(c), Some(g)) = (cursor, self.done.last_mut()) {
+                g.after = c;
+            }
+        }
+    }
+
+    /// Takes the last group for undoing.
+    pub fn undo(&mut self) -> Option<Group> {
+        self.open = false;
+        let g = self.done.pop()?;
+        self.undone.push(g.clone());
+        Some(g)
+    }
+
+    /// Takes the last undone group for redoing.
+    pub fn redo(&mut self) -> Option<Group> {
+        self.open = false;
+        let g = self.undone.pop()?;
+        self.done.push(g.clone());
+        Some(g)
+    }
+
+    fn top(&self) -> u64 {
+        self.done.last().map_or(0, |g| g.id)
+    }
+
+    /// Marks the current state as the one on disk, closing the open group so
+    /// later typing counts as a change. Returns a token for [`Self::saved_at`]
+    /// (a write finishes later).
+    pub fn mark_save_point(&mut self) -> u64 {
+        self.open = false;
+        self.top()
+    }
+
+    /// The write that started at `token` has finished.
+    pub fn saved_at(&mut self, token: u64) {
+        self.saved = Some(token);
+    }
+
+    pub fn is_modified(&self) -> bool {
+        self.saved != Some(self.top())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ins(at: usize, t: &str) -> Edit {
+        Edit::Insert { at, text: t.into() }
+    }
+
+    #[test]
+    fn typing_merges_into_one_edit() {
+        let mut u = UndoLog::default();
+        u.record(ins(0, "a"), 0);
+        u.record(ins(1, "b"), 0);
+        u.record(
+            Edit::Delete {
+                at: 1,
+                text: "b".into(),
+            },
+            0,
+        );
+        u.seal(None);
+        let g = u.undo().unwrap();
+        assert_eq!(g.edits.len(), 2);
+        assert_eq!(g.edits[0], ins(0, "ab"));
+        assert!(u.undo().is_none());
+    }
+
+    #[test]
+    fn save_point() {
+        let mut u = UndoLog::default();
+        assert!(!u.is_modified());
+        u.record(ins(0, "a"), 0);
+        assert!(u.is_modified());
+        let t = u.mark_save_point();
+        u.saved_at(t);
+        assert!(!u.is_modified());
+        // Typing after the save is a change, even though no command ended.
+        u.record(ins(1, "b"), 0);
+        assert!(u.is_modified());
+        u.undo();
+        assert!(!u.is_modified());
+        u.undo();
+        assert!(u.is_modified());
+        u.redo();
+        assert!(!u.is_modified());
+        // A new edit discards the redo history, and with it the save point.
+        u.undo();
+        u.record(ins(0, "x"), 0);
+        assert!(u.is_modified());
+        u.undo();
+        assert!(u.is_modified());
+    }
+}

@@ -17,12 +17,19 @@ use zilch_core::{Editor, Frame, IoError, IoErrorKind, Request, Response, Row, St
 
 const USAGE: &str = "usage: zilch [--bindings FILE] [--no-cross-lines] [FILE]
 
-Keys (control mode): j k or Down Up next/previous line, h l or Right Left
-character, n y screen (Page Down/Up always move a whole screen), b g half
-screen, t e start/end of file, m ends of line, Home End start/end of line,
-wt top of window, ^J ^K scroll, Delete delete the next character,
-digits repeat count, ^T write the file,
-r redraw, Return exit.";
+Control mode:
+  j k (Down Up) line, u i line keeping the column, h l (Left Right)
+  character, p o word, m ends of line, Home End, t e start/end of file,
+  n y screen, Page Down/Up, b g half screen, ^J ^K scroll, wt top of window.
+  Digits give a repeat count. r redraw.
+  Esc or ` insert mode; Space and Rubout also enter it; ~ overstrike mode;
+  Insert enters insert mode; Delete deletes and enters insert mode.
+  ^Z undo, ^Y redo. ^T write the file, wa write all modified files.
+  Return exit (asks before discarding changes); ^Q write everything and exit.
+Insert mode: type text; Esc or ` back to control mode, \\` types a backtick.
+  ^H ^L ^K ^J and the arrows move, ^T ^P words, ^U kills to the start of the
+  line, ^F deletes spaces, Insert switches to overstrike.
+Prompts: ^D ^F ^H ^E move, ^U Rubout delete, ^B recalls, ^G aborts.";
 
 struct Options {
     files: Vec<String>,

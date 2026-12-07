@@ -2,6 +2,7 @@
 
 use crate::encoding::FileFormat;
 use crate::text::Text;
+use crate::undo::{Edit, UndoLog};
 use slotmap::{SlotMap, new_key_type};
 
 new_key_type! {
@@ -36,9 +37,11 @@ pub struct Buffer {
     pub path: Option<String>,
     pub text: Text,
     pub format: FileFormat,
-    pub modified: bool,
     pub load_state: LoadState,
     positions: SlotMap<PosId, usize>,
+    pub undo: UndoLog,
+    /// The column to indent to, counting from 0 (the original's `bu_indent`).
+    pub indent: usize,
 }
 
 impl Buffer {
@@ -48,9 +51,10 @@ impl Buffer {
             path,
             text: Text::default(),
             format: FileFormat::default(),
-            modified: false,
             load_state: LoadState::Ready,
             positions: SlotMap::with_key(),
+            undo: UndoLog::default(),
+            indent: 0,
         }
     }
 
@@ -82,27 +86,75 @@ impl Buffer {
         }
     }
 
+    /// Whether the text differs from the file (or, for a buffer with no file,
+    /// from empty). Undoing back to the saved state makes it unmodified.
+    pub fn is_modified(&self) -> bool {
+        self.undo.is_modified()
+    }
+
     /// Replaces the whole text, as when a file is read. Every position moves
-    /// to the start; the buffer becomes unmodified.
+    /// to the start; the undo history is cleared and the buffer becomes
+    /// unmodified.
     pub fn set_text(&mut self, text: &str, format: FileFormat) {
         self.text = Text::new(text);
         self.format = format;
-        self.modified = false;
+        self.undo = UndoLog::default();
         for p in self.positions.values_mut() {
             *p = 0;
         }
     }
 
     /// The single choke point for every change to the text: updates the text,
-    /// every position, and the modified state.
-    pub fn apply(&mut self, change: &Change) {
+    /// every position, and the undo log. `cursor` is where the cursor was
+    /// when the command began, for undo to return to.
+    pub fn apply(&mut self, change: &Change, cursor: usize) {
+        if let Some(edit) = self.edit_for(change) {
+            self.apply_edit(&edit);
+            self.undo.record(edit, cursor);
+        }
+    }
+
+    /// Undoes the last group of edits; returns where the cursor goes.
+    pub fn undo(&mut self) -> Option<usize> {
+        let group = self.undo.undo()?;
+        for e in group.edits.iter().rev() {
+            self.apply_edit(&e.inverse());
+        }
+        Some(group.before.min(self.len()))
+    }
+
+    /// Redoes the last undone group; returns where the cursor goes.
+    pub fn redo(&mut self) -> Option<usize> {
+        let group = self.undo.redo()?;
+        for e in &group.edits {
+            self.apply_edit(e);
+        }
+        Some(group.after.min(self.len()))
+    }
+
+    /// The edit a change makes, with the text it removes; `None` if it
+    /// changes nothing.
+    fn edit_for(&self, change: &Change) -> Option<Edit> {
         match *change {
-            Change::Insert { at, ref text } => {
-                let at = at.min(self.len());
+            Change::Insert { at, ref text } => (!text.is_empty()).then(|| Edit::Insert {
+                at: at.min(self.len()),
+                text: text.clone(),
+            }),
+            Change::Delete { start, end } => {
+                let end = end.min(self.len());
+                let start = start.min(end);
+                (start < end).then(|| Edit::Delete {
+                    at: start,
+                    text: self.text.slice_string(start..end),
+                })
+            }
+        }
+    }
+
+    fn apply_edit(&mut self, edit: &Edit) {
+        match *edit {
+            Edit::Insert { at, ref text } => {
                 let n = text.chars().count();
-                if n == 0 {
-                    return;
-                }
                 self.text.insert(at, text);
                 // Positions at the insertion point stay before the new text.
                 for p in self.positions.values_mut() {
@@ -111,12 +163,11 @@ impl Buffer {
                     }
                 }
             }
-            Change::Delete { start, end } => {
-                let end = end.min(self.len());
-                let start = start.min(end);
-                if start == end {
-                    return;
-                }
+            Edit::Delete {
+                at: start,
+                ref text,
+            } => {
+                let end = start + text.chars().count();
                 self.text.remove(start..end);
                 for p in self.positions.values_mut() {
                     if *p >= end {
@@ -127,7 +178,6 @@ impl Buffer {
                 }
             }
         }
-        self.modified = true;
     }
 }
 
@@ -142,16 +192,87 @@ mod tests {
         let before = b.new_position(2);
         let at = b.new_position(5);
         let after = b.new_position(8);
-        b.apply(&Change::Insert {
-            at: 5,
-            text: ",".into(),
-        });
+        b.apply(
+            &Change::Insert {
+                at: 5,
+                text: ",".into(),
+            },
+            0,
+        );
         assert_eq!(b.text.to_string(), "hello, world");
         assert_eq!((b.pos(before), b.pos(at), b.pos(after)), (2, 5, 9));
-        assert!(b.modified);
+        assert!(b.is_modified());
 
-        b.apply(&Change::Delete { start: 1, end: 7 });
+        b.apply(&Change::Delete { start: 1, end: 7 }, 0);
         assert_eq!(b.text.to_string(), "hworld");
         assert_eq!((b.pos(before), b.pos(at), b.pos(after)), (1, 1, 3));
+    }
+
+    #[test]
+    fn undo_and_redo_restore_text_and_positions() {
+        let mut b = Buffer::new("t", None);
+        b.set_text("hello world", FileFormat::default());
+        let mark = b.new_position(8);
+        b.apply(&Change::Delete { start: 0, end: 6 }, 3);
+        b.apply(
+            &Change::Insert {
+                at: 0,
+                text: "big ".into(),
+            },
+            3,
+        );
+        b.undo.seal(Some(4));
+        assert_eq!(b.text.to_string(), "big world");
+        assert_eq!(b.undo(), Some(3));
+        assert_eq!(b.text.to_string(), "hello world");
+        assert!(!b.is_modified());
+        assert_eq!(b.redo(), Some(4));
+        assert_eq!(b.text.to_string(), "big world");
+        assert_eq!(b.pos(mark), 6);
+    }
+
+    /// Random edits in random groups; undoing everything gives back the
+    /// original, and redoing everything gives back the result.
+    #[test]
+    fn undo_everything_after_random_edits() {
+        let mut seed = 12345u64;
+        let mut rand = |n: usize| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((seed >> 33) as usize) % n.max(1)
+        };
+        for _ in 0..50 {
+            let original = "one\ntwo é\nthree\n";
+            let mut b = Buffer::new("t", None);
+            b.set_text(original, FileFormat::default());
+            for _ in 0..1 + rand(30) {
+                let len = b.len();
+                if rand(3) == 0 && len > 0 {
+                    let start = rand(len);
+                    let end = start + 1 + rand((len - start).min(4));
+                    b.apply(&Change::Delete { start, end }, start);
+                } else {
+                    let text = ["x", "yz", "\n", "é"][rand(4)];
+                    b.apply(
+                        &Change::Insert {
+                            at: rand(len + 1),
+                            text: text.into(),
+                        },
+                        0,
+                    );
+                }
+                if rand(4) == 0 {
+                    b.undo.seal(None);
+                }
+            }
+            b.undo.seal(None);
+            let result = b.text.to_string();
+            while b.undo().is_some() {}
+            assert_eq!(b.text.to_string(), original);
+            assert!(!b.is_modified());
+            while b.redo().is_some() {}
+            assert_eq!(b.text.to_string(), result);
+        }
     }
 }

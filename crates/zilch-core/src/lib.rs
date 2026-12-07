@@ -5,14 +5,18 @@
 
 pub mod bindings;
 pub mod buffer;
+pub mod column;
 pub mod commands;
 pub mod editor;
 pub mod encoding;
 pub mod keys;
+pub mod prompt;
 pub mod requests;
 pub mod screen;
 pub mod text;
+pub mod undo;
 pub mod window;
+pub mod word;
 
 pub use editor::Editor;
 pub use keys::{Key, Named};

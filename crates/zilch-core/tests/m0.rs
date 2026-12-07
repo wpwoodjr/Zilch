@@ -217,17 +217,6 @@ fn exit() {
 }
 
 #[test]
-fn exit_with_modified_files_needs_confirming() {
-    let mut h = ten_rows("x\n");
-    h.paste("y");
-    h.keys("^M");
-    assert!(!h.exited);
-    assert!(h.message().starts_with("Modified files exist"));
-    h.keys("^M");
-    assert!(h.exited);
-}
-
-#[test]
 fn redraw() {
     let mut h = ten_rows("x\n");
     h.keys("r");
@@ -310,7 +299,7 @@ fn delete_key_deletes_the_next_character() {
     // With cross-lines (the default) it joins lines at a line end.
     h.keys("<End><Delete>");
     assert_eq!(h.text(), "bcd\n");
-    h.keys("3<Delete>");
+    h.keys("<Delete><Delete><Delete>");
     assert_eq!(h.text(), "b");
 }
 

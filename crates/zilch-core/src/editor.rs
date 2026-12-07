@@ -2,11 +2,13 @@
 
 use crate::bindings::{Action, Bindings, Lookup, Mode};
 use crate::buffer::{Buffer, BufferId, Change, LoadState};
+use crate::column;
 use crate::commands::{self, CommandError, CommandResult, CountRule};
 use crate::encoding;
-use crate::keys::Key;
+use crate::keys::{Key, Named};
+use crate::prompt::{Prompt, Purpose, Recall, is_yes};
 use crate::requests::{IoError, IoErrorKind, Request, RequestId, Response};
-use crate::screen::{Frame, LineLayout, Row, Style, plain_row};
+use crate::screen::{Frame, LineLayout, Row, Style, columns, plain_row};
 use crate::text::Text;
 use crate::window::{Window, WindowId};
 use slotmap::SlotMap;
@@ -20,8 +22,16 @@ pub const DEFAULT_BINDINGS: &str = include_str!("../../../bindings/default.bnd")
 /// queue, which waits while a request is outstanding.
 #[derive(Clone, Debug)]
 enum Input {
-    Key(Key),
+    Key(Key, Origin),
     Paste(String),
+}
+
+/// Where a key came from. A typed key in control mode starts a new undo
+/// group; keys from a macro don't, so a macro run undoes in one step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+    Typed,
+    Macro,
 }
 
 /// What to do when a request's response arrives. Holds only IDs, which are
@@ -29,7 +39,36 @@ enum Input {
 #[derive(Clone, Debug)]
 enum Pending {
     Load(BufferId),
-    Save { buffer: BufferId, revision: u64 },
+    Save {
+        buffer: BufferId,
+        /// The undo state being written, for marking the save point.
+        token: u64,
+        then: Then,
+    },
+}
+
+/// What to do after a successful write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Then {
+    Nothing,
+    /// Carry on exiting: check the other modified files.
+    ExitCheckOthers,
+    /// Write the next modified file, then exit if `exit`.
+    WriteAll {
+        exit: bool,
+    },
+}
+
+/// A command that reads the next key itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReadNext {
+    /// Insert-mode `\`: insert the next character as it is (the original's
+    /// `mp_get_mapping` with no template for it). Rubout cancels.
+    InsertLiteral,
+    /// Prompt `\`: the next character as it is, `@` for NUL, or an octal
+    /// code.
+    PromptQuote,
+    PromptOctal(u32),
 }
 
 pub struct Editor {
@@ -45,16 +84,25 @@ pub struct Editor {
     prefix: Vec<Key>,
     /// Repeat count being typed.
     count: Option<usize>,
+    /// Whether the first key of `prefix` was typed.
+    prefix_typed: bool,
+    /// The last key of the command being run (the original's
+    /// `pu_last_key_struck`), for self-inserting commands.
+    last_key: Key,
+    read_next: Option<ReadNext>,
+    prompt: Option<Prompt>,
+    recall: Recall,
+    /// The column `u` and `i` keep to while they're repeated (the original's
+    /// `hugcol`); `usize::MAX` for the end of the line.
+    hug: Option<usize>,
+    /// Where the cursor was when the current undo group began.
+    group_start: Option<(BufferId, usize)>,
     message: String,
     requests: Vec<Request>,
     pending: HashMap<RequestId, Pending>,
     next_request: u64,
-    /// Buffer revisions, for telling whether a buffer changed during a save.
-    revisions: HashMap<BufferId, u64>,
     width: u16,
     height: u16,
-    /// Set by `exit` when modified buffers exist: a second `exit` confirms.
-    exit_armed: bool,
     /// Deleting and word movement cross line boundaries (`/CRoss_lines`).
     cross_lines: bool,
     exiting: bool,
@@ -84,14 +132,19 @@ impl Editor {
             input: VecDeque::new(),
             prefix: Vec::new(),
             count: None,
+            prefix_typed: false,
+            last_key: Key::Char('\0'),
+            read_next: None,
+            prompt: None,
+            recall: Recall::default(),
+            hug: None,
+            group_start: None,
             message: String::new(),
             requests: Vec::new(),
             pending: HashMap::new(),
             next_request: 1,
-            revisions: HashMap::new(),
             width,
             height,
-            exit_armed: false,
             cross_lines: true,
             exiting: false,
         };
@@ -124,6 +177,9 @@ impl Editor {
         if paths.len() > 1 {
             self.message = "Only one file at a time for now; opened the first.".into();
         }
+        // Prompt recall starts with the file names (the original's
+        // `pr_add_to_recall`).
+        self.recall.add(&paths.join(" "));
         let name = path
             .rsplit(['/', '\\'])
             .next()
@@ -138,7 +194,7 @@ impl Editor {
         let w = &mut self.windows[self.current];
         (w.buffer, w.dot, w.top) = (id, dot, top);
         // Drop the empty start-up buffer.
-        if self.buffers[old].is_empty() && !self.buffers[old].modified && old != id {
+        if self.buffers[old].is_empty() && !self.buffers[old].is_modified() && old != id {
             self.buffers.remove(old);
         }
         let rid = self.new_request_id();
@@ -152,7 +208,7 @@ impl Editor {
     // ---- Events ------------------------------------------------------------
 
     pub fn handle_key(&mut self, key: Key) {
-        self.input.push_back(Input::Key(key));
+        self.input.push_back(Input::Key(key, Origin::Typed));
         self.process_input();
     }
 
@@ -224,19 +280,39 @@ impl Editor {
                 break;
             };
             match input {
-                Input::Key(k) => self.dispatch(k),
+                Input::Key(k, origin) => self.dispatch(k, origin),
                 Input::Paste(text) => self.paste(&text),
             }
         }
         self.adjust_windows();
     }
 
-    fn dispatch(&mut self, key: Key) {
+    fn dispatch(&mut self, key: Key, origin: Origin) {
+        if let Some(r) = self.read_next.take() {
+            self.read_next_key(r, key, origin);
+            return;
+        }
+        if self.prefix.is_empty() {
+            self.prefix_typed = origin == Origin::Typed;
+        }
         self.prefix.push(key);
         let action = match self.bindings.lookup(self.mode, &self.prefix) {
             Lookup::Prefix => return,
-            Lookup::Unbound => None,
             Lookup::Found(a) => Some(a.clone()),
+            Lookup::Unbound => match self.prefix.last() {
+                // A character beyond ASCII with no binding of its own uses the
+                // binding for <NonASCII>, such as self-insert.
+                Some(&Key::Char(c)) if !c.is_ascii() && !c.is_control() => {
+                    let mut keys = self.prefix.clone();
+                    keys.pop();
+                    keys.push(Key::Named(Named::NonAscii));
+                    match self.bindings.lookup(self.mode, &keys) {
+                        Lookup::Found(a) => Some(a.clone()),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            },
         };
         let keys = std::mem::take(&mut self.prefix);
         let Some(action) = action else {
@@ -248,17 +324,29 @@ impl Editor {
             && let Some(Key::Char(c)) = keys.last()
             && let Some(d) = c.to_digit(10)
         {
-            self.count = Some(
-                self.count
-                    .unwrap_or(0)
-                    .saturating_mul(10)
-                    .saturating_add(d as usize),
-            );
+            let n = self
+                .count
+                .unwrap_or(0)
+                .saturating_mul(10)
+                .saturating_add(d as usize);
+            self.count = Some(n);
+            self.message = format!("Repeat count: {n}");
             return;
         }
+        // Each command typed in control mode is one undo group. In insert
+        // and overstrike modes a group is a line (see `in_newline`).
+        if self.prefix_typed && matches!(self.mode, Mode::Control | Mode::User(_)) {
+            self.seal_groups();
+        }
+        self.last_key = key;
         let count = self.count.take();
         self.message.clear();
         let result = self.run_action(&action, count);
+        if let Action::Command(name) = &action
+            && !KEEPS_HUG_COLUMN.contains(&name.as_str())
+        {
+            self.hug = None;
+        }
         if let Err(e) = result {
             self.fail(e);
         }
@@ -270,9 +358,6 @@ impl Editor {
                 let Some(cmd) = commands::find(name) else {
                     return Err(CommandError::bell());
                 };
-                if name != "exit" {
-                    self.exit_armed = false;
-                }
                 match cmd.count {
                     CountRule::Repeat => {
                         for _ in 0..count.unwrap_or(1) {
@@ -287,7 +372,7 @@ impl Editor {
                 let keys = self.bindings.macros.get(n).cloned().unwrap_or_default();
                 for _ in 0..count.unwrap_or(1) {
                     for &k in keys.iter().rev() {
-                        self.input.push_front(Input::Key(k));
+                        self.input.push_front(Input::Key(k, Origin::Macro));
                     }
                 }
                 Ok(())
@@ -295,6 +380,37 @@ impl Editor {
             Action::UserMode(_) | Action::Udk(_) | Action::UdkReplace(_) => {
                 Err(CommandError::msg("Not implemented yet."))
             }
+        }
+    }
+
+    fn read_next_key(&mut self, r: ReadNext, key: Key, origin: Origin) {
+        let result = match (r, key) {
+            (ReadNext::InsertLiteral, Key::Char('\x7f')) => Ok(()),
+            (ReadNext::InsertLiteral, Key::Char(c)) => {
+                self.insert_text(&c.to_string());
+                Ok(())
+            }
+            (ReadNext::PromptQuote, Key::Char('@')) => self.prompt_insert('\0'),
+            (ReadNext::PromptQuote, Key::Char(c)) if c.is_digit(8) => {
+                self.read_next = Some(ReadNext::PromptOctal(c.to_digit(8).unwrap_or(0)));
+                Ok(())
+            }
+            (ReadNext::PromptQuote, Key::Char(c)) => self.prompt_insert(c),
+            (ReadNext::PromptOctal(n), Key::Char(c)) if c.is_digit(8) => {
+                let n = (n * 8 + c.to_digit(8).unwrap_or(0)).min(0x10FFFF);
+                self.read_next = Some(ReadNext::PromptOctal(n));
+                Ok(())
+            }
+            (ReadNext::PromptOctal(n), _) => {
+                let r = self.prompt_insert(char::from_u32(n).unwrap_or('\u{FFFD}'));
+                // The key that ended the number is a command of its own.
+                self.dispatch(key, origin);
+                r
+            }
+            _ => Err(CommandError::bell()),
+        };
+        if let Err(e) = result {
+            self.fail(e);
         }
     }
 
@@ -307,22 +423,23 @@ impl Editor {
         self.request(Request::Bell);
         self.count = None;
         self.prefix.clear();
+        self.read_next = None;
         self.input.clear();
     }
 
-    /// Deletes `start..end` in the current buffer.
-    pub(crate) fn delete(&mut self, start: usize, end: usize) {
-        self.apply(Change::Delete { start, end });
-    }
-
+    /// Pasted text goes into the prompt when one is showing, and otherwise
+    /// into the buffer at the cursor.
     fn paste(&mut self, text: &str) {
-        let at = self.dot();
-        let n = text.chars().count();
-        self.apply(Change::Insert {
-            at,
-            text: text.to_string(),
-        });
-        self.set_dot(at + n);
+        if let Some(p) = &mut self.prompt {
+            for c in text.chars().filter(|&c| c != '\n') {
+                p.insert(c);
+            }
+            return;
+        }
+        if self.mode == Mode::Control {
+            self.seal_groups();
+        }
+        self.insert_text(text);
     }
 
     // ---- Requests and responses -------------------------------------------
@@ -367,25 +484,33 @@ impl Editor {
             (
                 Pending::Save {
                     buffer: b,
-                    revision,
+                    token,
+                    then,
                 },
                 Outcome::Written(result),
             ) => {
-                let current_revision = self.revisions.get(&b).copied().unwrap_or(0);
                 let Some(buffer) = self.buffers.get_mut(b) else {
                     return;
                 };
                 let path = buffer.path.clone().unwrap_or_default();
                 match result {
                     Ok(()) => {
-                        if revision == current_revision {
-                            buffer.modified = false;
-                        }
+                        buffer.undo.saved_at(token);
                         self.message = format!("Wrote {path}");
+                        let next = match then {
+                            Then::Nothing => Ok(()),
+                            Then::ExitCheckOthers => self.exit_check_others(),
+                            Then::WriteAll { exit } => self.write_next_modified(exit),
+                        };
+                        if let Err(e) = next {
+                            self.fail(e);
+                        }
                     }
                     Err(e) => {
-                        self.message = format!("Can't write {path}: {}", e.message);
-                        self.request(Request::Bell);
+                        self.fail(CommandError::msg(format!(
+                            "Can't write {path}: {}",
+                            e.message
+                        )));
                     }
                 }
             }
@@ -396,8 +521,11 @@ impl Editor {
     // ---- File commands -----------------------------------------------------
 
     pub(crate) fn write_current_buffer(&mut self) -> CommandResult {
-        let b = self.windows[self.current].buffer;
-        let buffer = &self.buffers[b];
+        self.write_buffer(self.buffer_id(), Then::Nothing)
+    }
+
+    fn write_buffer(&mut self, b: BufferId, then: Then) -> CommandResult {
+        let buffer = &mut self.buffers[b];
         let Some(path) = buffer.path.clone() else {
             return Err(CommandError::msg("This buffer has no file name."));
         };
@@ -412,33 +540,145 @@ impl Editor {
         }
         let bytes = encoding::encode(buffer.text.chunks(), buffer.format)
             .map_err(|u| CommandError::msg(format!("Can't write {path}: {u}")))?;
+        let token = buffer.undo.mark_save_point();
         let id = self.new_request_id();
         self.requests.push(Request::WriteFile { id, path, bytes });
-        let revision = self.revisions.get(&b).copied().unwrap_or(0);
         self.pending.insert(
             id,
             Pending::Save {
                 buffer: b,
-                revision,
+                token,
+                then,
             },
         );
         Ok(())
     }
 
-    /// Exits. Until the save prompts arrive (milestone M1), a modified buffer
-    /// makes the first `exit` only warn.
-    pub(crate) fn exit_command(&mut self) -> CommandResult {
-        let modified = self.buffers.values().any(|b| b.modified);
-        if modified && !self.exit_armed {
-            self.exit_armed = true;
-            return Err(CommandError::msg(
-                "Modified files exist. ^T writes the current file; ^M again exits without writing.",
-            ));
+    /// Writes every modified file, one after another (`wa`, and `^Q` with
+    /// `exit`). A failed write stops it.
+    pub(crate) fn write_all_modified(&mut self, exit: bool) -> CommandResult {
+        self.write_next_modified(exit)
+    }
+
+    fn write_next_modified(&mut self, exit: bool) -> CommandResult {
+        let next = self
+            .buffers
+            .iter()
+            .find(|(_, b)| b.path.is_some() && b.is_modified())
+            .map(|(id, _)| id);
+        match next {
+            Some(b) => self.write_buffer(b, Then::WriteAll { exit }),
+            None if exit => {
+                self.finish_exit();
+                Ok(())
+            }
+            None => Ok(()),
         }
+    }
+
+    /// Exit (`^M`): offers to save the current file, then asks before
+    /// abandoning other modified files (`EDIT.RAT:187-205`). Buffers without
+    /// a file name only count when they're the current one.
+    pub(crate) fn exit_command(&mut self) -> CommandResult {
+        let b = self.buffer_id();
+        if self.buffers[b].is_modified() {
+            self.ask("Save file [y]? ", Purpose::ExitSave(b));
+            Ok(())
+        } else {
+            self.exit_check_others()
+        }
+    }
+
+    fn exit_check_others(&mut self) -> CommandResult {
+        let current = self.buffer_id();
+        let others = self
+            .buffers
+            .iter()
+            .any(|(id, b)| id != current && b.path.is_some() && b.is_modified());
+        if others {
+            self.ask("Modified files exist; exit [n]? ", Purpose::ExitConfirm);
+        } else {
+            self.finish_exit();
+        }
+        Ok(())
+    }
+
+    fn finish_exit(&mut self) {
         self.exiting = true;
         self.input.clear();
         self.request(Request::Exit);
+    }
+
+    // ---- Prompts -----------------------------------------------------------
+
+    /// Shows a prompt; the answer goes to [`Self::answered`].
+    fn ask(&mut self, label: &str, purpose: Purpose) {
+        let mode = self.mode;
+        self.prompt = Some(Prompt::new(label, purpose, mode, &self.recall));
+        self.mode = Mode::Prompt;
+    }
+
+    pub(crate) fn prompt_mut(&mut self) -> Result<&mut Prompt, CommandError> {
+        self.prompt.as_mut().ok_or_else(CommandError::bell)
+    }
+
+    pub(crate) fn prompt_insert(&mut self, c: char) -> CommandResult {
+        self.prompt_mut()?.insert(c);
         Ok(())
+    }
+
+    pub(crate) fn prompt_recall(&mut self, previous: bool) -> CommandResult {
+        let recall = &self.recall;
+        let p = self.prompt.as_mut().ok_or_else(CommandError::bell)?;
+        if previous {
+            p.recall_previous(recall);
+        } else {
+            p.recall_next(recall);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn prompt_quote(&mut self) -> CommandResult {
+        self.prompt_mut()?;
+        self.read_next = Some(ReadNext::PromptQuote);
+        Ok(())
+    }
+
+    /// Ends the prompt: with the answer (Return), or `None` if aborted (`^G`).
+    pub(crate) fn finish_prompt(&mut self, accept: bool) -> CommandResult {
+        let p = self.prompt.take().ok_or_else(CommandError::bell)?;
+        self.mode = p.return_mode;
+        let answer = p.answer();
+        if accept {
+            self.recall.add(&answer);
+            self.answered(p.purpose, Some(answer))
+        } else {
+            self.answered(p.purpose, None)?;
+            Err(CommandError::msg("Aborted."))
+        }
+    }
+
+    fn answered(&mut self, purpose: Purpose, answer: Option<String>) -> CommandResult {
+        let Some(answer) = answer else {
+            return Ok(());
+        };
+        match purpose {
+            Purpose::ExitSave(b) => {
+                if !is_yes(&answer, true) {
+                    self.exit_check_others()
+                } else if self.buffers.contains_key(b) {
+                    self.write_buffer(b, Then::ExitCheckOthers)
+                } else {
+                    Err(CommandError::bell())
+                }
+            }
+            Purpose::ExitConfirm => {
+                if is_yes(&answer, false) {
+                    self.finish_exit();
+                }
+                Ok(())
+            }
+        }
     }
 
     // ---- Helpers for commands ---------------------------------------------
@@ -483,8 +723,108 @@ impl Editor {
 
     fn apply(&mut self, change: Change) {
         let b = self.buffer_id();
-        self.buffers[b].apply(&change);
-        *self.revisions.entry(b).or_default() += 1;
+        let cursor = match self.group_start {
+            Some((gb, c)) if gb == b => c,
+            _ => self.dot(),
+        };
+        self.buffers[b].apply(&change, cursor);
+    }
+
+    /// Deletes `start..end` in the current buffer.
+    pub(crate) fn delete(&mut self, start: usize, end: usize) {
+        self.apply(Change::Delete { start, end });
+    }
+
+    /// Inserts text at the cursor and moves the cursor past it (the
+    /// original's `insert_string`).
+    pub(crate) fn insert_text(&mut self, text: &str) {
+        let at = self.dot();
+        self.apply(Change::Insert {
+            at,
+            text: text.to_string(),
+        });
+        self.set_dot(at + text.chars().count());
+    }
+
+    /// Deletes `start..end` into the `kill` buffer, replacing what was there
+    /// (the original's `delete_region_to_buffer("kill", ...)`).
+    pub(crate) fn kill(&mut self, start: usize, end: usize) {
+        let killed = self.text().slice_string(start..end);
+        self.delete(start, end);
+        let kill = match self.buffers.iter().find(|(_, b)| b.name == "kill") {
+            Some((id, _)) => id,
+            None => self.buffers.insert(Buffer::new("kill", None)),
+        };
+        self.buffers[kill].set_text(&killed, Default::default());
+    }
+
+    /// The text of a named buffer such as `kill`.
+    pub fn buffer_text(&self, name: &str) -> Option<String> {
+        self.buffers
+            .values()
+            .find(|b| b.name == name)
+            .map(|b| b.text.to_string())
+    }
+
+    /// Closes the open undo group in every buffer; the next edit starts a
+    /// new one, returning the cursor to where it is now when undone.
+    pub(crate) fn seal_groups(&mut self) {
+        let current = self.buffer_id();
+        let dot = self.dot();
+        for (id, b) in self.buffers.iter_mut() {
+            b.undo.seal((id == current).then_some(dot));
+        }
+        self.group_start = Some((current, dot));
+    }
+
+    pub(crate) fn undo(&mut self) -> CommandResult {
+        self.seal_groups();
+        let b = self.buffer_id();
+        let dot = self.buffers[b]
+            .undo()
+            .ok_or_else(|| CommandError::msg("Nothing to undo."))?;
+        self.set_dot(dot);
+        self.group_start = Some((b, dot));
+        Ok(())
+    }
+
+    pub(crate) fn redo(&mut self) -> CommandResult {
+        self.seal_groups();
+        let b = self.buffer_id();
+        let dot = self.buffers[b]
+            .redo()
+            .ok_or_else(|| CommandError::msg("Nothing to redo."))?;
+        self.set_dot(dot);
+        self.group_start = Some((b, dot));
+        Ok(())
+    }
+
+    pub(crate) fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    pub(crate) fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
+    }
+
+    pub(crate) fn last_key(&self) -> Key {
+        self.last_key
+    }
+
+    pub(crate) fn read_literal(&mut self) {
+        self.read_next = Some(ReadNext::InsertLiteral);
+    }
+
+    pub(crate) fn hug(&self) -> Option<usize> {
+        self.hug
+    }
+
+    pub(crate) fn set_hug(&mut self, col: usize) {
+        self.hug = Some(col);
+    }
+
+    pub(crate) fn indent(&self) -> usize {
+        self.buffers[self.buffer_id()].indent
     }
 
     // ---- Layout and drawing ------------------------------------------------
@@ -535,31 +875,62 @@ impl Editor {
             let dot = buffer.pos(win.dot);
             let dot_line = text.line_of(dot);
             let top_line = text.line_of(buffer.pos(win.top));
-            for i in 0..win.height {
-                let line = top_line + i;
-                let mut layout = LineLayout::new(width);
-                if line < text.line_count() && buffer.load_state != LoadState::Reading {
+            // In insert mode the rest of the cursor's line is shown on the
+            // row below, starting at the cursor's column, as the original
+            // did by inserting a line break and indentation while you typed
+            // (`INSERT.RAT:31-48`). Here only the screen changes, never the
+            // text.
+            let split = w == self.current && self.edit_mode() == Mode::Insert;
+            let mut segments = Vec::with_capacity(win.height);
+            let mut line = top_line;
+            while segments.len() < win.height {
+                if line >= text.line_count() || buffer.load_state == LoadState::Reading {
+                    segments.push(None);
+                } else if split && line == dot_line {
                     let start = text.line_start(line);
+                    segments.push(Some((start, dot, 0, true)));
+                    let indent = column::column_of(text, dot);
+                    segments.push(Some((dot, text.eol(dot), indent, false)));
+                } else {
+                    let start = text.line_start(line);
+                    segments.push(Some((start, text.eol(start), 0, line == dot_line)));
+                }
+                line += 1;
+            }
+            segments.truncate(win.height);
+            for seg in segments {
+                let mut layout = LineLayout::new(width);
+                let mut has_cursor = false;
+                if let Some((start, end, indent, with_cursor)) = seg {
+                    has_cursor = with_cursor;
+                    for _ in 0..indent.min(width) {
+                        layout.push_grapheme(" ");
+                    }
                     // Enough characters to fill the row, with room for
                     // combining marks.
-                    let s: String = text.line_chars(line, 0).take(width * 8 + 64).collect();
+                    let line = text.line_of(start);
+                    let s: String = text
+                        .line_chars(line, start - text.line_start(line))
+                        .take((end - start).min(width * 8 + 64))
+                        .collect();
                     let mut pos = start;
                     for g in s.graphemes(true) {
                         if layout.is_full() {
                             break;
                         }
                         let n = g.chars().count();
-                        if line == dot_line && dot >= pos && dot < pos + n {
+                        if with_cursor && dot >= pos && dot < pos + n {
                             layout.mark_cursor();
                         }
                         layout.push_grapheme(g);
                         pos += n;
                     }
                 }
-                if line == dot_line {
+                if has_cursor {
                     layout.mark_cursor();
                 }
                 if w == self.current
+                    && has_cursor
                     && let Some(col) = layout.cursor
                 {
                     cursor = (col as u16, rows.len() as u16);
@@ -571,7 +942,22 @@ impl Editor {
         while rows.len() + 1 < self.height as usize {
             rows.push(Row::default());
         }
-        rows.push(plain_row(&self.message, width, Style::Message, false));
+        match &self.prompt {
+            Some(p) => {
+                let before: String = p.text[..p.cursor].iter().collect();
+                let line = format!("{}{}", p.label, p.answer());
+                let mut col = 0;
+                for g in format!("{}{before}", p.label).graphemes(true) {
+                    col += columns(g, col).max(1);
+                }
+                cursor = (
+                    col.min(width.saturating_sub(1)) as u16,
+                    self.height.saturating_sub(1),
+                );
+                rows.push(plain_row(&line, width, Style::Message, false));
+            }
+            None => rows.push(plain_row(&self.message, width, Style::Message, false)),
+        }
         rows.truncate(self.height as usize);
         Frame {
             width: self.width,
@@ -581,13 +967,18 @@ impl Editor {
         }
     }
 
+    /// The mode for editing text: under a prompt, the mode it returns to.
+    fn edit_mode(&self) -> Mode {
+        self.prompt.as_ref().map_or(self.mode, |p| p.return_mode)
+    }
+
     fn mode_line(&self, buffer: &Buffer, width: usize, current: bool) -> Row {
-        let prefix = match self.mode {
+        let prefix = match self.edit_mode() {
             Mode::Insert if current => "<I> ",
             Mode::Overstrike if current => "<O> ",
             _ => "",
         };
-        let modified = if buffer.modified { " *" } else { "" };
+        let modified = if buffer.is_modified() { " *" } else { "" };
         let left = format!("{prefix}{}{modified}", buffer.name);
         let mut right = buffer.format.encoding.name().to_string();
         if buffer.format.line_ending == encoding::LineEnding::Crlf {
@@ -617,6 +1008,16 @@ impl Editor {
         self.dot()
     }
 }
+
+/// Commands that keep the column for `u` and `i` (the original resets
+/// `hugcol` after any other command, `KEY1.BND:72-76`).
+const KEEPS_HUG_COLUMN: &[&str] = &[
+    "next_line_and_hug_column",
+    "previous_line_and_hug_column",
+    "repeat_count",
+    "start_remembering",
+    "stop_remembering",
+];
 
 enum Outcome {
     Read(Result<Vec<u8>, IoError>),

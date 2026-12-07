@@ -137,7 +137,7 @@ impl LineLayout {
         }
     }
 
-    /// Adds one grapheme cluster.
+    /// Adds one grapheme cluster. Takes [`columns`] columns.
     pub fn push_grapheme(&mut self, g: &str) {
         let mut chars = g.chars();
         let first = chars.next().unwrap_or(' ');
@@ -177,6 +177,21 @@ impl LineLayout {
             self.cells[last] = Cell::Glyph("$".into(), Style::Truncated);
         }
         cells_to_row(&self.cells)
+    }
+}
+
+/// How many screen columns the grapheme `g` takes when it starts at column
+/// `col`, as [`LineLayout::push_grapheme`] shows it.
+pub fn columns(g: &str, col: usize) -> usize {
+    let mut chars = g.chars();
+    let first = chars.next().unwrap_or(' ');
+    let single = chars.next().is_none();
+    match first {
+        '\t' if single => 8 - col % 8,
+        '\x7f' => 4,
+        c if (c as u32) < 0x20 => 2,
+        c if needs_escape(c) || g.width() == 0 => format!("<U+{:04X}>", c as u32).len(),
+        _ => g.width(),
     }
 }
 

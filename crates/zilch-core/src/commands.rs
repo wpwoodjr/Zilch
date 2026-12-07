@@ -3,8 +3,12 @@
 //! Each command says how it uses a repeat count, as in the original: most
 //! simply repeat, some take the count as an argument, some ignore it.
 
+use crate::bindings::Mode;
+use crate::column::{column_of, fill, pos_at_column};
 use crate::editor::Editor;
+use crate::keys::Key;
 use crate::requests::Request;
+use crate::word::{continues, primary_class};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CommandError(pub String);
@@ -77,6 +81,119 @@ commands! {
     "end_of_line", Ignore, end_of_line_command;
     "goto_end_of_file", Ignore, goto_end_of_file;
     "delete_next_character", Repeat, delete_next_character;
+    "kill_to_beginning_of_line", Repeat, kill_to_beginning_of_line;
+
+    // Control mode (KEY1.BND).
+    "previous_line_and_hug_column", Repeat, |e| hug_move(e, false);
+    "next_line_and_hug_column", Repeat, |e| hug_move(e, true);
+    "previous_word", Repeat, previous_word;
+    "next_word", Repeat, next_word;
+    "enter_insert_mode", Ignore, enter_insert_mode;
+    "enter_overstrike_mode", Ignore, |e| {
+        e.set_mode(Mode::Overstrike);
+        Ok(())
+    };
+    "delete_and_enter_insert_mode", Repeat, delete_and_enter_insert_mode;
+    "delete_white_space", Ignore, |e| {
+        delete_white_space(e);
+        enter_insert_mode(e)
+    };
+    "write_all_modified_files", Ignore, |e| e.write_all_modified(false);
+    // The original's ^Z, now ^Q (architecture-plan.md section 8).
+    "write_all_modified_files_and_exit", Ignore, |e| e.write_all_modified(true);
+    // New.
+    "undo", Repeat, Editor::undo;
+    "redo", Repeat, Editor::redo;
+    // The VT keyboard's Prev Screen and Next Screen (WOOD/VT.BND: WTY, WTN),
+    // as commands so they work in every mode.
+    "page_up", Repeat, |e| {
+        beginning_of_window(e)?;
+        previous_screen(e)
+    };
+    "page_down", Repeat, |e| {
+        beginning_of_window(e)?;
+        next_screen(e)
+    };
+    // The VT Remove key in control mode (WOOD/VT.BND macro_7).
+    "delete_next_character_and_enter_insert_mode", Repeat, |e| {
+        delete_next_character(e)?;
+        enter_insert_mode(e)
+    };
+
+    // Insert mode (KEY1.BND, INSERT.RAT). With the rest of the line shown
+    // on the next row by the screen rather than moved in the text, the
+    // movement commands need nothing extra.
+    "in_self_insert", Repeat, self_insert;
+    "in_newline", Repeat, |e| {
+        e.insert_text("\n");
+        // Each line typed is one undo group.
+        e.seal_groups();
+        Ok(())
+    };
+    "in_delete_previous_character", Repeat, in_delete_previous_character;
+    "in_delete_white_space", Ignore, |e| {
+        delete_white_space(e);
+        Ok(())
+    };
+    "in_previous_character", Repeat, previous_character;
+    "in_next_character", Repeat, next_character;
+    "in_previous_line", Repeat, scroll_previous_line;
+    "in_next_line", Repeat, scroll_next_line;
+    "in_previous_word", Repeat, previous_word;
+    "in_next_word", Repeat, next_word;
+    "tab_to_indent", Repeat, tab_to_indent;
+    "exit_insert_mode", Ignore, |e| leave_mode(e, Mode::Insert);
+    "exit_insert_mode_without_popping_mappings", Ignore, |e| leave_mode(e, Mode::Insert);
+    "get_mapping", Ignore, |e| {
+        e.read_literal();
+        Ok(())
+    };
+
+    // Overstrike mode (KEY1.BND).
+    "overstrike", Repeat, overstrike;
+    "newline", Repeat, |e| {
+        e.insert_text("\n");
+        e.seal_groups();
+        Ok(())
+    };
+    "overstrike_tab", Repeat, overstrike_tab;
+    "delete_previous_character", Repeat, delete_previous_character;
+    "exit_overstrike_mode", Ignore, |e| leave_mode(e, Mode::Overstrike);
+
+    // Prompt mode (PROMPT.BND).
+    "pr_self_insert", Ignore, |e| match e.last_key() {
+        Key::Char(c) => e.prompt_insert(c),
+        _ => Err(CommandError::bell()),
+    };
+    "exit_prompt_mode", Ignore, |e| e.finish_prompt(true);
+    "pr_abort", Ignore, |e| e.finish_prompt(false);
+    "pr_kill_to_beginning_of_line", Ignore, |e| {
+        e.prompt_mut()?.kill_to_beginning();
+        Ok(())
+    };
+    "pr_delete_previous_character", Ignore, |e| {
+        e.prompt_mut()?.delete_previous();
+        Ok(())
+    };
+    "pr_previous_line", Ignore, |e| e.prompt_recall(true);
+    "pr_next_line", Ignore, |e| e.prompt_recall(false);
+    "pr_previous_character", Ignore, |e| {
+        e.prompt_mut()?.left();
+        Ok(())
+    };
+    "pr_next_character", Ignore, |e| {
+        e.prompt_mut()?.right();
+        Ok(())
+    };
+    "pr_beginning_of_line", Ignore, |e| {
+        e.prompt_mut()?.home();
+        Ok(())
+    };
+    "pr_end_of_line", Ignore, |e| {
+        e.prompt_mut()?.end();
+        Ok(())
+    };
+    "pr_special_character", Ignore, Editor::prompt_quote;
 }
 
 // ---- Movement, after the original's EDFUNC.RAT ----------------------------
@@ -310,5 +427,201 @@ fn ends_of_line(e: &mut Editor) -> CommandResult {
     } else {
         beginning_of_line(e);
     }
+    Ok(())
+}
+
+/// Deletes the character before the cursor; without cross-lines, not a line
+/// break (`KEY1.BND:452-456`).
+fn delete_previous_character(e: &mut Editor) -> CommandResult {
+    if e.cross_lines() || !is_bol(e) {
+        let dot = e.dot();
+        let p = e.text().prev_grapheme(dot);
+        e.delete(p, dot);
+    }
+    Ok(())
+}
+
+/// Rubout in control mode (`KEY1.BND:345-351`).
+fn delete_and_enter_insert_mode(e: &mut Editor) -> CommandResult {
+    delete_previous_character(e)?;
+    enter_insert_mode(e)
+}
+
+fn enter_insert_mode(e: &mut Editor) -> CommandResult {
+    e.set_mode(Mode::Insert);
+    Ok(())
+}
+
+/// Returns to control mode, if in `mode` (the original's `q_bi_in_mode`
+/// checks).
+fn leave_mode(e: &mut Editor, mode: Mode) -> CommandResult {
+    if e.mode() == mode {
+        e.set_mode(Mode::Control);
+    }
+    Ok(())
+}
+
+fn last_char(e: &Editor) -> Result<char, CommandError> {
+    match e.last_key() {
+        Key::Char(c) => Ok(c),
+        _ => Err(CommandError::bell()),
+    }
+}
+
+fn self_insert(e: &mut Editor) -> CommandResult {
+    let c = last_char(e)?;
+    e.insert_text(&c.to_string());
+    Ok(())
+}
+
+/// Rubout in insert mode (`INSERT.RAT:153-175`).
+fn in_delete_previous_character(e: &mut Editor) -> CommandResult {
+    let dot = e.dot();
+    if dot == 0 || (e.text().char_at(dot - 1) == Some('\n') && !e.cross_lines()) {
+        return Ok(());
+    }
+    let p = e.text().prev_grapheme(dot);
+    e.delete(p, dot);
+    Ok(())
+}
+
+/// Deletes the spaces and tabs around the cursor (`INDENT.RAT:7-35`).
+fn delete_white_space(e: &mut Editor) {
+    let t = e.text();
+    let blank = |p: usize| matches!(t.char_at(p), Some(' ' | '\t'));
+    let mut end = e.dot();
+    while blank(end) {
+        end += 1;
+    }
+    let mut start = end;
+    while start > 0 && blank(start - 1) {
+        start -= 1;
+    }
+    e.set_dot(end);
+    e.delete(start, end);
+}
+
+/// Deletes from the start of the line to the cursor, into `kill`
+/// (`EDFUNC.RAT:337-344`).
+fn kill_to_beginning_of_line(e: &mut Editor) -> CommandResult {
+    let dot = e.dot();
+    let bol = e.text().bol(dot);
+    e.kill(bol, dot);
+    Ok(())
+}
+
+/// Tab in insert mode: indents to the buffer's indent column, or inserts a
+/// tab when already past it (`KEY1.BND:406-410`).
+fn tab_to_indent(e: &mut Editor) -> CommandResult {
+    let col = column_of(e.text(), e.dot());
+    let indent = e.indent();
+    let s = if col < indent {
+        fill(col, indent)
+    } else {
+        "\t".into()
+    };
+    e.insert_text(&s);
+    Ok(())
+}
+
+/// Replaces the character under the cursor; a tab is replaced only by the
+/// character that fills its last column, and line breaks never
+/// (`KEY1.BND:428-438`).
+fn overstrike(e: &mut Editor) -> CommandResult {
+    let c = last_char(e)?;
+    let dot = e.dot();
+    let t = e.text();
+    let replace = match t.char_at(dot) {
+        None | Some('\n') => false,
+        Some('\t') => column_of(t, dot) % 8 == 7,
+        Some(_) => true,
+    };
+    if replace {
+        let next = t.next_grapheme(dot);
+        e.delete(dot, next);
+    }
+    e.insert_text(&c.to_string());
+    Ok(())
+}
+
+/// Tab in overstrike mode: replaces the text up to the next tab stop with a
+/// tab (`KEY1.BND:440-445`).
+fn overstrike_tab(e: &mut Editor) -> CommandResult {
+    let dot = e.dot();
+    let t = e.text();
+    let col = column_of(t, dot);
+    let end = pos_at_column(t, dot, col + 8 - col % 8);
+    e.delete(dot, end);
+    e.insert_text("\t");
+    Ok(())
+}
+
+/// `u` and `i`: move a line, keeping to the column the first of a run of
+/// them started in (`EDFUNC.RAT:60-104`).
+fn hug_move(e: &mut Editor, down: bool) -> CommandResult {
+    let col = e.hug().unwrap_or_else(|| {
+        let dot = e.dot();
+        match e.text().char_at(dot) {
+            None | Some('\n') => usize::MAX,
+            _ => column_of(e.text(), dot),
+        }
+    });
+    e.set_hug(col);
+    if down {
+        scroll_next_line(e)?;
+    } else {
+        scroll_previous_line(e)?;
+    }
+    let p = pos_at_column(e.text(), e.dot(), col);
+    e.set_dot(p);
+    Ok(())
+}
+
+/// Moves past the next word: over anything that isn't a word (stopping at a
+/// line end without cross-lines), then over the word (`WORD.RAT:7-17`).
+fn next_word(e: &mut Editor) -> CommandResult {
+    let t = e.text();
+    let cross = e.cross_lines();
+    let mut p = e.dot();
+    while let Some(c) = t.char_at(p) {
+        if primary_class(c) != 0 || (c == '\n' && !cross) {
+            break;
+        }
+        p += 1;
+    }
+    let class = t.char_at(p).map_or(0, primary_class);
+    while t.char_at(p).is_some_and(|c| continues(c, class)) {
+        p += 1;
+    }
+    e.set_dot(p);
+    Ok(())
+}
+
+/// Moves to the start of the previous word (`WORD.RAT:19-32`).
+fn previous_word(e: &mut Editor) -> CommandResult {
+    let t = e.text();
+    let cross = e.cross_lines();
+    let dot = e.dot();
+    if dot == 0 {
+        return Ok(());
+    }
+    // `p` is one past the character being looked at.
+    let mut p = dot;
+    while p > 0 {
+        let c = t.char_at(p - 1).unwrap_or(' ');
+        if primary_class(c) != 0 || (c == '\n' && !cross) {
+            break;
+        }
+        p -= 1;
+    }
+    let class = if p > 0 {
+        t.char_at(p - 1).map_or(0, primary_class)
+    } else {
+        0
+    };
+    while p > 0 && t.char_at(p - 1).is_some_and(|c| continues(c, class)) {
+        p -= 1;
+    }
+    e.set_dot(p);
     Ok(())
 }
