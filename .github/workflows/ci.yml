@@ -1,9 +1,22 @@
 name: CI
 
+# Every push to main runs the quick checks on Linux. macOS and Windows run
+# on pull requests, weekly, and on request (Actions tab, "Run workflow").
+# Changes to documentation alone don't run CI.
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'LICENSE-*']
   pull_request:
+    paths-ignore: ['**.md', 'LICENSE-*']
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+# A new push cancels a run still going for the same branch.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -24,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
