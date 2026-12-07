@@ -19,6 +19,25 @@ pub enum Request {
         path: String,
         bytes: Vec<u8>,
     },
+    /// Write the checkpoint for the file at `path` (plan section 1: the front
+    /// end names it, normally `.~FILENAME` beside the file). No answer.
+    WriteCheckpoint {
+        path: String,
+        bytes: Vec<u8>,
+    },
+    /// Delete the checkpoint for the file at `path`, if there is one. No
+    /// answer.
+    DeleteCheckpoint {
+        path: String,
+    },
+    /// Read the checkpoint for the file at `path`. Answer with
+    /// [`Response::FileRead`].
+    ReadCheckpoint {
+        id: RequestId,
+        path: String,
+    },
+    /// Put text on the system clipboard (plan 3.10). No answer.
+    SetClipboard(String),
     /// Clear and repaint the whole screen.
     Redraw,
     Bell,
@@ -40,6 +59,8 @@ pub enum Response {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IoErrorKind {
     NotFound,
+    /// The name is a folder.
+    IsFolder,
     Other,
 }
 

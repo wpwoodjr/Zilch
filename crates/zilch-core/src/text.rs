@@ -138,6 +138,40 @@ impl Text {
         }
     }
 
+    /// The first match of `pat` starting at or after `from`. `fold` maps
+    /// each character of the text before comparing.
+    pub fn find_forward(&self, pat: &[char], from: usize, fold: fn(char) -> char) -> Option<usize> {
+        let len = self.len();
+        if pat.is_empty() || from + pat.len() > len {
+            return None;
+        }
+        let mut it = self.rope.chars_at(from);
+        for start in from..=len - pat.len() {
+            if it.clone().zip(pat).all(|(c, &p)| fold(c) == p) {
+                return Some(start);
+            }
+            it.next();
+        }
+        None
+    }
+
+    /// The last match of `pat` starting at or before `last`.
+    pub fn find_backward(
+        &self,
+        pat: &[char],
+        last: usize,
+        fold: fn(char) -> char,
+    ) -> Option<usize> {
+        let len = self.len();
+        if pat.is_empty() || pat.len() > len {
+            return None;
+        }
+        let last = last.min(len - pat.len());
+        (0..=last)
+            .rev()
+            .find(|&s| self.rope.chars_at(s).zip(pat).all(|(c, &p)| fold(c) == p))
+    }
+
     /// The text as string chunks, in order, for writing out.
     pub fn chunks(&self) -> impl Iterator<Item = &str> {
         self.rope.chunks()

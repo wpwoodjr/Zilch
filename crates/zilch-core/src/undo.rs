@@ -167,6 +167,12 @@ impl UndoLog {
         self.saved = Some(token);
     }
 
+    /// The text no longer matches any saved state (as after recovering a
+    /// checkpoint).
+    pub fn forget_save_point(&mut self) {
+        self.saved = None;
+    }
+
     pub fn is_modified(&self) -> bool {
         self.saved != Some(self.top())
     }

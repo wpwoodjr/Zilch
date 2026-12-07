@@ -9,7 +9,8 @@
   # <NonASCII> stands for any character beyond ASCII without a binding of its
   # own, so typing works for all of Unicode.
   #
-  # Still to come (M2): F1-F4 as the VT keyboard's PF1-PF4.
+  # F1-F4 are the VT keyboard's PF1-PF4: search again backward and forward,
+  # delete the previous and next word.
 
 %mode					control
 repeat_count				0-9
@@ -46,6 +47,70 @@ enter_overstrike_mode			~
 undo					^Z
 redo					^Y
 redo					<C-S-z>
+set_mark1				<
+set_mark1				,
+set_mark2				>
+set_mark2				.
+save_text				s		# also to the system clipboard
+extract_text				^E		# also to the system clipboard
+delete_text				^D
+add_text_after_cursor			^A
+kill_through_end_of_line		^U
+add_kill_after_cursor			^R
+write_text				^P
+save_location				=
+exchange_dot_and_save_location		*
+goto_save_location			\^
+change_case				x\^
+toggle_buffer_case			w\^
+search_forward				/
+search_reverse				\\
+query_replace_string			c
+get_current_indent			^I		# Tab
+indent_line				^B
+exdent_line				^V
+start_remembering			[
+stop_remembering			]
+udk_0					xm
+udk_0					x0
+udk_1					x1
+udk_2					x2
+udk_3					x3
+udk_4					x4
+udk_5					x5
+udk_6					x6
+udk_7					x7
+udk_8					x8
+udk_9					x9
+udk_replace_1				xr1
+udk_replace_2				xr2
+udk_replace_3				xr3
+udk_replace_4				xr4
+udk_replace_5				xr5
+udk_replace_6				xr6
+udk_replace_7				xr7
+udk_replace_8				xr8
+udk_replace_9				xr9
+checkpoint_modified_files		!
+split_window				wh
+delete_window				wd
+delete_other_windows			wo
+next_window				wn
+previous_window				wp
+enlarge_window				we
+shrink_window				ws
+fill_window				wf
+equalize_windows			wq
+set_minimum_pushed_size_of_window	w\#
+visit_file				wv
+change_file				wc
+visit_buffer				wb
+change_buffer				wx
+list_buffers				wl
+read_named_file				wr
+insert_named_file			wi
+write_named_file			ww
+help					?
 
   # Arrow and page keys, as in the original's VT bindings (WOOD/VT.BND).
   # Page Up and Page Down are the VT keyboard's Prev Screen and Next Screen:
@@ -63,12 +128,22 @@ beginning_of_line			<Home>
 end_of_line				<End>
 enter_insert_mode			<Insert>
 delete_next_character_and_enter_insert_mode	<Delete>
+macro_x					<F1>		# PF1: search again backward
+	\\^M
+macro_x					<F2>		# PF2: search again forward
+	/^M
+macro_x					<F3>		# PF3: delete the previous word
+	^[<F3>
+macro_x					<F4>		# PF4: delete the next word
+	^[<F4>
 
 %mode					insert
 in_self_insert				\40-~
 in_self_insert				<NonASCII>
 in_newline				^M		# Carriage return
 kill_to_beginning_of_line		^U
+add_kill_before_cursor			^R
+add_text_before_cursor			^A
 in_delete_previous_character		\177		# Rubout
 in_delete_white_space			^F
 in_previous_character			^H
@@ -78,6 +153,10 @@ in_next_line				^J
 in_previous_word			^T
 in_next_word				^P
 tab_to_indent				^I		# Tab
+set_indent_at_current_column		^D
+in_increase_indent			^E
+in_decrease_indent			^W
+stop_remembering			^]
 exit_insert_mode			^[		# Escape
 exit_insert_mode			`
 exit_insert_mode_without_popping_mappings	^Q		# The original's ^Z
@@ -96,6 +175,12 @@ end_of_line				<End>
 delete_next_character			<Delete>
 macro_x					<Insert>	# Insert Here
 	^[~						# switch to overstrike
+macro_x					<F1>		# PF1: leave insert mode,
+	^Q\\^M						# search again backward
+macro_x					<F2>		# PF2: leave insert mode,
+	^Q/^M						# search again forward
+delete_previous_word			<F3>
+delete_next_word			<F4>
 
 %mode					overstrike
 overstrike				\40-~
@@ -126,6 +211,13 @@ end_of_line				<End>
 delete_next_character			<Delete>
 macro_x					<Insert>	# Insert Here
 	^[^[						# switch to insert
+stop_remembering			^]
+macro_x					<F1>		# PF1: leave overstrike mode,
+	^Q\\^M						# search again backward
+macro_x					<F2>		# PF2: leave overstrike mode,
+	^Q/^M						# search again forward
+delete_previous_word			<F3>
+delete_next_word			<F4>
 
 %mode					prompt
 pr_self_insert				\1-\177
@@ -139,6 +231,8 @@ pr_next_character			^F
 pr_end_of_line				^E
 pr_beginning_of_line			^H
 pr_abort				^G
+pr_add_text_before_cursor		^A
+pr_read_from_user			^@		# in a macro: the user types the rest
 pr_special_character			\\
 pr_previous_line			<Up>
 pr_next_line				<Down>
@@ -146,3 +240,13 @@ pr_previous_character			<Left>
 pr_next_character			<Right>
 pr_beginning_of_line			<Home>
 pr_end_of_line				<End>
+
+%mode					change
+sr_replace				\40		# Space
+sr_replace				y
+sr_replace_all				!
+sr_no_replace				n
+sr_replace_and_stop			.
+sr_return_here				=
+sr_scroll_one_line_down			^K
+sr_scroll_one_line_up			^J

@@ -20,4 +20,6 @@ pub struct Window {
     pub top: PosId,
     /// Rows of text, not counting the mode line.
     pub height: usize,
+    /// Other windows growing don't push this one below this size (`w#`).
+    pub min_height: usize,
 }

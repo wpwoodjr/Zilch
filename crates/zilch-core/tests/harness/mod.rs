@@ -13,9 +13,17 @@ pub struct Harness {
     pub files: HashMap<String, Vec<u8>>,
     /// Paths that exist but can't be read.
     pub unreadable: Vec<String>,
+    /// Names that are folders.
+    pub folders: Vec<String>,
     pub bells: usize,
     pub redraws: usize,
     pub exited: bool,
+    /// What the editor last put on the system clipboard.
+    pub clipboard: Option<String>,
+    /// Checkpoint files, by the path of the file they belong to.
+    pub checkpoints: HashMap<String, Vec<u8>>,
+    /// Slices of work run by `resume`.
+    pub slices: usize,
     /// When false, requests wait until `answer` is called.
     pub answer_immediately: bool,
     waiting: Vec<Request>,
@@ -28,9 +36,13 @@ impl Harness {
             editor: Editor::new(width, height),
             files: HashMap::new(),
             unreadable: Vec::new(),
+            folders: Vec::new(),
             bells: 0,
             redraws: 0,
             exited: false,
+            clipboard: None,
+            checkpoints: HashMap::new(),
+            slices: 0,
             answer_immediately: true,
             waiting: Vec::new(),
         }
@@ -60,12 +72,38 @@ impl Harness {
         for key in parse(notation) {
             self.editor.handle_key(key);
             self.service();
+            self.finish_work();
         }
+    }
+
+    /// Types one key without running the work it leaves waiting, as when a
+    /// key arrives in the middle of a long repeat.
+    pub fn key_now(&mut self, notation: &str) {
+        for key in parse(notation) {
+            self.editor.handle_key(key);
+            self.service();
+        }
+    }
+
+    /// Runs waiting work to the end, as a front end does between events.
+    pub fn finish_work(&mut self) {
+        while self.editor.is_busy() {
+            self.editor.resume();
+            self.slices += 1;
+            self.service();
+        }
+    }
+
+    /// The clock moves to `ms`.
+    pub fn tick(&mut self, ms: u64) {
+        self.editor.handle_tick(ms);
+        self.service();
     }
 
     pub fn paste(&mut self, text: &str) {
         self.editor.handle_paste(text);
         self.service();
+        self.finish_work();
     }
 
     /// Carries out the editor's requests, answering file requests now or
@@ -81,6 +119,13 @@ impl Harness {
                     Request::Bell => self.bells += 1,
                     Request::Redraw => self.redraws += 1,
                     Request::Exit => self.exited = true,
+                    Request::SetClipboard(t) => self.clipboard = Some(t),
+                    Request::WriteCheckpoint { path, bytes } => {
+                        self.checkpoints.insert(path, bytes);
+                    }
+                    Request::DeleteCheckpoint { path } => {
+                        self.checkpoints.remove(&path);
+                    }
                     r if self.answer_immediately => self.answer_one(r),
                     r => self.waiting.push(r),
                 }
@@ -99,7 +144,12 @@ impl Harness {
     fn answer_one(&mut self, r: Request) {
         let response = match r {
             Request::ReadFile { id, path } => {
-                let result = if self.unreadable.contains(&path) {
+                let result = if self.folders.contains(&path) {
+                    Err(IoError {
+                        kind: IoErrorKind::IsFolder,
+                        message: "is a folder".into(),
+                    })
+                } else if self.unreadable.contains(&path) {
                     Err(IoError {
                         kind: IoErrorKind::Other,
                         message: "permission denied".into(),
@@ -110,6 +160,13 @@ impl Harness {
                         message: "not found".into(),
                     })
                 };
+                Response::FileRead { id, result }
+            }
+            Request::ReadCheckpoint { id, path } => {
+                let result = self.checkpoints.get(&path).cloned().ok_or(IoError {
+                    kind: IoErrorKind::NotFound,
+                    message: "not found".into(),
+                });
                 Response::FileRead { id, result }
             }
             Request::WriteFile { id, path, bytes } => {
@@ -170,14 +227,20 @@ pub fn parse(s: &str) -> Vec<Key> {
                 keys.push(Key::Char(chars[i]));
                 i += 1;
             }
-            '<' => match chars[i..].iter().position(|&c| c == '>') {
-                Some(len) => {
+            // `<Name>` for a named key; otherwise `<` is typed as is.
+            '<' => {
+                let named = chars[i..].iter().position(|&c| c == '>').and_then(|len| {
                     let name: String = chars[i..i + len].iter().collect();
-                    keys.push(Key::from_name(&name).expect("known key name"));
-                    i += len + 1;
+                    Key::from_name(&name).map(|k| (k, len))
+                });
+                match named {
+                    Some((key, len)) => {
+                        keys.push(key);
+                        i += len + 1;
+                    }
+                    None => keys.push(Key::Char('<')),
                 }
-                None => keys.push(Key::Char('<')),
-            },
+            }
             c => keys.push(Key::Char(c)),
         }
     }

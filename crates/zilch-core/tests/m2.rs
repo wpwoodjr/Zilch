@@ -1,0 +1,490 @@
+//! Milestone M2 behaviour. Each test names the original routine it
+//! reproduces (on `window-last`), or says what is new.
+
+mod harness;
+use harness::Harness;
+
+/// 10 rows: 8 text rows, a mode line, and the message line.
+fn ten_rows(text: &str) -> Harness {
+    Harness::new(40, 10, text)
+}
+
+// ---- Marks, regions, kill and Save -----------------------------------------
+
+#[test]
+fn s_copies_the_region_to_save_and_the_clipboard() {
+    // MARK.RAT save_text; the clipboard is new.
+    let mut h = ten_rows("hello world\n");
+    h.keys(",p>s");
+    assert_eq!(h.message(), "Saved 5 characters.");
+    assert_eq!(h.editor.buffer_text("Save").as_deref(), Some("hello"));
+    assert_eq!(h.clipboard.as_deref(), Some("hello"));
+    assert_eq!(h.text(), "hello world\n");
+}
+
+#[test]
+fn marks_can_be_set_in_either_order() {
+    let mut h = ten_rows("hello world\n");
+    h.keys("p.t,s");
+    assert_eq!(h.message(), "Saved 5 characters.");
+    assert_eq!(h.editor.buffer_text("Save").as_deref(), Some("hello"));
+}
+
+#[test]
+fn region_commands_need_both_marks() {
+    let mut h = ten_rows("abc\n");
+    h.keys(",s");
+    assert_eq!(h.message(), "Both marks must be set!");
+    assert_eq!(h.bells, 1);
+}
+
+#[test]
+fn control_e_cuts_and_control_a_puts_it_back() {
+    // MARK.RAT extract_text, add_text_after_cursor.
+    let mut h = ten_rows("one two three\n");
+    h.keys("p<p>^E");
+    assert_eq!(h.text(), "one three\n");
+    assert_eq!(h.message(), "Extracted 4 characters.");
+    assert_eq!(h.clipboard.as_deref(), Some(" two"));
+    // The marks are cleared.
+    h.keys("s");
+    assert_eq!(h.message(), "Both marks must be set!");
+    // ^A inserts after the cursor, with the marks around it.
+    h.keys("<End>^A");
+    assert_eq!(h.text(), "one three two\n");
+    assert_eq!(h.cursor(), (9, 0));
+    h.keys("^D");
+    assert_eq!(h.text(), "one three\n");
+    assert_eq!(h.message(), "Deleted 4 characters.");
+}
+
+#[test]
+fn insert_mode_control_a_inserts_before_the_cursor() {
+    let mut h = ten_rows("ab\n");
+    h.keys(",l.s`^A^A`");
+    assert_eq!(h.text(), "aaab\n");
+    assert_eq!(h.cursor(), (3, 0));
+}
+
+#[test]
+fn control_u_kills_through_the_end_of_the_line() {
+    // EDFUNC.RAT kill_through_end_of_line, yank_kill.
+    let mut h = ten_rows("one\ntwo\nthree\n");
+    h.keys("^U");
+    assert_eq!(h.text(), "two\nthree\n");
+    assert_eq!(h.editor.buffer_text("kill").as_deref(), Some("one\n"));
+    // Each kill replaces kill.
+    h.keys("2^U");
+    assert_eq!(h.text(), "");
+    assert_eq!(h.editor.buffer_text("kill").as_deref(), Some("three\n"));
+    h.keys("^U");
+    assert_eq!(h.message(), "You're at the end of the buffer.");
+    // ^R inserts kill after the cursor in control mode...
+    h.keys("^R");
+    assert_eq!(h.text(), "three\n");
+    assert_eq!(h.cursor(), (0, 0));
+    // ...and before it in insert mode.
+    h.keys("`^R`");
+    assert_eq!(h.text(), "three\nthree\n");
+    assert_eq!(h.cursor(), (0, 1));
+}
+
+#[test]
+fn control_r_with_nothing_killed() {
+    let mut h = ten_rows("x\n");
+    h.keys("^R");
+    assert_eq!(h.message(), "Non-existent buffer: \"kill\"");
+}
+
+#[test]
+fn marks_move_with_edits() {
+    let mut h = ten_rows("abc def\n");
+    h.keys("p<p>t`XY`s");
+    assert_eq!(h.editor.buffer_text("Save").as_deref(), Some(" def"));
+}
+
+#[test]
+fn saved_location() {
+    // MARK.RAT save_location, goto_save_location,
+    // exchange_dot_and_save_location.
+    let text: String = (1..=40).map(|i| format!("line {i}\n")).collect();
+    let mut h = ten_rows(&text);
+    h.keys("jjjll=");
+    assert_eq!(h.message(), "Current location saved.");
+    h.keys("nnn^");
+    assert_eq!(h.cursor(), (2, 3));
+    assert_eq!(h.rows()[0], "line 1");
+    h.keys("nn*");
+    assert_eq!(h.cursor(), (2, 3));
+    h.keys("*");
+    assert_eq!(h.rows()[0], "line 11");
+}
+
+#[test]
+fn case_commands() {
+    // MARK.RAT case_change; BUFFER.RAT bu_switch_case.
+    let mut h = ten_rows("Hello WORLD\n");
+    h.keys(",m.x^");
+    assert_eq!(h.text(), "hello world\n");
+    h.keys("w^");
+    assert_eq!(h.message(), "Buffer is now in upper case mode.");
+    h.keys("x^");
+    assert_eq!(h.text(), "HELLO WORLD\n");
+    // The marks still bound the region.
+    h.keys("s");
+    assert_eq!(h.message(), "Saved 11 characters.");
+    // Typing is upper case too.
+    h.keys("t`ab`~cd");
+    assert_eq!(h.text(), "ABCDLLO WORLD\n");
+    h.keys("^[w^");
+    assert_eq!(h.message(), "Buffer is now in lower/upper case mode.");
+}
+
+#[test]
+fn control_p_writes_the_region_to_a_file() {
+    // MARK.RAT write_text.
+    let mut h = ten_rows("one two\n");
+    h.keys(",p.^Pout.txt^M");
+    assert_eq!(h.files["out.txt"], b"one");
+    assert_eq!(h.message(), "Wrote out.txt");
+}
+
+#[test]
+fn prompt_control_a_inserts_save() {
+    // PROMPT.BND pr_add_text_before_cursor.
+    let mut h = ten_rows("out.txt\n");
+    h.keys(",m.s^P^A^M");
+    assert_eq!(h.files["out.txt"], b"out.txt");
+}
+
+#[test]
+fn undo_restores_a_cut() {
+    let mut h = ten_rows("one two\n");
+    h.keys(",p.^E^Z");
+    assert_eq!(h.text(), "one two\n");
+}
+
+// ---- Search and query replace ----------------------------------------------
+
+#[test]
+fn search_forward_and_back() {
+    // SEARCH.RAT: case-insensitive; the cursor ends after the match.
+    let mut h = ten_rows("one Two two\nthree TWO\n");
+    h.keys("/two^M");
+    assert_eq!(h.cursor(), (7, 0));
+    h.keys("/^M");
+    assert_eq!(h.cursor(), (11, 0));
+    h.keys("/^M");
+    assert_eq!(h.cursor(), (9, 1));
+    h.keys("/^M");
+    assert_eq!(h.message(), "Can't find it!");
+    assert_eq!(h.bells, 1);
+    // Back: each search finds the one before.
+    h.keys("\\\\^M");
+    assert_eq!(h.cursor(), (11, 0));
+    h.keys("\\\\^M\\\\^M");
+    assert_eq!(h.cursor(), (7, 0));
+    h.keys("\\\\^M");
+    assert_eq!(h.message(), "Can't find it!");
+}
+
+#[test]
+fn search_with_a_count_and_no_previous_string() {
+    let mut h = ten_rows("a x a x a x\n");
+    h.keys("/^M");
+    assert_eq!(h.message(), "No previous search string!");
+    h.keys("3/x^M");
+    assert_eq!(h.cursor(), (11, 0));
+}
+
+#[test]
+fn search_is_case_insensitive_for_unicode() {
+    let mut h = ten_rows("x \u{c9}T\u{c9}\n");
+    h.keys("/\u{e9}t\u{e9}^M");
+    assert_eq!(h.cursor(), (5, 0));
+}
+
+#[test]
+fn f1_and_f2_search_again() {
+    // WOOD/VT.BND PF1 and PF2.
+    let mut h = ten_rows("ab ab ab\n");
+    h.keys("/ab^M<F2>");
+    assert_eq!(h.cursor(), (5, 0));
+    h.keys("<F1>");
+    assert_eq!(h.cursor(), (2, 0));
+    // From insert mode they leave insert mode first.
+    h.keys("`<F2>");
+    assert_eq!(h.cursor(), (5, 0));
+    assert!(h.rows()[8].starts_with("test.txt"));
+}
+
+#[test]
+fn query_replace() {
+    // CHANGE.BND query_replace_string: space or y replaces, n skips, keeping
+    // the case of the first letters; the cursor returns to where it began.
+    let mut h = ten_rows("cat Cat CAT cat cat\n");
+    h.keys("ccat^Mdog^M");
+    assert!(h.message().starts_with("' 'change"));
+    assert_eq!(h.cursor(), (3, 0));
+    h.keys(" yn.");
+    assert_eq!(h.text(), "dog Dog CAT dog cat\n");
+    assert_eq!(h.message(), "Replaced 3 occurrences.");
+    assert_eq!(h.cursor(), (0, 0));
+    assert!(h.rows()[8].starts_with("test.txt"));
+}
+
+#[test]
+fn query_replace_all_and_case() {
+    let mut h = ten_rows("cat Cat CAT\n");
+    h.keys("ccat^Mdog^M!");
+    assert_eq!(h.text(), "dog Dog DOG\n");
+    assert_eq!(h.message(), "Replaced 3 occurrences.");
+}
+
+#[test]
+fn query_replace_with_a_count_asks_nothing() {
+    let mut h = ten_rows("a a a a\n");
+    h.keys("2ca^Mb^M");
+    assert_eq!(h.text(), "b b a a\n");
+    assert_eq!(h.message(), "Replaced 2 occurrences.");
+}
+
+#[test]
+fn query_replace_other_keys_stop_and_equals_returns_here() {
+    let mut h = ten_rows("x a\ny a\nz a\n");
+    h.keys("ca^Mb^Mn=q");
+    assert_eq!(h.message(), "No replacements done.");
+    assert_eq!(h.cursor(), (3, 1));
+    assert_eq!(h.bells, 0);
+}
+
+#[test]
+fn query_replace_is_one_undo_step() {
+    let mut h = ten_rows("a a a\n");
+    h.keys("ca^Mbb^M!^Z");
+    assert_eq!(h.text(), "a a a\n");
+}
+
+// ---- Indentation -----------------------------------------------------------
+
+#[test]
+fn control_b_and_control_v_indent_lines() {
+    // INDENT.RAT do_indent: by 2 columns, tabs where they fit, then the next
+    // line.
+    let mut h = ten_rows("a\n  b\n\nc\n");
+    h.keys("^B^B");
+    assert_eq!(h.text(), "  a\n    b\n\nc\n");
+    assert_eq!(h.cursor(), (0, 2));
+    h.keys("t4^B");
+    assert_eq!(h.text(), "    a\n      b\n\n  c\n");
+    h.keys("t^B^B^B");
+    assert_eq!(h.text(), "      a\n\tb\n\n  c\n");
+    h.keys("t^V");
+    assert_eq!(h.text(), "    a\n\tb\n\n  c\n");
+}
+
+#[test]
+fn tab_in_control_mode_sets_the_indent_for_insert_mode_tab() {
+    // KEY1.BND get_current_indent, tab_to_indent.
+    let mut h = ten_rows("\t  x\ny\n");
+    h.keys("^Ij`^I");
+    assert_eq!(h.text(), "\t  x\n\t  y\n");
+    // Past the indent, Tab is a tab.
+    h.keys("^I");
+    assert_eq!(h.text(), "\t  x\n\t  \ty\n");
+}
+
+#[test]
+fn insert_mode_indent_keys() {
+    // INSERT.RAT in_increase_indent, in_decrease_indent;
+    // KEY1.BND set_indent_at_current_column.
+    let mut h = ten_rows("x\n");
+    h.keys("`^E");
+    assert_eq!(h.text(), "  x\n");
+    assert_eq!(h.cursor(), (3, 0));
+    h.keys("^E^E^E");
+    assert_eq!(h.text(), "\tx\n");
+    h.keys("^W");
+    assert_eq!(h.text(), "      x\n");
+    h.keys("^M^I");
+    assert_eq!(h.text(), "      x\n      \n");
+    h.keys("ab^D^M^Ic");
+    assert_eq!(h.text(), "      x\n      ab\n\tc\n");
+}
+
+// ---- Deleting words (F3, F4) ----------------------------------------------
+
+#[test]
+fn f3_and_f4_delete_words() {
+    // WOOD/VT.BND PF3, PF4: in control mode they also enter insert mode.
+    let mut h = ten_rows("one two three\n");
+    h.keys("p<F4>");
+    assert_eq!(h.text(), "one three\n");
+    assert!(h.rows()[8].starts_with("<I>"));
+    h.keys("<F3>");
+    assert_eq!(h.text(), " three\n");
+}
+
+// ---- Keyboard macros -------------------------------------------------------
+
+#[test]
+fn keyboard_macro_records_and_replays() {
+    // MACRO.RAT ma_begin, ma_end, ma_invoke.
+    let mut h = ten_rows("a\nb\nc\nd\n");
+    h.keys("[");
+    assert_eq!(h.message(), "Remembering...");
+    h.keys("`-`j]");
+    assert_eq!(h.message(), "Keyboard macro defined.");
+    h.keys("xm2x0");
+    assert_eq!(h.text(), "-a\n-b\n-c\n-d\n");
+}
+
+#[test]
+fn keyboard_macros_can_be_renamed() {
+    let mut h = ten_rows("abcdef\n");
+    h.keys("[l]xr3[ll]");
+    h.keys("x3");
+    assert_eq!(h.cursor(), (4, 0));
+    h.keys("xm");
+    assert_eq!(h.cursor(), (6, 0));
+}
+
+#[test]
+fn control_bracket_ends_a_macro_in_insert_mode() {
+    let mut h = ten_rows("\n");
+    h.keys("[`ab^]`xm");
+    assert_eq!(h.text(), "abab\n");
+}
+
+#[test]
+fn calling_macro_0_while_defining_it() {
+    let mut h = ten_rows("x\n");
+    h.keys("[xm");
+    assert_eq!(
+        h.message(),
+        "You can't call a keyboard macro while defining it!"
+    );
+}
+
+#[test]
+fn control_at_lets_the_user_answer_a_prompt_in_a_macro() {
+    // WOOD/NEW.DOC Feb 27, 1987: Return ends the user's part; the macro's
+    // own Return ends the prompt.
+    let mut h = ten_rows("aa bb aa bb\n");
+    h.keys("[/^@^M^M]");
+    assert_eq!(h.message(), "Keyboard macro defined.");
+    h.keys("xmbb^M");
+    assert_eq!(h.cursor(), (5, 0));
+    h.keys("xmaa^M");
+    assert_eq!(h.cursor(), (8, 0));
+}
+
+#[test]
+fn an_error_stops_a_macro() {
+    let mut h = ten_rows("a x\nb\n");
+    h.keys("[/x^M`!`]t99xm");
+    // The first run adds a second "!"; the second can't find an "x" after
+    // the cursor, which stops the other 97.
+    assert_eq!(h.text(), "a x!!\nb\n");
+    assert_eq!(h.message(), "Can't find it!");
+}
+
+// ---- Long repeats and the interrupt key ------------------------------------
+
+#[test]
+fn long_repeats_run_in_slices_and_control_c_interrupts() {
+    let text: String = (1..=10_000).map(|i| format!("line {i}\n")).collect();
+    let mut h = ten_rows(&text);
+    h.keys("5000j");
+    assert!(h.slices > 0);
+    assert_eq!(h.editor.cursor_position(), text.find("line 5001").unwrap());
+    h.keys("t");
+    h.key_now("9000j");
+    assert!(h.editor.is_busy());
+    h.key_now("^C");
+    assert!(!h.editor.is_busy());
+    assert_eq!(h.message(), "Interrupted.");
+    assert!(h.editor.cursor_position() < text.find("line 9001").unwrap());
+}
+
+// ---- Checkpoints -----------------------------------------------------------
+
+#[test]
+fn checkpoint_after_the_interval_at_a_pause() {
+    let mut h = ten_rows("abc\n");
+    h.tick(1_000);
+    h.keys("`x`");
+    assert_eq!(h.editor.next_wakeup(), Some(31_000));
+    h.tick(30_000);
+    assert!(h.checkpoints.is_empty());
+    // Typing just before it's due delays it until a pause.
+    h.tick(30_900);
+    h.keys("`y`");
+    h.tick(31_000);
+    assert!(h.checkpoints.is_empty());
+    h.tick(31_900);
+    assert_eq!(h.checkpoints["test.txt"], b"xyabc\n");
+    assert_eq!(h.editor.next_wakeup(), None);
+    // Saving deletes it.
+    h.keys("^T");
+    assert!(h.checkpoints.is_empty());
+}
+
+#[test]
+fn checkpoint_now_and_interval() {
+    // KEY1.BND checkpoint_modified_files: ! now, n! sets the interval.
+    let mut h = ten_rows("abc\n");
+    h.keys("`x`!");
+    assert_eq!(h.message(), "Checkpointed 1 file.");
+    assert_eq!(h.checkpoints["test.txt"], b"xabc\n");
+    h.keys("`z`1!");
+    assert_eq!(h.message(), "Checkpointed 1 file.");
+    assert_eq!(h.checkpoints["test.txt"], b"xzabc\n");
+    h.keys("5!");
+    assert_eq!(
+        h.message(),
+        "A checkpoint will be written 5 seconds after a change."
+    );
+    h.tick(100_000);
+    h.keys("`y`");
+    assert_eq!(h.editor.next_wakeup(), Some(105_000));
+}
+
+#[test]
+fn undoing_to_the_saved_text_deletes_the_checkpoint() {
+    let mut h = ten_rows("abc\n");
+    h.keys("`x`!^Z");
+    assert!(h.checkpoints.is_empty());
+}
+
+#[test]
+fn exiting_without_saving_deletes_the_checkpoint() {
+    let mut h = ten_rows("abc\n");
+    h.keys("`x`!^Mn^M");
+    assert!(h.exited);
+    assert!(h.checkpoints.is_empty());
+}
+
+#[test]
+fn recover_from_a_checkpoint() {
+    let mut h = Harness::empty(40, 10);
+    h.files.insert("f.txt".into(), b"old\n".to_vec());
+    h.checkpoints.insert("f.txt".into(), b"newer\n".to_vec());
+    h.editor.recover_files(&["f.txt".into()]);
+    h.service();
+    assert_eq!(h.text(), "newer\n");
+    assert_eq!(h.message(), "Recovered f.txt from its checkpoint.");
+    assert!(h.rows()[8].starts_with("f.txt *"));
+    h.keys("^T");
+    assert_eq!(h.files["f.txt"], b"newer\n");
+    assert!(h.checkpoints.is_empty());
+}
+
+#[test]
+fn recover_without_a_checkpoint_reads_the_file() {
+    let mut h = Harness::empty(40, 10);
+    h.files.insert("f.txt".into(), b"old\n".to_vec());
+    h.editor.recover_files(&["f.txt".into()]);
+    h.service();
+    assert_eq!(h.text(), "old\n");
+}

@@ -459,19 +459,21 @@ fn write_all_modified_files() {
     h.keys("`x`wa");
     assert_eq!(h.files["test.txt"], b"xabc\n");
     assert!(!h.exited);
-    assert_eq!(h.message(), "Wrote test.txt");
+    // FILEIO.RAT:152-174.
+    assert_eq!(h.message(), "Wrote 1 file.");
 }
 
 #[test]
 fn a_scratch_buffer_is_offered_for_saving_when_current() {
     // WOOD/NEW.DOC 29-Oct-1986: only the current buffer is asked about when
-    // it has no file name; saving it fails, so answer n to leave.
+    // it has no file name; saving it asks for one (EDIT.RAT:187-205).
     let mut h = Harness::empty(40, 10);
     h.keys("`x`^M^M");
     assert!(!h.exited);
-    assert_eq!(h.message(), "This buffer has no file name.");
-    h.keys("^Mn^M");
+    assert_eq!(h.rows()[9], "Write to file:");
+    h.keys("new.txt^M");
     assert!(h.exited);
+    assert_eq!(h.files["new.txt"], b"x");
 }
 
 #[test]

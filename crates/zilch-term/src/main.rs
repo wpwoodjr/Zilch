@@ -1,5 +1,6 @@
 //! `zilch`: the terminal front end (architecture-plan.md section 4).
 
+mod checkpoint;
 mod input;
 mod save;
 
@@ -15,37 +16,38 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use zilch_core::{Editor, Frame, IoError, IoErrorKind, Request, Response, Row, Style};
 
-const USAGE: &str = "usage: zilch [--bindings FILE] [--no-cross-lines] [FILE]
+const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
 
-Control mode:
-  j k (Down Up) line, u i line keeping the column, h l (Left Right)
-  character, p o word, m ends of line, Home End, t e start/end of file,
-  n y screen, Page Down/Up, b g half screen, ^J ^K scroll, wt top of window.
-  Digits give a repeat count. r redraw.
-  Esc or ` insert mode; Space and Rubout also enter it; ~ overstrike mode;
-  Insert enters insert mode; Delete deletes and enters insert mode.
-  ^Z undo, ^Y redo. ^T write the file, wa write all modified files.
-  Return exit (asks before discarding changes); ^Q write everything and exit.
-Insert mode: type text; Esc or ` back to control mode, \\` types a backtick.
-  ^H ^L ^K ^J and the arrows move, ^T ^P words, ^U kills to the start of the
-  line, ^F deletes spaces, Insert switches to overstrike.
-Prompts: ^D ^F ^H ^E move, ^U Rubout delete, ^B recalls, ^G aborts.";
+FILE,FILE,... share the screen, a window each (at least 4 lines; files that
+don't fit get buffers). Files after a space get buffers too, and will get
+pages of their own; so zilch * shows the first file and keeps the rest
+ready: wl lists them, wx shows one. Folders are skipped.
+
+Options:
+  --bindings FILE     Read key bindings from FILE.
+  --no-cross-lines    Deleting and word moves stop at line ends.
+  --recover           Open files from their checkpoints (.~FILE), left by a
+                      session that ended without saving.
+  -h, --help          Show this, and the keys (? in Zilch shows them too).
+  -V, --version       Show the version.";
 
 struct Options {
     files: Vec<String>,
     bindings: Option<String>,
     cross_lines: bool,
+    recover: bool,
 }
 
 fn parse_args() -> Result<Options, String> {
     let mut files = Vec::new();
     let mut bindings = None;
     let mut cross_lines = true;
+    let mut recover = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "-h" | "--help" => {
-                println!("{USAGE}");
+                println!("{USAGE}\n\n{}", zilch_core::HELP);
                 std::process::exit(0);
             }
             "-V" | "--version" => {
@@ -55,6 +57,7 @@ fn parse_args() -> Result<Options, String> {
             "--bindings" => bindings = Some(args.next().ok_or("--bindings needs a file")?),
             "--cross-lines" => cross_lines = true,
             "--no-cross-lines" => cross_lines = false,
+            "--recover" => recover = true,
             "--" => files.extend(args.by_ref()),
             s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option {s}")),
             _ => files.push(a),
@@ -64,6 +67,7 @@ fn parse_args() -> Result<Options, String> {
         files,
         bindings,
         cross_lines,
+        recover,
     })
 }
 
@@ -99,15 +103,48 @@ fn main() {
         }
     }
     let warnings = editor.binding_warnings().to_vec();
-    if let Err(e) = run(&mut editor, &options, &warnings) {
-        restore_terminal();
-        eprintln!("zilch: {e}");
-        std::process::exit(1);
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run(&mut editor, &options, &warnings)
+    }));
+    match outcome {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => {
+            restore_terminal();
+            eprintln!("zilch: {e}");
+            std::process::exit(1);
+        }
+        Err(_) => {
+            // The panic hook has restored the terminal and reported the
+            // panic. Save the work as checkpoints (plan section 4).
+            restore_terminal();
+            let n = emergency_checkpoints(&mut editor);
+            if n > 0 {
+                eprintln!("zilch: wrote {n} checkpoints; zilch --recover FILE opens them.");
+            }
+            std::process::exit(101);
+        }
     }
     restore_terminal();
     for w in &warnings {
         eprintln!("zilch: {w}");
     }
+}
+
+/// Writes checkpoints for every modified buffer, guarding against a second
+/// panic. Returns how many were written.
+fn emergency_checkpoints(editor: &mut Editor) -> usize {
+    let requests = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        editor.checkpoint_all();
+        editor.take_requests()
+    }))
+    .unwrap_or_default();
+    requests
+        .into_iter()
+        .filter(|r| match r {
+            Request::WriteCheckpoint { path, bytes } => checkpoint::write(path, bytes).is_ok(),
+            _ => false,
+        })
+        .count()
 }
 
 fn setup_terminal() -> io::Result<()> {
@@ -155,7 +192,26 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     let mut out = io::stdout();
     let mut screen = Screen::default();
     editor.set_cross_lines(options.cross_lines);
-    editor.open_files(&options.files);
+    let now = || start.elapsed().as_millis() as u64;
+    let (groups, folders) = file_groups(&options.files, |f| Path::new(f).is_dir());
+    editor.open_file_groups(&groups, options.recover);
+    service(editor, &mut screen, &mut out)?;
+    if folders > 0 {
+        let s = if folders == 1 { "" } else { "s" };
+        let note = format!("Skipped {folders} folder{s}.");
+        let message = match editor.message() {
+            "" => note,
+            m => format!("{m} {note}"),
+        };
+        editor.set_message(&message);
+    }
+    if !options.recover
+        && let Some(f) = groups.iter().flatten().find(|f| checkpoint::exists(f))
+    {
+        editor.set_message(&format!(
+            "{f} has a checkpoint from a session that didn't save; zilch --recover {f} opens it."
+        ));
+    }
     if !warnings.is_empty() && editor.message().is_empty() {
         editor.set_message(&format!(
             "{} problems in the bindings files; listed when Zilch exits.",
@@ -169,28 +225,90 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
         screen.draw(&mut out, &editor.render())?;
         let timeout = editor
             .next_wakeup()
-            .map(|t| Duration::from_millis(t.saturating_sub(start.elapsed().as_millis() as u64)));
+            .map(|t| Duration::from_millis(t.saturating_sub(now())));
         let ready = match timeout {
-            Some(t) => event::poll(t)?,
-            None => true,
+            Some(t) => event::poll(t),
+            None => Ok(true),
         };
-        if !ready {
-            editor.handle_tick(start.elapsed().as_millis() as u64);
-            continue;
-        }
-        match event::read()? {
-            Event::Key(k) => {
-                for key in input::convert(k) {
-                    editor.handle_key(key);
-                }
+        let event = match ready {
+            Ok(false) => {
+                editor.handle_tick(now());
+                continue;
             }
-            Event::Paste(text) => editor.handle_paste(&text),
-            Event::Resize(w, h) => {
-                editor.handle_resize(w, h);
-                screen.invalidate();
+            Ok(true) => event::read(),
+            Err(e) => Err(e),
+        };
+        let event = match event {
+            Ok(e) => e,
+            Err(e) => {
+                // The terminal has gone (hang-up): save the work as
+                // checkpoints (plan section 1).
+                editor.checkpoint_all();
+                let _ = service(editor, &mut screen, &mut io::sink());
+                return Err(e);
             }
-            _ => {}
+        };
+        editor.handle_tick(now());
+        handle_event(editor, &mut screen, event);
+        // Long repeats and macros run in slices; between them, keys are
+        // read so the interrupt key (^C) can stop them.
+        while editor.is_busy() {
+            if !service(editor, &mut screen, &mut out)? {
+                return Ok(());
+            }
+            while event::poll(Duration::ZERO)? {
+                let e = event::read()?;
+                handle_event(editor, &mut screen, e);
+            }
+            editor.resume();
         }
+    }
+}
+
+/// Command-line words to file groups: commas separate the files of a group,
+/// which share the screen, unless a file of that name exists. (Each group
+/// will be a page: the reverse of the original, `EDIT.RAT:146-165`, as a
+/// shell expands `*` into words.) Folders are left out (`zilch *`); also returns how many.
+fn file_groups(words: &[String], is_folder: impl Fn(&str) -> bool) -> (Vec<Vec<String>>, usize) {
+    let mut folders = 0;
+    let groups = words
+        .iter()
+        .map(|w| {
+            let files: Vec<String> = if Path::new(w).exists() || !w.contains(',') {
+                vec![w.clone()]
+            } else {
+                w.split(',')
+                    .filter(|f| !f.is_empty())
+                    .map(String::from)
+                    .collect()
+            };
+            files
+                .into_iter()
+                .filter(|f| {
+                    let folder = is_folder(f);
+                    folders += usize::from(folder);
+                    !folder
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|g| !g.is_empty())
+        .collect();
+    (groups, folders)
+}
+
+fn handle_event(editor: &mut Editor, screen: &mut Screen, event: Event) {
+    match event {
+        Event::Key(k) => {
+            for key in input::convert(k) {
+                editor.handle_key(key);
+            }
+        }
+        Event::Paste(text) => editor.handle_paste(&text),
+        Event::Resize(w, h) => {
+            editor.handle_resize(w, h);
+            screen.invalidate();
+        }
+        _ => {}
     }
 }
 
@@ -204,7 +322,17 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
         for r in requests {
             match r {
                 Request::ReadFile { id, path } => {
-                    let result = std::fs::read(&path).map_err(io_error);
+                    let result = std::fs::read(&path).map_err(|e| {
+                        // Windows says "access denied" for a folder.
+                        if Path::new(&path).is_dir() {
+                            IoError {
+                                kind: IoErrorKind::IsFolder,
+                                message: "is a folder".into(),
+                            }
+                        } else {
+                            io_error(e)
+                        }
+                    });
                     editor.handle_response(Response::FileRead { id, result });
                 }
                 Request::WriteFile { id, path, bytes } => {
@@ -216,8 +344,86 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                     queue!(out, Print('\x07'))?;
                 }
                 Request::Exit => return Ok(false),
+                Request::WriteCheckpoint { path, bytes } => {
+                    // A checkpoint that can't be written is only a lost
+                    // safety net; editing goes on.
+                    let _ = checkpoint::write(&path, &bytes);
+                }
+                Request::DeleteCheckpoint { path } => checkpoint::delete(&path),
+                Request::ReadCheckpoint { id, path } => {
+                    let result = checkpoint::read(&path).map_err(io_error);
+                    editor.handle_response(Response::FileRead { id, result });
+                }
+                Request::SetClipboard(text) => {
+                    // OSC 52, which most modern terminals accept (tmux needs
+                    // `set -g set-clipboard on`).
+                    queue!(
+                        out,
+                        Print(format!("\x1b]52;c;{}\x07", base64(text.as_bytes())))
+                    )?;
+                }
             }
         }
+    }
+}
+
+/// Standard base64, for OSC 52.
+fn base64(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = u32::from(b[0]) << 16 | u32::from(b[1]) << 8 | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(char::from(ABC[(n >> (18 - 6 * i) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn commas_make_groups() {
+        let words = ["a".to_string(), "b,c".to_string(), ",".to_string()];
+        let (groups, folders) = super::file_groups(&words, |_| false);
+        assert_eq!(
+            groups,
+            [
+                vec!["a".to_string()],
+                vec!["b".to_string(), "c".to_string()]
+            ]
+        );
+        assert_eq!(folders, 0);
+    }
+
+    #[test]
+    fn folders_are_skipped() {
+        let words = [
+            "dir".to_string(),
+            "a,dir2,b".to_string(),
+            "dir3,dir4".to_string(),
+        ];
+        let (groups, folders) = super::file_groups(&words, |f| f.starts_with("dir"));
+        assert_eq!(groups, [vec!["a".to_string(), "b".to_string()]]);
+        assert_eq!(folders, 4);
+    }
+
+    #[test]
+    fn base64() {
+        assert_eq!(super::base64(b""), "");
+        assert_eq!(super::base64(b"f"), "Zg==");
+        assert_eq!(super::base64(b"fo"), "Zm8=");
+        assert_eq!(super::base64(b"foo"), "Zm9v");
+        assert_eq!(super::base64("é".as_bytes()), "w6k=");
     }
 }
 

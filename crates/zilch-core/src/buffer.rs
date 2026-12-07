@@ -23,6 +23,11 @@ pub enum Change {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadState {
     Ready,
+    /// Not read until a window shows it (the original's `bu_modified` 2);
+    /// `recover` reads its checkpoint first.
+    Unread {
+        recover: bool,
+    },
     Reading,
     /// The file exists but couldn't be read. Writing is refused, so an empty
     /// buffer can never overwrite it.
@@ -42,6 +47,32 @@ pub struct Buffer {
     pub undo: UndoLog,
     /// The column to indent to, counting from 0 (the original's `bu_indent`).
     pub indent: usize,
+    /// Marks 1 and 2, which bound the region; unset until placed.
+    pub marks: [Option<PosId>; 2],
+    /// The saved location: cursor and top of window (`=`).
+    pub saved_location: Option<(PosId, PosId)>,
+    /// Typing makes letters upper case (`w^`; the original's `bu_case`).
+    pub upper_case: bool,
+    /// Counts every change to the text, including undo and redo.
+    pub edits: u64,
+    pub checkpoint: CheckpointState,
+    /// The cursor and top of window when no window showed the buffer last,
+    /// for the next window to show it (the original's `bu_dot`, `bu_bow`).
+    pub view: Option<(PosId, PosId)>,
+    /// Order of creation, for the buffer list.
+    pub serial: u64,
+}
+
+/// Checkpoint bookkeeping (plan section 1, "Checkpoints").
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CheckpointState {
+    /// `edits` when the last checkpoint was written (or the file read or
+    /// saved).
+    pub edits: u64,
+    /// When the next checkpoint is due, on the front end's clock.
+    pub due: Option<u64>,
+    /// Whether a checkpoint file exists.
+    pub exists: bool,
 }
 
 impl Buffer {
@@ -55,6 +86,13 @@ impl Buffer {
             positions: SlotMap::with_key(),
             undo: UndoLog::default(),
             indent: 0,
+            marks: [None, None],
+            saved_location: None,
+            upper_case: false,
+            edits: 0,
+            checkpoint: CheckpointState::default(),
+            view: None,
+            serial: 0,
         }
     }
 
@@ -79,6 +117,35 @@ impl Buffer {
         self.positions.get(id).copied().unwrap_or(0)
     }
 
+    /// Positions exactly at `pos`.
+    pub fn positions_at(&self, pos: usize) -> Vec<PosId> {
+        self.positions
+            .iter()
+            .filter(|(_, p)| **p == pos)
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// Places mark 1 or 2 (`which` is 0 or 1).
+    pub fn set_mark(&mut self, which: usize, pos: usize) {
+        match self.marks[which] {
+            Some(id) => self.set_pos(id, pos),
+            None => self.marks[which] = Some(self.new_position(pos)),
+        }
+    }
+
+    pub fn mark(&self, which: usize) -> Option<usize> {
+        self.marks[which].map(|id| self.pos(id))
+    }
+
+    pub fn clear_marks(&mut self) {
+        for m in self.marks.iter_mut() {
+            if let Some(id) = m.take() {
+                self.positions.remove(id);
+            }
+        }
+    }
+
     pub fn set_pos(&mut self, id: PosId, pos: usize) {
         let pos = pos.min(self.len());
         if let Some(p) = self.positions.get_mut(id) {
@@ -96,6 +163,9 @@ impl Buffer {
     /// to the start; the undo history is cleared and the buffer becomes
     /// unmodified.
     pub fn set_text(&mut self, text: &str, format: FileFormat) {
+        self.edits += 1;
+        self.checkpoint.edits = self.edits;
+        self.checkpoint.due = None;
         self.text = Text::new(text);
         self.format = format;
         self.undo = UndoLog::default();
@@ -152,6 +222,7 @@ impl Buffer {
     }
 
     fn apply_edit(&mut self, edit: &Edit) {
+        self.edits += 1;
         match *edit {
             Edit::Insert { at, ref text } => {
                 let n = text.chars().count();

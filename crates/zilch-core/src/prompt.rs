@@ -3,6 +3,7 @@
 
 use crate::bindings::Mode;
 use crate::buffer::BufferId;
+use crate::editor::Then;
 
 /// Answers remembered for recall (`WOOD/NEW.DOC`, 17-Nov-1986).
 pub const RECALL_LINES: usize = 5;
@@ -14,6 +15,38 @@ pub enum Purpose {
     ExitSave(BufferId),
     /// "Modified files exist; exit [n]?"
     ExitConfirm,
+    /// `^P`: the file to write the region of this buffer to.
+    WriteRegion(BufferId),
+    /// `/` and `\\`: the string to search for.
+    Search {
+        forward: bool,
+        count: usize,
+    },
+    /// `c`: the string to replace, then what to replace it with.
+    ReplaceOld {
+        count: usize,
+    },
+    ReplaceNew {
+        count: usize,
+    },
+    /// `wv` (in a new window) and `wc`.
+    VisitFile {
+        new_window: bool,
+    },
+    /// `wb` (in a new window) and `wx`.
+    VisitBuffer {
+        new_window: bool,
+    },
+    /// `wr`: replace the buffer's text with a file's.
+    ReadFile(BufferId),
+    /// `wi`: insert a file at the cursor.
+    InsertFile(BufferId),
+    /// `ww`, or writing a buffer that has no file: the file to write it to,
+    /// which becomes its file.
+    WriteAs {
+        buffer: BufferId,
+        then: Then,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -27,6 +60,9 @@ pub struct Prompt {
     /// Which recall entry is shown: an index into the recall list, or its
     /// length for the new, empty entry.
     recall_index: usize,
+    /// After `^@`: the answer is being typed by the user, even in the middle
+    /// of a macro, until Return (`WOOD/NEW.DOC`, Feb 27, 1987).
+    pub from_user: bool,
 }
 
 impl Prompt {
@@ -38,6 +74,7 @@ impl Prompt {
             purpose,
             return_mode,
             recall_index: recall.entries.len(),
+            from_user: false,
         }
     }
 

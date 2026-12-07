@@ -5,20 +5,26 @@
 
 pub mod bindings;
 pub mod buffer;
+pub mod checkpoint;
 pub mod column;
 pub mod commands;
 pub mod editor;
 pub mod encoding;
+pub mod files;
 pub mod keys;
 pub mod prompt;
+pub mod region;
 pub mod requests;
 pub mod screen;
+pub mod search;
 pub mod text;
 pub mod undo;
 pub mod window;
+pub mod windows;
 pub mod word;
 
 pub use editor::Editor;
 pub use keys::{Key, Named};
 pub use requests::{IoError, IoErrorKind, Request, RequestId, Response};
 pub use screen::{Frame, Row, Span, Style};
+pub use windows::HELP;

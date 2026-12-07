@@ -4,11 +4,15 @@
 //! simply repeat, some take the count as an argument, some ignore it.
 
 use crate::bindings::Mode;
+use crate::checkpoint;
 use crate::column::{column_of, fill, pos_at_column};
 use crate::editor::Editor;
 use crate::keys::Key;
+use crate::region;
 use crate::requests::Request;
+use crate::search;
 use crate::word::{continues, primary_class};
+use crate::{files, windows};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CommandError(pub String);
@@ -36,6 +40,7 @@ pub enum CountRule {
     Ignore,
 }
 
+#[derive(Debug)]
 pub struct Command {
     pub name: &'static str,
     pub count: CountRule,
@@ -159,6 +164,112 @@ commands! {
     "overstrike_tab", Repeat, overstrike_tab;
     "delete_previous_character", Repeat, delete_previous_character;
     "exit_overstrike_mode", Ignore, |e| leave_mode(e, Mode::Overstrike);
+
+    // Marks, regions, kill and Save (MARK.RAT, REGION.RAT).
+    "set_mark1", Repeat, |e| region::set_mark(e, 0);
+    "set_mark2", Repeat, |e| region::set_mark(e, 1);
+    "save_text", Repeat, region::save_text;
+    "extract_text", Repeat, region::extract_text;
+    "delete_text", Repeat, region::delete_text;
+    "add_text_after_cursor", Repeat, region::add_text_after_cursor;
+    "add_text_before_cursor", Repeat, region::add_text;
+    "add_kill_after_cursor", Repeat, region::add_kill_after_cursor;
+    "add_kill_before_cursor", Repeat, region::add_kill_before_cursor;
+    "kill_through_end_of_line", Repeat, region::kill_through_end_of_line;
+    "kill_to_end_of_line", Repeat, region::kill_to_end_of_line;
+    "write_text", Ignore, Editor::write_text;
+    "save_location", Ignore, region::save_location;
+    "goto_save_location", Ignore, region::goto_save_location;
+    "exchange_dot_and_save_location", Ignore, region::exchange_dot_and_save_location;
+    "change_case", Repeat, region::change_case;
+    "toggle_buffer_case", Repeat, region::toggle_buffer_case;
+    "pr_add_text_before_cursor", Ignore, region::pr_add_text_before_cursor;
+
+    // Search and query replace (SEARCH.RAT, CHANGE.BND).
+    "search_forward", Argument, search::search_forward;
+    "search_reverse", Argument, search::search_reverse;
+    "query_replace_string", Argument, search::query_replace_string;
+    "sr_replace", Ignore, search::sr_replace;
+    "sr_replace_all", Ignore, search::sr_replace_all;
+    "sr_no_replace", Ignore, search::sr_no_replace;
+    "sr_replace_and_stop", Ignore, search::sr_replace_and_stop;
+    "sr_return_here", Ignore, search::sr_return_here;
+    "sr_scroll_one_line_down", Ignore, |e| {
+        scroll_one_line_down(e);
+        if !e.dot_is_visible() {
+            scroll_one_line_up(e);
+        }
+        Ok(())
+    };
+    "sr_scroll_one_line_up", Ignore, |e| {
+        scroll_one_line_up(e);
+        if !e.dot_is_visible() {
+            scroll_one_line_down(e);
+        }
+        Ok(())
+    };
+
+    // Indentation (INDENT.RAT, INSERT.RAT).
+    "get_current_indent", Ignore, |e| {
+        let col = first_nonblank_column(e);
+        e.set_indent(col);
+        Ok(())
+    };
+    "indent_line", Repeat, |e| do_indent(e, true);
+    "exdent_line", Repeat, |e| do_indent(e, false);
+    "in_increase_indent", Repeat, |e| in_change_indent(e, true);
+    "in_decrease_indent", Repeat, |e| in_change_indent(e, false);
+    "set_indent_at_current_column", Ignore, |e| {
+        let col = column_of(e.text(), e.dot());
+        e.set_indent(col);
+        Ok(())
+    };
+
+    // Deleting words: the VT keyboard's PF3 and PF4 (WOOD/VT.BND).
+    "delete_previous_word", Repeat, |e| {
+        let end = e.dot();
+        previous_word(e)?;
+        let start = e.dot();
+        e.delete(start, end);
+        Ok(())
+    };
+    "delete_next_word", Repeat, |e| {
+        let start = e.dot();
+        next_word(e)?;
+        let end = e.dot();
+        e.set_dot(start);
+        e.delete(start, end);
+        Ok(())
+    };
+
+    // Keyboard macros (MACRO.RAT); `xm`, `x0`-`x9` and `xr1`-`xr9` are
+    // udk_N and udk_replace_N bindings.
+    "start_remembering", Ignore, Editor::start_remembering;
+    "stop_remembering", Ignore, Editor::stop_remembering;
+    "pr_read_from_user", Ignore, Editor::prompt_from_user;
+
+    "checkpoint_modified_files", Argument, checkpoint::checkpoint_modified_files;
+
+    // Windows and buffers (WINDOW.RAT, BUFFER.RAT, FILEIO.RAT).
+    "split_window", Ignore, windows::split_window;
+    "delete_window", Ignore, windows::delete_window;
+    "delete_other_windows", Ignore, windows::delete_other_windows;
+    "next_window", Repeat, windows::next_window;
+    "previous_window", Repeat, windows::previous_window;
+    "enlarge_window", Repeat, windows::enlarge_window;
+    "shrink_window", Repeat, windows::shrink_window;
+    "fill_window", Ignore, windows::fill_window;
+    "equalize_windows", Ignore, windows::equalize_windows;
+    "set_minimum_pushed_size_of_window", Ignore, windows::set_minimum_size_of_window;
+    "visit_file", Ignore, windows::visit_file;
+    "change_file", Ignore, windows::change_file;
+    "visit_buffer", Ignore, windows::visit_buffer;
+    "change_buffer", Ignore, windows::change_buffer;
+    "list_buffers", Ignore, windows::list_buffers;
+    "help", Ignore, windows::help;
+    "read_named_file", Ignore, files::read_named_file;
+    "insert_named_file", Ignore, files::insert_named_file;
+    "write_named_file", Ignore, files::write_named_file;
 
     // Prompt mode (PROMPT.BND).
     "pr_self_insert", Ignore, |e| match e.last_key() {
@@ -468,9 +579,19 @@ fn last_char(e: &Editor) -> Result<char, CommandError> {
     }
 }
 
-fn self_insert(e: &mut Editor) -> CommandResult {
+/// The typed character, upper-cased in an upper-case buffer (`w^`).
+fn typed(e: &Editor) -> Result<String, CommandError> {
     let c = last_char(e)?;
-    e.insert_text(&c.to_string());
+    Ok(if e.upper_case() {
+        c.to_uppercase().collect()
+    } else {
+        c.to_string()
+    })
+}
+
+fn self_insert(e: &mut Editor) -> CommandResult {
+    let s = typed(e)?;
+    e.insert_text(&s);
     Ok(())
 }
 
@@ -528,7 +649,7 @@ fn tab_to_indent(e: &mut Editor) -> CommandResult {
 /// character that fills its last column, and line breaks never
 /// (`KEY1.BND:428-438`).
 fn overstrike(e: &mut Editor) -> CommandResult {
-    let c = last_char(e)?;
+    let c = typed(e)?;
     let dot = e.dot();
     let t = e.text();
     let replace = match t.char_at(dot) {
@@ -540,7 +661,7 @@ fn overstrike(e: &mut Editor) -> CommandResult {
         let next = t.next_grapheme(dot);
         e.delete(dot, next);
     }
-    e.insert_text(&c.to_string());
+    e.insert_text(&c);
     Ok(())
 }
 
@@ -623,5 +744,70 @@ fn previous_word(e: &mut Editor) -> CommandResult {
         p -= 1;
     }
     e.set_dot(p);
+    Ok(())
+}
+
+/// The start of the line's text, after its indentation (the original's
+/// `mp_beginning_of_line` for plain text).
+fn first_nonblank(e: &Editor) -> usize {
+    let t = e.text();
+    let mut p = t.bol(e.dot());
+    while matches!(t.char_at(p), Some(' ' | '\t')) {
+        p += 1;
+    }
+    p
+}
+
+fn first_nonblank_column(e: &Editor) -> usize {
+    column_of(e.text(), first_nonblank(e))
+}
+
+/// Replaces the line's indentation with tabs and spaces to `col`, unless the
+/// line is blank.
+fn reindent(e: &mut Editor, col: usize) {
+    let text_start = first_nonblank(e);
+    let bol = e.text().bol(text_start);
+    let blank = matches!(e.text().char_at(text_start), None | Some('\n'));
+    e.set_dot(bol);
+    e.delete(bol, text_start);
+    if !blank {
+        e.insert_text(&fill(0, col));
+    }
+}
+
+/// `^B` and `^V`: indent or exdent the line by the indent step, make that
+/// the buffer's indent, and move to the next line (`INDENT.RAT` `do_indent`).
+fn do_indent(e: &mut Editor, more: bool) -> CommandResult {
+    let cur = first_nonblank_column(e);
+    let step = e.indent_step();
+    let col = if more {
+        cur + step
+    } else {
+        cur.saturating_sub(step)
+    };
+    e.set_indent(col);
+    reindent(e, col);
+    next_line(e);
+    Ok(())
+}
+
+/// Insert-mode `^E` and `^W`: change the buffer's indent by the step and
+/// reindent this line to it (`INSERT.RAT` `in_increase_indent`).
+fn in_change_indent(e: &mut Editor, more: bool) -> CommandResult {
+    let step = e.indent_step();
+    let indent = e.indent();
+    let col = if more {
+        indent + step
+    } else {
+        indent.saturating_sub(step)
+    };
+    e.set_indent(col);
+    let text_start = first_nonblank(e);
+    let bol = e.text().bol(text_start);
+    e.set_dot(bol);
+    e.delete(bol, text_start);
+    // A blank line gets the indentation too, ready for typing.
+    e.insert_text(&fill(0, col));
+    end_of_line(e);
     Ok(())
 }

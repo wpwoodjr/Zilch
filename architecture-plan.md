@@ -1,6 +1,6 @@
 # Zilch redevelopment: architecture and implementation plan
 
-Status: **M1 done**; M2 next. The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
+Status: **M3 done**; M4 next. The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
 
 ## 1. Goals and decisions so far
 
@@ -262,7 +262,7 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 | `^Q` (insert, overstrike) | unbound | **Get out now**: return to control mode without popping mappings (the old insert/overstrike `^Z`) |
 | `^Q` (control mode) | unbound | **Write all modified files and exit** (the old control-mode `^Z`) |
 | `^Z` in prompt, change and calc modes | Calc exits on `^Z`, `` ` `` and Esc (`CALC.BND:60,68,69`) | To be settled per mode in M1/M4: `^Q` replaces `^Z` wherever it meant "exit" |
-| `n!` | Checkpoint every *n* commands | Checkpoint every *n* seconds |
+| `n!` | Checkpoint every *n* commands | Checkpoint *n* seconds after a change (`!` and `1!` still checkpoint now) |
 | Hang-up | Checkpoint, save the session, and write all modified files | Checkpoint and save the session |
 | Undo within insert mode | — | One step per line typed; leaving insert mode doesn't end the step, the next control-mode command does |
 | `s`, `^E` | Copy or cut to `Save` | Also copy to the system clipboard |
@@ -270,11 +270,20 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 | Mode line | Buffer name | Buffer name, encoding, modified flag |
 | `x#` | VMS-only | Dropped |
 | Home, End | (not on VT keyboards) | Start and end of line |
-| PF1-PF4 | VT keys | F1-F4 |
+| PF1-PF4 | VT keys | F1-F4. F3 and F4 are new commands (`delete_previous_word`, `delete_next_word`) rather than macros that set marks, so the marks are left alone |
 | Insert Here, Remove | VT keys | Insert, Delete (as the originals: in control mode Delete deletes the next character and enters insert mode) |
 | Page keys in insert mode | Prev Screen and Next Screen left insert mode | Page Up and Page Down stay in insert mode, as the arrows do |
 | Characters beyond ASCII | 8-bit only | Typed as text in every mode that types text; bindings files name them all as `<NonASCII>` |
 | Numeric keypad, F11-F13, Help key | VT keys | Not carried over |
+| Buffer names | Lower-cased file name and extension | The file name as it is; buffer names still match ignoring case |
+| Same file twice | File names compared ignoring case (VMS) | Paths compared exactly |
+| Spaces and commas on the command line | Spaces separate windows (squeezed down to one line each); commas and wildcard matches go on new pages | **Swapped**, because a shell expands `*` into words: commas separate windows, each at least 4 lines, and each word will be a page. Until pages (M4), files without a window get buffers, read when first shown (`wl` lists them). Folders are skipped |
+| A folder named in `wv`, `wc`, `wr`, `wi` | (VMS directories were files) | "NAME is a folder, not a file."; no buffer is made |
+| Buffer list (`wl`) | Columns for size, page and file name | Size and file name; no page column until M4 |
+| `?` | Reads the file named by `/Help=` | Built-in help text, also printed by `zilch --help` |
+| Exit or `^T` on a buffer with no file | "Write to file: " | The same (M1 gave an error) |
+| `^C` | Checked between commands by the VMS terminal driver | Read between slices of work, so it stops long repeats, macros and query replaces as before |
+| Emergency checkpoints | On hang-up | Also when the terminal front end panics |
 
 `^Q` keeps the original's consistent "get out now" meaning across modes, just on a new key. (Old terminals used `^Q` for flow control; raw mode turns that off. In a browser, Firefox on Linux and Windows quits on Ctrl-Q, so `web.bnd` may need a different key.)
 
