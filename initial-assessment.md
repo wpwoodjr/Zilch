@@ -243,7 +243,7 @@ Separately, the top-level `WIDFAC.CMN` and `WIDFAC.MAC` aren't used by anything:
 - **The top level never mentions SEQ**, but its sub-buffer machinery was built for it:
   - `bu_sub_buffers`, `wi_sub_windows`, `wi_switch_to_buffer` and `bu_parent` are used about 50 times across `BUFFER`, `WINDOW` and `PAGE`.
   - That's the window rework that sets `window-last` apart from window-bug, so SEQ explains why `window-last`'s windows changed.
-  - The top level only uses it in its general form.
+  - Standard Zilch runs this code for every buffer but never creates a sub-buffer. The only call to `bu_new_sub_buffer` is in `SEQ/MAPPINGS.RAT`; in the top-level code, `bu_sub_buffers` is only ever set to `null`. So outside SEQ every buffer is a family of one.
 
 ### Other files
 
@@ -291,7 +291,21 @@ parent buffer  ── session buffer list (what WL shows, what gets saved)
 - **Switching:** Enter swaps the active window between the two members and changes the key bindings. So the same screen area is edited either as text or as sequence, each with its own cursor.
 - **Saving:** because the shared fields belong to the parent, the family is saved, checkpointed and shown as one buffer named after the file.
 
-**Beyond SEQ:** the machinery is general-purpose, even though SEQ is its only user. `WOOD/NOTES` shows Wood meant to use it more widely: ".2) delete separate tx_buffer stuff; use sub-buffers instead". The modern equivalents would be files with distinct sections, such as a header plus a body, or front matter plus content, or notebooks made of cells.
+**Beyond SEQ:** the machinery is general-purpose, but SEQ is its only user. Standard Zilch never creates a sub-buffer, and neither does the C port: `WOOD/C/BUFFER.C` has `bu_new_sub_buffer`, but nothing calls it. The modern equivalents would be files with distinct sections, such as a header plus a body, or front matter plus content, or notebooks made of cells.
+
+**The "tx_buffer" note.** `WOOD/NOTES` contains ".2) delete separate tx_buffer stuff; use sub-buffers instead". `tx_buffer` appears nowhere else in any branch, so this is an inference, though a fairly confident one: it records the choice between two ways of giving one buffer several texts, as SEQ needs.
+
+1. **A separate "text buffer" record:** split a buffer's text storage (the `tx_` gap-buffer layer in `TEXT.RAT`) out into its own records, and give one buffer several of them.
+2. **Sub-buffers:** make each text a complete buffer, chained to a parent that holds the shared details.
+
+The note says to drop the first and use the second. Evidence:
+
+- **None of the snapshots has separate text records.** In window-old and window-bug, a buffer is one flat 19-field record with its text fields (`bu_size`, `bu_base`, `bu_gap`, `bu_gap_size`) inside it. So any "tx_buffer" code existed only between those snapshots and `window-last`.
+- **`window-last`'s layout is exactly what the note asked for.** Each buffer record is split in two: the shared fields, always looked up through `bu_parent`, and the per-text fields, which every family member has for itself.
+- **The date fits.** The neighbouring note, item .3, is dated 2/20/87, during the SEQ work.
+- **window-bug's `SEQ` was at an earlier stage.** Its `SEQ.BND` lists `seq_*` commands with no code behind them (such as `seq_complement` and `seq_reverse`) and muses about names for a new editor ("SeZ, Sludge, ZSeq, SeqZ"). At that point SEQ looks like it was planned as a separate sequence editor. By `window-last` it had become sub-buffers inside Zilch.
+
+The note isn't marked DONE, but the decision was carried out: sub-buffers became the design, built into the shared code and used by SEQ.
 
 ### What this means for the redevelopment
 
