@@ -263,6 +263,58 @@ Separately, the top-level `WIDFAC.CMN` and `WIDFAC.MAC` aren't used by anything:
 - `SEQ` is a niche feature that depends on the proprietary GCG libraries, so it's probably not worth carrying forward as it stands.
 - The general idea it introduced is worth keeping in mind: a buffer whose file is shown as several linked parts, each with its own window. It's what the top level's sub-buffer and sub-window code exists to support.
 
+## window-last: hypertext (`HYPER.RAT`) and the ONLINE help system
+
+Unlike `INTERFACE`, the hypertext code is compiled into standard Zilch, but standard Zilch doesn't let you use it. It was built for a separate help system called **ONLINE**.
+
+### In the standard build, but out of reach
+
+- `HYPER.RAT` is at the top level, and the standard `BUILD.COM` compiles it.
+- `KEY1.BND` defines ten `hyp_*` commands (under "Online Hypertext stuff"), and they're compiled into `ZBIND`. Every one is marked `# not bound`.
+- Zilch has no command for running a function by name, so in standard Zilch the hypertext code is in the program but no key reaches it.
+- None of the documentation (`ZILCH.DOC`, `ZHELP`, the help file, the release notes) mentions it.
+
+### How it was meant to be used
+
+- **`WOOD/ONLINE.BND`** (1988) is a separate set of key bindings. It loads the standard bindings, then adds a mode 9, "Online mode", where single keys like `n`, `p` and the arrow keys drive the `hyp_*` commands. The `@` key switches between Online mode and normal Zilch.
+- **Switching key bindings when Zilch starts:** the key bindings appear to be loaded from a separate VMS shared library:
+  - `ZILCH.OPT` links against `zilchbind.exe/share`.
+  - `X.COM` points `zilchbind` at a chosen binding image.
+
+  So ONLINE was probably the same Zilch program, started with ONLINE's key bindings in place of the standard ones.
+- **Missing content:** the help documents themselves lived in `online_help:[online_help]`. They aren't in the repo; only `plotenter.dat` and `plotexit.dat` from that folder are mentioned by name, in `HYPER.RAT`.
+- **Error messages:** each `hyp_*` command asks for its own error message ("Error message?"), and the ONLINE key macros fill it in, for example "End of text." That's how one command shows a different message depending on which key triggered it.
+
+### What it does
+
+**Links** are written in the text as `<<target>>`, with an optional single-letter type before the closing `>>`.
+
+| Type | What happens |
+|---|---|
+| none (default) | Opens the file on a new page. |
+| `w` | Opens the file in a new window below the current one. |
+| `g` | Shows a graphics file. You're asked once for the device type: ascii, ReGIS, Tek 4014 or Tek 4105. |
+| `c` | Runs a DCL command in a subprocess. `@file` runs a command file. |
+
+**Navigation:**
+
+- Move to the next or previous link. `<<next>>` and `<<prev>>` links let a chain of documents be read in sequence.
+- Page forward and back a screen at a time.
+- "Exit link" goes back by closing the link's window or returning to the previous page.
+- "First link" returns to the top page, page 0.
+- Short links work: `hyp_default_file_name` fills in the missing disk and directory from the current file, and `:name` and `.name` are shorthands for directories.
+
+**Ctrl-C:** graphics output can be interrupted, using the same mechanism as printing.
+
+### Related files
+
+- **`WOOD/PLOTTEST.FOR`** draws a test picture labelled "This is an ONLINE graphics link", presumably to make sample `g` files.
+- **The C port doesn't have it**: `HYPER` is the only Ratfor module missing from `WOOD/C` entirely. (`FILEIO` and `SCREEN` are there, just not yet converted to C.)
+
+### For the redevelopment
+
+The hypertext code is small (about 500 lines) and self-contained. Its link format is simple. The two parts most tied to VMS are the graphics display, which assumes particular terminals, and the command links, which spawn VMS subprocesses.
+
 ## Open question
 
 The name "window-bug" suggests that snapshot had a known window bug, probably the one main's window rework fixed. Nothing in the code or commit messages says what the bug was.
