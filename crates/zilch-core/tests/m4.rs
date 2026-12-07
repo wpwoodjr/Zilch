@@ -433,6 +433,15 @@ fn dcl_starts_a_shell() {
 }
 
 #[test]
+fn dollar_keys() {
+    let mut h = two_files();
+    h.keys("$");
+    assert_eq!(h.shells, 1);
+    h.keys("x$echo hi^M");
+    assert_eq!(h.commands.last().unwrap().1, "echo hi");
+}
+
+#[test]
 fn an_empty_command_logs_a_shell() {
     // DCL.RAT:84-107: the shell's output goes to the Session log, and the
     // cursor is left there.

@@ -113,11 +113,12 @@ Keyboard macros:
 
 Shell commands and the calculator:
 
-  xdcl                  Run a shell command; its output goes to the
+  x$                    Run a shell command; its output goes to the
                           Session log window as it arrives.  ^C stops it.
                           Just Return: a shell whose output also goes to
                           the Session log when you exit it.
-  dcl                   A shell, until you type exit.
+  $                     A shell, until you type exit.
+  xdcl, dcl             The original's keys for x$ and $.
   xc                    The calculator (RPN): digits, Return to enter,
                           + - * /, ~ change sign, i 1/X, s m store and
                           recall, w swap, r roll down, c clear;

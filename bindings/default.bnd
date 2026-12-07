@@ -118,8 +118,10 @@ previous_page				\-
 switch_to_page				\#
 display_window_status			%
 enter_calc_mode				xc
-execute_dcl_command			xdcl		# Output to the Session log
-enter_dcl				dcl		# An interactive shell
+execute_dcl_command			x$		# Output to the Session log
+execute_dcl_command			xdcl		# The original's key
+enter_dcl				$		# An interactive shell
+enter_dcl				dcl		# The original's key
 
   # Arrow and page keys, as in the original's VT bindings (WOOD/VT.BND).
   # Page Up and Page Down are the VT keyboard's Prev Screen and Next Screen:
