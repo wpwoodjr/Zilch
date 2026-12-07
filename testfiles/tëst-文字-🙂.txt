@@ -1,0 +1,12 @@
+Plain ASCII line for comparison.
+Accents, precomposed: café naïve résumé Ångström
+Accents, combining: café — see below
+Greek: Καλημέρα κόσμε
+Cyrillic: Здравствуй, мир
+CJK (two columns each): 中文字符 日本語 한국어
+Mixed width: a中b文c字d
+Emoji: 🙂 👍🏽 👩‍💻 🇬🇧 🇯🇵
+Tab then text:	after a tab	中	end
+Symbols: € £ ¥ © ™ → ← ✓ ∑ ∞ ½
+Numbers and words: x2 3.5kg £10 (a) über2
+Long line: αβγδεζηθικλμνξοπρστυφχψω ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ 中文字 hi there 符中文字符中文字符中文字符

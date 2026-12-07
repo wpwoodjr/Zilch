@@ -15,6 +15,8 @@ cargo test
 
 Milestone M1 so far: move around a file (`j k h l u i p o n y b g t e m wt ^J ^K`, the arrows, Home, End, Page Up and Page Down, digits for a repeat count); type in insert mode (Esc or `` ` ``) and overstrike mode (`~`); undo with `^Z` and redo with `^Y`; paste; write with `^T` or `wa`; and exit with Return, which asks before discarding changes, or `^Q`, which writes everything first. `zilch --help` lists the keys.
 
+`testfiles/` holds sample files for trying the editor by hand, such as one with Unicode in its name and text.
+
 If you use tmux, set `set -sg escape-time 10` so Esc isn't delayed.
 
 ## The original
