@@ -258,6 +258,41 @@ Separately, the top-level `WIDFAC.CMN` and `WIDFAC.MAC` aren't used by anything:
   - `WW` writing the wrong buffer name into seq files
   - cursor position lost when re-reading a file
 
+### The sub-buffer idea
+
+A sub-buffer is an extra block of text that belongs to an ordinary buffer. Together they form a **buffer family** that counts as a single file: one name, one modified flag, one file type. But each member keeps its own text, cursor and marks. Windows come in matching groups, one window per member.
+
+**How a buffer family is structured** (`BUFFER.SYM`):
+
+```
+parent buffer  ── session buffer list (what WL shows, what gets saved)
+   │  name, file name, modified flag, mapping type, protection, indent, case
+   │  + its own text, cursor, marks
+   └─ sub-buffer 1 ── own text, cursor, marks   (not in the session list)
+        └─ sub-buffer 2 ── ...
+```
+
+- **Shared fields belong to the parent.** Fields like `bu_name`, `bu_file_name`, `bu_modified` and `bu_type` look up the parent first (`me_mem(n + bu_parent($1))`). Ask any member for its file name or modified flag and you get the family's.
+- **Each member has its own text.** That includes the gap buffer (`bu_size`, `bu_gap`), the saved cursor and top-of-window positions, mark 1 and mark 2, other markers, and the list of windows showing it.
+- **Members are chained together** through `bu_sub_buffers`, with `bu_parent` pointing back up. A plain buffer is its own parent, so in standard Zilch every buffer is a family of one.
+- **Sub-buffers are hidden.** They aren't in the session's buffer list, so commands that list or loop over buffers only see families.
+- **`bu_current`** records which member was in use most recently.
+
+**Windows mirror the family** (`WINDOW.SYM`, `wi_switch_to_buffer`):
+
+- When a window is pointed at a buffer, `wi_switch_to_buffer` (`WINDOW.RAT`) builds one window per family member. They're linked through `wi_parent` and `wi_sub_windows`, and each starts at that member's saved cursor position.
+- Only one window from each group is in the page's list of windows: the one for the active member. The others stay in the background and keep their own cursor positions, so switching between members returns you to where you were in each.
+- `wi_switch_to_sub_window` (`SEQ/WINDOW.RAT`) swaps the active member's window into the same place on screen.
+
+**How SEQ uses it:**
+
+- **Setup:** `mp_setup_buffers_and_windows` (`SEQ/MAPPINGS.RAT`) gives a `.seq` file two sub-buffers. The parent holds the file's header text, and sub-buffer 1 holds the sequence itself (`bu_seq`). Sub-buffer 2 is created, but nothing reads or writes it. It was probably reserved for something; the GCG comment table is kept in separate arrays instead.
+- **Display:** `seq_fill_window` (`SEQ/SCREEN.RAT`) draws one screen area from two family members. The top lines show the parent's text, then there's a blank line, and the bottom line shows the sequence.
+- **Switching:** Enter swaps the active window between the two members and changes the key bindings. So the same screen area is edited either as text or as sequence, each with its own cursor.
+- **Saving:** because the shared fields belong to the parent, the family is saved, checkpointed and shown as one buffer named after the file.
+
+**Beyond SEQ:** the machinery is general-purpose, even though SEQ is its only user. `WOOD/NOTES` shows Wood meant to use it more widely: ".2) delete separate tx_buffer stuff; use sub-buffers instead". The modern equivalents would be files with distinct sections, such as a header plus a body, or front matter plus content, or notebooks made of cells.
+
 ### What this means for the redevelopment
 
 - `SEQ` is a niche feature that depends on the proprietary GCG libraries, so it's probably not worth carrying forward as it stands.
