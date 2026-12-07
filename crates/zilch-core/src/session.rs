@@ -390,7 +390,7 @@ fn shows(b: &Buffer) -> Shows {
     }
 }
 
-fn macro_parts(body: &[Input]) -> Vec<MacroPart> {
+pub(crate) fn macro_parts(body: &[Input]) -> Vec<MacroPart> {
     let mut parts = Vec::new();
     let mut keys = Vec::new();
     for input in body {
@@ -411,7 +411,7 @@ fn macro_parts(body: &[Input]) -> Vec<MacroPart> {
     parts
 }
 
-fn macro_body(parts: &[MacroPart]) -> Rc<[Input]> {
+pub(crate) fn macro_body(parts: &[MacroPart]) -> Rc<[Input]> {
     parts
         .iter()
         .flat_map(|p| match p {

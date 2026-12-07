@@ -82,6 +82,8 @@ udk_6					x6
 udk_7					x7
 udk_8					x8
 udk_9					x9
+write_macros				xw
+read_macros				xg
 udk_replace_1				xr1
 udk_replace_2				xr2
 udk_replace_3				xr3
@@ -115,6 +117,9 @@ next_page				+
 previous_page				\-
 switch_to_page				\#
 display_window_status			%
+enter_calc_mode				xc
+execute_dcl_command			xdcl		# Output to the Session log
+enter_dcl				dcl		# An interactive shell
 
   # Arrow and page keys, as in the original's VT bindings (WOOD/VT.BND).
   # Page Up and Page Down are the VT keyboard's Prev Screen and Next Screen:
@@ -254,3 +259,22 @@ sr_replace_and_stop			.
 sr_return_here				=
 sr_scroll_one_line_down			^K
 sr_scroll_one_line_up			^J
+
+%mode					calc		# CALC.BND: RPN, X on the message line
+calc_exit				^Q		# The original's ^Z
+calc_exit				`
+calc_exit				^[		# Escape
+calc_clear				c
+calc_digit				0-9
+calc_digit				.
+calc_enter				^M		# Carriage return
+calc_chs				~
+calc_plus				+
+calc_minus				\-
+calc_mult				*
+calc_divide				/
+calc_invert				i
+calc_store				s
+calc_recall				m
+calc_switch				w
+calc_roll_down				r

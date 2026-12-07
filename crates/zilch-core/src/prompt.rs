@@ -43,6 +43,12 @@ pub enum Purpose {
     InsertFile(BufferId),
     /// `#`: the page to go to.
     Page,
+    /// `xdcl`: a shell command.
+    ShellCommand,
+    /// `xw` and `xg`: the macro file.
+    MacroFile {
+        write: bool,
+    },
     /// `ww`, or writing a buffer that has no file: the file to write it to,
     /// which becomes its file.
     WriteAs {

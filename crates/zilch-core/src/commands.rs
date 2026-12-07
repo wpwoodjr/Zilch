@@ -4,6 +4,7 @@
 //! simply repeat, some take the count as an argument, some ignore it.
 
 use crate::bindings::Mode;
+use crate::calc;
 use crate::checkpoint;
 use crate::column::{column_of, fill, pos_at_column};
 use crate::editor::Editor;
@@ -12,7 +13,7 @@ use crate::region;
 use crate::requests::Request;
 use crate::search;
 use crate::word::{continues, primary_class};
-use crate::{files, pages, windows};
+use crate::{files, macros, pages, shell, windows};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CommandError(pub String);
@@ -247,8 +248,31 @@ commands! {
     "start_remembering", Ignore, Editor::start_remembering;
     "stop_remembering", Ignore, Editor::stop_remembering;
     "pr_read_from_user", Ignore, Editor::prompt_from_user;
+    "write_macros", Ignore, macros::write_macros;
+    "read_macros", Ignore, macros::read_macros;
 
     "checkpoint_modified_files", Argument, checkpoint::checkpoint_modified_files;
+
+    // Shell commands (DCL.RAT).
+    "execute_dcl_command", Ignore, shell::execute_dcl_command;
+    "enter_dcl", Ignore, shell::enter_dcl;
+
+    // The calculator (CALC.BND).
+    "enter_calc_mode", Ignore, calc::enter_calc_mode;
+    "calc_exit", Ignore, calc::calc_exit;
+    "calc_clear", Ignore, calc::calc_clear;
+    "calc_digit", Ignore, calc::calc_digit;
+    "calc_enter", Ignore, calc::calc_enter;
+    "calc_chs", Ignore, calc::calc_chs;
+    "calc_plus", Ignore, calc::calc_plus;
+    "calc_minus", Ignore, calc::calc_minus;
+    "calc_mult", Ignore, calc::calc_mult;
+    "calc_divide", Ignore, calc::calc_divide;
+    "calc_invert", Ignore, calc::calc_invert;
+    "calc_store", Ignore, calc::calc_store;
+    "calc_recall", Ignore, calc::calc_recall;
+    "calc_switch", Ignore, calc::calc_switch;
+    "calc_roll_down", Ignore, calc::calc_roll_down;
 
     // Windows and buffers (WINDOW.RAT, BUFFER.RAT, FILEIO.RAT).
     "split_window", Ignore, windows::split_window;

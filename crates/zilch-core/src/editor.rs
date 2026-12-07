@@ -71,6 +71,15 @@ pub(crate) enum Pending {
         token: u64,
         then: Then,
     },
+    /// `xg`, or the macro file at start-up.
+    ReadMacros {
+        path: String,
+        at_start: bool,
+    },
+    /// `xw`.
+    WriteMacros {
+        path: String,
+    },
     /// `wr`: replacing the buffer's text with a file's.
     ReadInto {
         buffer: BufferId,
@@ -125,7 +134,7 @@ pub struct Editor {
     pub(crate) next_serial: u64,
     bindings: Bindings,
     mode: Mode,
-    input: VecDeque<Input>,
+    pub(crate) input: VecDeque<Input>,
     /// Keys typed so far of a multi-key command.
     prefix: Vec<Key>,
     /// Repeat count being typed.
@@ -148,9 +157,15 @@ pub struct Editor {
     /// How many keys made up the binding being run.
     keys_len: usize,
     /// Typed input since `[`, while defining a keyboard macro.
-    recording: Option<Vec<Input>>,
+    pub(crate) recording: Option<Vec<Input>>,
     /// Keyboard macros 0-9; 0 is the one last defined (`MACRO.RAT`).
     pub(crate) keyboard_macros: [Option<Rc<[Input]>>; 10],
+    /// The shell command running (`xdcl`).
+    pub(crate) command: Option<crate::shell::Running>,
+    /// The calculator's registers (`xc`).
+    pub(crate) calc: crate::calc::Calc,
+    /// The default macro file.
+    pub(crate) macro_file: Option<String>,
     /// The search string, folded to lower case (`SEARCH.RAT`).
     pub(crate) search: Vec<char>,
     /// A query replace in progress (`CHANGE.BND`).
@@ -217,6 +232,9 @@ impl Editor {
             keys_len: 0,
             recording: None,
             keyboard_macros: Default::default(),
+            macro_file: None,
+            calc: Default::default(),
+            command: None,
             search: Vec::new(),
             change: None,
             indent_step: 2,
@@ -274,9 +292,14 @@ impl Editor {
     // ---- Events ------------------------------------------------------------
 
     pub fn handle_key(&mut self, key: Key) {
-        if key == Key::ctrl('C') && self.is_busy() {
-            self.interrupt();
-            return;
+        if key == Key::ctrl('C') {
+            if self.is_busy() {
+                self.interrupt();
+                return;
+            }
+            if self.stop_command() {
+                return;
+            }
         }
         self.last_input = self.now;
         self.input.push_back(Input::Key(key, Origin::Typed));
@@ -320,6 +343,16 @@ impl Editor {
         let (id, outcome) = match response {
             Response::FileRead { id, result } => (id, Outcome::Read(result)),
             Response::FileWritten { id, result } => (id, Outcome::Written(result)),
+            Response::CommandOutput { id, text } => {
+                self.command_output(id, &text);
+                self.adjust_windows();
+                return;
+            }
+            Response::CommandFinished { id, result } => {
+                self.command_finished(id, result);
+                self.adjust_windows();
+                return;
+            }
         };
         if let Some(pending) = self.pending.remove(&id) {
             self.resume_pending(pending, outcome);
@@ -369,7 +402,7 @@ impl Editor {
 
     // ---- Dispatch ----------------------------------------------------------
 
-    fn process_input(&mut self) {
+    pub(crate) fn process_input(&mut self) {
         let mut steps = 0;
         while self.pending.is_empty() && !self.exiting && steps < SLICE {
             let Some(i) = self.next_input_index() else {
@@ -815,6 +848,16 @@ impl Editor {
                     }
                 }
             }
+            (Pending::ReadMacros { path, at_start }, Outcome::Read(result)) => {
+                if let Err(e) = self.macros_read(&path, result, at_start) {
+                    self.fail(e);
+                }
+            }
+            (Pending::WriteMacros { path }, Outcome::Written(result)) => {
+                if let Err(e) = self.macros_written(&path, result) {
+                    self.fail(e);
+                }
+            }
             (Pending::ReadInto { buffer, path }, Outcome::Read(result)) => {
                 if let Err(e) = self.read_into(buffer, &path, result, false) {
                     self.fail(e);
@@ -1052,6 +1095,8 @@ impl Editor {
                 self.start_change(answer, count);
                 Ok(())
             }
+            Purpose::MacroFile { write } => self.macro_file_answer(&answer, write),
+            Purpose::ShellCommand => self.shell_command_answer(&answer),
             Purpose::Page => {
                 self.switch_to_page(crate::pages::page_number(&answer));
                 Ok(())
@@ -1447,6 +1492,14 @@ impl Editor {
                 }
                 cursor = (
                     col.min(width.saturating_sub(1)) as u16,
+                    self.height.saturating_sub(1),
+                );
+                rows.push(plain_row(&line, width, Style::Message, false));
+            }
+            None if self.mode == Mode::Calc => {
+                let line = self.calc_display();
+                cursor = (
+                    (line.width()).min(width.saturating_sub(1)) as u16,
                     self.height.saturating_sub(1),
                 );
                 rows.push(plain_row(&line, width, Style::Message, false));

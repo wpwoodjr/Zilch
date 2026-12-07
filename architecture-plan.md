@@ -1,6 +1,6 @@
 # Zilch redevelopment: architecture and implementation plan
 
-Status: **M3 done**; M4 in progress (pages, sessions and window status done). The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
+Status: **M3 done**; M4 in progress (pages, sessions, window status, macro files, shell commands and the calculator done; language modes and templates next). The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
 
 ## 1. Goals and decisions so far
 
@@ -172,7 +172,9 @@ All access to the outside world is a **request** that the front end carries out 
   - Checkpoints get the original file's permissions, and fall back to a private folder when the file's folder is read-only.
 - **Clipboard:** set and get the system clipboard (section 3.10).
 - **Timers:** the core reports its next wake-up time (`next_wakeup`), used for checkpoints. The terminal front end waits for input with a timeout until then; the web front end uses `setTimeout`.
-- **Shell:** later, for `XDCL`-style commands (output to a "Session log" buffer, `DCL.RAT:62-74`) and dropping to a shell. Not available on the web, where it reports "not supported".
+- **Shell:** `xdcl` asks "$ " and runs the command in `sh -c` (`cmd /C` on Windows) with no input, while editing goes on, as the original did when it could (`DCL.RAT:54-114`). Output and errors are appended to the "Session log" buffer as they arrive, after a `$ command` line that goes to the top of the log's window; a window whose cursor is at the end of the log follows it. The log stays unmodified. One command at a time; `^C` stops it and everything it started (its process group). `dcl` hands the terminal to `$SHELL` until it exits. An empty answer to "$ " starts `$SHELL -i` with its output and errors piped through Zilch, which shows them and keeps a copy; when the shell exits, the copy, without terminal escape sequences, goes to the Session log with the cursor (`DCL.RAT:84-107`). Not available on the web, where it reports "not supported".
+- **Calculator (`xc`):** the original's RPN calculator (`CALC.BND`, `WOOD/NEW.DOC:352-372`): registers X, Y, Z and T and a memory, kept until Zilch exits; `Calc>* X` on the message line, the `*` when the memory isn't 0. Keys: digits and `.`, Return (enter), `+ - * /`, `~` (change sign), `i` (1/X), `s` and `m` (store and recall), `w` (swap X and Y), `r` (roll down), `c` (clear); `^Q`, `` ` `` or Esc to leave. Dividing by (nearly) 0 shows "Error - clear" until `c`.
+- **Macro files:** `xw` writes all ten keyboard macros to a file and `xg` reads them back (`KEY1.BND:257-286`), as JSON in the session's notation; Return means the default file, `~/.config/zilch/macros.json` (`--macros FILE`), and a file named becomes the default. The default is read at start-up unless a session is restored, as the session has its own. `--init FILE` runs keys at start-up, written as in a bindings file (the original's `/INITIALIZE`, `EDIT.RAT:371-388`).
 - **Exit and bell.**
 
 ### 3.10 Regions, kill and Save buffers, clipboard
@@ -281,6 +283,10 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 | Spaces and commas on the command line | Spaces separate windows (squeezed down to one line each); commas and wildcard matches go on new pages | **Swapped**, because a shell expands `*` into words: commas separate windows, each at least 4 lines, and each word starts a page. Folders are skipped. "Opened N files on P pages." |
 | A folder named in `wv`, `wc`, `wr`, `wi` | (VMS directories were files) | "NAME is a folder, not a file."; no buffer is made |
 | Session file | `/SAVE=` and `/RESTORE=` binary files, `'username'.zil` by the site's login command | JSON in `.USERNAME.zil`, one switch (`--session`) for both, on by default |
+| Calculator | VAX single precision; `^Z` leaves | Double precision, 12 digits shown; `^Q` leaves, as `^Z` is undo |
+| `xdcl`, `dcl` | One sleeping DCL subprocess kept between `dcl`s, with its directory and symbols; without a mailbox, `xdcl` waited | A new shell each time; `xdcl` always runs alongside editing; one command at a time, `^C` stops it; the exit status is reported when it isn't 0 |
+| Empty answer to `xdcl` | An interactive DCL whose output went to a file, read into the Session log afterwards; the output wasn't shown meanwhile | Shown as well as kept. Programs see a pipe, not a terminal, so full-screen ones (`vim`, `less`) don't work there; `dcl` is for those. Typed commands aren't in the log (the terminal echoes them), but the prompts are |
+| Macro files | Binary, `sys$login:zilch.macros` | JSON, `~/.config/zilch/macros.json` |
 | `%` | Mod, Size, Pos, Col, Page and the date and time | Also the line (`Line: 12/80`); no date and time (the clock is on screen elsewhere) |
 | `?` | Reads the file named by `/Help=` | Built-in help text, also printed by `zilch --help` |
 | Exit or `^T` on a buffer with no file | "Write to file: " | The same (M1 gave an error) |
@@ -314,6 +320,7 @@ Decisions taken "for now", and ideas deliberately deferred:
 8. **Undo tree** instead of linear history.
 9. **Private checkpoint folder** as an option.
 10. **Session switches.** For now `--session FILE` sets both the file restored and the file saved, and `--no-session` turns both off; every exit saves, so a quick `zilch notes.txt` in a project replaces the project's session (as the original did). Alternatives: the original's separate `--save FILE` and `--restore FILE` (with `--no-save`, the one that matters); or saving only when the session was restored, so naming files is a quick edit.
+11. **`xdcl` logging.** The interactive shell (empty answer) leaves out the commands typed, so the log shows prompts and output only; full-screen programs and password prompts don't work in it, and colours are lost. Ideas: run the shell in a pseudo-terminal Zilch reads (the commands' echo and colours too, and full-screen programs work, but needs a terminal emulator to turn the screen output into text, and differs on Windows); or record the commands from the shell's history. For `xdcl command`: input to commands (none now), several commands at once, keeping `cd` between commands as the original's subprocess kept its directory.
 
 ## 11. Open questions
 

@@ -105,7 +105,23 @@ Keyboard macros:
   ]                     Stop remembering keys (^] in insert mode).
   xm or x0              Run the remembered keys.
   xr1 ... xr9           Keep them as macro 1 to 9, run with x1 ... x9.
+  xw                    Write all the macros to a file (Return for
+                          ~/.config/zilch/macros.json, read at start-up).
+  xg                    Get the macros from a file.
   ^@                    At a prompt in a macro: you type the answer.
+
+
+Shell commands and the calculator:
+
+  xdcl                  Run a shell command; its output goes to the
+                          Session log window as it arrives.  ^C stops it.
+                          Just Return: a shell whose output also goes to
+                          the Session log when you exit it.
+  dcl                   A shell, until you type exit.
+  xc                    The calculator (RPN): digits, Return to enter,
+                          + - * /, ~ change sign, i 1/X, s m store and
+                          recall, w swap, r roll down, c clear;
+                          Esc, ` or ^Q to leave.
 
 
 Miscellaneous:

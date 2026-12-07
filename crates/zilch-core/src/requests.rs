@@ -36,6 +36,25 @@ pub enum Request {
         id: RequestId,
         path: String,
     },
+    /// Run a command in the user's shell, without input, while editing goes
+    /// on. Answer with [`Response::CommandOutput`] as output arrives (stdout
+    /// and stderr together), then [`Response::CommandFinished`].
+    RunCommand {
+        id: RequestId,
+        command: String,
+    },
+    /// Stop a running command. It still finishes with
+    /// [`Response::CommandFinished`].
+    StopCommand {
+        id: RequestId,
+    },
+    /// Hand the terminal to an interactive shell until it exits. With
+    /// `log`, the shell's output is also kept: answer with
+    /// [`Response::CommandOutput`] and [`Response::CommandFinished`] for
+    /// that id. Otherwise no answer.
+    Shell {
+        log: Option<RequestId>,
+    },
     /// Put text on the system clipboard (plan 3.10). No answer.
     SetClipboard(String),
     /// Clear and repaint the whole screen.
@@ -53,6 +72,16 @@ pub enum Response {
     FileWritten {
         id: RequestId,
         result: Result<(), IoError>,
+    },
+    CommandOutput {
+        id: RequestId,
+        text: String,
+    },
+    /// The exit status; `None` if the command was stopped by a signal; an
+    /// error if it couldn't start.
+    CommandFinished {
+        id: RequestId,
+        result: Result<Option<i32>, IoError>,
     },
 }
 

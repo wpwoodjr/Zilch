@@ -5,6 +5,7 @@
 
 pub mod bindings;
 pub mod buffer;
+pub mod calc;
 pub mod checkpoint;
 pub mod column;
 pub mod commands;
@@ -12,6 +13,7 @@ pub mod editor;
 pub mod encoding;
 pub mod files;
 pub mod keys;
+pub mod macros;
 pub mod pages;
 pub mod prompt;
 pub mod region;
@@ -19,6 +21,7 @@ pub mod requests;
 pub mod screen;
 pub mod search;
 pub mod session;
+pub mod shell;
 pub mod text;
 pub mod undo;
 pub mod window;

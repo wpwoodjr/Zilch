@@ -27,6 +27,10 @@ pub struct Harness {
     /// When false, requests wait until `answer` is called.
     pub answer_immediately: bool,
     waiting: Vec<Request>,
+    /// Shell commands asked for, answered by the test.
+    pub commands: Vec<(zilch_core::RequestId, String)>,
+    pub stopped: Vec<zilch_core::RequestId>,
+    pub shells: usize,
 }
 
 impl Harness {
@@ -45,6 +49,9 @@ impl Harness {
             slices: 0,
             answer_immediately: true,
             waiting: Vec::new(),
+            commands: Vec::new(),
+            stopped: Vec::new(),
+            shells: 0,
         }
     }
 
@@ -125,6 +132,14 @@ impl Harness {
                     }
                     Request::DeleteCheckpoint { path } => {
                         self.checkpoints.remove(&path);
+                    }
+                    Request::RunCommand { id, command } => self.commands.push((id, command)),
+                    Request::StopCommand { id } => self.stopped.push(id),
+                    Request::Shell { log } => {
+                        self.shells += 1;
+                        if let Some(id) = log {
+                            self.commands.push((id, String::new()));
+                        }
                     }
                     r if self.answer_immediately => self.answer_one(r),
                     r => self.waiting.push(r),

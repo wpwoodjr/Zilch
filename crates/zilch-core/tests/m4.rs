@@ -203,3 +203,248 @@ fn a_session_with_a_missing_file_says_so() {
     n.service();
     assert_eq!(n.message(), "New file: b.txt");
 }
+
+// ---- Macro files and start-up keys -------------------------------------------
+
+#[test]
+fn write_and_get_macro_files() {
+    // KEY1.BND:257-286: a file named becomes the default.
+    let mut h = two_files();
+    h.keys("[l]xwm.json^M");
+    assert_eq!(h.message(), "Wrote macros to m.json");
+    let json = String::from_utf8(h.files["m.json"].clone()).unwrap();
+    assert!(json.contains("\"keys\": \"l\""));
+    h.keys("[ll]txm");
+    assert_eq!(h.cursor(), (2, 0));
+    h.keys("xg^M");
+    assert_eq!(h.message(), "Read macros from m.json");
+    h.keys("txm");
+    assert_eq!(h.cursor(), (1, 0));
+}
+
+#[test]
+fn macro_file_errors() {
+    let mut h = two_files();
+    h.keys("xw^M");
+    assert_eq!(h.message(), "No macro file.");
+    h.keys("xgnone.json^M");
+    assert_eq!(h.message(), "Can't read none.json");
+    h.keys("[xgnone.json^M");
+    assert_eq!(h.message(), "You can't read macros while defining a macro!");
+    h.files.insert("bad.json".into(), b"{".to_vec());
+    h.keys("xgbad.json^M");
+    assert!(h.message().starts_with("Can't read bad.json: "));
+}
+
+#[test]
+fn the_macro_file_is_read_at_start_up() {
+    let mut h = two_files();
+    h.editor.set_macro_file("macros.json");
+    h.editor.read_macro_file();
+    h.service();
+    assert_eq!(h.message(), "");
+    h.files.insert(
+        "macros.json".into(),
+        br#"{"version": 1, "macros": {"0": [{"keys": "jl"}]}}"#.to_vec(),
+    );
+    h.editor.read_macro_file();
+    h.service();
+    h.keys("xm");
+    assert_eq!(h.cursor(), (1, 1));
+}
+
+#[test]
+fn start_up_keys() {
+    // EDIT.RAT:371-388, written in bindings-file notation.
+    let mut h = two_files();
+    // As in bindings files, a space is written \40; others separate keys.
+    h.editor.run_keys("j  # down a line\n` h i \\40 ^[\n");
+    h.service();
+    assert_eq!(h.text(), "apple\nhi alpha\n");
+}
+
+// ---- The calculator ----------------------------------------------------------
+
+fn calc_line(h: &Harness) -> String {
+    h.rows().last().unwrap().trim_end().to_string()
+}
+
+#[test]
+fn calculator_rpn() {
+    // CALC.BND; WOOD/NEW.DOC:352-372.
+    let mut h = two_files();
+    h.keys("xc");
+    assert_eq!(calc_line(&h), "Calc>  0");
+    assert_eq!(h.cursor(), (8, 11));
+    h.keys("12^M3+");
+    assert_eq!(calc_line(&h), "Calc>  15");
+    h.keys("2*");
+    assert_eq!(calc_line(&h), "Calc>  30");
+    h.keys("4/");
+    assert_eq!(calc_line(&h), "Calc>  7.5");
+    // Enter twice lifts twice: 2 Enter Enter * squares.
+    h.keys("c2^M^M**");
+    assert_eq!(calc_line(&h), "Calc>  8");
+    h.keys("1.5~");
+    assert_eq!(calc_line(&h), "Calc>  -1.5");
+    h.keys("i");
+    assert_eq!(calc_line(&h), "Calc>  -0.666666666667");
+    // Memory, swap and roll.
+    h.keys("c7s");
+    assert_eq!(calc_line(&h), "Calc>* 7");
+    h.keys("c1^M2w-");
+    assert_eq!(calc_line(&h), "Calc>* 1");
+    h.keys("m+");
+    assert_eq!(calc_line(&h), "Calc>* 8");
+    h.keys("c1^M2^M3^M4r");
+    assert_eq!(calc_line(&h), "Calc>* 3");
+    h.keys("rrr");
+    assert_eq!(calc_line(&h), "Calc>* 4");
+}
+
+#[test]
+fn calculator_errors_and_exit() {
+    let mut h = two_files();
+    h.keys("xc5^M0/");
+    assert_eq!(calc_line(&h), "Calc>  Error - clear");
+    h.keys("1+");
+    assert_eq!(calc_line(&h), "Calc>  Error - clear");
+    h.keys("c");
+    assert_eq!(calc_line(&h), "Calc>  0");
+    // The registers are kept until Zilch exits; text is untouched.
+    h.keys("42^Q");
+    assert_eq!(h.text(), "apple\nalpha\n");
+    h.keys("j");
+    assert_eq!(h.cursor(), (0, 1));
+    h.keys("xc");
+    assert_eq!(calc_line(&h), "Calc>  42");
+    h.keys("0i^[");
+    assert_eq!(h.message(), "");
+    h.keys("xc");
+    assert_eq!(calc_line(&h), "Calc>  0");
+}
+
+// ---- Shell commands ----------------------------------------------------------
+
+use zilch_core::Response;
+
+fn output(h: &mut Harness, text: &str) {
+    let id = h.commands.last().unwrap().0;
+    h.editor.handle_response(Response::CommandOutput {
+        id,
+        text: text.into(),
+    });
+    h.service();
+}
+
+fn finished(h: &mut Harness, status: Option<i32>) {
+    let id = h.commands.last().unwrap().0;
+    h.editor.handle_response(Response::CommandFinished {
+        id,
+        result: Ok(status),
+    });
+    h.service();
+}
+
+fn log_text(h: &Harness) -> Vec<String> {
+    // The log's rows are above its mode line, below the previous one.
+    let rows = h.rows();
+    let end = rows
+        .iter()
+        .position(|r| r.starts_with("Session log"))
+        .unwrap();
+    let start = rows[..end]
+        .iter()
+        .rposition(|r| r.contains("UTF-8"))
+        .map_or(0, |i| i + 1);
+    rows[start..end]
+        .iter()
+        .map(|r| r.trim_end().to_string())
+        .collect()
+}
+
+#[test]
+fn a_command_s_output_goes_to_the_session_log() {
+    // DCL.RAT:54-114: "$ cmd", then the output, in a pop-up window; the
+    // cursor goes back to where it was while the command runs.
+    let mut h = two_files();
+    h.keys("jxdclls -1^M");
+    assert_eq!(h.commands.last().unwrap().1, "ls -1");
+    assert!(mode_lines(&h).iter().any(|(_, l)| l == "Session"));
+    assert_eq!(h.cursor(), (0, 1));
+    output(&mut h, "a.txt\r\nb.txt\n");
+    output(&mut h, "c.txt");
+    finished(&mut h, Some(0));
+    assert_eq!(&log_text(&h)[..4], ["$ ls -1", "a.txt", "b.txt", "c.txt"]);
+    assert_eq!(h.message(), "");
+    // Typing goes to the file, not the log.
+    h.keys("xdclfalse^M");
+    finished(&mut h, Some(1));
+    assert_eq!(h.message(), "The command ended with status 1.");
+    // The log window shows the latest command at its top.
+    assert_eq!(log_text(&h)[0], "$ false");
+    // The log is unmodified, and the window is reused.
+    h.keys("wl");
+    assert!(h.screen().contains(" Session log"));
+    h.keys("^M");
+    assert_eq!(mode_lines(&h).len(), 2);
+}
+
+#[test]
+fn one_command_at_a_time_and_c_stops_it() {
+    let mut h = two_files();
+    h.keys("xdclsleep 9^M");
+    h.keys("xdclls^M");
+    assert_eq!(h.message(), "A command is still running; ^C stops it.");
+    assert_eq!(h.commands.len(), 1);
+    h.keys("^C");
+    assert_eq!(h.stopped, [h.commands[0].0]);
+    finished(&mut h, None);
+    assert_eq!(h.message(), "The command was stopped.");
+    // ^C with nothing running does nothing special.
+    h.keys("^C");
+    assert_eq!(h.stopped.len(), 1);
+}
+
+#[test]
+fn a_window_at_the_end_of_the_log_follows_the_output() {
+    let mut h = two_files();
+    h.keys("xdclyes^M");
+    output(&mut h, "y\n");
+    // Into the log window, to its end.
+    h.keys("wnjj");
+    output(&mut h, "y\ny\n");
+    h.keys("%");
+    assert!(h.message().contains("Line: 5/5"), "{}", h.message());
+    // One not at the end stays put.
+    h.keys("t");
+    output(&mut h, "y\n");
+    h.keys("%");
+    assert!(h.message().contains("Line: 1/6"), "{}", h.message());
+}
+
+#[test]
+fn dcl_starts_a_shell() {
+    let mut h = two_files();
+    h.keys("dcl");
+    assert_eq!(h.shells, 1);
+    assert!(h.commands.is_empty());
+    assert!(!mode_lines(&h).iter().any(|(_, l)| l == "Session"));
+}
+
+#[test]
+fn an_empty_command_logs_a_shell() {
+    // DCL.RAT:84-107: the shell's output goes to the Session log, and the
+    // cursor is left there.
+    let mut h = two_files();
+    h.keys("xdcl^M");
+    assert_eq!(h.shells, 1);
+    assert_eq!(h.commands.len(), 1);
+    output(&mut h, "$ hello\n$ ");
+    finished(&mut h, Some(0));
+    assert_eq!(&log_text(&h)[..3], ["$", "$ hello", "$"]);
+    h.keys("%");
+    assert!(h.message().contains("Line: 1/4"), "{}", h.message());
+    h.keys("j");
+    assert_eq!(h.rows()[h.cursor().1 as usize].trim_end(), "$ hello");
+}

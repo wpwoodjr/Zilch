@@ -4,6 +4,7 @@ mod checkpoint;
 mod input;
 mod save;
 mod session;
+mod shell;
 
 use crossterm::event::{
     self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyboardEnhancementFlags,
@@ -34,6 +35,11 @@ Options:
                       session that ended without saving.
   --session FILE      Restore and save the session in FILE instead.
   --no-session        Don't restore or save a session.
+  --macros FILE       The keyboard macro file for xw, xg and start-up,
+                      instead of ~/.config/zilch/macros.json.
+  --init FILE         Run the keys in FILE at start-up, written as in a
+                      bindings file: ^M for Return, \\40 for a space,
+                      # for comments.
   -h, --help          Show this, and the keys (? in Zilch shows them too).
   -V, --version       Show the version.";
 
@@ -44,6 +50,10 @@ struct Options {
     recover: bool,
     /// The session file; `None` with `--no-session`.
     session: Option<std::path::PathBuf>,
+    /// The macro file for `xw`, `xg` and start-up.
+    macros: Option<std::path::PathBuf>,
+    /// Keys to run at start-up.
+    init: Option<String>,
 }
 
 fn parse_args() -> Result<Options, String> {
@@ -52,6 +62,8 @@ fn parse_args() -> Result<Options, String> {
     let mut cross_lines = true;
     let mut recover = false;
     let mut session = Some(session::default_path());
+    let mut macros = config_dir().map(|d| d.join("macros.json"));
+    let mut init = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -71,6 +83,8 @@ fn parse_args() -> Result<Options, String> {
                 session = Some(args.next().ok_or("--session needs a file")?.into());
             }
             "--no-session" => session = None,
+            "--macros" => macros = Some(args.next().ok_or("--macros needs a file")?.into()),
+            "--init" => init = Some(args.next().ok_or("--init needs a file")?),
             "--" => files.extend(args.by_ref()),
             s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option {s}")),
             _ => files.push(a),
@@ -82,6 +96,8 @@ fn parse_args() -> Result<Options, String> {
         cross_lines,
         recover,
         session,
+        macros,
+        init,
     })
 }
 
@@ -124,6 +140,7 @@ fn main() {
     let saved = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         save_session(&editor, &options)
     }));
+    shell::stop_all();
     match outcome {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
@@ -149,6 +166,18 @@ fn main() {
     for w in &warnings {
         eprintln!("zilch: {w}");
     }
+}
+
+/// Zilch's configuration folder: `~/.config/zilch`, or `%APPDATA%\\zilch`.
+fn config_dir() -> Option<std::path::PathBuf> {
+    let base = if cfg!(windows) {
+        std::path::PathBuf::from(std::env::var_os("APPDATA")?)
+    } else if let Some(c) = std::env::var_os("XDG_CONFIG_HOME") {
+        std::path::PathBuf::from(c)
+    } else {
+        std::path::PathBuf::from(std::env::var_os("HOME")?).join(".config")
+    };
+    Some(base.join("zilch"))
 }
 
 fn save_session(editor: &Editor, options: &Options) -> io::Result<()> {
@@ -181,17 +210,19 @@ fn setup_terminal() -> io::Result<()> {
     execute!(out, EnterAlternateScreen, EnableBracketedPaste)?;
     // The kitty keyboard protocol tells Esc apart from escape sequences and
     // reports Ctrl-Shift-Z (plan section 4).
-    let kitty = matches!(terminal::supports_keyboard_enhancement(), Ok(true));
-    if kitty {
+    // Asked once: the answer can take a while (after `dcl`, it's set up again).
+    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *SUPPORTED.get_or_init(|| matches!(terminal::supports_keyboard_enhancement(), Ok(true))) {
         execute!(
             out,
             PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
         )?;
+        KITTY.store(true, std::sync::atomic::Ordering::Relaxed);
     }
-    KITTY.store(kitty, std::sync::atomic::Ordering::Relaxed);
     Ok(())
 }
 
+/// Whether the kitty keyboard flags are pushed.
 static KITTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn restore_terminal() {
@@ -222,11 +253,18 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     editor.set_cross_lines(options.cross_lines);
     let now = || start.elapsed().as_millis() as u64;
     let (groups, folders) = file_groups(&options.files, |f| Path::new(f).is_dir());
+    if let Some(m) = &options.macros {
+        editor.set_macro_file(&m.to_string_lossy());
+    }
+    let mut restored = false;
     if options.files.is_empty() {
         // No files: the session (EDIT.RAT:160-161).
         if let Some(path) = &options.session {
             match session::load(path) {
-                Ok(Some(s)) => editor.restore_session(&s, options.recover),
+                Ok(Some(s)) => {
+                    editor.restore_session(&s, options.recover);
+                    restored = true;
+                }
                 Ok(None) => {}
                 Err(e) => editor.set_message(&format!(
                     "Can't restore the session from {}: {e}",
@@ -237,7 +275,18 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     } else {
         editor.open_file_groups(&groups, options.recover);
     }
+    // A restored session brings its own macros (EDIT.RAT:153-159).
+    if !restored {
+        editor.read_macro_file();
+    }
     service(editor, &mut screen, &mut out)?;
+    if let Some(init) = &options.init {
+        match std::fs::read_to_string(init) {
+            Ok(keys) => editor.run_keys(&keys),
+            Err(e) => editor.set_message(&format!("Can't read {init}: {e}")),
+        }
+        service(editor, &mut screen, &mut out)?;
+    }
     if folders > 0 {
         let s = if folders == 1 { "" } else { "s" };
         let note = format!("Skipped {folders} folder{s}.");
@@ -261,13 +310,21 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
         ));
     }
     loop {
+        for r in shell::poll() {
+            editor.handle_response(r);
+        }
         if !service(editor, &mut screen, &mut out)? {
             return Ok(());
         }
         screen.draw(&mut out, &editor.render())?;
-        let timeout = editor
+        let mut timeout = editor
             .next_wakeup()
             .map(|t| Duration::from_millis(t.saturating_sub(now())));
+        // A command's output is looked for 20 times a second.
+        if shell::running() {
+            let poll = Duration::from_millis(50);
+            timeout = Some(timeout.map_or(poll, |t| t.min(poll)));
+        }
         let ready = match timeout {
             Some(t) => event::poll(t),
             None => Ok(true),
@@ -378,7 +435,14 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                     editor.handle_response(Response::FileRead { id, result });
                 }
                 Request::WriteFile { id, path, bytes } => {
-                    let result = save::write_file(Path::new(&path), &bytes).map_err(io_error);
+                    let p = Path::new(&path);
+                    // The config folder for the macro file may not exist yet.
+                    if let Some(dir) = config_dir()
+                        && p.starts_with(&dir)
+                    {
+                        let _ = std::fs::create_dir_all(&dir);
+                    }
+                    let result = save::write_file(p, &bytes).map_err(io_error);
                     editor.handle_response(Response::FileWritten { id, result });
                 }
                 Request::Redraw => screen.invalidate(),
@@ -386,6 +450,32 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                     queue!(out, Print('\x07'))?;
                 }
                 Request::Exit => return Ok(false),
+                Request::RunCommand { id, command } => {
+                    if let Some(r) = shell::run(id, &command) {
+                        editor.handle_response(r);
+                    }
+                }
+                Request::StopCommand { id } => shell::stop(id),
+                Request::Shell { log } => {
+                    out.flush()?;
+                    restore_terminal();
+                    match log {
+                        None => {
+                            let result = shell::interactive();
+                            setup_terminal()?;
+                            if let Err(e) = result {
+                                editor.set_message(&format!("Can't start a shell: {e}"));
+                            }
+                        }
+                        Some(id) => {
+                            let (text, result) = shell::interactive_logged();
+                            setup_terminal()?;
+                            editor.handle_response(Response::CommandOutput { id, text });
+                            editor.handle_response(Response::CommandFinished { id, result });
+                        }
+                    }
+                    screen.invalidate();
+                }
                 Request::WriteCheckpoint { path, bytes } => {
                     // A checkpoint that can't be written is only a lost
                     // safety net; editing goes on.
