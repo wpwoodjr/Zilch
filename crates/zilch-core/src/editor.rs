@@ -14,6 +14,7 @@ use crate::window::{Window, WindowId};
 use slotmap::SlotMap;
 use std::collections::{HashMap, VecDeque};
 use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 /// The standard bindings, built in (plan section 3.6).
 pub const DEFAULT_BINDINGS: &str = include_str!("../../../bindings/default.bnd");
@@ -987,7 +988,8 @@ impl Editor {
         if buffer.format.bom {
             right.push_str(" BOM");
         }
-        let (lw, rw) = (left.chars().count(), right.chars().count());
+        // Screen columns, not characters: names can hold wide characters.
+        let (lw, rw) = (left.width(), right.width());
         let text = if lw + rw + 2 <= width {
             format!("{left}{}{right} ", " ".repeat(width - lw - rw - 1))
         } else {
