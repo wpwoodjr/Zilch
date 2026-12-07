@@ -315,6 +315,30 @@ Unlike `INTERFACE`, the hypertext code is compiled into standard Zilch, but stan
 
 The hypertext code is small (about 500 lines) and self-contained. Its link format is simple. The two parts most tied to VMS are the graphics display, which assumes particular terminals, and the command links, which spawn VMS subprocesses.
 
+## Development timeline (from dates in the files)
+
+| When | What | Evidence |
+|---|---|---|
+| Nov–Dec 1986 | Checkpoint recovery, files loading on demand, `WI` | `WOOD/NEW.DOC` change log; the window-bug snapshot |
+| 1986–87 | **SEQ** and the sub-buffer and window rework it needed | `SEQ` copyrights are 1986–87; `WOOD/NOTES` has entries dated 1/29/87, 2/20/87 and Jul 29, 1987 |
+| Oct 1987 | Language support for C files | `NEW.DOC` |
+| Nov 12–16, 1987 | **C port** being compiled | VAX C compiler listings in `WOOD/C` (`BUFFER.LIS`, `HH.LIS`) |
+| Nov 17, 1987 | RPN calculator (`XC`) | `NEW.DOC` |
+| Dec 1987 | Copies sent to outside users | `WOOD/USERS` |
+| May & Sep 1988 | Tuning of the screen-update costs | dated comments in `COST.RAT` and `COST.TRY` |
+| 1988 | **HYPER** and **ONLINE** | `HYPER.RAT` and `ONLINE.BND` are 1988-only copyrights; `KEY1.BND` gains 1988 |
+| Aug 3, 1988 | IBM PC screen driver for the C port | email header in `WOOD/C/IBMPC.C` |
+| Dec 10, 1988 | "sent ZMIN version to ICR" | last line of `NEW.DOC`; what "ZMIN" means isn't recorded |
+| Jan 9, 1989 | `TEST.C` compiled in the C port | `WOOD/C/TEST.LIS`. **This is the latest date anywhere in the repo.** |
+
+What this shows:
+
+- **SEQ** was the big effort of 1986–87, not the latest one. It drove the window rework that `window-last` is built on.
+- **HYPER** is the newest feature in the Ratfor editor: the only new module with a 1988-only copyright. It's also small, about 500 lines.
+- **The C port** ran alongside it, from at least November 1987 to January 1989. It's much larger: 301 of 344 routines translated. It doesn't have `HYPER` and uses the older search-function signature, so it was split from the Ratfor code before `HYPER` was added. After that the two were developed separately.
+
+So, at the end, the C port was the major effort and `HYPER` the last major feature added to the original. `SEQ` belongs to the stage before them.
+
 ## Open question
 
 The name "window-bug" suggests that snapshot had a known window bug, probably the one main's window rework fixed. Nothing in the code or commit messages says what the bug was.
