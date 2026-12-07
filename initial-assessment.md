@@ -156,6 +156,8 @@ The five files in both places are `INDENT.RAT`, `TABLES.CMN`, `BUILD.COM`, `X.CO
 - `TABLES.CMN` in `WOOD` is an older version of the top-level file.
 - `INDENT.RAT` in `WOOD` is an older (1982) variant. It counts 8-bit characters as two columns wide, but the top-level screen code displays them as one, so it doesn't match the current editor.
 
+Separately, the top-level `WIDFAC.CMN` and `WIDFAC.MAC` aren't used by anything: no file in any branch refers to them. They look like leftovers from older terminal-handling code. They carry a National Institutes of Health grant notice (NIH CA06927, CA22780), which fits the project's Institute for Cancer Research origins.
+
 ### 2. `WOOD/C`: a C port, about 87% done
 
 - It's a C translation from 1987–88 that can be built either for VMS (with VAX C) or for MS-DOS on an IBM PC.
@@ -184,7 +186,11 @@ The five files in both places are `INDENT.RAT`, `TABLES.CMN`, `BUILD.COM`, `X.CO
 ### 4. Experiments that aren't in the editor
 
 - **`DCL_FANCY`**: the persistent DCL-session module, plus the `.COM` files that built it on its own.
-- **`INTERFACE.RAT`**: runs a filter program on the current buffer and puts the output in another buffer. It was tried with the `ROFF` text formatter in `TMP`. The top-level `TEXT.RAT` has an `_ifdef(INTERFACE)` hook, but it's switched off.
+- **`INTERFACE.RAT`**: runs a filter program on the current buffer and puts the output in another buffer. The top-level `TEXT.RAT` has an `_ifdef(INTERFACE)` hook, but it's switched off. It was tried with a text formatter in `TMP`:
+  - **`TMP/ROFF.RAT`** (1,482 lines) is a Ratfor text formatter from 1980. Its archive headers (`#-h- rofmain.q … 08-may-80`) suggest it came from the Software Tools collection.
+  - Wood added `_ifdef(ZILCH)` sections so it could run inside the editor. They switch off the command-line main program and the file stacking, and add a Zilch-specific `roff` routine that reads its input through `getlin` from the shared `czilch` block that `INTERFACE.RAT` sets up from the current buffer.
+  - So the experiment was: select text, run `roff` on it, and get the formatted output in another buffer.
+  - **`TMP/WIDTH.RAT`** (1,268 lines) is another version of the same formatter, with the same structure and the same `ZILCH` sections. `ROFF.RAT` supports multiple fonts; `WIDTH.RAT` replaces that with a two-argument `width(buf, woff)` calculation. It's a variant, not a separate tool.
 - **Superseded or test files**:
   - `UPDATE.OLD`, an old screen-update module
   - `FINDFILE.RAT` and `OF.RAT`, tests of a bug in VMS's `lib$find_file`. The workaround is in the top-level `FILEIO.RAT`.
