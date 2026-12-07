@@ -1,12 +1,12 @@
 # Initial assessment: `main` vs `window-bug` vs `window-old`
 
-The three branches aren't variants of one history. Each is a complete snapshot of the editor's source from a different point in its development, all committed on 26 Jun 2025. The git order (main → window-old → window-bug) doesn't match the real order. The content shows this order:
+The three branches aren't variants of one history. Each is a complete snapshot of the editor's source from a different point in its development, all committed on 26 Jun 2025. They don't share any git history: `window-old` and `window-bug` are each a single commit with no parent, and `main` has its own separate history. The order they were committed in (main → window-old → window-bug) doesn't match the order of development. The content shows this order:
 
 **window-old → window-bug → main**
 
 ## Where they came from
 
-The "Backup: all versions in folders" commit (`bc7a146`) holds three folders: `WINDOWOLD`, `WINDOWBUG` and `WINDOW`. Each branch matches one folder exactly, except that the backup uses CRLF line endings and the branches use LF:
+The "Backup: all versions in folders" commit (`85d68a5`) holds three folders: `WINDOWOLD`, `WINDOWBUG` and `WINDOW`. Each branch matches one folder exactly, except that the backup uses CRLF line endings and the branches use LF:
 
 - `window-old` = `WINDOWOLD`
 - `window-bug` = `WINDOWBUG`
