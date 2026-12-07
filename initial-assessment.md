@@ -1,5 +1,7 @@
 # Initial assessment: `main` vs `window-bug` vs `window-old`
 
+> **Note:** this was written when `main` held the latest original source. That source now lives on the `window-last` branch, and `main` is for redevelopment. Read "main" below as `window-last`.
+
 The three branches aren't variants of one history. Each is a complete snapshot of the editor's source from a different point in its development, all committed on 26 Jun 2025. They don't share any git history: `window-old` and `window-bug` are each a single commit with no parent, and `main` has its own separate history. The order they were committed in (main → window-old → window-bug) doesn't match the order of development. The content shows this order:
 
 **window-old → window-bug → main**
