@@ -65,6 +65,63 @@ The "Backup: all versions in folders" commit (`85d68a5`) holds three folders: `W
 
 The biggest gap: 71 top-level files differ (about +1,300 / −2,970 lines), and 244 files differ across the whole tree. window-old has none of main's later features and none of window-bug's checkpoint and status-line work.
 
+## Did all of window-old's functionality carry forward?
+
+Yes, with one exception: `DCL_FANCY`. This was checked by behaviour, not just by file contents.
+
+- **Command-line switches:** all 17 of window-old's switches are in `window-last`, which adds `/CMap` and `/RECover`.
+- **Key-binding commands:** all 152 of window-old's commands are in `window-last`, which has 186. Two keys were deliberately rebound:
+  - In insert mode, "previous word" moved from `^O` to `^T` (`KEY1.BND`).
+  - The NUL character no longer inserts itself at prompts.
+- **Routines:** window-old defines 327. All but 6 are in `window-last`, and three of those six were renamed or merged:
+
+  | In window-old | In `window-last` |
+  |---|---|
+  | `ch_buffer` | became `q_ch_buffer` |
+  | `q_fi_write_file` | became `q_mp_write_file` (`MAPPINGS.RAT`) |
+  | `fi_cleanup_file_name` | logic moved into `q_fi_find_file` (`FILEIO.RAT`), which now converts every `<` `>`, not just the first |
+
+### The exception: `DCL_FANCY`
+
+The other three missing routines (`dcl_spawn`, `dcl_crembx`, `dcl_abort_ast`) come from `DCL_FANCY.RAT`, with its `DCL_FANCY.CMN` and `DCL_FANCY.SYM`.
+
+- It's a drop-in replacement for `DCL.RAT`: it defines the same entry points (`dcl_call`, `dcl_xcall`, `get_process_info`), so the editor could be built with one or the other, never both.
+- No build script in any branch refers to it, so it was never part of the main editor build. It was probably built as a separate test program, though: a directory listing saved in window-bug's `WOOD/DOCK.ZIL` includes `[wood.window.wood]dcl_fancy.com`, `dcl_fancy.exe` and `dcl2_fancy.com`.
+- It keeps a single DCL subprocess running and sends it commands through a VMS mailbox. The output goes into a "Session log" buffer.
+- Because that subprocess persists, state such as `SET DEFAULT` would carry over from one `XDCL` command to the next. In `window-last`, `XDCL` starts a new subprocess for each command (`DCL.RAT`), so it doesn't.
+- It depends on a hard-coded personal path, `anl$disk:[wood.window.wood]dcl2.com`.
+- window-bug holds an identical copy, but `window-last` dropped it along with the `_NEW` drafts.
+
+The persistent, mailbox-driven DCL session is the one window-old idea that never reached `window-last`. It could be worth revisiting for the redevelopment.
+
+## Did all of window-bug's functionality carry forward?
+
+Yes. The only exceptions are the same `DCL_FANCY` module, and the `_NEW` drafts, whose changes `window-last` absorbed under the original file names.
+
+- **Command-line switches:** all 17 of window-bug's switches, including its new `/RECover`, are in `window-last`, which adds `/CMap`.
+- **Key-binding commands:** all 153 of window-bug's commands are in `window-last`, which has 186. The only key changes are the same two rebindings as for window-old: insert-mode "previous word" moved from `^O` to `^T`, and NUL no longer inserts itself at prompts.
+- **Routines:** window-bug defines 332 in its built files (not counting the `_NEW` drafts). All but 5 are in `window-last`:
+  - `q_fi_write_file` and `fi_cleanup_file_name` were renamed or merged, as described for window-old.
+  - `dcl_spawn`, `dcl_crembx` and `dcl_abort_ast` come from `DCL_FANCY`.
+- **The features window-bug introduced**, checked by behaviour rather than by name:
+
+  | Feature | In `window-last` |
+  |---|---|
+  | Files loading on demand (`bu_modified = 2`, `bu_ready` / `wi_ready` / `pa_ready`) | yes. The "not read yet" mark moved into `bu_new` (`BUFFER.RAT`) |
+  | `se_windows` as a macro | yes (`SESSION.SYM`) |
+  | Checkpoint recovery, `/RECOVER` | yes |
+  | `%` window status | yes |
+  | Ctrl-C aborting printing and file writes | yes |
+  | Error messages that include the file name | yes |
+  | Table-based case folding (`ta_clower`) | yes |
+  | `%mode` directives in the `.BND` files | yes |
+  | `define(DEBUG)` left switched on | no, it's off again |
+
+- **The `_NEW` drafts:** every change in them is in `window-last`'s normal files. That covers `q_switch_to_buffer(buf, na)`, `bu_last_buffer`, `pa_highest_n` / `pa_last_page` and `pa_make_current`, and every command bound in `KEY.BND_NEW` is bound in `window-last`.
+- **`WOOD/NOTES.DOC`**, the author's to-do list, carried over as `WOOD/NOTES` in `window-last`, with extra entries dated 1987.
+
 ## Open question
 
 The name "window-bug" suggests that snapshot had a known window bug, probably the one main's window rework fixed. Nothing in the code or commit messages says what the bug was.
+
+One lead: window-bug's `WOOD/PAGEBUG.ZIL` is a saved Zilch session. Its open buffers are the window, page, buffer, key-binding and edit source files, plus a "Session log" buffer. That looks like a session saved to reproduce a page or window bug, which fits the branch name and the page and window refactor described above.
