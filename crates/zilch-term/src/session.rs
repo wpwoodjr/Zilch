@@ -152,15 +152,21 @@ fn normalize(p: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
+    /// Native paths: `\` and `/` are both separators on Windows.
+    fn same(a: String, b: &str) {
+        assert_eq!(Path::new(&a), Path::new(b), "{a:?} vs {b:?}");
+    }
+
     #[test]
     fn paths_inside_the_folder_are_relative() {
         let (dir, cwd) = (Path::new("/p/proj"), Path::new("/p/proj"));
         assert_eq!(to_saved("src/a.rs", dir, cwd), "src/a.rs");
         assert_eq!(to_saved("./x/../b.txt", dir, cwd), "b.txt");
-        assert_eq!(to_saved("../other/c.txt", dir, cwd), "/p/other/c.txt");
-        assert_eq!(to_saved("/etc/hosts", dir, cwd), "/etc/hosts");
-        assert_eq!(from_saved("src/a.rs", dir, cwd), "src/a.rs");
-        assert_eq!(from_saved("/etc/hosts", dir, cwd), "/etc/hosts");
+        // Saved paths inside the folder always use `/`; others are native.
+        same(to_saved("../other/c.txt", dir, cwd), "/p/other/c.txt");
+        same(to_saved("/etc/hosts", dir, cwd), "/etc/hosts");
+        same(from_saved("src/a.rs", dir, cwd), "src/a.rs");
+        same(from_saved("/etc/hosts", dir, cwd), "/etc/hosts");
     }
 
     #[test]
@@ -179,6 +185,6 @@ mod tests {
         // --session /p/proj/s.zil, started in /p.
         let (dir, cwd) = (Path::new("/p/proj"), Path::new("/p"));
         assert_eq!(to_saved("proj/a.rs", dir, cwd), "a.rs");
-        assert_eq!(from_saved("a.rs", dir, cwd), "proj/a.rs");
+        same(from_saved("a.rs", dir, cwd), "proj/a.rs");
     }
 }
