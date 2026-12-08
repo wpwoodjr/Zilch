@@ -7,8 +7,10 @@
 //! lined up. Every character of the result remembers where in the source
 //! it came from, so a preview can follow the source and go back to it.
 
-use crate::highlight::{Engine, Kinds};
+use crate::highlight::{Engine, Highlighter, Kinds, in_range};
 use crate::screen::Kind;
+use crate::text::Text;
+use crate::undo::Edit;
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
 use unicode_width::UnicodeWidthChar;
@@ -54,8 +56,8 @@ struct Table {
 
 struct Writer<'a> {
     src: &'a str,
-    /// The source's character offset at each byte where a character starts.
-    char_starts: Vec<usize>,
+    /// Character offsets of the source's bytes.
+    chars: &'a CharIndex,
     width: usize,
     lines: Vec<Line>,
     prefixes: Vec<Prefix>,
@@ -97,9 +99,77 @@ pub fn layout_with(
     width: usize,
     code_kinds: &dyn Fn(&str, &str) -> Option<Kinds>,
 ) -> Layout {
+    layout_parsed(&parse(src), width, code_kinds)
+}
+
+/// Markdown parsed once, for both the source's highlighting and its
+/// preview: the parser's events, each with its bytes in the source.
+#[derive(Debug)]
+pub struct Parsed {
+    src: String,
+    chars: CharIndex,
+    events: Vec<(Event<'static>, Range<usize>)>,
+}
+
+/// Parses Markdown `src`.
+pub fn parse(src: &str) -> Parsed {
+    Parsed {
+        src: src.to_string(),
+        chars: CharIndex::new(src),
+        events: Parser::new_ext(src, OPTIONS)
+            .into_offset_iter()
+            .map(|(e, r)| (e.into_static(), r))
+            .collect(),
+    }
+}
+
+/// Turns byte offsets in a text into character offsets. Only characters of
+/// more than one byte are recorded, so ASCII text needs nothing.
+#[derive(Debug, Default)]
+struct CharIndex {
+    /// For each character of more than one byte: where it starts, its
+    /// length, and the bytes beyond one per character before it.
+    wide: Vec<(usize, usize, usize)>,
+    /// The number of characters.
+    len: usize,
+}
+
+impl CharIndex {
+    fn new(src: &str) -> Self {
+        let mut index = CharIndex::default();
+        let mut extra = 0;
+        for (b, c) in src.char_indices() {
+            index.len += 1;
+            let n = c.len_utf8();
+            if n > 1 {
+                index.wide.push((b, n, extra));
+                extra += n - 1;
+            }
+        }
+        index
+    }
+
+    /// The number of characters that start before byte `b`.
+    fn char_at(&self, b: usize) -> usize {
+        let i = self.wide.partition_point(|&(start, _, _)| start < b);
+        match i.checked_sub(1).map(|i| self.wide[i]) {
+            None => b,
+            // Inside that character: it and those before it.
+            Some((start, n, extra)) if b < start + n => start - extra + 1,
+            Some((_, n, extra)) => b - extra - (n - 1),
+        }
+    }
+}
+
+/// Lays out parsed Markdown, as [`layout_with`].
+pub fn layout_parsed(
+    parsed: &Parsed,
+    width: usize,
+    code_kinds: &dyn Fn(&str, &str) -> Option<Kinds>,
+) -> Layout {
     let mut w = Writer {
-        src,
-        char_starts: src.char_indices().map(|(i, _)| i).collect(),
+        src: &parsed.src,
+        chars: &parsed.chars,
         // Not the last column, which shows `$` on a full line.
         width: width.saturating_sub(1).max(10),
         lines: Vec::new(),
@@ -115,8 +185,8 @@ pub fn layout_with(
         code_kinds,
         table: None,
     };
-    for (event, range) in Parser::new_ext(src, OPTIONS).into_offset_iter() {
-        w.event(event, range);
+    for (event, range) in &parsed.events {
+        w.event(event, range.clone());
     }
     w.flush();
     w.finish()
@@ -125,28 +195,28 @@ pub fn layout_with(
 impl Writer<'_> {
     /// The character offset in the source of byte `b`.
     fn char_at(&self, b: usize) -> usize {
-        self.char_starts.partition_point(|&s| s < b)
+        self.chars.char_at(b)
     }
 
     fn kind(&self) -> Option<Kind> {
         self.kinds.last().copied()
     }
 
-    fn event(&mut self, event: Event, range: Range<usize>) {
+    fn event(&mut self, event: &Event, range: Range<usize>) {
         match event {
             Event::Start(tag) => self.start(tag, range),
-            Event::End(tag) => self.end(tag),
+            Event::End(tag) => self.end(*tag),
             Event::Text(t) => {
                 if self.code_block {
-                    self.code_text(&t, range);
+                    self.code_text(t, range);
                 } else {
                     let kind = self.kind();
-                    self.push_source_text(&t, range, kind);
+                    self.push_source_text(t, range, kind);
                 }
             }
-            Event::Code(t) => self.push_source_text(&t, range, Some(Kind::Code)),
+            Event::Code(t) => self.push_source_text(t, range, Some(Kind::Code)),
             Event::InlineMath(t) | Event::DisplayMath(t) => {
-                self.push_source_text(&t, range, Some(Kind::Code))
+                self.push_source_text(t, range, Some(Kind::Code))
             }
             Event::Html(t) => {
                 // A block of HTML, a line at a time, as it is.
@@ -166,7 +236,7 @@ impl Writer<'_> {
                 }
                 self.blank = true;
             }
-            Event::InlineHtml(t) => self.push_source_text(&t, range, Some(Kind::Comment)),
+            Event::InlineHtml(t) => self.push_source_text(t, range, Some(Kind::Comment)),
             Event::FootnoteReference(t) => {
                 let s = format!("[^{t}]");
                 self.push_str(&s, Some(Kind::Link), range.start);
@@ -189,13 +259,13 @@ impl Writer<'_> {
                 self.blank = true;
             }
             Event::TaskListMarker(done) => {
-                let mark = if done { "☒ " } else { "☐ " };
+                let mark = if *done { "☒ " } else { "☐ " };
                 self.push_str(mark, Some(Kind::Punctuation), range.start);
             }
         }
     }
 
-    fn start(&mut self, tag: Tag, range: Range<usize>) {
+    fn start(&mut self, tag: &Tag, range: Range<usize>) {
         match tag {
             Tag::Paragraph => {
                 self.flush();
@@ -239,7 +309,7 @@ impl Writer<'_> {
                 if self.lists.is_empty() {
                     self.start_block(range.start);
                 }
-                self.lists.push(start);
+                self.lists.push(*start);
             }
             Tag::Item => {
                 self.flush();
@@ -264,7 +334,7 @@ impl Writer<'_> {
                 self.flush();
                 self.start_block(range.start);
                 self.table = Some(Table {
-                    aligns,
+                    aligns: aligns.clone(),
                     ..Table::default()
                 });
             }
@@ -732,66 +802,109 @@ pub struct MarkdownEngine;
 
 impl Engine for MarkdownEngine {
     fn highlight(&self, src: &str) -> Kinds {
-        let starts: Vec<usize> = src.char_indices().map(|(i, _)| i).collect();
-        let char_at = |b: usize| starts.partition_point(|&s| s < b);
-        let mut per_char: Vec<Option<Kind>> = vec![None; starts.len()];
-        let mut paint = |range: Range<usize>, kind: Option<Kind>| {
-            let (a, b) = (char_at(range.start), char_at(range.end));
-            for slot in &mut per_char[a..b] {
-                *slot = kind;
-            }
-        };
-        // The kind of text inside each element open now.
-        let mut inside: Vec<Option<Kind>> = Vec::new();
-        for (event, range) in Parser::new_ext(src, OPTIONS).into_offset_iter() {
-            let here = inside.last().copied().flatten();
-            match event {
-                Event::Start(tag) => {
-                    // Whether the element's own range is markup, before its
-                    // text is painted over it; and the kind of that text.
-                    let (markup, kind) = match tag {
-                        Tag::Heading { .. } => (true, Some(Kind::Heading)),
-                        Tag::Emphasis => (true, Some(Kind::Emphasis)),
-                        Tag::Strong => (true, Some(Kind::Strong)),
-                        Tag::Link { .. } | Tag::Image { .. } => (true, Some(Kind::Link)),
-                        Tag::BlockQuote(_) => (true, Some(Kind::Quote)),
-                        Tag::CodeBlock(_) => (true, Some(Kind::Code)),
-                        Tag::HtmlBlock => (false, Some(Kind::Comment)),
-                        Tag::TableHead => (false, Some(Kind::Strong)),
-                        Tag::Strikethrough
-                        | Tag::Superscript
-                        | Tag::Subscript
-                        | Tag::Item
-                        | Tag::Table(_)
-                        | Tag::FootnoteDefinition(_)
-                        | Tag::MetadataBlock(_) => (true, here),
-                        _ => (false, here),
-                    };
-                    if markup {
-                        paint(range, Some(Kind::Markup));
-                    }
-                    inside.push(kind);
-                }
-                Event::End(_) => {
-                    inside.pop();
-                }
-                Event::Text(_) => paint(range, here),
-                Event::Code(code) | Event::InlineMath(code) | Event::DisplayMath(code) => {
-                    let slice = src.get(range.clone()).unwrap_or("");
-                    paint(range.clone(), Some(Kind::Markup));
-                    if let Some(i) = slice.find(&*code) {
-                        let start = range.start + i;
-                        paint(start..start + code.len(), Some(Kind::Code));
-                    }
-                }
-                Event::Html(_) | Event::InlineHtml(_) => paint(range, Some(Kind::Comment)),
-                Event::Rule | Event::TaskListMarker(_) => paint(range, Some(Kind::Markup)),
-                Event::FootnoteReference(_) => paint(range, Some(Kind::Link)),
-                Event::SoftBreak | Event::HardBreak => {}
-            }
-        }
-        crate::highlight::ranges(&per_char)
+        kinds(&parse(src))
     }
+
+    fn incremental(&self) -> Option<Box<dyn Highlighter>> {
+        Some(Box::new(MarkdownHighlighter::default()))
+    }
+}
+
+/// The Markdown engine at work on a buffer. It keeps only the kinds; a
+/// preview asking for the parse gets it, and the kinds are worked out from
+/// the same parse then, so a change is parsed once for both.
+#[derive(Debug, Default)]
+struct MarkdownHighlighter {
+    kinds: Option<Kinds>,
+}
+
+impl Highlighter for MarkdownHighlighter {
+    fn edited(&mut self, _text: &Text, _edit: &Edit) {
+        self.kinds = None;
+    }
+
+    fn replaced(&mut self, _text: &Text) {
+        self.kinds = None;
+    }
+
+    fn kinds(&mut self, text: &Text, range: Range<usize>) -> Kinds {
+        let all = self
+            .kinds
+            .get_or_insert_with(|| kinds(&parse(&text.to_string())));
+        in_range(all, range)
+    }
+
+    fn markdown(&mut self, text: &Text) -> Option<Parsed> {
+        let parsed = parse(&text.to_string());
+        if self.kinds.is_none() {
+            self.kinds = Some(kinds(&parsed));
+        }
+        Some(parsed)
+    }
+}
+
+/// The kinds of parsed Markdown's own text.
+fn kinds(parsed: &Parsed) -> Kinds {
+    let src = parsed.src.as_str();
+    let char_at = |b: usize| parsed.chars.char_at(b);
+    let mut per_char: Vec<Option<Kind>> = vec![None; parsed.chars.len];
+    let mut paint = |range: Range<usize>, kind: Option<Kind>| {
+        let (a, b) = (char_at(range.start), char_at(range.end));
+        for slot in &mut per_char[a..b] {
+            *slot = kind;
+        }
+    };
+    // The kind of text inside each element open now.
+    let mut inside: Vec<Option<Kind>> = Vec::new();
+    for (event, range) in &parsed.events {
+        let range = range.clone();
+        let here = inside.last().copied().flatten();
+        match event {
+            Event::Start(tag) => {
+                // Whether the element's own range is markup, before its
+                // text is painted over it; and the kind of that text.
+                let (markup, kind) = match tag {
+                    Tag::Heading { .. } => (true, Some(Kind::Heading)),
+                    Tag::Emphasis => (true, Some(Kind::Emphasis)),
+                    Tag::Strong => (true, Some(Kind::Strong)),
+                    Tag::Link { .. } | Tag::Image { .. } => (true, Some(Kind::Link)),
+                    Tag::BlockQuote(_) => (true, Some(Kind::Quote)),
+                    Tag::CodeBlock(_) => (true, Some(Kind::Code)),
+                    Tag::HtmlBlock => (false, Some(Kind::Comment)),
+                    Tag::TableHead => (false, Some(Kind::Strong)),
+                    Tag::Strikethrough
+                    | Tag::Superscript
+                    | Tag::Subscript
+                    | Tag::Item
+                    | Tag::Table(_)
+                    | Tag::FootnoteDefinition(_)
+                    | Tag::MetadataBlock(_) => (true, here),
+                    _ => (false, here),
+                };
+                if markup {
+                    paint(range, Some(Kind::Markup));
+                }
+                inside.push(kind);
+            }
+            Event::End(_) => {
+                inside.pop();
+            }
+            Event::Text(_) => paint(range, here),
+            Event::Code(code) | Event::InlineMath(code) | Event::DisplayMath(code) => {
+                let slice = src.get(range.clone()).unwrap_or("");
+                paint(range.clone(), Some(Kind::Markup));
+                if let Some(i) = slice.find(&**code) {
+                    let start = range.start + i;
+                    paint(start..start + code.len(), Some(Kind::Code));
+                }
+            }
+            Event::Html(_) | Event::InlineHtml(_) => paint(range, Some(Kind::Comment)),
+            Event::Rule | Event::TaskListMarker(_) => paint(range, Some(Kind::Markup)),
+            Event::FootnoteReference(_) => paint(range, Some(Kind::Link)),
+            Event::SoftBreak | Event::HardBreak => {}
+        }
+    }
+    crate::highlight::ranges(&per_char)
 }
 
 /// A cell's text without spaces around it.
@@ -847,6 +960,51 @@ mod tests {
         }
         assert_eq!(l.source.len(), l.text.chars().count());
         (l.text, kinds)
+    }
+
+    #[test]
+    fn a_preview_parse_gives_the_highlighter_its_kinds_too() {
+        let mut h = MarkdownHighlighter::default();
+        let text = Text::new("# Title\n");
+        assert!(h.markdown(&text).is_some());
+        assert_eq!(
+            h.kinds,
+            Some(vec![
+                (0..2, Kind::Markup),
+                (2..7, Kind::Heading),
+                (7..8, Kind::Markup)
+            ])
+        );
+        // A change: worked out again, when next asked.
+        let text = Text::new("# Title!\n");
+        h.edited(
+            &text,
+            &Edit::Insert {
+                at: 7,
+                text: "!".into(),
+            },
+        );
+        assert_eq!(h.kinds, None);
+        assert_eq!(
+            h.kinds(&text, 0..9),
+            vec![
+                (0..2, Kind::Markup),
+                (2..8, Kind::Heading),
+                (8..9, Kind::Markup)
+            ]
+        );
+    }
+
+    #[test]
+    fn character_offsets_of_bytes() {
+        let src = "a→b€€c\u{1F600}d";
+        let index = CharIndex::new(src);
+        assert_eq!(index.len, src.chars().count());
+        for b in 0..=src.len() {
+            let want = src.char_indices().filter(|&(i, _)| i < b).count();
+            assert_eq!(index.char_at(b), want, "byte {b}");
+        }
+        assert_eq!(CharIndex::new("plain").wide, vec![]);
     }
 
     #[test]

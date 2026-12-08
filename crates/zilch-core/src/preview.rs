@@ -143,14 +143,22 @@ impl Editor {
                 },
             };
             if p.built != Some((edits, width)) {
-                let text = match source {
-                    Some(s) => self.buffers[s].text.to_string(),
-                    None => text.to_string(),
+                // Parsed by the source's highlighter if it parses Markdown,
+                // so it takes its kinds from the same parse; else here.
+                let parsed = match source {
+                    Some(s) => {
+                        let src = &self.buffers[s];
+                        src.highlighter
+                            .as_ref()
+                            .and_then(|h| h.borrow_mut().markdown(&src.text))
+                            .unwrap_or_else(|| crate::markdown::parse(&src.text.to_string()))
+                    }
+                    None => crate::markdown::parse(&text),
                 };
                 let code = |language: &str, code: &str| {
                     self.engine_for_fence(language).map(|e| e.highlight(code))
                 };
-                let layout = crate::markdown::layout_with(&text, width, &code);
+                let layout = crate::markdown::layout_parsed(&parsed, width, &code);
                 let windows = self.windows_showing(b);
                 let buffer = &mut self.buffers[b];
                 let p = buffer.preview.as_ref().expect("a preview");

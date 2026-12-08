@@ -48,6 +48,13 @@ pub trait Highlighter: Debug {
     /// The kinds of the characters in `range` of `text` (ranges may run
     /// past it).
     fn kinds(&mut self, text: &Text, range: Range<usize>) -> Kinds;
+
+    /// The buffer's text parsed as Markdown, if this highlighter parses
+    /// it: a preview lays it out, and the highlighter takes its kinds from
+    /// the same parse, so a change is parsed once for both.
+    fn markdown(&mut self, _text: &Text) -> Option<crate::markdown::Parsed> {
+        None
+    }
 }
 
 /// The engine named by `%highlighter NAME`.
