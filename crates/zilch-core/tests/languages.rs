@@ -205,11 +205,9 @@ fn wm_changes_the_language() {
     h.files.insert("notes.txt".into(), Vec::new());
     h.open("notes.txt");
     h.keys("wm");
-    assert!(
-        h.screen().contains(
-            "Language (Rust, Go, C, C++, JavaScript, TypeScript, Python, Markdown, Text)?"
-        )
-    );
+    assert!(h.screen().contains(
+        "Language (Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, Text)?"
+    ));
     h.keys("go^M");
     assert_eq!(h.message(), "Language is now Go.");
     h.keys("`\\\\ix^[^[^[wmcobol^M");

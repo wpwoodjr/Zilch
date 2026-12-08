@@ -12,6 +12,19 @@
 %definition     ^(struct|union|enum|typedef)\b[^;\n]*$
 %not_definition ^[ \t]*(if|for|while|switch|return|else|do|case|sizeof)\b
 
+%highlighter    rules
+%keywords       auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local
+%types          char double float int long short signed unsigned void bool _Bool _Complex size_t ssize_t ptrdiff_t intptr_t uintptr_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t wchar_t FILE
+%constants      NULL true false EOF stdin stdout stderr
+%line_comment   //
+%block_comment  /* */
+%string         " "
+%string         ' '
+%match          keyword,string ^[ \t]*(#[ \t]*include)[ \t]*(<[^>\n]*>)?
+%match          keyword ^[ \t]*#[ \t]*\w+
+%match          number \b(?:0[xX][0-9A-Fa-f]+|0[bB][01]+|[0-9]+(?:\.[0-9]*)?(?:[eE][+-]?[0-9]+)?)[uUlLfF]*\b
+%match          function \b([A-Za-z_]\w*)[ \t]*\(
+
 # Blocks: type the first part, Esc for the next.
 [       \40{^M^E^[00^M^W}
 i       ^Iif (^[00) {^M^E^[00^M^W}

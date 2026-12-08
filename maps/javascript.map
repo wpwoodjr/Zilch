@@ -13,6 +13,18 @@
 %definition     ^[ \t]+(static[ \t]+)?(async[ \t]+)?((get|set)[ \t]+)?\*?[\w$#]+[ \t]*\([^)\n]*\)[ \t]*\{[ \t]*$
 %not_definition ^[ \t]*(if|for|while|switch|catch|return|else|do|with)\b
 
+%highlighter    rules
+%keywords       async await break case catch class const continue debugger default delete do else export extends finally for from function get if import in instanceof let new of return set static super switch this throw try typeof var void while with yield
+%constants      true false null undefined NaN Infinity
+%line_comment   //
+%block_comment  /* */
+%string         ` ` multiline
+%string         " "
+%string         ' '
+%match          number \b(?:0[xX][0-9A-Fa-f_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?n?)\b
+%match          type \b[A-Z][\w$]*
+%match          function ([A-Za-z_$][\w$]*)[ \t]*\(
+
 # Blocks: type the first part, Esc for the next.
 [       \40{^M^E^[00^M^W}
 i       ^Iif (^[00) {^M^E^[00^M^W}

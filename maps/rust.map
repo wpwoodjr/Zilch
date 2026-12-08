@@ -9,6 +9,28 @@
 %definition     ^[ \t]*(pub(\([^)\n]*\))?[ \t]+)?((default|async|const|unsafe|extern([ \t]+"[^"\n]*")?)[ \t]+)*(fn|struct|enum|union|trait|impl|mod)\b
 %definition     ^[ \t]*macro_rules!
 
+%highlighter    rules
+%keywords       as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return self static struct super trait type union unsafe use where while yield
+%types          Self bool char str u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f32 f64
+%constants      true false None Some Ok Err
+%line_comment   //
+%block_comment  /* */ nested
+%string         br#" "# multiline raw
+%string         r#" "# multiline raw
+%string         br" " multiline raw
+%string         r" " multiline raw
+%string         b" " multiline
+%string         " " multiline
+%match          string b?'(?:[^'\\\n]|\\(?:x[0-9A-Fa-f]{2}|u\{[0-9A-Fa-f]+\}|[^\n]))'
+%match          type '[A-Za-z_]\w*
+%match          constant #!?\[[^\]\n]*\]?
+%match          number \b(?:0x[0-9A-Fa-f_]+|0o[0-7_]+|0b[01_]+|[0-9][0-9_]*(?:\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9_]+)?)(?:[iuf](?:8|16|32|64|128|size))?\b
+%match          constant \b[A-Z][A-Z0-9_]+\b
+%match          type \b[A-Z]\w*
+%match          function \bfn[ \t]+([A-Za-z_]\w*)
+%match          function \b([A-Za-z_]\w*!)
+%match          function \b([A-Za-z_]\w*)[ \t]*\(
+
 # Blocks: type the first part, Esc for the next.
 [       \40{^M^E^[00^M^W}
 i       ^Iif\40^[00\40{^M^E^[00^M^W}

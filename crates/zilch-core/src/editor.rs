@@ -767,6 +767,13 @@ impl Editor {
                         let (text, format) = encoding::decode(&bytes);
                         buffer.set_text(&text, format);
                         buffer.load_state = LoadState::Ready;
+                        // No language from its name: perhaps from its
+                        // first line (a session's choice still wins).
+                        if buffer.language == 0
+                            && let Some(lang) = self.language_by_first_line(&self.buffers[b].text)
+                        {
+                            self.set_language(b, lang);
+                        }
                         self.place_restored(b);
                     }
                     Err(IoError {

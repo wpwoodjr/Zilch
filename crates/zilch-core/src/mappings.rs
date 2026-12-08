@@ -35,6 +35,8 @@ pub const BUILT_IN: &[(&str, &str)] = &[
         include_str!("../../../maps/typescript.map"),
     ),
     ("python.map", include_str!("../../../maps/python.map")),
+    ("swift.map", include_str!("../../../maps/swift.map")),
+    ("bash.map", include_str!("../../../maps/bash.map")),
     ("markdown.map", include_str!("../../../maps/markdown.map")),
 ];
 
@@ -84,6 +86,9 @@ pub struct Language {
     pub preview: bool,
     /// The engine that highlights it (`%highlighter NAME`).
     pub highlighter: Option<Rc<dyn crate::highlight::Engine>>,
+    /// A file of no known extension is this language if its first line
+    /// matches (`#!/bin/bash`).
+    pub first_line: Option<Regex>,
 }
 
 impl Language {
@@ -102,6 +107,7 @@ impl Language {
             templates: HashMap::new(),
             preview: false,
             highlighter: None,
+            first_line: None,
         }
     }
 
@@ -129,6 +135,8 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
     let mut lang = Language::new("");
     let mut warnings = Vec::new();
     let (mut definitions, mut not_definitions) = (Vec::new(), Vec::new());
+    let mut rules = crate::rules::RulesBuilder::default();
+    let mut use_rules = false;
     for (i, line) in source.lines().enumerate() {
         let mut warn = |m: String| warnings.push(format!("{file}:{}: {m}", i + 1));
         let line = line.strip_suffix('\r').unwrap_or(line);
@@ -145,6 +153,14 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                     None
                 }
             };
+            match rules.setting(name, value) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(e) => {
+                    warn(e);
+                    continue;
+                }
+            }
             match name {
                 "language" => lang.name = value.to_string(),
                 "extensions" => {
@@ -173,11 +189,16 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                         lang.comment_column = n - 1;
                     }
                 }
+                "first_line" => match Regex::new(value) {
+                    Ok(re) => lang.first_line = Some(re),
+                    Err(e) => warn(format!("%first_line: {e}")),
+                },
                 "comment" | "attached" => match Regex::new(&format!("^(?:{value})")) {
                     Ok(re) if name == "comment" => lang.comment = Some(re),
                     Ok(re) => lang.attached = Some(re),
                     Err(e) => warn(format!("%{name}: {e}")),
                 },
+                "highlighter" if value == "rules" => use_rules = true,
                 "highlighter" => match crate::highlight::engine_named(value) {
                     Some(engine) => lang.highlighter = Some(engine),
                     None => warn(format!("no highlighter is called \"{value}\"")),
@@ -207,6 +228,16 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
             }
             Err(e) => warn(e),
         }
+    }
+    if use_rules {
+        match rules.build() {
+            Ok(engine) => lang.highlighter = Some(Rc::new(engine)),
+            Err(e) => warnings.push(format!("{file}: {e}")),
+        }
+    } else if !rules.is_empty() {
+        warnings.push(format!(
+            "{file}: highlighting rules, but no %highlighter rules"
+        ));
     }
     let mut join = |patterns: Vec<(usize, String)>| -> Option<Regex> {
         if patterns.is_empty() {
@@ -377,6 +408,15 @@ impl Editor {
             h.replaced(&buffer.text);
             std::cell::RefCell::new(h)
         });
+    }
+
+    /// The language whose `%first_line` matches the start of `text`.
+    pub(crate) fn language_by_first_line(&self, text: &crate::text::Text) -> Option<usize> {
+        let first = text.slice_string(0..text.line_start(1).min(200));
+        let first = first.trim_end_matches(['\n', '\r']);
+        self.languages
+            .iter()
+            .position(|l| l.first_line.as_ref().is_some_and(|re| re.is_match(first)))
     }
 
     pub(crate) fn language_named(&self, name: &str) -> Option<usize> {

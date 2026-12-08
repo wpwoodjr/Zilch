@@ -12,6 +12,7 @@ with the same `%language` replaces one, and others add languages.
 |---|---|
 | `%language NAME` | The name `wm` takes |
 | `%extensions rs ...` | File name extensions, in any case |
+| `%first_line REGEX` | A file with no known extension is this language if its first line matches (`^#!.*\bpython`) |
 | `%indent_step N` | Columns for `^E ^W ^B ^V` and templates (else 2) |
 | `%indent_with tabs` or `spaces` | Tabs then spaces (the original), or spaces only |
 | `%tab_stop N` | The first tab stop, a column counting from 1 |
@@ -21,7 +22,7 @@ with the same `%language` replaces one, and others add languages.
 | `%definition REGEX` | A definition: the line where a match ends. Several are allowed. `^` matches at the start of any line |
 | `%not_definition REGEX` | Lines that aren't definitions after all |
 | `%preview markdown` | `xp` shows a preview, laid out as Markdown |
-| `%highlighter NAME` | The engine that highlights it: `markdown` (more to come) |
+| `%highlighter NAME` | The engine that highlights it: `markdown`, or `rules` for the rules below |
 
 The value is the rest of the line, so a setting can't have a comment after
 it. Regular expressions are as in Rust's `regex` crate. A definition is
@@ -32,6 +33,37 @@ the lines below: write `[^;\n]`.
 comment, attached and blank lines above it to the code before it: they stop
 at the first non-blank line after that code, so a definition's comments
 and attributes show with it.
+
+## Highlighting rules
+
+With `%highlighter rules`, these settings say how the language's text is
+coloured. Each can be given more than once.
+
+| Setting | Meaning |
+|---|---|
+| `%keywords WORD ...` | Words that are keywords |
+| `%types WORD ...` | Words that are types |
+| `%constants WORD ...` | Words that are constants (`true`, `None`) |
+| `%functions WORD ...` | Words that are built-in functions or commands |
+| `%line_comment OPEN ...` | A comment from this to the end of the line |
+| `%block_comment OPEN CLOSE [nested]` | A comment between these, over any number of lines; `nested`: an opening inside needs its own close |
+| `%string OPEN CLOSE [multiline] [raw]` | A string between these. `\` takes the next character as it is, unless `raw`; it ends with its line unless `multiline` |
+| `%match KINDS REGEX` | Text the pattern matches is of that kind. With groups in the pattern, each group takes the kind in the same place in a list (`keyword,string`), and the rest of the match is as if unmatched |
+
+Kinds are `keyword`, `type`, `function`, `comment`, `string`, `number`,
+`constant`, `operator` and `punctuation`; the terminal chooses how each
+looks. Comments, strings and patterns are found left to right: whichever
+starts first wins, and of those starting at the same place, strings and
+block comments (the longest opening first), then line comments, then
+patterns in the order written. An opening that starts with a letter (`r"`)
+must start a word. A listed word keeps its kind inside a pattern's match,
+so `if (` isn't a function call. The rest of the text is coloured only
+where it's a listed word.
+
+A pattern is matched within a line, so `^` is the start of the line. Only
+multi-line comments and strings carry on to the next line: Zilch keeps
+where each line starts, so after an edit only the lines from there on, as
+far as the screen, are looked at again.
 
 ## Templates
 

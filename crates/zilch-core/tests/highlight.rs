@@ -6,7 +6,11 @@
 mod harness;
 
 use harness::Harness;
-use zilch_core::highlight::engine_named;
+use std::rc::Rc;
+use zilch_core::highlight::{Engine, engine_named};
+use zilch_core::mappings::{BUILT_IN, parse};
+use zilch_core::text::Text;
+use zilch_core::undo::Edit;
 use zilch_core::{Kind, Style};
 
 /// A letter for each kind, `.` for none.
@@ -32,9 +36,25 @@ fn letter(k: Option<Kind>) -> char {
     }
 }
 
+/// The engine named `name`, else the one the built-in mapping file
+/// `name.map` sets up (the rules engine, with its rules).
+fn engine(name: &str) -> Rc<dyn Engine> {
+    if let Some(e) = engine_named(name) {
+        return e;
+    }
+    let file = format!("{name}.map");
+    let (_, src) = BUILT_IN
+        .iter()
+        .find(|(f, _)| *f == file)
+        .expect("a mapping file");
+    let (lang, warnings) = parse(&file, src);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    lang.highlighter.expect("a highlighter")
+}
+
 /// `text` with, after each line, a line of the kinds of its characters.
-fn annotate(engine: &str, text: &str) -> String {
-    let kinds = engine_named(engine).expect("an engine").highlight(text);
+fn annotate(engine_name: &str, text: &str) -> String {
+    let kinds = engine(engine_name).highlight(text);
     let mut out = String::new();
     let mut pos = 0;
     for line in text.lines() {
@@ -92,6 +112,196 @@ mmm
     );
 }
 
+#[test]
+fn rust() {
+    check(
+        "rust",
+        r##"/* outer /* inner */ still */
+#############################
+#[derive(Debug)]
+CCCCCCCCCCCCCCCC
+pub fn parse<'a>(s: &'a str) -> Option<u32> {
+kkk.kk.fffff.tt......tt.ttt.....tttttt.ttt...
+    let c = '"'; // a quote
+....kkk....."""..##########
+    let r = r#"raw "x""#;
+....kkk....."""""""""""".
+    println!("{}\n", MAX_LEN + 0x1F + 2.5e3);
+....ffffffff.""""""..CCCCCCC...0000...00000..
+    Some(Vec::new().len() as u32)
+....CCCC.ttt..fff...fff...kk.ttt.
+}
+.
+"##,
+    );
+}
+
+#[test]
+fn go() {
+    check(
+        "go",
+        r##"package main
+kkkkkkk.....
+// Sum adds.
+############
+func Sum(xs []int) int {
+kkkk.fff......ttt..ttt..
+	s := `raw
+......""""
+string`
+"""""""
+	return len(xs) + 0x10 + nil
+.kkkkkk.fff.......0000...CCC
+}
+.
+"##,
+    );
+}
+
+#[test]
+fn c() {
+    check(
+        "c",
+        r##"#include <stdio.h>
+kkkkkkkk."""""""""
+#define MAX 10
+kkkkkkk.....00
+/* A
+####
+   comment. */
+##############
+static unsigned int f(char *s) {
+kkkkkk.tttttttt.ttt.f.tttt......
+    return printf("%d\n", 'x' + 1.5f) == EOF;
+....kkkkkk.ffffff."""""".."""...0000.....CCC.
+}
+.
+"##,
+    );
+}
+
+#[test]
+fn cpp() {
+    check(
+        "cpp",
+        r##"#include <vector>
+kkkkkkkk.""""""""
+namespace z {
+kkkkkkkkk....
+template <typename T> class Box {
+kkkkkkkk..kkkkkkkk....kkkkk......
+    auto s = R"(raw " string)";
+....kkkk.....""""""""""""""""".
+    bool ok() const noexcept { return this != nullptr; }
+....tttt.ff...kkkkk.kkkkkkkk...kkkkkk.kkkk....CCCCCCC...
+};
+..
+}
+.
+"##,
+    );
+}
+
+#[test]
+fn javascript() {
+    check(
+        "javascript",
+        r##"// A comment.
+#############
+export async function load(url) {
+kkkkkk.kkkkk.kkkkkkkk.ffff.......
+  const t = `line ${url}
+..kkkkk.....""""""""""""
+more`;
+""""".
+  return new Map([[1, "a"]]) ?? null;
+..kkkkkk.kkk.ttt...0..""".......CCCC.
+}
+.
+"##,
+    );
+}
+
+#[test]
+fn typescript() {
+    check(
+        "typescript",
+        r##"@Component
+CCCCCCCCCC
+interface Point { x: number; y?: string }
+kkkkkkkkk.ttttt......tttttt......tttttt..
+const p: Point = { x: 1n, y: 'y' } satisfies Point;
+kkkkk....ttttt........00....."""...kkkkkkkkk.ttttt.
+"##,
+    );
+}
+
+#[test]
+fn python() {
+    check(
+        "python",
+        r##"@dataclass
+CCCCCCCCCC
+class Point:
+kkkkk.ttttt.
+    """Docs
+...."""""""
+    over lines."""
+""""""""""""""""""
+    def norm(self, x: int = 0x1F) -> float:
+....kkk.ffff.CCCC.....ttt...0000.....ttttt.
+        return len(self.x) + 1.5j  # done
+........kkkkkk.fff.CCCC......0000..######
+"##,
+    );
+}
+
+#[test]
+fn swift() {
+    check(
+        "swift",
+        r##"/* a /* nested */ comment */
+############################
+@MainActor
+CCCCCCCCCC
+struct Point {
+kkkkkk.ttttt..
+    let s = """
+....kkk....."""
+    multi
+"""""""""
+    """
+"""""""
+    func norm(_ x: Int) -> Double { return sqrt(Double(x)) * 2.0 }
+....kkkk.ffff......ttt.....tttttt...kkkkkk.ffff.tttttt.......000..
+}
+.
+#if DEBUG
+kkk.ttttt
+"##,
+    );
+}
+
+#[test]
+fn bash() {
+    check(
+        "bash",
+        r##"#!/bin/bash
+###########
+greet() {
+fffff....
+  local name=${1:-world} # say hi
+..fffff......CCCCCCCCCCC.########
+  if [ "$name" != 'x' ]; then echo "Hi $name#1" $#; fi
+..kk..."""""""...."""....kkkk.ffff."""""""""""".CC..kk
+  return 0
+..kkkkkk.0
+}
+.
+"##,
+    );
+}
+
 /// The text on screen with kind `k` in row `row`.
 fn styled(h: &Harness, row: usize, k: Kind) -> String {
     h.editor.render().rows[row]
@@ -128,13 +338,115 @@ fn a_markdown_file_is_highlighted() {
 }
 
 #[test]
-fn other_files_are_plain_for_now() {
-    let h = editing("m.rs", "fn main() {}\n");
+fn plain_text_is_plain() {
+    let h = editing("notes.txt", "fn main() {}\n");
     let frame = h.editor.render();
     assert!(
         frame.rows[0].spans.iter().all(|s| s.style == Style::Text),
         "{:?}",
         frame.rows[0]
+    );
+}
+
+#[test]
+fn a_comment_opened_and_closed_changes_the_lines_after_it() {
+    let mut h = editing("m.rs", "fn a() {}\nfn b() {}\nfn c() {}\n");
+    assert_eq!(styled(&h, 2, Kind::Keyword), "fn");
+    // Open a comment on the first line: the lines below are in it.
+    h.keys("`/* ^[");
+    assert_eq!(styled(&h, 2, Kind::Comment), "fn c() {}");
+    assert_eq!(styled(&h, 2, Kind::Keyword), "");
+    // Close it on the second.
+    h.keys("jm`*/^[");
+    assert_eq!(styled(&h, 1, Kind::Comment), "fn b() {}*/");
+    assert_eq!(styled(&h, 2, Kind::Keyword), "fn");
+    assert_eq!(styled(&h, 2, Kind::Function), "c");
+}
+
+/// The highlighter after edits, line by line as drawing asks, gives what
+/// the engine gives for the whole text.
+#[test]
+fn edits_keep_the_highlighter_right() {
+    let engine = engine("python");
+    let start = "x = 1\ns = \"\"\"a\nb\"\"\"\ndef f():\n    return 'q'  # c\n";
+    let mut text = Text::new(start);
+    let mut h = zilch_core::highlight::highlighter(&engine);
+    h.replaced(&text);
+    let edits = [
+        Edit::Insert {
+            at: 0,
+            text: "\"\"\"".into(),
+        },
+        Edit::Delete {
+            at: 0,
+            text: "\"\"\"".into(),
+        },
+        Edit::Insert {
+            at: 9,
+            text: "'".into(),
+        },
+        Edit::Insert {
+            at: 20,
+            text: "\n# x\n".into(),
+        },
+        Edit::Delete {
+            at: 6,
+            text: "s = ".into(),
+        },
+    ];
+    for edit in edits {
+        match &edit {
+            Edit::Insert { at, text: s } => text.insert(*at, s),
+            Edit::Delete { at, text: s } => text.remove(*at..*at + s.chars().count()),
+        }
+        h.edited(&text, &edit);
+        let all = engine.highlight(&text.to_string());
+        // Asked for one line at a time, from the bottom up.
+        let mut got = Vec::new();
+        for line in (0..text.line_count()).rev() {
+            let r = text.line_start(line)..text.line_start(line + 1);
+            got.splice(0..0, h.kinds(&text, r));
+        }
+        let joined: Vec<_> = got.into_iter().fold(
+            Vec::new(),
+            |mut v: Vec<(std::ops::Range<usize>, Kind)>, (r, k)| {
+                match v.last_mut() {
+                    Some((last, lk)) if last.end == r.start && *lk == k => last.end = r.end,
+                    _ => v.push((r, k)),
+                }
+                v
+            },
+        );
+        assert_eq!(joined, all, "after {edit:?}: {:?}", text.to_string());
+    }
+}
+
+#[test]
+fn a_script_is_known_by_its_first_line() {
+    let h = editing("deploy", "#!/usr/bin/env bash\necho hi\n");
+    assert_eq!(styled(&h, 1, Kind::Function), "echo");
+    let h = editing("tool", "#!/usr/bin/python3\nprint(1)\n");
+    assert_eq!(styled(&h, 1, Kind::Function), "print");
+}
+
+#[test]
+fn bad_rules_are_reported() {
+    let (_, warnings) = parse(
+        "x.map",
+        "%language X\n%highlighter rules\n%match colour x\n%string \"\n%block_comment /* */ deep\n",
+    );
+    assert_eq!(
+        warnings,
+        [
+            "x.map:3: %match: no kind is called \"colour\"",
+            "x.map:4: %string needs an opening and a closing",
+            "x.map:5: %block_comment: \"deep\" isn't multiline, raw or nested",
+        ]
+    );
+    let (_, warnings) = parse("y.map", "%language Y\n%keywords if\n");
+    assert_eq!(
+        warnings,
+        ["y.map: highlighting rules, but no %highlighter rules"]
     );
 }
 

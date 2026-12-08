@@ -59,7 +59,7 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | `^P` | Write the region to a file. |
 | `x^` | Change the region to the buffer's case. |
 | `w^` | Toggle the buffer between lower and upper case. |
-| `wm` | Change the buffer's language (from its file name: Rust, Go, C, C++, JavaScript, TypeScript, Python, Markdown, or text). |
+| `wm` | Change the buffer's language (from its file name or a `#!` first line: Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, or text). |
 | `xp` | Open or close a preview of a Markdown file below its window. It follows the cursor; `Return` in it goes to the same place in the file. |
 | `^B` `^V` | Indent or exdent the line by 2 and go to the next. |
 | `Tab` | Take the line's indentation as the indent for insert-mode `Tab`. |

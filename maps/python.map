@@ -7,6 +7,22 @@
 %comment        #
 %attached       @
 %definition     ^[ \t]*(async[ \t]+)?(def|class)\b
+%first_line     ^#!.*\bpython
+
+%highlighter    rules
+%keywords       and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield
+%types          bool bytearray bytes complex dict float frozenset int list object set str tuple type
+%constants      True False None self cls
+%functions      abs all any ascii bin callable chr dir divmod enumerate eval exec filter format getattr globals hasattr hash help hex id input isinstance issubclass iter len locals map max min next oct open ord pow print range repr reversed round setattr sorted sum super vars zip
+%line_comment   #
+%string         """ """ multiline
+%string         ''' ''' multiline
+%string         " "
+%string         ' '
+%match          constant @[\w.]+
+%match          number \b(?:0[xX][0-9A-Fa-f_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?[jJ]?)\b
+%match          type \b[A-Z]\w*
+%match          function \b([A-Za-z_]\w*)[ \t]*\(
 
 # Blocks: type the first part, Esc for the body, Esc again to end it.
 [       :^M^E^[00^M^W

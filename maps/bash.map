@@ -1,0 +1,35 @@
+# Bash and other Bourne shells. See maps/README.md for the format.
+%language       Bash
+%extensions     sh bash zsh ksh bashrc bash_profile bash_logout zshrc zprofile profile
+%first_line     ^#!.*\b(ba|z|k|da)?sh\b
+%indent_step    2
+%indent_with    spaces
+%comment_column 41
+%comment        #
+%definition     ^[ \t]*(function[ \t]+[\w.:-]+|[\w.:-]+[ \t]*\(\))
+
+%highlighter    rules
+%keywords       if then else elif fi case esac for select while until do done in function time coproc break continue return
+%functions      alias bg bind builtin cd command declare echo eval exec exit export false getopts hash jobs kill let local printf pwd read readarray readonly set shift shopt source test trap true type typeset ulimit umask unalias unset wait
+%string         " " multiline
+%string         ' ' multiline raw
+%match          comment (?:^|[ \t;&|(])(#.*)
+%match          constant \$(?:\{[^}\n]*\}|[A-Za-z_]\w*|[0-9#?@*!$-])
+%match          function ^[ \t]*(?:function[ \t]+)?([\w.:-]+)[ \t]*\(\)
+%match          number \b[0-9]+\b
+
+# Blocks: type the first part, Esc for the next.
+i       ^Iif\40^[00; then^M^E^[00^M^Wfi
+z       ^Ielif\40^[00; then^M^E^[00^M^W
+e       ^Ielse^M^E^[00^M^W
+f       ^Ifor\40^[00\40in\40^[00; do^M^E^[00^M^Wdone
+x       ^Iwhile\40^[00; do^M^E^[00^M^Wdone
+q       ^Icase\40^[00\40in^M^E^[00)\40^[00\40;;^M^Wesac
+n       ^I^[00() {^M^E^[00^M^W}
+
+# Statements.
+r       ^Ireturn\40
+p       ^Iecho "^[00"
+v       ^Ilocal\40^[00=
+@       source\40
+{       #\40

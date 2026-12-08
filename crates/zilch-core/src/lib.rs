@@ -23,6 +23,7 @@ pub mod preview;
 pub mod prompt;
 pub mod region;
 pub mod requests;
+pub mod rules;
 pub mod screen;
 pub mod search;
 pub mod session;

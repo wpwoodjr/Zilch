@@ -14,6 +14,20 @@
 %definition     ^[ \t]+((public|private|protected|readonly|override|abstract|static)[ \t]+)*(async[ \t]+)?((get|set)[ \t]+)?\*?[\w$#]+(<[^>\n]*>)?[ \t]*\([^)\n]*\)[ \t]*(:[^{\n]*)?\{[ \t]*$
 %not_definition ^[ \t]*(if|for|while|switch|catch|return|else|do|with)\b
 
+%highlighter    rules
+%keywords       abstract as asserts async await break case catch class const continue debugger declare default delete do else enum export extends finally for from function get if implements import in infer instanceof interface is keyof let module namespace new of override private protected public readonly return satisfies set static super switch this throw try type typeof var void while with yield
+%types          any bigint boolean never number object string symbol unknown
+%constants      true false null undefined NaN Infinity
+%line_comment   //
+%block_comment  /* */
+%string         ` ` multiline
+%string         " "
+%string         ' '
+%match          number \b(?:0[xX][0-9A-Fa-f_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?n?)\b
+%match          constant @[\w$]+
+%match          type \b[A-Z][\w$]*
+%match          function ([A-Za-z_$][\w$]*)[ \t]*\(
+
 # Blocks: type the first part, Esc for the next.
 [       \40{^M^E^[00^M^W}
 i       ^Iif (^[00) {^M^E^[00^M^W}
