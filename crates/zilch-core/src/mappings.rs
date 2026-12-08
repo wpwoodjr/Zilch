@@ -82,6 +82,8 @@ pub struct Language {
     pub templates: HashMap<char, Rc<[Item]>>,
     /// `xp` shows it laid out as Markdown (`%preview markdown`).
     pub preview: bool,
+    /// The engine that highlights it (`%highlighter NAME`).
+    pub highlighter: Option<Rc<dyn crate::highlight::Engine>>,
 }
 
 impl Language {
@@ -99,6 +101,7 @@ impl Language {
             not_definition: None,
             templates: HashMap::new(),
             preview: false,
+            highlighter: None,
         }
     }
 
@@ -174,6 +177,10 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                     Ok(re) if name == "comment" => lang.comment = Some(re),
                     Ok(re) => lang.attached = Some(re),
                     Err(e) => warn(format!("%{name}: {e}")),
+                },
+                "highlighter" => match crate::highlight::engine_named(value) {
+                    Some(engine) => lang.highlighter = Some(engine),
+                    None => warn(format!("no highlighter is called \"{value}\"")),
                 },
                 "preview" => match value {
                     "markdown" => lang.preview = true,
@@ -365,6 +372,11 @@ impl Editor {
         let buffer = &mut self.buffers[b];
         buffer.language = lang;
         buffer.indent = self.languages[lang].tab_stop;
+        buffer.highlighter = self.languages[lang].highlighter.as_ref().map(|e| {
+            let mut h = crate::highlight::highlighter(e);
+            h.replaced(&buffer.text);
+            std::cell::RefCell::new(h)
+        });
     }
 
     pub(crate) fn language_named(&self, name: &str) -> Option<usize> {

@@ -1,10 +1,12 @@
 //! Buffers: text plus every position that must move with edits (plan 3.3).
 
 use crate::encoding::FileFormat;
+use crate::highlight::Highlighter;
 use crate::screen::Kind;
 use crate::text::Text;
 use crate::undo::{Edit, UndoLog};
 use slotmap::{SlotMap, new_key_type};
+use std::cell::RefCell;
 use std::ops::Range;
 
 new_key_type! {
@@ -75,6 +77,9 @@ pub struct Buffer {
     pub read_only: bool,
     /// For a preview: its source, and how it maps to it.
     pub preview: Option<Box<crate::preview::Preview>>,
+    /// Highlights its text, from its language's engine. In a `RefCell` so
+    /// drawing, which only reads the editor, can fill its cache.
+    pub highlighter: Option<RefCell<Box<dyn Highlighter>>>,
 }
 
 /// Checkpoint bookkeeping (plan section 1, "Checkpoints").
@@ -112,6 +117,7 @@ impl Buffer {
             styles: Vec::new(),
             read_only: false,
             preview: None,
+            highlighter: None,
         }
     }
 
@@ -187,6 +193,9 @@ impl Buffer {
         self.checkpoint.edits = self.edits;
         self.checkpoint.due = None;
         self.text = Text::new(text);
+        if let Some(h) = &mut self.highlighter {
+            h.get_mut().replaced(&self.text);
+        }
         self.format = format;
         self.undo = UndoLog::default();
         for p in self.positions.values_mut() {
@@ -269,6 +278,9 @@ impl Buffer {
                     }
                 }
             }
+        }
+        if let Some(h) = &mut self.highlighter {
+            h.get_mut().edited(&self.text, edit);
         }
     }
 }

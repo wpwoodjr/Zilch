@@ -12,6 +12,7 @@ pub mod commands;
 pub mod editor;
 pub mod encoding;
 pub mod files;
+pub mod highlight;
 pub mod keys;
 pub mod macros;
 pub mod mappings;

@@ -468,8 +468,8 @@ impl Editor {
     }
 
     /// The buffer list, in Markdown (`BUFFER.RAT:355-444`, as a table):
-    /// files first, then other buffers, each with its size and every page
-    /// showing it. As in the original, `M` marks a changed buffer, and `*`
+    /// files first, then other buffers, each with its language, size and
+    /// every page showing it. As in the original, `M` marks a changed buffer, and `*`
     /// after this page's number the current window's buffer, whose name is
     /// also in bold.
     fn buffer_list_markdown(&self) -> String {
@@ -484,7 +484,9 @@ impl Editor {
             Some(s) => self.windows[s.current].buffer,
             None => self.buffer_id(),
         };
-        let mut s = String::from("| M | Name | Size | Pages | File |\n|---|---|--:|---|---|\n");
+        let mut s = String::from(
+            "| M | Name | Language | Size | Pages | File |\n|---|---|---|--:|---|---|\n",
+        );
         for (_, _, id) in ids {
             let b = &self.buffers[id];
             let flag = if b.is_modified() { "M" } else { "" };
@@ -510,8 +512,9 @@ impl Editor {
                 })
                 .collect();
             let file = escape_markdown(b.path.as_deref().unwrap_or(""));
+            let language = escape_markdown(&self.languages[b.language].name);
             s.push_str(&format!(
-                "| {flag} | {name} | {size} | {} | {file} |\n",
+                "| {flag} | {name} | {language} | {size} | {} | {file} |\n",
                 pages.join(", ")
             ));
         }

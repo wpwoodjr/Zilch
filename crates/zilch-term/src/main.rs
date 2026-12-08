@@ -653,6 +653,7 @@ fn look(style: Style) -> Option<ContentStyle> {
             Kind::Code => s.with(Color::DarkCyan),
             Kind::Link => s.with(Color::Blue).attribute(Attribute::Underlined),
             Kind::Quote => s.attribute(Attribute::Italic),
+            Kind::Markup => s.with(Color::DarkGrey),
         },
     })
 }

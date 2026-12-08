@@ -1585,14 +1585,21 @@ impl Editor {
     }
 
     /// The kinds of a buffer's text between `start` and `end`, as sorted
-    /// ranges that don't overlap: the styles stored with it, if any.
+    /// ranges that don't overlap: the styles stored with it (text Zilch
+    /// makes), else its highlighter's.
     pub(crate) fn kinds_in(
         &self,
         b: BufferId,
         start: usize,
         end: usize,
     ) -> Vec<(Range<usize>, Kind)> {
-        let styles = &self.buffers[b].styles;
+        let buffer = &self.buffers[b];
+        if buffer.styles.is_empty()
+            && let Some(h) = &buffer.highlighter
+        {
+            return h.borrow_mut().kinds(&buffer.text, start..end);
+        }
+        let styles = &buffer.styles;
         let first = styles.partition_point(|(r, _)| r.end <= start);
         styles[first..]
             .iter()

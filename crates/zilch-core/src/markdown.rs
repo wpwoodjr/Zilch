@@ -7,8 +7,9 @@
 //! lined up. Every character of the result remembers where in the source
 //! it came from, so a preview can follow the source and go back to it.
 
+use crate::highlight::{Engine, Kinds};
 use crate::screen::Kind;
-use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
 use unicode_width::UnicodeWidthChar;
 
@@ -69,11 +70,33 @@ struct Writer<'a> {
     /// Numbers for ordered lists, `None` for bullets; one per list.
     lists: Vec<Option<u64>>,
     code_block: bool,
+    /// The language a fenced code block names, and its text so far, by
+    /// character with its place in the source.
+    code_language: String,
+    code_text: Vec<(char, usize)>,
+    /// The kinds of a code block's text in a language, if there's an
+    /// engine for it.
+    code_kinds: &'a dyn Fn(&str, &str) -> Option<Kinds>,
     table: Option<Table>,
 }
 
-/// Lays out Markdown `src` to fit in `width` columns.
+/// The options both the layout and the engine parse with.
+const OPTIONS: Options = Options::ENABLE_TABLES
+    .union(Options::ENABLE_STRIKETHROUGH)
+    .union(Options::ENABLE_TASKLISTS);
+
+/// Lays out Markdown `src` to fit in `width` columns, code blocks plain.
 pub fn layout(src: &str, width: usize) -> Layout {
+    layout_with(src, width, &|_, _| None)
+}
+
+/// Lays out Markdown `src` to fit in `width` columns, highlighting code
+/// blocks with `code_kinds(language, code)`.
+pub fn layout_with(
+    src: &str,
+    width: usize,
+    code_kinds: &dyn Fn(&str, &str) -> Option<Kinds>,
+) -> Layout {
     let mut w = Writer {
         src,
         char_starts: src.char_indices().map(|(i, _)| i).collect(),
@@ -87,11 +110,12 @@ pub fn layout(src: &str, width: usize) -> Layout {
         blank: false,
         lists: Vec::new(),
         code_block: false,
+        code_language: String::new(),
+        code_text: Vec::new(),
+        code_kinds,
         table: None,
     };
-    let options =
-        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    for (event, range) in Parser::new_ext(src, options).into_offset_iter() {
+    for (event, range) in Parser::new_ext(src, OPTIONS).into_offset_iter() {
         w.event(event, range);
     }
     w.flush();
@@ -193,11 +217,16 @@ impl Writer<'_> {
                 });
                 self.kinds.push(Kind::Quote);
             }
-            // The fence's language is for highlighting, later.
-            Tag::CodeBlock(_) => {
+            Tag::CodeBlock(kind) => {
                 self.flush();
                 self.start_block(range.start);
                 self.code_block = true;
+                self.code_language = match kind {
+                    CodeBlockKind::Fenced(info) => {
+                        info.split_whitespace().next().unwrap_or("").to_string()
+                    }
+                    CodeBlockKind::Indented => String::new(),
+                };
                 self.prefixes.push(Prefix {
                     first: None,
                     rest: "    ".into(),
@@ -312,6 +341,7 @@ impl Writer<'_> {
             }
             TagEnd::CodeBlock => {
                 self.code_block = false;
+                self.emit_code();
                 self.prefixes.pop();
                 self.blank = true;
             }
@@ -411,26 +441,40 @@ impl Writer<'_> {
         self.inline.extend(s.chars().map(|c| Cell { c, kind, src }));
     }
 
-    /// A code block's text: its lines as they are, never wrapped.
+    /// A code block's text, kept until its end.
     fn code_text(&mut self, text: &str, range: Range<usize>) {
         let slice = self.src.get(range.clone()).unwrap_or("");
         let base = slice.find(text).map(|i| self.char_at(range.start + i));
         let fallback = self.char_at(range.start);
-        let mut at = base;
-        let mut line = Vec::new();
-        for c in text.chars() {
-            let src = at.unwrap_or(fallback);
-            if let Some(a) = &mut at {
-                *a += 1;
+        for (i, c) in text.chars().enumerate() {
+            self.code_text.push((c, base.map_or(fallback, |b| b + i)));
+        }
+    }
+
+    /// Writes a code block: its lines as they are, never wrapped,
+    /// highlighted in the language its fence names if there's an engine
+    /// for it, else all code.
+    fn emit_code(&mut self) {
+        let cells = std::mem::take(&mut self.code_text);
+        let text: String = cells.iter().map(|&(c, _)| c).collect();
+        let per_char: Vec<Option<Kind>> = match (self.code_kinds)(&self.code_language, &text) {
+            Some(kinds) => {
+                let mut v = vec![None; cells.len()];
+                for (r, k) in kinds {
+                    for slot in v.iter_mut().take(r.end).skip(r.start) {
+                        *slot = Some(k);
+                    }
+                }
+                v
             }
+            None => vec![Some(Kind::Code); cells.len()],
+        };
+        let mut line = Vec::new();
+        for (&(c, src), kind) in cells.iter().zip(per_char) {
             if c == '\n' {
                 self.emit(std::mem::take(&mut line));
             } else {
-                line.push(Cell {
-                    c,
-                    kind: Some(Kind::Code),
-                    src,
-                });
+                line.push(Cell { c, kind, src });
             }
         }
         if !line.is_empty() {
@@ -485,7 +529,7 @@ impl Writer<'_> {
     /// Lines a table up. A table whose header row is empty is laid out as
     /// plain columns, without its header or bars; one with a header has
     /// bars between columns and a rule under the header, which is in bold.
-    /// When a table is too wide, its last column wraps.
+    /// When a table is too wide, its widest columns narrow and wrap.
     fn emit_table(&mut self, t: Table) {
         let plain = t.head_rows > 0
             && t.rows[..t.head_rows]
@@ -505,10 +549,28 @@ impl Writer<'_> {
         }
         let gap = if plain { "  " } else { " │ " };
         let room = self.width.saturating_sub(self.prefix_width());
-        let others: usize =
-            widths[..ncols - 1].iter().sum::<usize>() + gap.chars().count() * (ncols - 1);
-        if others + widths[ncols - 1] > room && room > others + 10 {
-            widths[ncols - 1] = room - others;
+        // Too wide: the widest column narrows, a column at a time, but not
+        // below its longest word; cells then wrap to their column.
+        let longest_word: Vec<usize> = (0..ncols)
+            .map(|i| {
+                rows.iter()
+                    .filter_map(|r| r.get(i))
+                    .flat_map(|c| c.split(|cell| cell.c == ' ').map(line_width))
+                    .max()
+                    .unwrap_or(0)
+            })
+            .collect();
+        let gaps = gap.chars().count() * (ncols - 1);
+        // If even that can't fit, it's left whole, and cut off at the edge.
+        let fits = longest_word.iter().map(|w| (*w).max(1)).sum::<usize>() + gaps <= room;
+        while fits && widths.iter().sum::<usize>() + gaps > room {
+            let narrowest_possible = (0..ncols)
+                .filter(|&i| widths[i] > longest_word[i].max(1))
+                .max_by_key(|&i| (widths[i], i));
+            match narrowest_possible {
+                Some(i) => widths[i] -= 1,
+                None => break,
+            }
         }
         let bar = |src: usize, s: &str| -> Vec<Cell> {
             s.chars()
@@ -530,7 +592,7 @@ impl Writer<'_> {
                 kind: None,
                 src,
             };
-            // Each cell's lines: only the last column wraps.
+            // Each cell's lines.
             let cells: Vec<Vec<Line>> = widths
                 .iter()
                 .enumerate()
@@ -547,7 +609,7 @@ impl Writer<'_> {
                             ..c
                         })
                         .collect();
-                    if i + 1 == ncols && line_width(&cell) > width {
+                    if line_width(&cell) > width {
                         wrap_to(&cell, width)
                     } else {
                         vec![cell]
@@ -661,6 +723,77 @@ fn wrap_to(text: &[Cell], room: usize) -> Vec<Line> {
     lines
 }
 
+/// The Markdown engine: the kinds of a Markdown file's own text, from the
+/// same parser as the layout. The markup (`#`, `**`, backticks, brackets
+/// and link targets, bullets, `>`, fences, table bars) is
+/// [`Kind::Markup`]; the text inside takes the kind of what it's in.
+#[derive(Debug)]
+pub struct MarkdownEngine;
+
+impl Engine for MarkdownEngine {
+    fn highlight(&self, src: &str) -> Kinds {
+        let starts: Vec<usize> = src.char_indices().map(|(i, _)| i).collect();
+        let char_at = |b: usize| starts.partition_point(|&s| s < b);
+        let mut per_char: Vec<Option<Kind>> = vec![None; starts.len()];
+        let mut paint = |range: Range<usize>, kind: Option<Kind>| {
+            let (a, b) = (char_at(range.start), char_at(range.end));
+            for slot in &mut per_char[a..b] {
+                *slot = kind;
+            }
+        };
+        // The kind of text inside each element open now.
+        let mut inside: Vec<Option<Kind>> = Vec::new();
+        for (event, range) in Parser::new_ext(src, OPTIONS).into_offset_iter() {
+            let here = inside.last().copied().flatten();
+            match event {
+                Event::Start(tag) => {
+                    // Whether the element's own range is markup, before its
+                    // text is painted over it; and the kind of that text.
+                    let (markup, kind) = match tag {
+                        Tag::Heading { .. } => (true, Some(Kind::Heading)),
+                        Tag::Emphasis => (true, Some(Kind::Emphasis)),
+                        Tag::Strong => (true, Some(Kind::Strong)),
+                        Tag::Link { .. } | Tag::Image { .. } => (true, Some(Kind::Link)),
+                        Tag::BlockQuote(_) => (true, Some(Kind::Quote)),
+                        Tag::CodeBlock(_) => (true, Some(Kind::Code)),
+                        Tag::HtmlBlock => (false, Some(Kind::Comment)),
+                        Tag::TableHead => (false, Some(Kind::Strong)),
+                        Tag::Strikethrough
+                        | Tag::Superscript
+                        | Tag::Subscript
+                        | Tag::Item
+                        | Tag::Table(_)
+                        | Tag::FootnoteDefinition(_)
+                        | Tag::MetadataBlock(_) => (true, here),
+                        _ => (false, here),
+                    };
+                    if markup {
+                        paint(range, Some(Kind::Markup));
+                    }
+                    inside.push(kind);
+                }
+                Event::End(_) => {
+                    inside.pop();
+                }
+                Event::Text(_) => paint(range, here),
+                Event::Code(code) | Event::InlineMath(code) | Event::DisplayMath(code) => {
+                    let slice = src.get(range.clone()).unwrap_or("");
+                    paint(range.clone(), Some(Kind::Markup));
+                    if let Some(i) = slice.find(&*code) {
+                        let start = range.start + i;
+                        paint(start..start + code.len(), Some(Kind::Code));
+                    }
+                }
+                Event::Html(_) | Event::InlineHtml(_) => paint(range, Some(Kind::Comment)),
+                Event::Rule | Event::TaskListMarker(_) => paint(range, Some(Kind::Markup)),
+                Event::FootnoteReference(_) => paint(range, Some(Kind::Link)),
+                Event::SoftBreak | Event::HardBreak => {}
+            }
+        }
+        crate::highlight::ranges(&per_char)
+    }
+}
+
 /// A cell's text without spaces around it.
 fn trim(cell: &[Cell]) -> &[Cell] {
     let start = cell.iter().position(|c| c.c != ' ').unwrap_or(cell.len());
@@ -708,6 +841,7 @@ mod tests {
                 Some(Kind::Quote) => 'q',
                 Some(Kind::Punctuation) => 'p',
                 Some(Kind::Comment) => '#',
+                Some(Kind::Markup) => 'm',
                 Some(_) => '?',
             });
         }
@@ -756,6 +890,19 @@ mod tests {
         );
         assert_eq!(text, "a   one two three four\n    five six\nbb  x\n");
         assert!(kinds.starts_with("c..."), "{kinds}");
+    }
+
+    #[test]
+    fn wide_tables_narrow_their_widest_columns() {
+        // 24 columns: "a" can't narrow, the middle column wraps, "end" fits.
+        let (text, _) = show(
+            "| a | b | c |\n|---|---|---|\n| x | one two three four | end |\n",
+            24,
+        );
+        assert_eq!(
+            text,
+            "a │ b             │ c\n──┼───────────────┼────\nx │ one two three │ end\n  │ four          │\n"
+        );
     }
 
     #[test]

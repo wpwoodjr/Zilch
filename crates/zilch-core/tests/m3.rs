@@ -146,10 +146,10 @@ fn buffer_list() {
     let rows = h.rows();
     // A table now (Markdown, laid out), with the original's M and *; the
     // current window's buffer is also in bold.
-    assert_eq!(rows[0], "M │ Name  │ Size │ Pages │ File");
-    assert_eq!(rows[2], "  │ a.txt │   12 │ 0     │ a.txt");
-    assert_eq!(rows[3], "M │ b.txt │   13 │ 0     │ b.txt");
-    assert_eq!(rows[4], "  │ notes │    0 │ 0*    │");
+    assert_eq!(rows[0], "M │ Name  │ Language │ Size │ Pages │ File");
+    assert_eq!(rows[2], "  │ a.txt │ Text     │   12 │ 0     │ a.txt");
+    assert_eq!(rows[3], "M │ b.txt │ Text     │   13 │ 0     │ b.txt");
+    assert_eq!(rows[4], "  │ notes │ Text     │    0 │ 0*    │");
     let bold: String = h.editor.render().rows[4]
         .spans
         .iter()
@@ -279,7 +279,11 @@ fn files_without_windows_are_read_when_shown() {
     h.files.insert("b.txt".into(), b"newer\n".to_vec());
     h.keys("wl");
     // Not read yet: no size.
-    assert_eq!(h.rows()[3], "  │ b.txt │      │ 1     │ b.txt");
+    assert!(
+        h.rows()[3].starts_with("  │ b.txt │ Text     │      │ 1"),
+        "{:?}",
+        h.rows()
+    );
     h.keys("^M+");
     assert_eq!(h.text(), "newer\n");
 }
@@ -363,12 +367,12 @@ fn the_buffer_list_shows_every_page() {
     h.keys("wl");
     let rows = h.rows();
     assert!(
-        rows[2].starts_with("  │ a.txt │   12 │ 0, 2, 3 │"),
+        rows[2].starts_with("  │ a.txt │ Text     │   12 │ 0, 2, 3 │"),
         "{rows:?}"
     );
     // The current window's buffer: * after this page.
     assert!(
-        rows[3].starts_with("  │ b.txt │   12 │ 2*, 3   │"),
+        rows[3].starts_with("  │ b.txt │ Text     │   12 │ 2*, 3   │"),
         "{rows:?}"
     );
     assert!(rows.join(" ").contains("This is page 2."), "{rows:?}");

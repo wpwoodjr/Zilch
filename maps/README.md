@@ -21,6 +21,7 @@ with the same `%language` replaces one, and others add languages.
 | `%definition REGEX` | A definition: the line where a match ends. Several are allowed. `^` matches at the start of any line |
 | `%not_definition REGEX` | Lines that aren't definitions after all |
 | `%preview markdown` | `xp` shows a preview, laid out as Markdown |
+| `%highlighter NAME` | The engine that highlights it: `markdown` (more to come) |
 
 The value is the rest of the line, so a setting can't have a comment after
 it. Regular expressions are as in Rust's `regex` crate. A definition is

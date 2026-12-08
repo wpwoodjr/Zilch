@@ -95,6 +95,19 @@ impl Editor {
         }
     }
 
+    /// The engine for a code block's fence: a language named by its name
+    /// (```` ```rust ````) or an extension (```` ```rs ````), in any case.
+    fn engine_for_fence(&self, fence: &str) -> Option<Rc<dyn crate::highlight::Engine>> {
+        if fence.is_empty() {
+            return None;
+        }
+        let fence = fence.to_lowercase();
+        self.languages
+            .iter()
+            .find(|l| l.name.to_lowercase() == fence || l.extensions.contains(&fence))
+            .and_then(|l| l.highlighter.clone())
+    }
+
     /// The windows on the screen showing buffer `b`.
     fn windows_showing(&self, b: BufferId) -> Vec<WindowId> {
         self.window_order
@@ -134,7 +147,10 @@ impl Editor {
                     Some(s) => self.buffers[s].text.to_string(),
                     None => text.to_string(),
                 };
-                let layout = crate::markdown::layout(&text, width);
+                let code = |language: &str, code: &str| {
+                    self.engine_for_fence(language).map(|e| e.highlight(code))
+                };
+                let layout = crate::markdown::layout_with(&text, width, &code);
                 let windows = self.windows_showing(b);
                 let buffer = &mut self.buffers[b];
                 let p = buffer.preview.as_ref().expect("a preview");

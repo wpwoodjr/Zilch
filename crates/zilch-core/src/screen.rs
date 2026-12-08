@@ -50,6 +50,8 @@ pub enum Kind {
     Code,
     Link,
     Quote,
+    /// The markup of a document, such as Markdown's `#`, `**` and backticks.
+    Markup,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

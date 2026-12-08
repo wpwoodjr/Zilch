@@ -396,8 +396,9 @@ impl Editor {
         }
         buffer.upper_case = sb.upper_case;
         let lang = sb.language.as_deref().and_then(|n| self.language_named(n));
+        // Through set_language, so the language's highlighter comes too.
         if let Some(lang) = lang {
-            self.buffers[b].language = lang;
+            self.set_language(b, lang);
         }
         self.buffers[b].indent = sb.indent;
     }
