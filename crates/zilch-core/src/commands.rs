@@ -280,6 +280,7 @@ commands! {
 
     // The calculator (CALC.BND).
     "enter_calc_mode", Ignore, calc::enter_calc_mode;
+    "preview", Ignore, crate::preview::preview_command;
     "calc_exit", Ignore, calc::calc_exit;
     "calc_clear", Ignore, calc::calc_clear;
     "calc_digit", Ignore, calc::calc_digit;

@@ -385,7 +385,7 @@ fn a_command_s_output_goes_to_the_session_log() {
     assert_eq!(log_text(&h)[0], "$ false");
     // The log is unmodified, and the window is reused.
     h.keys("wl");
-    assert!(h.screen().contains(" Session log"));
+    assert!(h.screen().contains("Session log │"));
     h.keys("^M");
     assert_eq!(mode_lines(&h).len(), 2);
 }

@@ -1,9 +1,11 @@
 //! Buffers: text plus every position that must move with edits (plan 3.3).
 
 use crate::encoding::FileFormat;
+use crate::screen::Kind;
 use crate::text::Text;
 use crate::undo::{Edit, UndoLog};
 use slotmap::{SlotMap, new_key_type};
+use std::ops::Range;
 
 new_key_type! {
     pub struct BufferId;
@@ -66,6 +68,13 @@ pub struct Buffer {
     /// From a restored session: marks and the rest, placed once the file
     /// has been read.
     pub restore: Option<Box<crate::session::SessionBuffer>>,
+    /// The kinds of its text, for text Zilch makes (help, a preview):
+    /// sorted ranges that don't overlap. Any edit clears them.
+    pub styles: Vec<(Range<usize>, Kind)>,
+    /// Edits are refused: the text is made by Zilch (a preview).
+    pub read_only: bool,
+    /// For a preview: its source, and how it maps to it.
+    pub preview: Option<Box<crate::preview::Preview>>,
 }
 
 /// Checkpoint bookkeeping (plan section 1, "Checkpoints").
@@ -100,6 +109,9 @@ impl Buffer {
             view: None,
             serial: 0,
             restore: None,
+            styles: Vec::new(),
+            read_only: false,
+            preview: None,
         }
     }
 
@@ -171,6 +183,7 @@ impl Buffer {
     /// unmodified.
     pub fn set_text(&mut self, text: &str, format: FileFormat) {
         self.edits += 1;
+        self.styles.clear();
         self.checkpoint.edits = self.edits;
         self.checkpoint.due = None;
         self.text = Text::new(text);
@@ -230,6 +243,7 @@ impl Buffer {
 
     fn apply_edit(&mut self, edit: &Edit) {
         self.edits += 1;
+        self.styles.clear();
         match *edit {
             Edit::Insert { at, ref text } => {
                 let n = text.chars().count();

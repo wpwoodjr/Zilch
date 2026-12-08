@@ -9,7 +9,7 @@
 //!   while the button is down.
 //! - Dragging a mode line moves the boundary between two windows.
 //! - The wheel scrolls the window under the pointer.
-//! - A double-click in the buffer list or help is Return.
+//! - A double-click in the buffer list, help or a preview is Return.
 
 use crate::bindings::Mode;
 use crate::editor::Editor;
@@ -122,7 +122,7 @@ impl Editor {
                     anchor: pos,
                     moved: false,
                 });
-                if double && self.special.is_some() {
+                if double && (self.special.is_some() || self.in_preview()) {
                     self.last_press = None;
                     self.drag = None;
                     self.handle_key(Key::Char('\r'));

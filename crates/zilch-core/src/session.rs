@@ -79,6 +79,8 @@ pub struct SessionPage {
 pub enum Shows {
     File(String),
     Buffer(String),
+    /// The preview of a file.
+    Preview(String),
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -181,7 +183,7 @@ impl Editor {
                     },
                 };
                 ws.push(SessionWindow {
-                    shows: shows(b),
+                    shows: shows(self, b),
                     height: win.height,
                     min_height: win.min_height,
                     cursor: places.cursor,
@@ -203,7 +205,7 @@ impl Editor {
                 }
                 let t = &b.text;
                 SessionBuffer {
-                    shows: shows(b),
+                    shows: shows(self, b),
                     marks: [0, 1].map(|i| b.mark(i).map(|p| place_of(t, p))),
                     saved_location: b.saved_location.map(|(d, top)| SavedLocation {
                         cursor: place_of(t, b.pos(d)),
@@ -304,6 +306,12 @@ impl Editor {
                     .find(|(_, b)| b.path.as_deref() == Some(p.as_str()))
                     .map(|(id, _)| id),
                 Shows::Buffer(n) => self.buffer_named(n),
+                Shows::Preview(p) => self
+                    .buffers
+                    .iter()
+                    .find(|(_, b)| b.path.as_deref() == Some(p.as_str()))
+                    .map(|(id, _)| id)
+                    .map(|s| self.preview_buffer(s)),
             };
             if let Some(b) = found {
                 self.buffers[b].restore = Some(Box::new(sb.clone()));
@@ -330,6 +338,10 @@ impl Editor {
     fn session_buffer(&mut self, shows: &Shows, recover: bool) -> BufferId {
         match shows {
             Shows::File(p) => self.file_buffer(p, recover),
+            Shows::Preview(p) => {
+                let source = self.file_buffer(p, recover);
+                self.preview_buffer(source)
+            }
             Shows::Buffer(n) => match self.buffer_named(n) {
                 Some(b) => b,
                 None => self.add_buffer(Buffer::new(n.as_str(), None)),
@@ -391,10 +403,15 @@ impl Editor {
     }
 }
 
-fn shows(b: &Buffer) -> Shows {
-    match &b.path {
-        Some(p) => Shows::File(p.clone()),
-        None => Shows::Buffer(b.name.clone()),
+fn shows(e: &Editor, b: &Buffer) -> Shows {
+    let source = b
+        .preview
+        .as_ref()
+        .and_then(|p| p.source_buffer().and_then(|s| e.buffers.get(s)));
+    match (&b.path, source.and_then(|s| s.path.as_ref())) {
+        (Some(p), _) => Shows::File(p.clone()),
+        (None, Some(p)) => Shows::Preview(p.clone()),
+        (None, None) => Shows::Buffer(b.name.clone()),
     }
 }
 

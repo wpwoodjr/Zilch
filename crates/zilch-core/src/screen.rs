@@ -22,6 +22,34 @@ pub enum Style {
     Message,
     /// Text being selected with the mouse.
     Selected,
+    /// Text of a particular kind, from syntax highlighting or a preview.
+    Kind(Kind),
+}
+
+/// What a piece of text is, as syntax highlighting or a preview sees it.
+/// Every highlighting engine reports these same kinds, and front ends (and
+/// later colour themes) choose how each looks, so engines can be swapped
+/// without changing either. Text of no particular kind is plain
+/// [`Style::Text`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    // Code.
+    Keyword,
+    Type,
+    Function,
+    Comment,
+    String,
+    Number,
+    Constant,
+    Operator,
+    Punctuation,
+    // Documents.
+    Heading,
+    Emphasis,
+    Strong,
+    Code,
+    Link,
+    Quote,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,6 +115,8 @@ pub struct LineLayout {
     pub cursor: Option<usize>,
     /// Whether what's pushed next is being selected with the mouse.
     selected: bool,
+    /// The kind of text pushed next.
+    kind: Option<Kind>,
 }
 
 impl LineLayout {
@@ -97,6 +127,7 @@ impl LineLayout {
             full: false,
             cursor: None,
             selected: false,
+            kind: None,
         }
     }
 
@@ -120,14 +151,19 @@ impl LineLayout {
         self.selected = on;
     }
 
+    /// The kind of the text pushed from now on.
+    pub fn set_kind(&mut self, kind: Option<Kind>) {
+        self.kind = kind;
+    }
+
     fn push_cell(&mut self, text: &str, style: Style, w: usize) {
         if self.full {
             return;
         }
-        let style = if self.selected {
-            Style::Selected
-        } else {
-            style
+        let style = match (self.selected, self.kind, style) {
+            (true, _, _) => Style::Selected,
+            (false, Some(k), Style::Text) => Style::Kind(k),
+            _ => style,
         };
         if self.cells.len() + w > self.width {
             // A wide character that doesn't fit: pad instead.

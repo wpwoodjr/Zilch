@@ -144,10 +144,19 @@ fn buffer_list() {
     h.keys("wvb.txt^M`x`wbnotes^M");
     h.keys("wl");
     let rows = h.rows();
-    assert_eq!(rows[0], "  Name                  Size    Page    Filename");
-    assert_eq!(rows[2], "  a.txt                   12       0    a.txt");
-    assert_eq!(rows[3], "M b.txt                   13       0    b.txt");
-    assert_eq!(rows[4], "  notes                    0       0*");
+    // A table now (Markdown, laid out), with the original's M and *; the
+    // current window's buffer is also in bold.
+    assert_eq!(rows[0], "M │ Name  │ Size │ Pages │ File");
+    assert_eq!(rows[2], "  │ a.txt │   12 │ 0     │ a.txt");
+    assert_eq!(rows[3], "M │ b.txt │   13 │ 0     │ b.txt");
+    assert_eq!(rows[4], "  │ notes │    0 │ 0*    │");
+    let bold: String = h.editor.render().rows[4]
+        .spans
+        .iter()
+        .filter(|s| s.style == zilch_core::Style::Kind(zilch_core::Kind::Strong))
+        .map(|s| s.text.as_str())
+        .collect();
+    assert_eq!(bold, "notes");
     assert_eq!(h.message(), "Type carriage-return to exit Buffer list.");
     assert!(h.rows()[10].starts_with("Buffer list"));
     h.keys("wl");
@@ -269,7 +278,8 @@ fn files_without_windows_are_read_when_shown() {
     // Changed on disk before its page is shown: the new text is what"s read.
     h.files.insert("b.txt".into(), b"newer\n".to_vec());
     h.keys("wl");
-    assert_eq!(h.rows()[3], "  b.txt                            1    b.txt");
+    // Not read yet: no size.
+    assert_eq!(h.rows()[3], "  │ b.txt │      │ 1     │ b.txt");
     h.keys("^M+");
     assert_eq!(h.text(), "newer\n");
 }
@@ -344,4 +354,22 @@ fn exit_asks_about_other_modified_files() {
     h.keys("^Q");
     assert!(h.exited);
     assert_eq!(h.files["a.txt"], b"xapple\nalpha\n");
+}
+
+#[test]
+fn the_buffer_list_shows_every_page() {
+    let mut h = two_files();
+    h.keys("#3^Mwvb.txt^M#2^M");
+    h.keys("wl");
+    let rows = h.rows();
+    assert!(
+        rows[2].starts_with("  │ a.txt │   12 │ 0, 2, 3 │"),
+        "{rows:?}"
+    );
+    // The current window's buffer: * after this page.
+    assert!(
+        rows[3].starts_with("  │ b.txt │   12 │ 2*, 3   │"),
+        "{rows:?}"
+    );
+    assert!(rows.join(" ").contains("This is page 2."), "{rows:?}");
 }

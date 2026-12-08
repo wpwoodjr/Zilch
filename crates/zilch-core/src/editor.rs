@@ -8,11 +8,12 @@ use crate::encoding;
 use crate::keys::{Key, Named};
 use crate::prompt::{Prompt, Purpose, Recall, is_yes};
 use crate::requests::{IoError, IoErrorKind, Request, RequestId, Response};
-use crate::screen::{Frame, LineLayout, Row, Style, columns, plain_row};
+use crate::screen::{Frame, Kind, LineLayout, Row, Style, columns, plain_row};
 use crate::text::Text;
 use crate::window::{Window, WindowId};
 use slotmap::SlotMap;
 use std::collections::{HashMap, VecDeque};
+use std::ops::Range;
 use std::rc::Rc;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -993,6 +994,9 @@ impl Editor {
         if self.leave_special() {
             return Ok(());
         }
+        if self.in_preview() {
+            return self.preview_to_source();
+        }
         let b = self.buffer_id();
         if self.buffers[b].is_modified() {
             self.ask("Save file [y]? ", Purpose::ExitSave(b));
@@ -1220,6 +1224,11 @@ impl Editor {
 
     fn apply(&mut self, change: Change) {
         let b = self.buffer_id();
+        if self.buffers[b].read_only {
+            let name = self.buffers[b].name.clone();
+            self.fail(CommandError::msg(format!("{name} can't be changed.")));
+            return;
+        }
         let cursor = match self.group_start {
             Some((gb, c)) if gb == b => c,
             _ => self.dot(),
@@ -1404,6 +1413,7 @@ impl Editor {
     /// `(height-1)/2` rows from the top (`SCREEN.RAT:128-137`).
     pub(crate) fn adjust_windows(&mut self) {
         self.read_shown_files();
+        self.update_previews();
         for &w in &self.window_order {
             let win = &self.windows[w];
             let buffer = &mut self.buffers[win.buffer];
@@ -1429,7 +1439,15 @@ impl Editor {
             let text = &buffer.text;
             let dot = buffer.pos(win.dot);
             let dragged = self.dragged(w);
-            for seg in self.segments(w) {
+            let segments = self.segments(w);
+            let kinds = match (segments.first(), segments.iter().flatten().last()) {
+                (Some(Some(first)), Some(last)) => {
+                    self.kinds_in(win.buffer, first.start, last.end.max(first.end))
+                }
+                _ => Vec::new(),
+            };
+            let mut next_kind = 0;
+            for seg in segments {
                 let mut layout = LineLayout::new(width);
                 let mut has_cursor = false;
                 if let Some(crate::mouse::Segment {
@@ -1460,6 +1478,7 @@ impl Editor {
                             layout.mark_cursor();
                         }
                         layout.set_selected(dragged.is_some_and(|(a, b)| pos >= a && pos < b));
+                        layout.set_kind(kind_at(&kinds, &mut next_kind, pos));
                         layout.push_grapheme(g);
                         pos += n;
                     }
@@ -1565,6 +1584,23 @@ impl Editor {
         segments
     }
 
+    /// The kinds of a buffer's text between `start` and `end`, as sorted
+    /// ranges that don't overlap: the styles stored with it, if any.
+    pub(crate) fn kinds_in(
+        &self,
+        b: BufferId,
+        start: usize,
+        end: usize,
+    ) -> Vec<(Range<usize>, Kind)> {
+        let styles = &self.buffers[b].styles;
+        let first = styles.partition_point(|(r, _)| r.end <= start);
+        styles[first..]
+            .iter()
+            .take_while(|(r, _)| r.start < end)
+            .cloned()
+            .collect()
+    }
+
     /// The mode for editing text: under a prompt, the mode it returns to.
     fn edit_mode(&self) -> Mode {
         self.prompt.as_ref().map_or(self.mode, |p| p.return_mode)
@@ -1631,4 +1667,20 @@ fn window_shows(buffer: &Buffer, win: &Window) -> bool {
     }
     let text = &buffer.text;
     text.line_of(dot) - text.line_of(top) < win.height
+}
+
+/// The kind of the character at `pos`, from sorted ranges, moving `next`
+/// on as positions increase. (The insert-mode split line goes back to an
+/// earlier position, so then it starts again.)
+fn kind_at(kinds: &[(Range<usize>, Kind)], next: &mut usize, pos: usize) -> Option<Kind> {
+    if kinds.get(*next).is_some_and(|(r, _)| r.start > pos) {
+        *next = kinds.partition_point(|(r, _)| r.end <= pos);
+    }
+    while kinds.get(*next).is_some_and(|(r, _)| r.end <= pos) {
+        *next += 1;
+    }
+    kinds
+        .get(*next)
+        .filter(|(r, _)| r.start <= pos)
+        .map(|&(_, k)| k)
 }

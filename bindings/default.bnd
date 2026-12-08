@@ -121,6 +121,7 @@ previous_page				\-
 switch_to_page				\#
 display_window_status			%
 enter_calc_mode				xc
+preview					xp
 execute_dcl_command			x$		# Output to the Session log
 execute_dcl_command			xdcl		# The original's key
 enter_dcl				$		# An interactive shell

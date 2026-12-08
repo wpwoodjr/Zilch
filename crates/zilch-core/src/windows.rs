@@ -7,14 +7,17 @@
 use crate::buffer::{Buffer, BufferId, LoadState};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Pending};
-use crate::encoding::FileFormat;
 use crate::prompt::Purpose;
 use crate::requests::Request;
 use crate::window::{Window, WindowId};
-use unicode_width::UnicodeWidthStr;
 
-/// The help text shown by `?`.
-pub const HELP: &str = include_str!("help.txt");
+/// The help shown by `?`, in Markdown.
+pub const HELP: &str = include_str!("help.md");
+
+/// The help laid out for reading in `width` columns (`zilch --help`).
+pub fn help_text(width: usize) -> String {
+    crate::markdown::layout(HELP, width).text
+}
 
 const BUFFER_LIST: &str = "Buffer list";
 
@@ -464,10 +467,12 @@ impl Editor {
         true
     }
 
-    /// The text of the buffer list (`BUFFER.RAT:355-444`): sizes end at
-    /// column 28, then the first page showing the buffer, with `*` for the
-    /// current window's, then the file name at column 41.
-    fn buffer_list_text(&self) -> String {
+    /// The buffer list, in Markdown (`BUFFER.RAT:355-444`, as a table):
+    /// files first, then other buffers, each with its size and every page
+    /// showing it. As in the original, `M` marks a changed buffer, and `*`
+    /// after this page's number the current window's buffer, whose name is
+    /// also in bold.
+    fn buffer_list_markdown(&self) -> String {
         let mut ids: Vec<_> = self
             .buffers
             .iter()
@@ -479,47 +484,42 @@ impl Editor {
             Some(s) => self.windows[s.current].buffer,
             None => self.buffer_id(),
         };
-        let mut s = format!("  Name{}Size    Page    Filename\n\n", " ".repeat(18));
+        let mut s = String::from("| M | Name | Size | Pages | File |\n|---|---|--:|---|---|\n");
         for (_, _, id) in ids {
             let b = &self.buffers[id];
-            let flag = if b.is_modified() { "M " } else { "  " };
+            let flag = if b.is_modified() { "M" } else { "" };
+            let mut name = escape_markdown(&b.name);
+            if id == current {
+                name = format!("**{name}**");
+            }
             let size = match b.load_state {
                 LoadState::Ready => b.len().to_string(),
                 _ => String::new(),
             };
-            let page = self
-                .pages_showing(id)
-                .first()
-                .map_or(String::new(), i64::to_string);
-            let star = if id == current { "*" } else { " " };
-            let pad = 26usize.saturating_sub(b.name.width() + size.len()).max(1);
-            let line = format!(
-                "{flag}{}{}{size}{page:>8}{star}   {}",
-                b.name,
-                " ".repeat(pad),
-                b.path.as_deref().unwrap_or("")
-            );
-            s.push_str(line.trim_end());
-            s.push('\n');
+            let mut pages = self.pages_showing(id);
+            pages.retain(|&n| n >= 0);
+            pages.sort_unstable();
+            let pages: Vec<String> = pages
+                .iter()
+                .map(|&n| {
+                    if id == current && n == self.page {
+                        format!("{n}\\*")
+                    } else {
+                        n.to_string()
+                    }
+                })
+                .collect();
+            let file = escape_markdown(b.path.as_deref().unwrap_or(""));
+            s.push_str(&format!(
+                "| {flag} | {name} | {size} | {} | {file} |\n",
+                pages.join(", ")
+            ));
         }
+        s.push_str(&format!(
+            "\nM: changed since it was read or written. \\* after a page, and in bold: the buffer in the current window. This is page {}.\n",
+            self.page
+        ));
         s
-    }
-
-    /// Finds or makes a buffer that isn't a file's, setting its text.
-    fn special_buffer(&mut self, name: &str, text: Option<&str>) -> BufferId {
-        let b = match self.buffer_named(name) {
-            Some(b) => b,
-            None => {
-                let mut buffer = Buffer::new(name, None);
-                buffer.set_text(text.unwrap_or(""), FileFormat::default());
-                return self.add_buffer(buffer);
-            }
-        };
-        if let Some(text) = text {
-            let buffer = &mut self.buffers[b];
-            buffer.set_text(text, buffer.format);
-        }
-        b
     }
 
     // ---- Start-up --------------------------------------------------------------
@@ -761,8 +761,17 @@ pub fn list_buffers(e: &mut Editor) -> CommandResult {
     if e.special.is_some() {
         return Err(CommandError::msg("Can't enter Buffer list!"));
     }
-    let text = e.buffer_list_text();
-    let b = e.special_buffer(BUFFER_LIST, Some(&text));
+    let text = e.buffer_list_markdown();
+    let b = match e.buffer_named(BUFFER_LIST) {
+        Some(b) => {
+            e.set_preview_text(b, &text);
+            b
+        }
+        None => e.new_preview(
+            BUFFER_LIST.into(),
+            crate::preview::Source::Text(text.as_str().into()),
+        ),
+    };
     let r = e.enter_special(b, BUFFER_LIST);
     // The list starts at the top each time.
     e.set_dot(0);
@@ -777,9 +786,21 @@ pub fn help(e: &mut Editor) -> CommandResult {
     }
     let b = match e.buffer_named(HELP_NAME) {
         Some(b) => b,
-        None => e.special_buffer(HELP_NAME, Some(HELP)),
+        None => e.new_preview(HELP_NAME.into(), crate::preview::Source::Text(HELP.into())),
     };
     e.enter_special(b, HELP_NAME)
+}
+
+/// Text that Markdown shows as it is: ASCII punctuation escaped.
+fn escape_markdown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_ascii_punctuation() {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 #[cfg(test)]

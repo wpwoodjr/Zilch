@@ -5,6 +5,7 @@
 %indent_with    spaces
 %comment        <!--
 %definition     ^#{1,6}([ \t]|$)
+%preview        markdown
 
 # Headings, lists and blocks.
 h       #\40

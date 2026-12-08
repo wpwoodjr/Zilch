@@ -80,6 +80,8 @@ pub struct Language {
     pub not_definition: Option<Regex>,
     /// By lower-case key.
     pub templates: HashMap<char, Rc<[Item]>>,
+    /// `xp` shows it laid out as Markdown (`%preview markdown`).
+    pub preview: bool,
 }
 
 impl Language {
@@ -96,6 +98,7 @@ impl Language {
             definition: None,
             not_definition: None,
             templates: HashMap::new(),
+            preview: false,
         }
     }
 
@@ -171,6 +174,10 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                     Ok(re) if name == "comment" => lang.comment = Some(re),
                     Ok(re) => lang.attached = Some(re),
                     Err(e) => warn(format!("%{name}: {e}")),
+                },
+                "preview" => match value {
+                    "markdown" => lang.preview = true,
+                    _ => warn(format!("%preview can only be markdown, not \"{value}\"")),
                 },
                 "definition" => definitions.push((i, value.to_string())),
                 "not_definition" => not_definitions.push((i, value.to_string())),

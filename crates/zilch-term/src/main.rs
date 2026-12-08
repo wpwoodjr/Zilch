@@ -11,14 +11,16 @@ use crossterm::event::{
     Event, KeyboardEnhancementFlags, MouseButton, MouseEventKind, PopKeyboardEnhancementFlags,
     PushKeyboardEnhancementFlags,
 };
-use crossterm::style::{Attribute, Color, Print, SetAttribute, SetBackgroundColor};
+use crossterm::style::{
+    Attribute, Color, ContentStyle, Print, PrintStyledContent, SetAttribute, Stylize,
+};
 use crossterm::terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen};
 use crossterm::{cursor, execute, queue};
 use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use zilch_core::{
-    Editor, Frame, IoError, IoErrorKind, Mouse, MouseKind, Request, Response, Row, Style,
+    Editor, Frame, IoError, IoErrorKind, Kind, Mouse, MouseKind, Request, Response, Row, Style,
 };
 
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
@@ -45,11 +47,11 @@ Options:
   --init FILE         Run the keys in FILE at start-up, written as in a
                       bindings file: ^M for Return, \\40 for a space,
                       # for comments.
+  -h, --help          Show this, and the keys (? in Zilch shows them too).
+  -V, --version       Show the version.
 
 Languages and their templates come from mapping files: built in, and any
-~/.config/zilch/maps/*.map (see maps/README.md).
-  -h, --help          Show this, and the keys (? in Zilch shows them too).
-  -V, --version       Show the version.";
+~/.config/zilch/maps/*.map (see maps/README.md).";
 
 struct Options {
     files: Vec<String>,
@@ -79,7 +81,9 @@ fn parse_args() -> Result<Options, String> {
     while let Some(a) = args.next() {
         match a.as_str() {
             "-h" | "--help" => {
-                println!("{USAGE}\n\n{}", zilch_core::HELP);
+                // At the terminal's width, else 80 columns.
+                let width = crossterm::terminal::size().map_or(80, |(w, _)| w as usize);
+                println!("{USAGE}\n\n{}", zilch_core::help_text(width));
                 std::process::exit(0);
             }
             "-V" | "--version" => {
@@ -625,6 +629,34 @@ fn io_error(e: io::Error) -> IoError {
     }
 }
 
+/// How each style looks, in the terminal theme's own 16 colours, so it
+/// follows the theme (`None` is the theme's plain text). Colour themes
+/// (plan section 10) would replace this table.
+fn look(style: Style) -> Option<ContentStyle> {
+    let s = ContentStyle::new();
+    Some(match style {
+        Style::Text | Style::Escape | Style::Truncated | Style::Message => return None,
+        // The theme's grey ("bright black"), quieter than reverse video.
+        Style::ModeLine => s.on(Color::DarkGrey),
+        Style::Selected => s.attribute(Attribute::Reverse),
+        Style::Kind(k) => match k {
+            Kind::Keyword => s.with(Color::DarkYellow),
+            Kind::Type => s.with(Color::DarkCyan),
+            Kind::Function => s.with(Color::Blue),
+            Kind::Comment => s.with(Color::DarkGrey),
+            Kind::String => s.with(Color::DarkGreen),
+            Kind::Number | Kind::Constant => s.with(Color::DarkMagenta),
+            Kind::Operator | Kind::Punctuation => return None,
+            Kind::Heading => s.with(Color::DarkYellow).attribute(Attribute::Bold),
+            Kind::Emphasis => s.attribute(Attribute::Italic),
+            Kind::Strong => s.attribute(Attribute::Bold),
+            Kind::Code => s.with(Color::DarkCyan),
+            Kind::Link => s.with(Color::Blue).attribute(Attribute::Underlined),
+            Kind::Quote => s.attribute(Attribute::Italic),
+        },
+    })
+}
+
 /// What the terminal currently shows, so only changed rows are redrawn.
 #[derive(Default)]
 struct Screen {
@@ -666,18 +698,11 @@ impl Screen {
                 // each have their own span, so a terminal that draws one at an
                 // unexpected width can't shift what follows.
                 queue!(out, cursor::MoveTo(span.col, y as u16))?;
-                // Mode lines on the theme's own grey ("bright black"), which
-                // is quieter than reverse video; selected text reversed.
-                match span.style {
-                    Style::ModeLine => {
-                        queue!(out, SetBackgroundColor(Color::DarkGrey), Print(&span.text))?;
-                        queue!(out, SetBackgroundColor(Color::Reset))?;
+                match look(span.style) {
+                    Some(style) => {
+                        queue!(out, PrintStyledContent(style.apply(span.text.as_str())))?
                     }
-                    Style::Selected => {
-                        queue!(out, SetAttribute(Attribute::Reverse), Print(&span.text))?;
-                        queue!(out, SetAttribute(Attribute::NoReverse))?;
-                    }
-                    _ => queue!(out, Print(&span.text))?,
+                    None => queue!(out, Print(&span.text))?,
                 }
             }
             if let Some(r) = self.rows.get_mut(y) {

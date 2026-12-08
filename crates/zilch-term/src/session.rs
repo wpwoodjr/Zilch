@@ -103,7 +103,7 @@ fn map_files(session: &mut Session, f: impl Fn(&str) -> String) {
         .flat_map(|p| p.windows.iter_mut().map(|w| &mut w.shows))
         .chain(session.buffers.iter_mut().map(|b| &mut b.shows));
     for s in shows {
-        if let Shows::File(p) = s {
+        if let Shows::File(p) | Shows::Preview(p) = s {
             *p = f(p);
         }
     }

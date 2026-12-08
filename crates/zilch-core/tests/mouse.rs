@@ -144,7 +144,7 @@ fn dragging_a_mode_line_resizes_windows() {
 }
 
 #[test]
-fn a_double_click_picks_from_the_buffer_list() {
+fn a_double_click_leaves_the_buffer_list() {
     let mut h = Harness::empty(80, 12);
     h.files.insert("a.txt".into(), b"apple\n".to_vec());
     h.files.insert("b.txt".into(), b"banana\n".to_vec());
@@ -154,6 +154,9 @@ fn a_double_click_picks_from_the_buffer_list() {
     let row = h.rows().iter().position(|r| r.contains("b.txt")).unwrap() as u16;
     h.click(row, 3);
     h.click(row, 3);
+    // Return, as in the original: back to the windows as they were (it
+    // doesn't pick the buffer clicked on).
+    assert!(!h.screen().contains("Buffer list"));
     assert!(h.text().starts_with("banana"), "{}", h.text());
 }
 
