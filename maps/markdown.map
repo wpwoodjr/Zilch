@@ -1,0 +1,30 @@
+# Markdown: f and v go by heading. See maps/README.md for the format.
+%language       Markdown
+%extensions     md markdown mdown mkd
+%indent_step    2
+%indent_with    spaces
+%comment        <!--
+%definition     ^#{1,6}([ \t]|$)
+
+# Headings, lists and blocks.
+h       #\40
+1       #\40
+2       ##\40
+3       ###\40
+4       ####\40
+l       -\40
+n       1.\40
+x       - [ ]\40
+q       >\40
+r       ---
+c       ```^[00^M^[00^M```
+t       | ^[00 | ^[00 |^M| --- | --- |^M|\40
+
+# Inline: type the text, Esc to close it. (Not ` itself: \` types a
+# backtick, as ` leaves insert mode.)
+b       **^[00**
+i       _^[00_
+d       `^[00`
+k       [^[00](^[00)
+g       ![^[00](^[00)
+{       <!--\40^[00\40-->

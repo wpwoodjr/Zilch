@@ -1,0 +1,31 @@
+# Python. See maps/README.md for the format.
+%language       Python
+%extensions     py pyw pyi
+%indent_step    4
+%indent_with    spaces
+%comment_column 41
+%comment        #
+%attached       @
+%definition     ^[ \t]*(async[ \t]+)?(def|class)\b
+
+# Blocks: type the first part, Esc for the body, Esc again to end it.
+[       :^M^E^[00^M^W
+i       ^Iif\40^[00:^M^E^[00^M^W
+z       ^Ielif\40^[00:^M^E^[00^M^W
+e       ^Ielse:^M^E^[00^M^W
+f       ^Ifor\40^[00\40in\40^[00:^M^E^[00^M^W
+x       ^Iwhile\40^[00:^M^E^[00^M^W
+w       ^Iwith\40^[00\40as\40^[00:^M^E^[00^M^W
+t       ^Itry:^M^E^[00^M^Wexcept\40^[00:^M^E^[00^M^W
+n       ^Idef\40^[00(^[00):^M^E^[00^M^W
+l       ^Iclass\40^[00:^M^E^[00^M^W
+m       if __name__ == "__main__":^M^E
+
+# Statements.
+r       ^Ireturn\40
+b       ^Ibreak
+c       ^Icontinue
+p       ^Iprint(^[00)
+@       import\40
+{       #\40
+\40     \40=\40

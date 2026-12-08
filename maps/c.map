@@ -1,0 +1,39 @@
+# C (.h files too). See maps/README.md for the format.
+%language       C
+%extensions     c h
+%indent_step    4
+%indent_with    spaces
+%comment_column 41
+%comment        //|/\*|\*/|\*([ \t]|$)
+# The return type alone on the line above a function goes with it.
+%attached       [A-Za-z_][\w \t*]*$
+# A function: a line at the left margin with a name and (, and no ;.
+%definition     ^([A-Za-z_][\w \t*]*[ \t*])?[A-Za-z_]\w*[ \t]*\([^;\n]*$
+%definition     ^(struct|union|enum|typedef)\b[^;\n]*$
+%not_definition ^[ \t]*(if|for|while|switch|return|else|do|case|sizeof)\b
+
+# Blocks: type the first part, Esc for the next.
+[       \40{^M^E^[00^M^W}
+i       ^Iif (^[00) {^M^E^[00^M^W}
+z       \40else if (^[00) {^M^E^[00^M^W}
+e       \40else {^M^E^[00^M^W}
+f       ^Ifor (^[00;\40^[00;\40^[00) {^M^E^[00^M^W}
+x       ^Iwhile (^[00) {^M^E^[00^M^W}
+d       ^Ido {^M^E^[00^M^W} while (^[00);
+q       ^Iswitch (^[00) {^M^[00^M^I}
+k       ^Icase\40^[00:^M^E^[00^M^Ibreak;^[0-
+n       ^[00\40^[00(^[00)^M{^M^E^[00^M^W}
+m       int main(int argc, char *argv[])^M{^M^E^[00^M^W}
+s       ^Istruct\40^[00\40{^M^E^[00^M^W};
+
+# Statements.
+r       ^Ireturn\40
+b       ^Ibreak;
+c       ^Icontinue;
+p       ^Iprintf("^[00\\n");
+@       #include\40
+{       /*\40^[00\40*/
+\40     \40=\40
++       \40+=\40
+-       \40-=\40
+*       \40*=\40

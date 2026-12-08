@@ -160,6 +160,13 @@ pub struct Editor {
     pub(crate) recording: Option<Vec<Input>>,
     /// Keyboard macros 0-9; 0 is the one last defined (`MACRO.RAT`).
     pub(crate) keyboard_macros: [Option<Rc<[Input]>>; 10],
+    /// The languages, from mapping files; 0 is plain text.
+    pub(crate) languages: Vec<crate::mappings::Language>,
+    pub(crate) mapping_warnings: Vec<String>,
+    /// Templates' held-back parts, for Esc in insert mode.
+    pub(crate) held: Vec<crate::mappings::Held>,
+    /// Where the last template began, for `\` Rubout.
+    pub(crate) cancel_mark: Option<crate::mappings::CancelMark>,
     /// The shell command running (`xdcl`).
     pub(crate) command: Option<crate::shell::Running>,
     /// The calculator's registers (`xc`).
@@ -235,6 +242,10 @@ impl Editor {
             macro_file: None,
             calc: Default::default(),
             command: None,
+            languages: Vec::new(),
+            mapping_warnings: Vec::new(),
+            held: Vec::new(),
+            cancel_mark: None,
             search: Vec::new(),
             change: None,
             indent_step: 2,
@@ -251,6 +262,9 @@ impl Editor {
             exiting: false,
         };
         e.load_bindings("default.bnd", DEFAULT_BINDINGS, &|_| None);
+        for (file, source) in crate::mappings::BUILT_IN {
+            e.load_mapping(file, source);
+        }
         e.fit_windows();
         e
     }
@@ -541,6 +555,9 @@ impl Editor {
                 let Some(cmd) = commands::find(name) else {
                     return Err(CommandError::bell());
                 };
+                if !crate::mappings::KEEPS_CANCEL.contains(&name.as_str()) {
+                    self.forget_cancel();
+                }
                 match cmd.count {
                     CountRule::Repeat => {
                         let n = count.unwrap_or(1);
@@ -586,11 +603,7 @@ impl Editor {
 
     fn read_next_key(&mut self, r: ReadNext, key: Key, origin: Origin) {
         let result = match (r, key) {
-            (ReadNext::InsertLiteral, Key::Char('\x7f')) => Ok(()),
-            (ReadNext::InsertLiteral, Key::Char(c)) => {
-                self.insert_text(&c.to_string());
-                Ok(())
-            }
+            (ReadNext::InsertLiteral, Key::Char(c)) => self.get_mapping(c),
             (ReadNext::PromptQuote, Key::Char('@')) => self.prompt_insert('\0'),
             (ReadNext::PromptQuote, Key::Char(c)) if c.is_digit(8) => {
                 self.read_next = Some(ReadNext::PromptOctal(c.to_digit(8).unwrap_or(0)));
@@ -1097,6 +1110,7 @@ impl Editor {
             }
             Purpose::MacroFile { write } => self.macro_file_answer(&answer, write),
             Purpose::ShellCommand => self.shell_command_answer(&answer),
+            Purpose::Language => self.language_answer(&answer),
             Purpose::Page => {
                 self.switch_to_page(crate::pages::page_number(&answer));
                 Ok(())
@@ -1373,8 +1387,9 @@ impl Editor {
         self.current_buffer().indent = col;
     }
 
+    /// The buffer's language's step, else the editor's.
     pub(crate) fn indent_step(&self) -> usize {
-        self.indent_step
+        self.language().indent_step.unwrap_or(self.indent_step)
     }
 
     // ---- Layout and drawing ------------------------------------------------

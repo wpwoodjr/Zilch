@@ -14,6 +14,9 @@ Moving the cursor:
   k j  or Up Down       Up or down one line.
   i u                   Up or down one line, staying in the same column.
   o p                   Back or forward one word.
+  f v                   Back or forward to a procedure, with the comments
+                          above it (a heading in Markdown, a paragraph in
+                          text).
   m                     Start of the line, or its end if already there.
   Home End              Start or end of the line.
   t e                   Top or end of the file.
@@ -63,6 +66,9 @@ Editing:
   ^P                    Write the region to a file.
   x^                    Change the region to the buffer's case.
   w^                    Toggle the buffer between lower and upper case.
+  wm                    Change the buffer's language (from its file name:
+                          Rust, Go, C, C++, JavaScript, TypeScript, Python,
+                          Markdown, or text).
   ^B ^V                 Indent or exdent the line by 2 and go to the next.
   Tab                   Take the line's indentation as the indent for
                           insert-mode Tab.
@@ -136,8 +142,8 @@ Miscellaneous:
                         Insert mode
 
   Esc or `              Back to control mode.
-  ^Q                    Back to control mode, leaving templates as they
-                          are.
+  ^Q                    Back to control mode, keeping a template's next
+                          parts for the next Esc.
   Insert                Overstrike mode.
   Return                End the line and start a new one.
   Rubout                Delete the previous character.
@@ -152,7 +158,11 @@ Miscellaneous:
   Tab                   To the indent if before it, else the next tab stop.
   ^W ^E                 Indent 2 less or 2 more.
   ^D                    Set the indent at the cursor.
-  \                     Type the next key as it is (\` types a backtick).
+  \ and a key           The language's template for that key: type the
+                          first part, then Esc for each next part.  With
+                          no template, the key as it is (\` types a
+                          backtick).  \[ is a block; \{ a comment.
+  \ Rubout              Take out the template just inserted.
   ^Z ^Y                 Undo and redo.
 
 

@@ -1,0 +1,38 @@
+# JavaScript. See maps/README.md for the format.
+%language       JavaScript
+%extensions     js mjs cjs jsx
+%indent_step    2
+%indent_with    spaces
+%comment_column 41
+%comment        //|/\*|\*/|\*([ \t]|$)
+%attached       @
+%definition     ^[ \t]*(export[ \t]+)?(default[ \t]+)?(async[ \t]+)?function\b
+%definition     ^[ \t]*(export[ \t]+)?(default[ \t]+)?class\b
+%definition     ^[ \t]*(export[ \t]+)?(const|let|var)[ \t]+[\w$]+[ \t]*=[ \t]*(async[ \t]+)?(function\b|\([^)\n]*\)[ \t]*=>|[\w$]+[ \t]*=>)
+# Methods in a class.
+%definition     ^[ \t]+(static[ \t]+)?(async[ \t]+)?((get|set)[ \t]+)?\*?[\w$#]+[ \t]*\([^)\n]*\)[ \t]*\{[ \t]*$
+%not_definition ^[ \t]*(if|for|while|switch|catch|return|else|do|with)\b
+
+# Blocks: type the first part, Esc for the next.
+[       \40{^M^E^[00^M^W}
+i       ^Iif (^[00) {^M^E^[00^M^W}
+z       \40else if (^[00) {^M^E^[00^M^W}
+e       \40else {^M^E^[00^M^W}
+f       ^Ifor (^[00) {^M^E^[00^M^W}
+x       ^Iwhile (^[00) {^M^E^[00^M^W}
+q       ^Iswitch (^[00) {^M^E^[00^M^W}
+k       ^Icase\40^[00:^M^E^[00^M^Ibreak;^[0-
+t       ^Itry {^M^E^[00^M^W} catch (^[00) {^M^E^[00^M^W}
+n       ^Ifunction\40^[00(^[00) {^M^E^[00^M^W}
+a       (^[00) => {^M^E^[00^M^W}
+l       ^Iclass\40^[00\40{^M^E^[00^M^W}
+
+# Statements.
+r       ^Ireturn\40
+b       ^Ibreak;
+c       ^Icontinue;
+p       ^Iconsole.log(^[00);
+v       ^Iconst\40^[00\40=\40^[00;
+@       import { ^[00 } from "^[00";
+{       //\40
+\40     \40=\40

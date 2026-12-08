@@ -40,6 +40,9 @@ Options:
   --init FILE         Run the keys in FILE at start-up, written as in a
                       bindings file: ^M for Return, \\40 for a space,
                       # for comments.
+
+Languages and their templates come from mapping files: built in, and any
+~/.config/zilch/maps/*.map (see maps/README.md).
   -h, --help          Show this, and the keys (? in Zilch shows them too).
   -V, --version       Show the version.";
 
@@ -132,7 +135,26 @@ fn main() {
             }
         }
     }
-    let warnings = editor.binding_warnings().to_vec();
+    // The user's mapping files, which replace or add languages
+    // (architecture-plan.md section 3.11).
+    if let Some(dir) = config_dir().map(|d| d.join("maps"))
+        && let Ok(entries) = std::fs::read_dir(&dir)
+    {
+        let mut files: Vec<_> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "map"))
+            .collect();
+        files.sort();
+        for path in files {
+            match std::fs::read_to_string(&path) {
+                Ok(source) => editor.load_mapping(&path.to_string_lossy(), &source),
+                Err(e) => eprintln!("zilch: can't read {}: {e}", path.display()),
+            }
+        }
+    }
+    let mut warnings = editor.binding_warnings().to_vec();
+    warnings.extend_from_slice(editor.mapping_warnings());
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run(&mut editor, &options, &warnings)
     }));
@@ -305,7 +327,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     }
     if !warnings.is_empty() && editor.message().is_empty() {
         editor.set_message(&format!(
-            "{} problems in the bindings files; listed when Zilch exits.",
+            "{} problems in the bindings or mapping files; listed when Zilch exits.",
             warnings.len()
         ));
     }

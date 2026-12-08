@@ -58,7 +58,10 @@ impl Editor {
     pub(crate) fn add_buffer(&mut self, mut buffer: Buffer) -> BufferId {
         buffer.serial = self.next_serial;
         self.next_serial += 1;
-        self.buffers.insert(buffer)
+        let lang = self.language_for(buffer.path.as_deref());
+        let b = self.buffers.insert(buffer);
+        self.set_language(b, lang);
+        b
     }
 
     /// A buffer name not yet used: `name`, else `name<2>`, `name<3>`, ...

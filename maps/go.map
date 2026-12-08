@@ -1,0 +1,31 @@
+# Go: tabs, as gofmt writes. See maps/README.md for the format.
+%language       Go
+%extensions     go
+%indent_step    8
+%indent_with    tabs
+%comment_column 41
+%comment        //|/\*|\*/|\*([ \t]|$)
+%definition     ^(func|type)\b
+
+# Blocks: type the first part, Esc for the next.
+[       \40{^M^E^[00^M^W}
+i       ^Iif\40^[00\40{^M^E^[00^M^W}
+z       \40else if\40^[00\40{^M^E^[00^M^W}
+e       \40else {^M^E^[00^M^W}
+f       ^Ifor\40^[00\40{^M^E^[00^M^W}
+q       ^Iswitch\40^[00\40{^M^[00^M^I}
+k       ^Icase\40^[00:^M^E^[00^[0-
+n       ^Ifunc\40^[00(^[00)^[00\40{^M^E^[00^M^W}
+s       ^Itype\40^[00\40struct {^M^E^[00^M^W}
+y       ^Itype\40^[00\40interface {^M^E^[00^M^W}
+h       ^Iif err != nil {^M^E^Ireturn\40^[00^M^W}
+
+# Statements.
+r       ^Ireturn\40
+b       ^Ibreak
+c       ^Icontinue
+p       ^Ifmt.Println(^[00)
+@       import "^[00"
+{       //\40
+:       \40:=\40
+\40     \40=\40

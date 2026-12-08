@@ -1,6 +1,6 @@
 # Zilch redevelopment: architecture and implementation plan
 
-Status: **M3 done**; M4 in progress (pages, sessions, window status, macro files, shell commands and the calculator done; language modes and templates next). The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
+Status: **M4 done**; M5 next. The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
 
 ## 1. Goals and decisions so far
 
@@ -191,12 +191,28 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
   - Pasting from the system clipboard (the terminal's or browser's paste key) inserts at the cursor via `handle_paste`.
   - Terminals rarely let programs *read* the clipboard, so in the terminal, text comes in only through paste. On the web, `^A` could insert the clipboard when it's newer than `Save`; to be decided with the web front end.
 
-### 3.11 Language templates (mappings)
+### 3.11 Language modes and templates (mappings)
 
-- Insert-mode `\x` expands entry `x` from the current language's template file (format as in `CMAP`/`RATMAP`; `MAPPINGS.RAT:9-53`). Parts after a stop are held back; **Esc in insert mode inserts the next held-back part**, adjusting indentation, and leaves insert mode only when none are left (`MAPPINGS.RAT:80-149`, `INSERT.RAT:79-87`). `^Q` abandons the rest.
-- `\[` inserts a block, `\{` moves to the comment column (41; 49 for Fortran and Ratfor), and `\` then Rubout cancels.
-- The language comes from the file extension (`MAPPINGS.RAT:151-190`); `wm` changes it. C and Fortran indent to column 9 by default; Fortran's minimum is 7.
-- Template files are found in a configuration folder, overridable on the command line (originally `EDIT.RAT:100-114`).
+Everything about a language is in its **mapping file**; Zilch's code knows no language (the original had 20-75 lines of rules for each in `MAPPINGS.RAT`, besides its map files of templates). The original's languages were Fortran, Ratfiv, Pascal, C and Text (RUNOFF); ours are **Rust, Go, C, C++, JavaScript, TypeScript, Python, Markdown** and plain text, in `maps/` (built in, as `default.bnd` is). A file in `~/.config/zilch/maps/` (`%APPDATA%\zilch\maps\`) with the same `%language` replaces one; others add languages. `maps/README.md` describes the format:
+
+```
+# Rust
+%language       Rust
+%extensions     rs
+%indent_step    4
+%indent_with    spaces
+%comment        //|/\*|\*/|\*([ \t]|$)
+%attached       #!?\[
+%definition     ^[ \t]*(pub(\([^)\n]*\))?[ \t]+)?((default|async|const|unsafe|extern([ \t]+"[^"\n]*")?)[ \t]+)*(fn|struct|enum|union|trait|impl|mod)\b
+
+i       ^Iif\40^[00\40{^M^E^[00^M^W}
+```
+
+- **Settings:** `%language`, `%extensions`, `%indent_step` (else the editor's 2), `%indent_with tabs|spaces` (the original always wrote tabs then spaces; Go uses tabs, the rest spaces), `%tab_stop` (the original: 9 for C and Fortran), `%comment_column` (41; 49 for Fortran and Ratfiv), and regular expressions: `%comment` and `%attached`, matched at a line's first non-blank character, and `%definition` and `%not_definition`, matched across the text. A setting's value is the rest of its line.
+- **Templates:** insert-mode `\x` inserts entry `x`, in either case (`MAPPINGS.RAT:9-53`). The text is as typed in insert mode, with the original's codes: `^I` tabs to the tab stop (a space if already past it), `^M` is Return, `^P`text`^P` shows a prompt, and `^[`*xy* is a stop: *x* = `+`/`-` indents the line a step in or out (moving the tab stop), *y* = `+`/`-` then moves only the tab stop, `0` leaves it. New: `^E` and `^W` do what they do in insert mode, so a template can put a closing `}` back at the block's level. What follows a stop is held back, with the tab stop at that moment; **Esc in insert mode inserts the next held-back part** and leaves insert mode only when none are left (`MAPPINGS.RAT:80-149`, `INSERT.RAT:79-87`). Held-back parts nest. Insert-mode `^Q` (the original's `^Z`) leaves insert mode keeping them, for the next Esc in insert mode (`ZILCH.DOC:554-557`). `\` then Rubout cancels the template: it deletes what it inserted and what was typed since, and restores the tab stop, until Return, a cursor move or leaving insert mode ("Can't cancel mapping!", `MAPPINGS.RAT:234-252`). `\[` (block) and `\{` (to the comment column, then entry `{`) are ordinary entries `[` and `{`; with no entry, `\x` types `x`. Upper case (`w^`) converts template text, except a character after `\`.
+- **`f` and `v`** (the original's rule, `MAPPINGS.RAT:331-527`): the line where a `%definition` match ends is a definition line, unless `%not_definition` matches it. From a definition line, go back over comment, `%attached` and blank lines to the line of code before; the first non-blank line after it is where `v` goes forward to and `f` back to, scrolled to the top of the window. So a procedure's comments, attributes, decorators and C return type, and a section comment before it, show with it. If there is none, the end or top of the file. No message. Markdown's definitions are headings; plain text's are paragraphs.
+- **The language** comes from the file name's last extension, in any case (`MAPPINGS.RAT:151-190`); other files are plain text, which has no templates. `wm` asks "Language (Rust, Go, ...)? " and takes a name in any case ("Language is now Rust.", or "Unknown language: x"). Setting a language sets the tab stop to its first. A buffer's language is saved in the session (`EDIT.RAT:260-263`).
+- The `regex` crate is in the core (pure Rust, so the WebAssembly build is unaffected); regular-expression search (section 10) can use it too.
 
 ### 3.12 Start-up, sessions and exit
 
@@ -287,6 +303,12 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 | `x$` and `$` (the original's `xdcl` and `dcl`, still bound) | One sleeping DCL subprocess kept between `dcl`s, with its directory and symbols; without a mailbox, `xdcl` waited | A new shell each time; `x$` always runs alongside editing; one command at a time, `^C` stops it; the exit status is reported when it isn't 0 |
 | Empty answer to `x$` | An interactive DCL whose output went to a file, read into the Session log afterwards; the output wasn't shown meanwhile | Shown as well as kept. Programs see a pipe, not a terminal, so full-screen ones (`vim`, `less`) don't work there; `$` is for those. Typed commands aren't in the log (the terminal echoes them), but the prompts are |
 | Macro files | Binary, `sys$login:zilch.macros` | JSON, `~/.config/zilch/macros.json` |
+| Languages | Fortran, Ratfiv, Pascal, C, Text (RUNOFF); rules in code, templates only with `/RATMap=` and the like | Rust, Go, C, C++, JavaScript, TypeScript, Python, Markdown, plain text; everything in mapping files, built in and replaceable |
+| Language from the file name | The first `.`, up to 4 characters | The last extension, any length |
+| `wm` | "Mapping type (Pascal, Fortran, Ratfiv, C, Text)? "; "Mapping type is now x" | "Language (Rust, Go, ...)? "; "Language is now Rust." |
+| Indenting comment lines (`^B ^V`, insert `^E ^W`) | Left alone, for Fortran's comments in column 1 | Indented like other lines |
+| Template codes | `^I ^M ^P ^[`; a Return in a template ends the chance to cancel it | Also `^E` and `^W`; the template's own Returns don't |
+| `f` `v` | The end of a procedure (`end`, `}` in column 1, `(**`, a blank line) | Definitions (`%definition`), by the same rule for where to stop |
 | `%` | Mod, Size, Pos, Col, Page and the date and time | Also the line (`Line: 12/80`); no date and time (the clock is on screen elsewhere) |
 | `?` | Reads the file named by `/Help=` | Built-in help text, also printed by `zilch --help` |
 | Exit or `^T` on a buffer with no file | "Write to file: " | The same (M1 gave an error) |
@@ -303,7 +325,7 @@ As in the original (`REGION.RAT`, `MARK.RAT`, `EDFUNC.RAT:337-380`):
 | **M1** | Control-mode movement (`h j k l`, `u i` hugging the column, `p o` words, `m t e`, `n y b g`, `^J ^K`, `r`); arrow, Home, End, page, Insert and Delete keys in every mode; insert mode (Esc and `` ` ``, Return, Rubout, `^H ^L ^J ^K ^T ^P ^F ^I ^U`, `^Q`, `\` for a literal character) with the original's insert-mode display; overstrike (`~`, Tab, Rubout, `^H ^L ^J ^K`); Space, Rubout and `^F` entering insert mode; repeat counts and per-command count rules; errors stopping repeats; **undo/redo**; prompts with editing keys and recall (`^B ^D ^F ^E ^H ^U ^G`, Rubout, `\` quoting); exit with the save prompts; `wa` and `^Q` |
 | **M2** | Marks and regions (`, . < > s ^D ^E ^A ^P`); `kill` and `Save` (`^U`/`^R`, insert `^R`/`^A`); system clipboard; saved location (`= * ^`); search (`/ \`, and F1/F2 to search again) and query replace (`c`); indentation (`^I ^B ^V`, insert-mode `^E ^W ^D`); macros (`[ ]`, `^]`, space, user-definable keys, `^@`), interrupt; delete previous and next word (F3, F4); case commands; timer checkpoints for single buffers |
 | **M3** | Multiple files and buffers, windows (`w` commands), buffer list, help (`?`), `--recover`, start-up file layout (spaces and commas), `< >` and `^F` |
-| **M4** | Pages (`+ - #`), sessions (save/restore, restore on start-up); language modes and templates (C, Fortran, Pascal, Ratfor, text: indentation and procedure navigation `f v`); macro files (`xr xw xg`), initialisation file; shell commands; calculator; window status (`%`) |
+| **M4** | Pages (`+ - #`), sessions (save/restore, restore on start-up); language modes and templates (Rust, Go, C, C++, JavaScript, TypeScript, Python, Markdown, plain text: mapping files, templates and procedure navigation `f v`, section 3.11); macro files (`xr xw xg`), initialisation file; shell commands; calculator; window status (`%`) |
 | **M5+** | Syntax highlighting, file versioning, LSP, mouse, web front end; possibly hypertext and sub-buffers |
 
 ## 10. For later review
@@ -321,6 +343,7 @@ Decisions taken "for now", and ideas deliberately deferred:
 9. **Private checkpoint folder** as an option.
 10. **Session switches.** For now `--session FILE` sets both the file restored and the file saved, and `--no-session` turns both off; every exit saves, so a quick `zilch notes.txt` in a project replaces the project's session (as the original did). Alternatives: the original's separate `--save FILE` and `--restore FILE` (with `--no-save`, the one that matters); or saving only when the session was restored, so naming files is a quick edit.
 11. **`x$` logging and `$`.** The interactive shell (empty answer) leaves out the commands typed, so the log shows prompts and output only; full-screen programs and password prompts don't work in it, and colours are lost. Ideas: run the shell in a pseudo-terminal Zilch reads (the commands' echo and colours too, and full-screen programs work, but needs a terminal emulator to turn the screen output into text, and differs on Windows); or record the commands from the shell's history. For `xdcl command`: input to commands (none now), several commands at once, keeping `cd` between commands as the original's subprocess kept its directory. Also: `$` and an empty `x$` run the shell on the terminal's normal screen, so what was done in it is still there after Zilch exits; the alternative is the alternate screen, cleared first, which leaves no trace but usually has no scrollback.
+12. **Automatic indenting.** For now, as in the original, Return never indents: Tab after it goes to the tab stop (the indent), which templates and `^E`/`^W`/`^D` keep up to date. Typing `{` or a line ending in `:` by hand doesn't move it. Proposal: keep the tab stop as the one current indent, and (1) let each language's rules move it too, in a step after a line ending in `{` (`:` in Python) and out when `}` starts a line; (2) make Return go to it by itself, a setting on by default in language modes and off in plain text. Markdown could also continue a list (`- ` on the next line).
 
 ## 11. Open questions
 

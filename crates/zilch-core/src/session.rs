@@ -106,6 +106,9 @@ pub struct SessionBuffer {
     /// Columns of indentation for insert-mode Tab.
     #[serde(default)]
     pub indent: usize,
+    /// Its language (`wm`), by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// The `=` location: the cursor and the top line of its window.
@@ -208,6 +211,7 @@ impl Editor {
                     }),
                     upper_case: b.upper_case,
                     indent: b.indent,
+                    language: Some(self.languages[b.language].name.clone()),
                 }
             })
             .collect();
@@ -379,7 +383,11 @@ impl Editor {
             buffer.saved_location = Some((d, t));
         }
         buffer.upper_case = sb.upper_case;
-        buffer.indent = sb.indent;
+        let lang = sb.language.as_deref().and_then(|n| self.language_named(n));
+        if let Some(lang) = lang {
+            self.buffers[b].language = lang;
+        }
+        self.buffers[b].indent = sb.indent;
     }
 }
 

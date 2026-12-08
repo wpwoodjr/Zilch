@@ -35,6 +35,8 @@ previous_screen				y
 next_screen				n
 previous_word				o
 next_word				p
+previous_section			f		# Procedure, heading or paragraph (mapping files)
+next_section				v
 ends_of_line				m
 beginning_of_window			wt
 delete_and_enter_insert_mode		\177		# Rubout
@@ -63,6 +65,7 @@ exchange_dot_and_save_location		*
 goto_save_location			\^
 change_case				x\^
 toggle_buffer_case			w\^
+change_mappings				wm		# The buffer's language
 search_forward				/
 search_reverse				\\
 query_replace_string			c

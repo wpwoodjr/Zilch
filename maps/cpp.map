@@ -1,0 +1,43 @@
+# C++. See maps/README.md for the format.
+%language       C++
+%extensions     cc cpp cxx c++ hh hpp hxx h++ ipp tpp
+%indent_step    4
+%indent_with    spaces
+%comment_column 41
+%comment        //|/\*|\*/|\*([ \t]|$)
+%attached       template[ \t]*<|\[\[|[A-Za-z_][\w \t*&:<>,]*$
+# Functions at the left margin (also Class::name), and inline methods.
+%definition     ^([A-Za-z_][\w \t*&:<>,]*[ \t*&:])?~?[A-Za-z_]\w*[ \t]*\([^;\n]*$
+%definition     ^[ \t]+[\w:<>,*& \t~]*\b~?[A-Za-z_]\w*[ \t]*\([^;\n]*\)[ \t]*(const)?[ \t]*(noexcept)?[ \t]*(override)?[ \t]*\{?[ \t]*$
+%definition     ^[ \t]*(class|struct|union|enum([ \t]+class)?|namespace)\b[^;\n]*$
+%not_definition ^[ \t]*(if|for|while|switch|return|else|do|case|catch|sizeof|delete|new|throw)\b
+
+# Blocks: type the first part, Esc for the next.
+[       \40{^M^E^[00^M^W}
+i       ^Iif (^[00) {^M^E^[00^M^W}
+z       \40else if (^[00) {^M^E^[00^M^W}
+e       \40else {^M^E^[00^M^W}
+f       ^Ifor (^[00) {^M^E^[00^M^W}
+x       ^Iwhile (^[00) {^M^E^[00^M^W}
+d       ^Ido {^M^E^[00^M^W} while (^[00);
+q       ^Iswitch (^[00) {^M^[00^M^I}
+k       ^Icase\40^[00:^M^E^[00^M^Ibreak;^[0-
+t       ^Itry {^M^E^[00^M^W} catch (^[00) {^M^E^[00^M^W}
+n       ^[00\40^[00(^[00)^M{^M^E^[00^M^W}
+m       int main(int argc, char *argv[])^M{^M^E^[00^M^W}
+l       ^Iclass\40^[00\40{^M^Ipublic:^M^E^[00^M^W};
+s       ^Istruct\40^[00\40{^M^E^[00^M^W};
+w       ^Inamespace\40^[00\40{^M^M^I^[00^M^M^I}  // namespace
+g       ^Itemplate <typename\40^[00>^M
+
+# Statements.
+r       ^Ireturn\40
+b       ^Ibreak;
+c       ^Icontinue;
+p       ^Istd::cout << ^[00 << '\\n';
+@       #include <^[00>
+{       //\40
+\40     \40=\40
++       \40+=\40
+-       \40-=\40
+*       \40*=\40

@@ -43,6 +43,8 @@ pub enum Purpose {
     InsertFile(BufferId),
     /// `#`: the page to go to.
     Page,
+    /// `wm`: the buffer's language.
+    Language,
     /// `xdcl`: a shell command.
     ShellCommand,
     /// `xw` and `xg`: the macro file.

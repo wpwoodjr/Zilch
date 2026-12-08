@@ -53,6 +53,8 @@ pub struct Buffer {
     pub saved_location: Option<(PosId, PosId)>,
     /// Typing makes letters upper case (`w^`; the original's `bu_case`).
     pub upper_case: bool,
+    /// Its language, an index into the editor's languages; 0 is plain text.
+    pub language: usize,
     /// Counts every change to the text, including undo and redo.
     pub edits: u64,
     pub checkpoint: CheckpointState,
@@ -92,6 +94,7 @@ impl Buffer {
             marks: [None, None],
             saved_location: None,
             upper_case: false,
+            language: 0,
             edits: 0,
             checkpoint: CheckpointState::default(),
             view: None,

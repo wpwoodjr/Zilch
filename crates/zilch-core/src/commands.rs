@@ -6,14 +6,14 @@
 use crate::bindings::Mode;
 use crate::calc;
 use crate::checkpoint;
-use crate::column::{column_of, fill, pos_at_column};
+use crate::column::{column_of, pos_at_column};
 use crate::editor::Editor;
 use crate::keys::Key;
 use crate::region;
 use crate::requests::Request;
 use crate::search;
 use crate::word::{continues, primary_class};
-use crate::{files, macros, pages, shell, windows};
+use crate::{files, macros, mappings, pages, shell, windows};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CommandError(pub String);
@@ -148,7 +148,17 @@ commands! {
     "in_previous_word", Repeat, previous_word;
     "in_next_word", Repeat, next_word;
     "tab_to_indent", Repeat, tab_to_indent;
-    "exit_insert_mode", Ignore, |e| leave_mode(e, Mode::Insert);
+    // Esc: the next held-back part of a template, else control mode
+    // (INSERT.RAT:79-87).
+    "exit_insert_mode", Ignore, |e| {
+        if e.has_held_parts() {
+            e.next_part();
+            Ok(())
+        } else {
+            e.forget_cancel();
+            leave_mode(e, Mode::Insert)
+        }
+    };
     "exit_insert_mode_without_popping_mappings", Ignore, |e| leave_mode(e, Mode::Insert);
     "get_mapping", Ignore, |e| {
         e.read_literal();
@@ -218,8 +228,14 @@ commands! {
     };
     "indent_line", Repeat, |e| do_indent(e, true);
     "exdent_line", Repeat, |e| do_indent(e, false);
-    "in_increase_indent", Repeat, |e| in_change_indent(e, true);
-    "in_decrease_indent", Repeat, |e| in_change_indent(e, false);
+    "in_increase_indent", Repeat, |e| {
+        change_indent(e, true);
+        Ok(())
+    };
+    "in_decrease_indent", Repeat, |e| {
+        change_indent(e, false);
+        Ok(())
+    };
     "set_indent_at_current_column", Ignore, |e| {
         let col = column_of(e.text(), e.dot());
         e.set_indent(col);
@@ -252,6 +268,11 @@ commands! {
     "read_macros", Ignore, macros::read_macros;
 
     "checkpoint_modified_files", Argument, checkpoint::checkpoint_modified_files;
+
+    // Language modes (MAPPINGS.RAT).
+    "next_section", Repeat, mappings::next_section;
+    "previous_section", Repeat, mappings::previous_section;
+    "change_mappings", Ignore, mappings::change_mappings;
 
     // Shell commands (DCL.RAT).
     "execute_dcl_command", Ignore, shell::execute_dcl_command;
@@ -667,9 +688,13 @@ fn tab_to_indent(e: &mut Editor) -> CommandResult {
     let col = column_of(e.text(), e.dot());
     let indent = e.indent();
     let s = if col < indent {
-        fill(col, indent)
-    } else {
+        e.fill_to(col, indent)
+    } else if e.language().tabs {
         "\t".into()
+    } else {
+        // Spaces to the next multiple of the step.
+        let step = e.indent_step().max(1);
+        " ".repeat(step - col % step)
     };
     e.insert_text(&s);
     Ok(())
@@ -801,7 +826,8 @@ fn reindent(e: &mut Editor, col: usize) {
     e.set_dot(bol);
     e.delete(bol, text_start);
     if !blank {
-        e.insert_text(&fill(0, col));
+        let s = e.fill_to(0, col);
+        e.insert_text(&s);
     }
 }
 
@@ -821,9 +847,10 @@ fn do_indent(e: &mut Editor, more: bool) -> CommandResult {
     Ok(())
 }
 
-/// Insert-mode `^E` and `^W`: change the buffer's indent by the step and
-/// reindent this line to it (`INSERT.RAT` `in_increase_indent`).
-fn in_change_indent(e: &mut Editor, more: bool) -> CommandResult {
+/// Insert-mode `^E` and `^W`, also in templates: change the buffer's indent
+/// by the step and reindent this line to it (`INSERT.RAT`
+/// `in_increase_indent`).
+pub(crate) fn change_indent(e: &mut Editor, more: bool) {
     let step = e.indent_step();
     let indent = e.indent();
     let col = if more {
@@ -837,7 +864,7 @@ fn in_change_indent(e: &mut Editor, more: bool) -> CommandResult {
     e.set_dot(bol);
     e.delete(bol, text_start);
     // A blank line gets the indentation too, ready for typing.
-    e.insert_text(&fill(0, col));
+    let s = e.fill_to(0, col);
+    e.insert_text(&s);
     end_of_line(e);
-    Ok(())
 }

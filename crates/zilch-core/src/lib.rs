@@ -14,6 +14,7 @@ pub mod encoding;
 pub mod files;
 pub mod keys;
 pub mod macros;
+pub mod mappings;
 pub mod pages;
 pub mod prompt;
 pub mod region;
