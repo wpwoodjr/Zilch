@@ -107,6 +107,19 @@ impl Harness {
         self.service();
     }
 
+    /// A mouse event at a screen row and column.
+    pub fn mouse(&mut self, kind: zilch_core::MouseKind, row: u16, col: u16) {
+        self.editor
+            .handle_mouse(zilch_core::Mouse { kind, row, col });
+        self.service();
+    }
+
+    /// A click: press and release.
+    pub fn click(&mut self, row: u16, col: u16) {
+        self.mouse(zilch_core::MouseKind::Press, row, col);
+        self.mouse(zilch_core::MouseKind::Release, row, col);
+    }
+
     pub fn paste(&mut self, text: &str) {
         self.editor.handle_paste(text);
         self.service();

@@ -445,7 +445,7 @@ fn scroll_one_line_down(e: &mut Editor) {
     e.set_top(p);
 }
 
-fn scroll_one_line_down_command(e: &mut Editor) -> CommandResult {
+pub(crate) fn scroll_one_line_down_command(e: &mut Editor) -> CommandResult {
     scroll_one_line_down(e);
     if !e.dot_is_visible() {
         previous_line(e);
@@ -453,7 +453,7 @@ fn scroll_one_line_down_command(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-fn scroll_one_line_up_command(e: &mut Editor) -> CommandResult {
+pub(crate) fn scroll_one_line_up_command(e: &mut Editor) -> CommandResult {
     scroll_one_line_up(e);
     if !e.dot_is_visible() {
         next_line(e);

@@ -7,16 +7,19 @@ mod session;
 mod shell;
 
 use crossterm::event::{
-    self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyboardEnhancementFlags,
-    PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    Event, KeyboardEnhancementFlags, MouseButton, MouseEventKind, PopKeyboardEnhancementFlags,
+    PushKeyboardEnhancementFlags,
 };
-use crossterm::style::{Attribute, Print, SetAttribute};
+use crossterm::style::{Attribute, Color, Print, SetAttribute, SetBackgroundColor};
 use crossterm::terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen};
 use crossterm::{cursor, execute, queue};
 use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
-use zilch_core::{Editor, Frame, IoError, IoErrorKind, Request, Response, Row, Style};
+use zilch_core::{
+    Editor, Frame, IoError, IoErrorKind, Mouse, MouseKind, Request, Response, Row, Style,
+};
 
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
 
@@ -35,6 +38,8 @@ Options:
                       session that ended without saving.
   --session FILE      Restore and save the session in FILE instead.
   --no-session        Don't restore or save a session.
+  --no-mouse          Leave the mouse to the terminal. (With the mouse, hold
+                      Shift to select text the terminal's way.)
   --macros FILE       The keyboard macro file for xw, xg and start-up,
                       instead of ~/.config/zilch/macros.json.
   --init FILE         Run the keys in FILE at start-up, written as in a
@@ -53,6 +58,8 @@ struct Options {
     recover: bool,
     /// The session file; `None` with `--no-session`.
     session: Option<std::path::PathBuf>,
+    /// Clicks, drags and the wheel (`--no-mouse` turns them off).
+    mouse: bool,
     /// The macro file for `xw`, `xg` and start-up.
     macros: Option<std::path::PathBuf>,
     /// Keys to run at start-up.
@@ -67,6 +74,7 @@ fn parse_args() -> Result<Options, String> {
     let mut session = Some(session::default_path());
     let mut macros = config_dir().map(|d| d.join("macros.json"));
     let mut init = None;
+    let mut mouse = true;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -86,6 +94,7 @@ fn parse_args() -> Result<Options, String> {
                 session = Some(args.next().ok_or("--session needs a file")?.into());
             }
             "--no-session" => session = None,
+            "--no-mouse" => mouse = false,
             "--macros" => macros = Some(args.next().ok_or("--macros needs a file")?.into()),
             "--init" => init = Some(args.next().ok_or("--init needs a file")?),
             "--" => files.extend(args.by_ref()),
@@ -101,6 +110,7 @@ fn parse_args() -> Result<Options, String> {
         session,
         macros,
         init,
+        mouse,
     })
 }
 
@@ -230,6 +240,9 @@ fn setup_terminal() -> io::Result<()> {
     terminal::enable_raw_mode()?;
     let mut out = io::stdout();
     execute!(out, EnterAlternateScreen, EnableBracketedPaste)?;
+    if MOUSE.load(std::sync::atomic::Ordering::Relaxed) {
+        execute!(out, EnableMouseCapture)?;
+    }
     // The kitty keyboard protocol tells Esc apart from escape sequences and
     // reports Ctrl-Shift-Z (plan section 4).
     // Asked once: the answer can take a while (after `dcl`, it's set up again).
@@ -244,6 +257,9 @@ fn setup_terminal() -> io::Result<()> {
     Ok(())
 }
 
+/// Whether to capture the mouse (`--no-mouse`).
+static MOUSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Whether the kitty keyboard flags are pushed.
 static KITTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -254,6 +270,7 @@ fn restore_terminal() {
     }
     let _ = execute!(
         out,
+        DisableMouseCapture,
         DisableBracketedPaste,
         SetAttribute(Attribute::Reset),
         cursor::Show,
@@ -268,6 +285,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
         restore_terminal();
         previous_hook(info);
     }));
+    MOUSE.store(options.mouse, std::sync::atomic::Ordering::Relaxed);
     setup_terminal()?;
     let start = Instant::now();
     let mut out = io::stdout();
@@ -425,6 +443,21 @@ fn handle_event(editor: &mut Editor, screen: &mut Screen, event: Event) {
             }
         }
         Event::Paste(text) => editor.handle_paste(&text),
+        Event::Mouse(m) => {
+            let kind = match m.kind {
+                MouseEventKind::Down(MouseButton::Left) => MouseKind::Press,
+                MouseEventKind::Drag(MouseButton::Left) => MouseKind::Drag,
+                MouseEventKind::Up(MouseButton::Left) => MouseKind::Release,
+                MouseEventKind::ScrollUp => MouseKind::ScrollUp,
+                MouseEventKind::ScrollDown => MouseKind::ScrollDown,
+                _ => return,
+            };
+            editor.handle_mouse(Mouse {
+                kind,
+                row: m.row,
+                col: m.column,
+            });
+        }
         Event::Resize(w, h) => {
             editor.handle_resize(w, h);
             screen.invalidate();
@@ -633,13 +666,18 @@ impl Screen {
                 // each have their own span, so a terminal that draws one at an
                 // unexpected width can't shift what follows.
                 queue!(out, cursor::MoveTo(span.col, y as u16))?;
-                let reverse = span.style == Style::ModeLine;
-                if reverse {
-                    queue!(out, SetAttribute(Attribute::Reverse))?;
-                }
-                queue!(out, Print(&span.text))?;
-                if reverse {
-                    queue!(out, SetAttribute(Attribute::NoReverse))?;
+                // Mode lines on the theme's own grey ("bright black"), which
+                // is quieter than reverse video; selected text reversed.
+                match span.style {
+                    Style::ModeLine => {
+                        queue!(out, SetBackgroundColor(Color::DarkGrey), Print(&span.text))?;
+                        queue!(out, SetBackgroundColor(Color::Reset))?;
+                    }
+                    Style::Selected => {
+                        queue!(out, SetAttribute(Attribute::Reverse), Print(&span.text))?;
+                        queue!(out, SetAttribute(Attribute::NoReverse))?;
+                    }
+                    _ => queue!(out, Print(&span.text))?,
                 }
             }
             if let Some(r) = self.rows.get_mut(y) {

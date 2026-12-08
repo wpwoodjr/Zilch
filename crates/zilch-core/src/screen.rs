@@ -20,6 +20,8 @@ pub enum Style {
     Truncated,
     ModeLine,
     Message,
+    /// Text being selected with the mouse.
+    Selected,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,6 +85,8 @@ pub struct LineLayout {
     full: bool,
     /// Column of the cursor, if it was on this line.
     pub cursor: Option<usize>,
+    /// Whether what's pushed next is being selected with the mouse.
+    selected: bool,
 }
 
 impl LineLayout {
@@ -92,6 +96,7 @@ impl LineLayout {
             width,
             full: false,
             cursor: None,
+            selected: false,
         }
     }
 
@@ -110,10 +115,20 @@ impl LineLayout {
         }
     }
 
+    /// Shows what's pushed from now on as selected, or not.
+    pub fn set_selected(&mut self, on: bool) {
+        self.selected = on;
+    }
+
     fn push_cell(&mut self, text: &str, style: Style, w: usize) {
         if self.full {
             return;
         }
+        let style = if self.selected {
+            Style::Selected
+        } else {
+            style
+        };
         if self.cells.len() + w > self.width {
             // A wide character that doesn't fit: pad instead.
             while self.cells.len() < self.width {

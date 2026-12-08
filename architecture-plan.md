@@ -1,6 +1,6 @@
 # Zilch redevelopment: architecture and implementation plan
 
-Status: **M4 done**; M5 next. The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
+Status: **M4 done**; M5 in progress (mouse done). The original on the `window-last` branch is the authority on behaviour: the Ratfor source, and the user documentation (`ZILCH.DOC`, the help text `ZHELP`, and the release notes `WOOD/NEW.DOC` and `WOOD/ZREL.DOC`). See `initial-assessment.md` for the analysis of the original. Citations such as `KEY1.BND:80` refer to files on `window-last`.
 
 ## 1. Goals and decisions so far
 
@@ -158,7 +158,7 @@ Bindings must mean the same thing in every front end, so front ends convert keys
 - **Prompts** use the message line, with the cursor on it.
 - A `Frame` is rows of styled spans plus a cursor position.
 - **Styles describe meaning, not colour:** "mode line", "message", "keyword", "comment" and so on. Each front end maps them to what its display supports (16, 256 or 24-bit colour in a terminal; CSS on the web), so themes live in the front ends.
-- **Mouse** (later): a click arrives as a row and column, and the core, which knows the layout, maps it to a text position.
+- **Mouse** (new; the original's terminals had none): the front end reports the left button (press, drag, release) and the wheel by row and column, and the core, which knows the layout, maps them to a window and text position, following the same row layout as drawing (including the insert-mode split line). A click makes the window current and moves the cursor there, in any mode, as a cursor move (so a template can no longer be cancelled). Dragging across text sets marks 1 and 2 ("Marks 1 and 2 set.") and highlights the region (`Style::Selected`) while the button is down; past the window's top or bottom it scrolls a line at a time. Dragging a mode line moves the boundary between that window and the next, keeping each at least its `w#` size. The wheel scrolls the window under the pointer 3 lines, keeping its cursor in it, without making it current. A double-click in the buffer list or help is Return. Ignored at prompts, in the calculator and while macros run. The terminal captures the mouse unless `--no-mouse` is given; Shift and drag then uses the terminal's own selection in most terminals.
 
 ### 3.9 Requests to the front end
 
@@ -326,7 +326,7 @@ i       ^Iif\40^[00\40{^M^E^[00^M^W}
 | **M2** | Marks and regions (`, . < > s ^D ^E ^A ^P`); `kill` and `Save` (`^U`/`^R`, insert `^R`/`^A`); system clipboard; saved location (`= * ^`); search (`/ \`, and F1/F2 to search again) and query replace (`c`); indentation (`^I ^B ^V`, insert-mode `^E ^W ^D`); macros (`[ ]`, `^]`, space, user-definable keys, `^@`), interrupt; delete previous and next word (F3, F4); case commands; timer checkpoints for single buffers |
 | **M3** | Multiple files and buffers, windows (`w` commands), buffer list, help (`?`), `--recover`, start-up file layout (spaces and commas), `< >` and `^F` |
 | **M4** | Pages (`+ - #`), sessions (save/restore, restore on start-up); language modes and templates (Rust, Go, C, C++, JavaScript, TypeScript, Python, Markdown, plain text: mapping files, templates and procedure navigation `f v`, section 3.11); macro files (`xr xw xg`), initialisation file; shell commands; calculator; window status (`%`) |
-| **M5+** | Syntax highlighting, file versioning, LSP, mouse, web front end; possibly hypertext and sub-buffers |
+| **M5+** | Mouse (done); syntax highlighting, file versioning, LSP, web front end; possibly hypertext and sub-buffers |
 
 ## 10. For later review
 
@@ -344,6 +344,7 @@ Decisions taken "for now", and ideas deliberately deferred:
 10. **Session switches.** For now `--session FILE` sets both the file restored and the file saved, and `--no-session` turns both off; every exit saves, so a quick `zilch notes.txt` in a project replaces the project's session (as the original did). Alternatives: the original's separate `--save FILE` and `--restore FILE` (with `--no-save`, the one that matters); or saving only when the session was restored, so naming files is a quick edit.
 11. **`x$` logging and `$`.** The interactive shell (empty answer) leaves out the commands typed, so the log shows prompts and output only; full-screen programs and password prompts don't work in it, and colours are lost. Ideas: run the shell in a pseudo-terminal Zilch reads (the commands' echo and colours too, and full-screen programs work, but needs a terminal emulator to turn the screen output into text, and differs on Windows); or record the commands from the shell's history. For `xdcl command`: input to commands (none now), several commands at once, keeping `cd` between commands as the original's subprocess kept its directory. Also: `$` and an empty `x$` run the shell on the terminal's normal screen, so what was done in it is still there after Zilch exits; the alternative is the alternate screen, cleared first, which leaves no trace but usually has no scrollback.
 12. **Automatic indenting.** For now, as in the original, Return never indents: Tab after it goes to the tab stop (the indent), which templates and `^E`/`^W`/`^D` keep up to date. Typing `{` or a line ending in `:` by hand doesn't move it. Proposal: keep the tab stop as the one current indent, and (1) let each language's rules move it too, in a step after a line ending in `{` (`:` in Python) and out when `}` starts a line; (2) make Return go to it by itself, a setting on by default in language modes and off in plain text. Markdown could also continue a list (`- ` on the next line).
+13. **Colour themes.** For now the terminal uses the theme's own colours: text in its foreground and background, mode lines on its grey (ANSI colour 8, "bright black"), and mouse selections in reverse video. Proposal: named themes that set the colours for each screen `Style` (text, escapes, the `$` of a truncated line, mode lines, the current window's mode line, messages, selections, and later syntax highlighting), for example a dark green background with muted yellow text. Themes would be files like the bindings and mapping files: a few built in, more in `~/.config/zilch/themes/`, chosen with `--theme NAME` or a command, and kept in the session. Colours as 24-bit `#rrggbb`, falling back to the nearest of the 256-colour palette on terminals without true colour, or as palette numbers; the web front end would take the same files.
 
 ## 11. Open questions
 

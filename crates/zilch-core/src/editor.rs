@@ -133,7 +133,7 @@ pub struct Editor {
     /// The next buffer's creation number.
     pub(crate) next_serial: u64,
     bindings: Bindings,
-    mode: Mode,
+    pub(crate) mode: Mode,
     pub(crate) input: VecDeque<Input>,
     /// Keys typed so far of a multi-key command.
     prefix: Vec<Key>,
@@ -145,7 +145,7 @@ pub struct Editor {
     /// `pu_last_key_struck`), for self-inserting commands.
     last_key: Key,
     read_next: Option<ReadNext>,
-    prompt: Option<Prompt>,
+    pub(crate) prompt: Option<Prompt>,
     pub(crate) recall: Recall,
     /// The column `u` and `i` keep to while they're repeated (the original's
     /// `hugcol`); `usize::MAX` for the end of the line.
@@ -167,6 +167,9 @@ pub struct Editor {
     pub(crate) held: Vec<crate::mappings::Held>,
     /// Where the last template began, for `\` Rubout.
     pub(crate) cancel_mark: Option<crate::mappings::CancelMark>,
+    /// A mouse drag under way, and the last press, for double-clicks.
+    pub(crate) drag: Option<crate::mouse::Drag>,
+    pub(crate) last_press: Option<(u64, u16, u16)>,
     /// The shell command running (`xdcl`).
     pub(crate) command: Option<crate::shell::Running>,
     /// The calculator's registers (`xc`).
@@ -242,6 +245,8 @@ impl Editor {
             macro_file: None,
             calc: Default::default(),
             command: None,
+            drag: None,
+            last_press: None,
             languages: Vec::new(),
             mapping_warnings: Vec::new(),
             held: Vec::new(),
@@ -1397,7 +1402,7 @@ impl Editor {
     /// After each event: keep every window's top at a line start, and recentre
     /// any window whose cursor has left it, placing the cursor line
     /// `(height-1)/2` rows from the top (`SCREEN.RAT:128-137`).
-    fn adjust_windows(&mut self) {
+    pub(crate) fn adjust_windows(&mut self) {
         self.read_shown_files();
         for &w in &self.window_order {
             let win = &self.windows[w];
@@ -1423,40 +1428,17 @@ impl Editor {
             let buffer = &self.buffers[win.buffer];
             let text = &buffer.text;
             let dot = buffer.pos(win.dot);
-            let dot_line = text.line_of(dot);
-            let top_line = text.line_of(buffer.pos(win.top));
-            // In insert mode the rest of the cursor's line is shown on the
-            // row below, starting at the cursor's column, as the original
-            // did by inserting a line break and indentation while you typed
-            // (`INSERT.RAT:31-48`). Here only the screen changes, never the
-            // text.
-            let split = w == self.current && self.edit_mode() == Mode::Insert;
-            let mut segments = Vec::with_capacity(win.height);
-            let mut line = top_line;
-            while segments.len() < win.height {
-                if line >= text.line_count()
-                    || matches!(
-                        buffer.load_state,
-                        LoadState::Reading | LoadState::Unread { .. }
-                    )
-                {
-                    segments.push(None);
-                } else if split && line == dot_line {
-                    let start = text.line_start(line);
-                    segments.push(Some((start, dot, 0, true)));
-                    let indent = column::column_of(text, dot);
-                    segments.push(Some((dot, text.eol(dot), indent, false)));
-                } else {
-                    let start = text.line_start(line);
-                    segments.push(Some((start, text.eol(start), 0, line == dot_line)));
-                }
-                line += 1;
-            }
-            segments.truncate(win.height);
-            for seg in segments {
+            let dragged = self.dragged(w);
+            for seg in self.segments(w) {
                 let mut layout = LineLayout::new(width);
                 let mut has_cursor = false;
-                if let Some((start, end, indent, with_cursor)) = seg {
+                if let Some(crate::mouse::Segment {
+                    start,
+                    end,
+                    indent,
+                    with_cursor,
+                }) = seg
+                {
                     has_cursor = with_cursor;
                     for _ in 0..indent.min(width) {
                         layout.push_grapheme(" ");
@@ -1477,6 +1459,7 @@ impl Editor {
                         if with_cursor && dot >= pos && dot < pos + n {
                             layout.mark_cursor();
                         }
+                        layout.set_selected(dragged.is_some_and(|(a, b)| pos >= a && pos < b));
                         layout.push_grapheme(g);
                         pos += n;
                     }
@@ -1528,6 +1511,58 @@ impl Editor {
             rows,
             cursor,
         }
+    }
+
+    /// What each row of a window shows. In insert mode the rest of the
+    /// cursor's line is shown on the row below, starting at the cursor's
+    /// column, as the original did by inserting a line break and
+    /// indentation while you typed (`INSERT.RAT:31-48`). Here only the
+    /// screen changes, never the text.
+    pub(crate) fn segments(&self, w: WindowId) -> Vec<Option<crate::mouse::Segment>> {
+        use crate::mouse::Segment;
+        let win = &self.windows[w];
+        let buffer = &self.buffers[win.buffer];
+        let text = &buffer.text;
+        let dot = buffer.pos(win.dot);
+        let dot_line = text.line_of(dot);
+        let split = w == self.current && self.edit_mode() == Mode::Insert;
+        let mut segments = Vec::with_capacity(win.height + 1);
+        let mut line = text.line_of(buffer.pos(win.top));
+        while segments.len() < win.height {
+            if line >= text.line_count()
+                || matches!(
+                    buffer.load_state,
+                    LoadState::Reading | LoadState::Unread { .. }
+                )
+            {
+                segments.push(None);
+            } else if split && line == dot_line {
+                let start = text.line_start(line);
+                segments.push(Some(Segment {
+                    start,
+                    end: dot,
+                    indent: 0,
+                    with_cursor: true,
+                }));
+                segments.push(Some(Segment {
+                    start: dot,
+                    end: text.eol(dot),
+                    indent: column::column_of(text, dot),
+                    with_cursor: false,
+                }));
+            } else {
+                let start = text.line_start(line);
+                segments.push(Some(Segment {
+                    start,
+                    end: text.eol(start),
+                    indent: 0,
+                    with_cursor: line == dot_line,
+                }));
+            }
+            line += 1;
+        }
+        segments.truncate(win.height);
+        segments
     }
 
     /// The mode for editing text: under a prompt, the mode it returns to.

@@ -15,6 +15,7 @@ pub mod files;
 pub mod keys;
 pub mod macros;
 pub mod mappings;
+pub mod mouse;
 pub mod pages;
 pub mod prompt;
 pub mod region;
@@ -31,6 +32,7 @@ pub mod word;
 
 pub use editor::Editor;
 pub use keys::{Key, Named};
+pub use mouse::{Mouse, MouseKind};
 pub use requests::{IoError, IoErrorKind, Request, RequestId, Response};
 pub use screen::{Frame, Row, Span, Style};
 pub use session::Session;

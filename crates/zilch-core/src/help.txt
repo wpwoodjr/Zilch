@@ -131,6 +131,16 @@ Shell commands and the calculator:
                           Esc, ` or ^Q to leave.
 
 
+The mouse (zilch --no-mouse leaves it to the terminal; Shift and drag
+selects text the terminal's way):
+
+  Click                 Moves the cursor there, in that window.
+  Drag across text      Sets marks 1 and 2 (the region).
+  Drag a mode line      Moves the boundary between two windows.
+  Wheel                 Scrolls the window under the pointer.
+  Double-click          In the buffer list or help, the same as Return.
+
+
 Miscellaneous:
 
   r                     Redraw the screen.
