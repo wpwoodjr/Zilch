@@ -112,6 +112,8 @@ change_file				wc
 visit_buffer				wb
 change_buffer				wx
 list_buffers				wl
+toggle_wrap				wu
+toggle_line_numbers			wk
 read_named_file				wr
 insert_named_file			wi
 write_named_file			ww

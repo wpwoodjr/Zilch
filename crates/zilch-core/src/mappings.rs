@@ -89,6 +89,11 @@ pub struct Language {
     /// A file of no known extension is this language if its first line
     /// matches (`#!/bin/bash`).
     pub first_line: Option<Regex>,
+    /// Long lines go on over more rows (`%wrap on`).
+    pub wrap: bool,
+    /// After its indentation, what a wrapped line's later rows start
+    /// under too (a list marker).
+    pub wrap_indent: Option<Regex>,
 }
 
 impl Language {
@@ -108,6 +113,8 @@ impl Language {
             preview: false,
             highlighter: None,
             first_line: None,
+            wrap: false,
+            wrap_indent: None,
         }
     }
 
@@ -189,6 +196,15 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                         lang.comment_column = n - 1;
                     }
                 }
+                "wrap" => match value {
+                    "on" => lang.wrap = true,
+                    "off" => lang.wrap = false,
+                    _ => warn(format!("%wrap is on or off, not \"{value}\"")),
+                },
+                "wrap_indent" => match Regex::new(&format!("^(?:{value})")) {
+                    Ok(re) => lang.wrap_indent = Some(re),
+                    Err(e) => warn(format!("%wrap_indent: {e}")),
+                },
                 "first_line" => match Regex::new(value) {
                     Ok(re) => lang.first_line = Some(re),
                     Err(e) => warn(format!("%first_line: {e}")),
@@ -403,6 +419,7 @@ impl Editor {
         let buffer = &mut self.buffers[b];
         buffer.language = lang;
         buffer.indent = self.languages[lang].tab_stop;
+        buffer.wrap = self.languages[lang].wrap;
         buffer.highlighter = self.languages[lang].highlighter.as_ref().map(|e| {
             let mut h = crate::highlight::highlighter(e);
             h.replaced(&buffer.text);

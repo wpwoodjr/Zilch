@@ -629,14 +629,40 @@ fn io_error(e: io::Error) -> IoError {
     }
 }
 
+/// Whether the terminal says it has 256 colours (or more), by `TERM` or
+/// `COLORTERM`. Windows' console has. Without them, a 256-colour code is
+/// ignored by some terminals and misread by others (as blinking, say).
+fn has_256_colours() -> bool {
+    static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ANSWER.get_or_init(|| {
+        let var = |name| std::env::var(name).unwrap_or_default().to_lowercase();
+        let (term, colorterm) = (var("TERM"), var("COLORTERM"));
+        cfg!(windows)
+            || colorterm.contains("truecolor")
+            || colorterm.contains("24bit")
+            || term.contains("256color")
+            || term.contains("direct")
+            || term.contains("kitty")
+    })
+}
+
 /// How each style looks, in the terminal theme's own 16 colours, so it
-/// follows the theme (`None` is the theme's plain text). Colour themes
-/// (plan section 10) would replace this table.
+/// follows the theme (`None` is the theme's plain text); the mode line is
+/// darker where the terminal has 256 colours. Colour themes (plan section
+/// 10) would replace this table.
 fn look(style: Style) -> Option<ContentStyle> {
     let s = ContentStyle::new();
     Some(match style {
-        Style::Text | Style::Escape | Style::Truncated | Style::Message => return None,
-        // The theme's grey ("bright black"), quieter than reverse video.
+        Style::Text | Style::Escape | Style::Message => return None,
+        // Where a line is cut off or slid sideways: a dark `$` on a soft
+        // yellow (186 of the 256, else the theme's dark yellow), unlike any
+        // syntax colour, which are all foregrounds.
+        Style::Truncated if has_256_colours() => s.with(Color::Black).on(Color::AnsiValue(186)),
+        Style::Truncated => s.with(Color::Black).on(Color::DarkYellow),
+        Style::LineNumber => s.with(Color::DarkGrey),
+        // A dark grey (236 of the 256), else the theme's grey ("bright
+        // black"); either is quieter than reverse video.
+        Style::ModeLine if has_256_colours() => s.on(Color::AnsiValue(236)),
         Style::ModeLine => s.on(Color::DarkGrey),
         Style::Selected => s.attribute(Attribute::Reverse),
         Style::Kind(k) => match k {

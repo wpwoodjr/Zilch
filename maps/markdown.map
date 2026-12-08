@@ -3,6 +3,8 @@
 %extensions     md markdown mdown mkd
 %indent_step    2
 %indent_with    spaces
+%wrap           on
+%wrap_indent    ([-*+]|[0-9]+[.)])[ \t]+(\[[ xX]\][ \t]+)?|(>[ \t]?)+
 %comment        <!--
 %definition     ^#{1,6}([ \t]|$)
 %preview        markdown

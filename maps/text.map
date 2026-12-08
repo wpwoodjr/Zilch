@@ -2,4 +2,5 @@
 # paragraph, a line after a blank line (MAPPINGS.RAT: Text).
 %language       Text
 %indent_with    tabs
+%wrap           on
 %definition     (\A|\n[ \t]*\n)[ \t]*\S

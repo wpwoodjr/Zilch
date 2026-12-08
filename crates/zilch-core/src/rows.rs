@@ -1,0 +1,390 @@
+//! Screen rows (new): how a buffer's lines fill a window's rows.
+//!
+//! In a buffer that wraps (`%wrap`, toggled with `wu`), a line too long for
+//! the window goes on over more rows, broken after a space where it can be,
+//! and each row after the first starts under the line's indentation (and
+//! under a list marker, by `%wrap_indent`). Otherwise a line is one row,
+//! cut off with `$`; the cursor's own row slides sideways to keep the
+//! cursor in view, with a `$` at its left edge (see `Editor::segments`).
+//!
+//! Line numbers (`wk`) take a column at the left of each window; only a
+//! line's first row shows its number.
+//!
+//! Moving up and down, scrolling and paging go by these rows, so in a
+//! buffer that wraps they move through a long line a row at a time.
+
+use crate::buffer::{Buffer, BufferId};
+use crate::editor::Editor;
+use crate::screen::columns;
+use crate::text::Text;
+use crate::window::WindowId;
+use std::collections::HashMap;
+use std::rc::Rc;
+use unicode_segmentation::UnicodeSegmentation;
+
+/// Lines' rows by buffer and line, each with what it was worked out for:
+/// the buffer's edits, the width, the language and whether it wraps. A
+/// long line is asked for its rows many times after each key; wrapping it
+/// again each time would be slow.
+#[derive(Debug, Default)]
+pub(crate) struct RowCache {
+    lines: HashMap<(BufferId, usize), Cached>,
+}
+
+/// A line's rows, and what they were worked out for.
+type Cached = (CacheKey, Rc<[RowSpan]>);
+
+/// The buffer's edits, the width, the language, and whether it wraps.
+type CacheKey = (u64, usize, usize, bool);
+
+/// One screen row of a line: its text, and the column its text starts at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RowSpan {
+    pub start: usize,
+    pub end: usize,
+    pub indent: usize,
+    /// The line's first row.
+    pub first: bool,
+    /// The line's last row.
+    pub last: bool,
+}
+
+impl RowSpan {
+    /// Whether `pos` is shown on this row (a line's end is on its last).
+    pub fn holds(&self, pos: usize) -> bool {
+        pos >= self.start && (pos < self.end || (self.last && pos == self.end))
+    }
+}
+
+/// The text from `start` to `end` (within one line) in rows `width`
+/// columns wide, the first starting at column `first_col` and the others at
+/// `hang`. Breaks after the last space that fits, else where the row is
+/// full; a row always takes at least one character.
+pub(crate) fn wrap(
+    text: &Text,
+    start: usize,
+    end: usize,
+    first_col: usize,
+    hang: usize,
+    width: usize,
+) -> Vec<(usize, usize, usize)> {
+    let line = text.line_of(start);
+    let s: String = text
+        .line_chars(line, start - text.line_start(line))
+        .take(end - start)
+        .collect();
+    let graphemes: Vec<(usize, &str)> = {
+        let mut pos = start;
+        s.graphemes(true)
+            .map(|g| {
+                let p = pos;
+                pos += g.chars().count();
+                (p, g)
+            })
+            .collect()
+    };
+    let mut rows = Vec::new();
+    let (mut i, mut row_start, mut col) = (0, start, first_col);
+    let mut row_indent = first_col;
+    // The grapheme after the last space in this row, and its index.
+    let mut after_space: Option<(usize, usize)> = None;
+    while i < graphemes.len() {
+        let (pos, g) = graphemes[i];
+        let w = columns(g, col).max(1);
+        if col + w > width && pos > row_start {
+            let (brk, at) = match after_space {
+                Some((p, j)) if p > row_start => (p, j),
+                _ => (pos, i),
+            };
+            rows.push((row_start, brk, row_indent));
+            row_start = brk;
+            row_indent = hang;
+            col = hang;
+            after_space = None;
+            i = at;
+            continue;
+        }
+        col += w;
+        i += 1;
+        if g == " " || g == "\t" {
+            after_space = Some((pos + 1, i));
+        }
+    }
+    rows.push((row_start, end, row_indent));
+    rows
+}
+
+/// The column reached from column `col` at `from` by the text up to `to`
+/// (within one line).
+pub(crate) fn advance(text: &Text, from: usize, to: usize, mut col: usize) -> usize {
+    let line = text.line_of(from);
+    let s: String = text
+        .line_chars(line, from - text.line_start(line))
+        .take(to - from)
+        .collect();
+    for g in s.graphemes(true) {
+        col += columns(g, col);
+    }
+    col
+}
+
+impl Editor {
+    /// Columns the line numbers take in windows showing buffer `b`.
+    pub(crate) fn gutter(&self, b: BufferId) -> usize {
+        let buffer = &self.buffers[b];
+        if !self.line_numbers || buffer.preview.is_some() {
+            return 0;
+        }
+        let digits = buffer.text.line_count().max(1).ilog10() as usize + 1;
+        digits.max(3) + 1
+    }
+
+    /// Columns for text in a window showing buffer `b`.
+    pub(crate) fn text_width(&self, b: BufferId) -> usize {
+        (self.width as usize).saturating_sub(self.gutter(b)).max(2)
+    }
+
+    /// The rows of line `line` of buffer `b`.
+    pub(crate) fn line_rows(&self, b: BufferId, line: usize) -> Rc<[RowSpan]> {
+        let buffer = &self.buffers[b];
+        if !buffer.wrap {
+            let start = buffer.text.line_start(line);
+            let end = buffer.text.eol(start);
+            return Rc::new([RowSpan {
+                start,
+                end,
+                indent: 0,
+                first: true,
+                last: true,
+            }]);
+        }
+        let key = (
+            buffer.edits,
+            self.text_width(b),
+            buffer.language,
+            buffer.wrap,
+        );
+        if let Some((k, rows)) = self.row_cache.borrow().lines.get(&(b, line))
+            && *k == key
+        {
+            return rows.clone();
+        }
+        let rows: Rc<[RowSpan]> = self.wrap_line(b, line).into();
+        let mut cache = self.row_cache.borrow_mut();
+        if cache.lines.len() > 1000 {
+            cache.lines.clear();
+        }
+        cache.lines.insert((b, line), (key, rows.clone()));
+        rows
+    }
+
+    fn wrap_line(&self, b: BufferId, line: usize) -> Vec<RowSpan> {
+        let buffer = &self.buffers[b];
+        let text = &buffer.text;
+        let start = text.line_start(line);
+        let end = text.eol(start);
+        let spans = if buffer.wrap {
+            let width = self.text_width(b) - 1;
+            wrap(text, start, end, 0, self.hang(buffer, start, width), width)
+        } else {
+            vec![(start, end, 0)]
+        };
+        let n = spans.len();
+        spans
+            .into_iter()
+            .enumerate()
+            .map(|(i, (start, end, indent))| RowSpan {
+                start,
+                end,
+                indent,
+                first: i == 0,
+                last: i + 1 == n,
+            })
+            .collect()
+    }
+
+    /// Where a wrapped line's rows after the first start: under its
+    /// indentation and anything its language's `%wrap_indent` matches there,
+    /// unless that's more than half the row.
+    fn hang(&self, buffer: &Buffer, start: usize, width: usize) -> usize {
+        let text = &buffer.text;
+        let line: String = text
+            .line_chars(text.line_of(start), 0)
+            .take_while(|&c| c != '\n')
+            .take(200)
+            .collect();
+        let body = line.trim_start_matches([' ', '\t']);
+        let mut prefix = &line[..line.len() - body.len()];
+        if let Some(m) = self.languages[buffer.language]
+            .wrap_indent
+            .as_ref()
+            .and_then(|re| re.find(body))
+            .filter(|m| m.start() == 0)
+        {
+            prefix = &line[..line.len() - body.len() + m.end()];
+        }
+        let mut col = 0;
+        for g in prefix.graphemes(true) {
+            col += columns(g, col);
+        }
+        if col * 2 > width { 0 } else { col }
+    }
+
+    /// The row of buffer `b` that shows `pos`.
+    pub(crate) fn row_at(&self, b: BufferId, pos: usize) -> RowSpan {
+        let text = &self.buffers[b].text;
+        let rows = self.line_rows(b, text.line_of(pos));
+        rows.iter()
+            .copied()
+            .find(|r| r.holds(pos))
+            .unwrap_or(rows[rows.len() - 1])
+    }
+
+    /// The start of the row after the one showing `pos`, if there is one.
+    pub(crate) fn next_row(&self, b: BufferId, pos: usize) -> Option<usize> {
+        let row = self.row_at(b, pos);
+        let text = &self.buffers[b].text;
+        if !row.last {
+            Some(row.end)
+        } else if row.end < text.len() {
+            Some(row.end + 1)
+        } else {
+            None
+        }
+    }
+
+    /// The start of the row before the one showing `pos`, if there is one.
+    pub(crate) fn previous_row(&self, b: BufferId, pos: usize) -> Option<usize> {
+        let row = self.row_at(b, pos);
+        if !row.first {
+            return Some(self.row_at(b, row.start - 1).start);
+        }
+        if row.start == 0 {
+            return None;
+        }
+        let text = &self.buffers[b].text;
+        let line = text.line_of(row.start) - 1;
+        self.line_rows(b, line).last().map(|r| r.start)
+    }
+
+    /// How many rows down from the row starting at `top` the row showing
+    /// `pos` is, if it's fewer than `limit`.
+    pub(crate) fn rows_down(
+        &self,
+        b: BufferId,
+        top: usize,
+        pos: usize,
+        limit: usize,
+    ) -> Option<usize> {
+        if pos < top {
+            return None;
+        }
+        let buffer = &self.buffers[b];
+        let text = &buffer.text;
+        let (top_line, pos_line) = (text.line_of(top), text.line_of(pos));
+        if !buffer.wrap {
+            let n = pos_line - top_line;
+            return (n < limit).then_some(n);
+        }
+        let mut n = 0;
+        for line in top_line..=pos_line {
+            for &r in self.line_rows(b, line).iter() {
+                // Rows of the top line above the top.
+                if r.start < top {
+                    continue;
+                }
+                if r.holds(pos) {
+                    return (n < limit).then_some(n);
+                }
+                n += 1;
+                if n >= limit {
+                    return None;
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether window `w` shows `pos`.
+    pub(crate) fn window_shows_pos(&self, w: WindowId, pos: usize) -> bool {
+        let win = &self.windows[w];
+        let top = self.buffers[win.buffer].pos(win.top);
+        self.rows_down(win.buffer, top, pos, win.height).is_some()
+    }
+
+    /// The screen column of `pos` in its row (not counting line numbers).
+    pub(crate) fn row_column(&self, b: BufferId, pos: usize) -> usize {
+        let row = self.row_at(b, pos);
+        let text = &self.buffers[b].text;
+        let mut col = row.indent;
+        let line = text.line_of(row.start);
+        let s: String = text
+            .line_chars(line, row.start - text.line_start(line))
+            .take(pos - row.start)
+            .collect();
+        for g in s.graphemes(true) {
+            col += columns(g, col);
+        }
+        col
+    }
+
+    /// The position in the row starting at `start` at screen column `col`:
+    /// the character covering it, else the row's end (for a row that goes
+    /// on to another, its last character).
+    pub(crate) fn pos_in_row(&self, b: BufferId, start: usize, col: usize) -> usize {
+        let row = self.row_at(b, start);
+        let text = &self.buffers[b].text;
+        let line = text.line_of(row.start);
+        let s: String = text
+            .line_chars(line, row.start - text.line_start(line))
+            .take(row.end - row.start)
+            .collect();
+        let (mut c, mut pos) = (row.indent, row.start);
+        for g in s.graphemes(true) {
+            let w = columns(g, c);
+            if col < c + w {
+                return pos;
+            }
+            c += w;
+            pos += g.chars().count();
+        }
+        if row.last || row.end == row.start {
+            row.end
+        } else {
+            text.prev_grapheme(row.end)
+        }
+    }
+
+    /// The window's top moved to the start of its row, and the window
+    /// recentred on its cursor if it doesn't show it, the cursor's row
+    /// `(height-1)/2` rows from the top (`SCREEN.RAT:128-137`).
+    pub(crate) fn place_window(&mut self, w: WindowId) {
+        let win = &self.windows[w];
+        let (b, height) = (win.buffer, win.height);
+        let buffer = &self.buffers[b];
+        let (top, dot) = (buffer.pos(win.top), buffer.pos(win.dot));
+        let mut top = self.row_at(b, top).start;
+        if self.rows_down(b, top, dot, height).is_none() {
+            top = self.row_at(b, dot).start;
+            for _ in 0..height.saturating_sub(1) / 2 {
+                match self.previous_row(b, top) {
+                    Some(p) => top = p,
+                    None => break,
+                }
+            }
+        }
+        let win = &self.windows[w];
+        let t = win.top;
+        self.buffers[b].set_pos(t, top);
+        // The cursor's line slides as little as it can (only the current
+        // window's does).
+        let buffer = &self.buffers[b];
+        let slide = if buffer.wrap || w != self.current {
+            0
+        } else {
+            let col = crate::column::column_of(&buffer.text, buffer.pos(self.windows[w].dot));
+            crate::editor::slide(self.windows[w].slide, col, self.text_width(b))
+        };
+        self.windows[w].slide = slide;
+    }
+}

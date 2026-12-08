@@ -16,7 +16,7 @@ pub struct Window {
     /// The cursor.
     pub dot: PosId,
     /// The first character shown (the original's `wi_bow`, "beginning of
-    /// window"). Always kept at the start of a line.
+    /// window"). Always kept at the start of a row (rows.rs).
     pub top: PosId,
     /// Rows of text, not counting the mode line.
     pub height: usize,
@@ -25,4 +25,7 @@ pub struct Window {
     /// From a restored session: the cursor and top line, placed once the
     /// file has been read.
     pub restore: Option<crate::session::WindowPlaces>,
+    /// Columns the cursor's line is slid left, in a buffer that doesn't
+    /// wrap. It changes only when the cursor leaves what's shown.
+    pub slide: usize,
 }

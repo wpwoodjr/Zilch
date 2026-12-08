@@ -73,6 +73,7 @@ impl Editor {
             height,
             min_height,
             restore,
+            slide: 0,
         })
     }
 

@@ -8,7 +8,7 @@ use crate::encoding;
 use crate::keys::{Key, Named};
 use crate::prompt::{Prompt, Purpose, Recall, is_yes};
 use crate::requests::{IoError, IoErrorKind, Request, RequestId, Response};
-use crate::screen::{Frame, Kind, LineLayout, Row, Style, columns, plain_row};
+use crate::screen::{Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row};
 use crate::text::Text;
 use crate::window::{Window, WindowId};
 use slotmap::SlotMap;
@@ -170,6 +170,10 @@ pub struct Editor {
     pub(crate) cancel_mark: Option<crate::mappings::CancelMark>,
     /// A mouse drag under way, and the last press, for double-clicks.
     pub(crate) drag: Option<crate::mouse::Drag>,
+    /// Windows show line numbers (`wk`).
+    pub line_numbers: bool,
+    /// Lines' rows, worked out once per change (rows.rs).
+    pub(crate) row_cache: std::cell::RefCell<crate::rows::RowCache>,
     pub(crate) last_press: Option<(u64, u16, u16)>,
     /// The shell command running (`xdcl`).
     pub(crate) command: Option<crate::shell::Running>,
@@ -216,6 +220,7 @@ impl Editor {
             height: 1,
             min_height: 1,
             restore: None,
+            slide: 0,
         });
         let mut e = Editor {
             buffers,
@@ -247,6 +252,8 @@ impl Editor {
             calc: Default::default(),
             command: None,
             drag: None,
+            line_numbers: true,
+            row_cache: Default::default(),
             last_press: None,
             languages: Vec::new(),
             mapping_warnings: Vec::new(),
@@ -1226,7 +1233,7 @@ impl Editor {
     }
 
     pub(crate) fn dot_is_visible(&self) -> bool {
-        window_shows(&self.buffers[self.buffer_id()], &self.windows[self.current])
+        self.window_shows_pos(self.current, self.dot())
     }
 
     fn apply(&mut self, change: Change) {
@@ -1421,17 +1428,8 @@ impl Editor {
     pub(crate) fn adjust_windows(&mut self) {
         self.read_shown_files();
         self.update_previews();
-        for &w in &self.window_order {
-            let win = &self.windows[w];
-            let buffer = &mut self.buffers[win.buffer];
-            let top = buffer.text.bol(buffer.pos(win.top));
-            buffer.set_pos(win.top, top);
-            if !window_shows(buffer, win) {
-                let line = buffer.text.line_of(buffer.pos(win.dot));
-                let top_line = line.saturating_sub((win.height.saturating_sub(1)) / 2);
-                let top = buffer.text.line_start(top_line);
-                buffer.set_pos(win.top, top);
-            }
+        for w in self.window_order.clone() {
+            self.place_window(w);
         }
     }
 
@@ -1454,39 +1452,48 @@ impl Editor {
                 _ => Vec::new(),
             };
             let mut next_kind = 0;
+            let gutter = self.gutter(win.buffer);
+            let text_width = width.saturating_sub(gutter);
             for seg in segments {
-                let mut layout = LineLayout::new(width);
+                let mut layout = LineLayout::new(text_width);
                 let mut has_cursor = false;
-                if let Some(crate::mouse::Segment {
-                    start,
-                    end,
-                    indent,
-                    with_cursor,
-                }) = seg
-                {
-                    has_cursor = with_cursor;
-                    for _ in 0..indent.min(width) {
-                        layout.push_grapheme(" ");
+                let mut number = None;
+                if let Some(seg) = seg {
+                    has_cursor = seg.with_cursor;
+                    number = seg.number;
+                    layout.set_offset(seg.skip);
+                    if seg.dollar {
+                        layout.push_left_marker();
                     }
+                    // Columns before this are slid off (or under the `$`).
+                    let visible = seg.skip + usize::from(seg.dollar);
+                    layout.push_spaces(seg.indent.saturating_sub(visible));
                     // Enough characters to fill the row, with room for
                     // combining marks.
-                    let line = text.line_of(start);
+                    let line = text.line_of(seg.start);
                     let s: String = text
-                        .line_chars(line, start - text.line_start(line))
-                        .take((end - start).min(width * 8 + 64))
+                        .line_chars(line, seg.start - text.line_start(line))
+                        .take((seg.end - seg.start).min(visible + width * 8 + 64))
                         .collect();
-                    let mut pos = start;
+                    let (mut pos, mut col) = (seg.start, seg.indent);
                     for g in s.graphemes(true) {
                         if layout.is_full() {
                             break;
                         }
                         let n = g.chars().count();
-                        if with_cursor && dot >= pos && dot < pos + n {
-                            layout.mark_cursor();
+                        let w = columns(g, col);
+                        if col < visible {
+                            // Slid off, or partly: blanks for the rest.
+                            layout.push_spaces((col + w).saturating_sub(visible));
+                        } else {
+                            if seg.with_cursor && dot >= pos && dot < pos + n {
+                                layout.mark_cursor();
+                            }
+                            layout.set_selected(dragged.is_some_and(|(a, b)| pos >= a && pos < b));
+                            layout.set_kind(kind_at(&kinds, &mut next_kind, pos));
+                            layout.push_grapheme(g);
                         }
-                        layout.set_selected(dragged.is_some_and(|(a, b)| pos >= a && pos < b));
-                        layout.set_kind(kind_at(&kinds, &mut next_kind, pos));
-                        layout.push_grapheme(g);
+                        col += w;
                         pos += n;
                     }
                 }
@@ -1497,9 +1504,25 @@ impl Editor {
                     && has_cursor
                     && let Some(col) = layout.cursor
                 {
-                    cursor = (col as u16, rows.len() as u16);
+                    cursor = ((col + gutter) as u16, rows.len() as u16);
                 }
-                rows.push(layout.into_row());
+                let mut row = layout.into_row();
+                if gutter > 0 {
+                    for span in &mut row.spans {
+                        span.col += gutter as u16;
+                    }
+                    if let Some(n) = number {
+                        row.spans.insert(
+                            0,
+                            Span {
+                                col: 0,
+                                text: format!("{n:>w$} ", w = gutter - 1),
+                                style: Style::LineNumber,
+                            },
+                        );
+                    }
+                }
+                rows.push(row);
             }
             rows.push(self.mode_line(buffer, width, w == self.current));
         }
@@ -1547,13 +1570,26 @@ impl Editor {
     pub(crate) fn segments(&self, w: WindowId) -> Vec<Option<crate::mouse::Segment>> {
         use crate::mouse::Segment;
         let win = &self.windows[w];
-        let buffer = &self.buffers[win.buffer];
+        let b = win.buffer;
+        let buffer = &self.buffers[b];
         let text = &buffer.text;
         let dot = buffer.pos(win.dot);
         let dot_line = text.line_of(dot);
-        let split = w == self.current && self.edit_mode() == Mode::Insert;
+        let current = w == self.current;
+        let split = current && self.edit_mode() == Mode::Insert;
+        let width = self.text_width(b);
+        let top = buffer.pos(win.top);
+        let seg = |start, end, indent, with_cursor, number| Segment {
+            start,
+            end,
+            indent,
+            with_cursor,
+            skip: 0,
+            dollar: false,
+            number,
+        };
         let mut segments = Vec::with_capacity(win.height + 1);
-        let mut line = text.line_of(buffer.pos(win.top));
+        let mut line = text.line_of(top);
         while segments.len() < win.height {
             if line >= text.line_count()
                 || matches!(
@@ -1562,28 +1598,72 @@ impl Editor {
                 )
             {
                 segments.push(None);
-            } else if split && line == dot_line {
-                let start = text.line_start(line);
-                segments.push(Some(Segment {
-                    start,
-                    end: dot,
-                    indent: 0,
-                    with_cursor: true,
-                }));
-                segments.push(Some(Segment {
-                    start: dot,
-                    end: text.eol(dot),
-                    indent: column::column_of(text, dot),
-                    with_cursor: false,
-                }));
+                line += 1;
+                continue;
+            }
+            let number = Some(line + 1);
+            let start = text.line_start(line);
+            let end = text.eol(start);
+            if buffer.wrap {
+                // The rows of the line; in insert mode the text before the
+                // cursor, then the rest from the cursor's column.
+                let rows = if split && line == dot_line {
+                    let room = width - 1;
+                    let hang = self.line_rows(b, line).get(1).map_or(0, |r| r.indent);
+                    let before = crate::rows::wrap(text, start, dot, 0, hang, room);
+                    let &(s, _, indent) = before.last().expect("a row");
+                    let col = crate::rows::advance(text, s, dot, indent);
+                    let n = before.len();
+                    let mut rows: Vec<Segment> = before
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (s, e, ind))| seg(s, e, ind, i + 1 == n, None))
+                        .collect();
+                    rows.extend(
+                        crate::rows::wrap(text, dot, end, col, hang, room)
+                            .into_iter()
+                            .map(|(s, e, ind)| seg(s, e, ind, false, None)),
+                    );
+                    rows
+                } else {
+                    self.line_rows(b, line)
+                        .iter()
+                        .map(|r| {
+                            seg(
+                                r.start,
+                                r.end,
+                                r.indent,
+                                line == dot_line && r.holds(dot),
+                                None,
+                            )
+                        })
+                        .collect()
+                };
+                for (i, mut r) in rows.into_iter().enumerate() {
+                    // Rows of the top line above the window's top.
+                    if r.start < top {
+                        continue;
+                    }
+                    // The number on the line's first row only (in insert
+                    // mode at its start, the rest starts there too).
+                    r.number = (i == 0).then_some(line + 1);
+                    segments.push(Some(r));
+                }
+            } else if current && line == dot_line {
+                // The cursor's line slides to keep the cursor in view.
+                let col = column::column_of(text, dot);
+                let skip = slide(win.slide, col, width);
+                let mut first = seg(start, if split { dot } else { end }, 0, true, number);
+                first.skip = skip;
+                first.dollar = skip > 0;
+                segments.push(Some(first));
+                if split {
+                    let mut rest = seg(dot, end, col, false, None);
+                    rest.skip = skip;
+                    segments.push(Some(rest));
+                }
             } else {
-                let start = text.line_start(line);
-                segments.push(Some(Segment {
-                    start,
-                    end: text.eol(start),
-                    indent: 0,
-                    with_cursor: line == dot_line,
-                }));
+                segments.push(Some(seg(start, end, 0, line == dot_line, number)));
             }
             line += 1;
         }
@@ -1673,14 +1753,22 @@ enum Outcome {
     Written(Result<(), IoError>),
 }
 
-/// Whether the window shows its cursor (the original's `q_sc_dot_is_visible`).
-fn window_shows(buffer: &Buffer, win: &Window) -> bool {
-    let (dot, top) = (buffer.pos(win.dot), buffer.pos(win.top));
-    if top > dot {
-        return false;
+/// How far a line slid `old` columns left slides to show column `col` in
+/// `width` columns: not at all while `col` is shown, else by half a row at
+/// a time until it is. Shown are the columns up to the last but one (the
+/// last is for the `$`), and when slid, after the `$` at the left.
+pub(crate) fn slide(old: usize, col: usize, width: usize) -> usize {
+    let room = width.saturating_sub(2).max(1);
+    let half = (room / 2).max(1);
+    if old > 0 && col <= old {
+        // Off the left.
+        return old.saturating_sub((old + 1 - col).div_ceil(half) * half);
     }
-    let text = &buffer.text;
-    text.line_of(dot) - text.line_of(top) < win.height
+    if col > old + room {
+        // Off the right.
+        return old + (col - old - room).div_ceil(half) * half;
+    }
+    old
 }
 
 /// The kind of the character at `pos`, from sorted ranges, moving `next`

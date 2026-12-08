@@ -16,8 +16,10 @@ pub enum Style {
     /// A control character or other character shown as an escape (`^X`,
     /// `\177`, `<U+0085>`).
     Escape,
-    /// The `$` marking a truncated line.
+    /// The `$` marking a line cut off at the right, or slid off the left.
     Truncated,
+    /// A line number.
+    LineNumber,
     ModeLine,
     Message,
     /// Text being selected with the mouse.
@@ -119,6 +121,9 @@ pub struct LineLayout {
     selected: bool,
     /// The kind of text pushed next.
     kind: Option<Kind>,
+    /// Columns of the line before this row's first (slid off the left), for
+    /// tab stops.
+    offset: usize,
 }
 
 impl LineLayout {
@@ -130,6 +135,24 @@ impl LineLayout {
             cursor: None,
             selected: false,
             kind: None,
+            offset: 0,
+        }
+    }
+
+    /// Tab stops as if `offset` columns came before the row's first.
+    pub fn set_offset(&mut self, offset: usize) {
+        self.offset = offset;
+    }
+
+    /// A `$` for text slid off the left.
+    pub fn push_left_marker(&mut self) {
+        self.push_cell("$", Style::Truncated, 1);
+    }
+
+    /// Blank columns.
+    pub fn push_spaces(&mut self, n: usize) {
+        for _ in 0..n {
+            self.push_cell(" ", Style::Text, 1);
         }
     }
 
@@ -197,7 +220,7 @@ impl LineLayout {
         let single = chars.next().is_none();
         match first {
             '\t' if single => {
-                let next = (self.col() / 8 + 1) * 8;
+                let next = ((self.col() + self.offset) / 8 + 1) * 8 - self.offset;
                 while self.col() < next.min(self.width) && !self.full {
                     self.push_cell(" ", Style::Text, 1);
                 }

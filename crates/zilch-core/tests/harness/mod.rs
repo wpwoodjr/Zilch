@@ -34,10 +34,13 @@ pub struct Harness {
 }
 
 impl Harness {
-    /// An editor of the given size with no file open.
+    /// An editor of the given size with no file open, and no line numbers
+    /// (the tests were written without them; `wk` turns them on).
     pub fn empty(width: u16, height: u16) -> Self {
+        let mut editor = Editor::new(width, height);
+        editor.line_numbers = false;
         Harness {
-            editor: Editor::new(width, height),
+            editor,
             files: HashMap::new(),
             unreadable: Vec::new(),
             folders: Vec::new(),

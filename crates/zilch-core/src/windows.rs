@@ -231,6 +231,7 @@ impl Editor {
             height,
             min_height: 1,
             restore: None,
+            slide: 0,
         })
     }
 
@@ -418,15 +419,6 @@ impl Editor {
             let last = *self.window_order.last().expect("a window");
             self.windows[last].height += rows - used;
         }
-    }
-
-    /// Whether `pos` is on one of the window's rows.
-    fn window_shows_pos(&self, w: WindowId, pos: usize) -> bool {
-        let win = &self.windows[w];
-        let buffer = &self.buffers[win.buffer];
-        let top = buffer.pos(win.top);
-        let t = &buffer.text;
-        pos >= top && t.line_of(pos) - t.line_of(top) < win.height
     }
 
     // ---- The buffer list and help ---------------------------------------------

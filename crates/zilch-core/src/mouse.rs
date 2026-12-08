@@ -54,8 +54,15 @@ pub(crate) enum Drag {
 pub(crate) struct Segment {
     pub start: usize,
     pub end: usize,
+    /// The column its text starts at, before sliding.
     pub indent: usize,
     pub with_cursor: bool,
+    /// Columns slid off the left, to keep the cursor in view.
+    pub skip: usize,
+    /// A `$` at the left edge for what's slid off.
+    pub dollar: bool,
+    /// The line number it shows, on a line's first row.
+    pub number: Option<usize>,
 }
 
 enum Hit {
@@ -213,10 +220,13 @@ impl Editor {
     /// The text position shown at a row of a window and a column: the
     /// character there, or the end of the line if the column is past it.
     fn pos_at(&self, w: WindowId, row: usize, col: usize) -> usize {
-        let text = &self.buffers[self.windows[w].buffer].text;
+        let b = self.windows[w].buffer;
+        let text = &self.buffers[b].text;
         let Some(Some(seg)) = self.segments(w).get(row).copied() else {
             return text.len();
         };
+        // Past the line numbers, and before sliding.
+        let col = col.saturating_sub(self.gutter(b)) + seg.skip;
         if col < seg.indent {
             return seg.start;
         }

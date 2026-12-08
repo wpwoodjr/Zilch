@@ -41,6 +41,13 @@ pub struct Session {
     pub indent_step: usize,
     #[serde(default = "default_checkpoint_seconds")]
     pub checkpoint_seconds: u64,
+    /// Line numbers shown (`wk`).
+    #[serde(default = "yes")]
+    pub line_numbers: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn default_indent_step() -> usize {
@@ -111,6 +118,9 @@ pub struct SessionBuffer {
     /// Its language (`wm`), by name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// Long lines wrap (`wu`), if not as its language says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrap: Option<bool>,
 }
 
 /// The `=` location: the cursor and the top line of its window.
@@ -214,6 +224,7 @@ impl Editor {
                     upper_case: b.upper_case,
                     indent: b.indent,
                     language: Some(self.languages[b.language].name.clone()),
+                    wrap: (b.wrap != self.languages[b.language].wrap).then_some(b.wrap),
                 }
             })
             .collect();
@@ -237,6 +248,7 @@ impl Editor {
             macros,
             indent_step: self.indent_step,
             checkpoint_seconds: self.checkpoint_interval / 1000,
+            line_numbers: self.line_numbers,
         })
     }
 
@@ -252,6 +264,7 @@ impl Editor {
         }
         self.indent_step = session.indent_step.max(1);
         self.checkpoint_interval = session.checkpoint_seconds.max(1) * 1000;
+        self.line_numbers = session.line_numbers;
         let mut pages: Vec<&SessionPage> = session
             .pages
             .iter()
@@ -401,6 +414,9 @@ impl Editor {
             self.set_language(b, lang);
         }
         self.buffers[b].indent = sb.indent;
+        if let Some(wrap) = sb.wrap {
+            self.buffers[b].wrap = wrap;
+        }
     }
 }
 

@@ -84,7 +84,11 @@ impl Editor {
             map: Vec::new(),
             followed: None,
         }));
-        self.add_buffer(buffer)
+        let b = self.add_buffer(buffer);
+        // Laid out to the width already; a table too wide is cut off
+        // rather than broken over rows.
+        self.buffers[b].wrap = false;
+        b
     }
 
     /// Gives a preview of text new text to show.

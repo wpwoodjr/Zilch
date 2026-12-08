@@ -312,6 +312,19 @@ commands! {
     "visit_buffer", Ignore, windows::visit_buffer;
     "change_buffer", Ignore, windows::change_buffer;
     "list_buffers", Ignore, windows::list_buffers;
+    // New (rows.rs): wrapping long lines in this buffer, and line numbers.
+    "toggle_wrap", Ignore, |e| {
+        let b = e.buffer_id();
+        let wrap = !e.buffers[b].wrap;
+        e.buffers[b].wrap = wrap;
+        e.set_message(if wrap { "Long lines wrap." } else { "Long lines don't wrap." });
+        Ok(())
+    };
+    "toggle_line_numbers", Ignore, |e| {
+        e.line_numbers = !e.line_numbers;
+        e.set_message(if e.line_numbers { "Line numbers on." } else { "Line numbers off." });
+        Ok(())
+    };
     "help", Ignore, windows::help;
     "read_named_file", Ignore, files::read_named_file;
     "insert_named_file", Ignore, files::insert_named_file;
@@ -382,15 +395,24 @@ fn next_character(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
+/// To the start of the next row: the next line, or in a buffer that wraps
+/// the line's next row (rows.rs).
 fn next_line(e: &mut Editor) {
-    let t = e.text();
-    let p = (t.eol(e.dot()) + 1).min(t.len());
+    let b = e.buffer_id();
+    let p = e.next_row(b, e.dot()).unwrap_or(e.text().len());
     e.set_dot(p);
 }
 
 fn previous_line(e: &mut Editor) {
-    let t = e.text();
-    let p = t.bol(t.bol(e.dot()).saturating_sub(1));
+    let b = e.buffer_id();
+    let p = e.previous_row(b, e.dot()).unwrap_or(0);
+    e.set_dot(p);
+}
+
+/// To the start of the cursor's row.
+fn beginning_of_row(e: &mut Editor) {
+    let b = e.buffer_id();
+    let p = e.row_at(b, e.dot()).start;
     e.set_dot(p);
 }
 
@@ -409,9 +431,10 @@ fn is_bol(e: &Editor) -> bool {
     d == 0 || e.text().char_at(d - 1) == Some('\n')
 }
 
-/// Makes the line containing dot the top line of the window.
+/// Makes the row containing dot the top row of the window.
 fn line_to_top_of_window(e: &mut Editor) {
-    let p = e.text().bol(e.dot());
+    let b = e.buffer_id();
+    let p = e.row_at(b, e.dot()).start;
     e.set_top(p);
 }
 
@@ -431,18 +454,18 @@ fn scroll_previous_line(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-/// Moves the text up one line in the window (the top line scrolls off).
+/// Moves the text up one row in the window (the top row scrolls off).
 fn scroll_one_line_up(e: &mut Editor) {
-    let t = e.text();
-    let next = (t.eol(e.top()) + 1).min(t.len());
-    let p = t.bol(next);
+    let b = e.buffer_id();
+    let top = e.top();
+    let p = e.next_row(b, top).unwrap_or(e.row_at(b, top).start);
     e.set_top(p);
 }
 
-/// Moves the text down one line in the window.
+/// Moves the text down one row in the window.
 fn scroll_one_line_down(e: &mut Editor) {
-    let t = e.text();
-    let p = t.bol(t.bol(e.top()).saturating_sub(1));
+    let b = e.buffer_id();
+    let p = e.previous_row(b, e.top()).unwrap_or(0);
     e.set_top(p);
 }
 
@@ -510,7 +533,7 @@ fn previous_screen(e: &mut Editor) -> CommandResult {
 /// that, each `n` moves down a screen.
 fn next_screen(e: &mut Editor) -> CommandResult {
     let t = e.dot();
-    beginning_of_line(e);
+    beginning_of_row(e);
     if e.dot() == e.top() {
         for _ in 1..e.window_height() {
             next_line(e);
@@ -534,7 +557,7 @@ fn goto_last_lines_of_file(e: &mut Editor) -> CommandResult {
     e.set_dot(end);
     let p = e.text().prev_grapheme(end);
     e.set_dot(p);
-    beginning_of_line(e);
+    beginning_of_row(e);
     for _ in 1..e.window_height() {
         previous_line(e);
     }
@@ -736,10 +759,14 @@ fn overstrike_tab(e: &mut Editor) -> CommandResult {
 /// `u` and `i`: move a line, keeping to the column the first of a run of
 /// them started in (`EDFUNC.RAT:60-104`).
 fn hug_move(e: &mut Editor, down: bool) -> CommandResult {
+    let b = e.buffer_id();
+    let wrap = e.buffers[b].wrap;
     let col = e.hug().unwrap_or_else(|| {
         let dot = e.dot();
         match e.text().char_at(dot) {
             None | Some('\n') => usize::MAX,
+            // In a buffer that wraps, the column in the row.
+            _ if wrap => e.row_column(b, dot),
             _ => column_of(e.text(), dot),
         }
     });
@@ -749,7 +776,11 @@ fn hug_move(e: &mut Editor, down: bool) -> CommandResult {
     } else {
         scroll_previous_line(e)?;
     }
-    let p = pos_at_column(e.text(), e.dot(), col);
+    let p = if wrap {
+        e.pos_in_row(b, e.dot(), col)
+    } else {
+        pos_at_column(e.text(), e.dot(), col)
+    };
     e.set_dot(p);
     Ok(())
 }

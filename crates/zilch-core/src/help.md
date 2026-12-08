@@ -88,6 +88,8 @@ A buffer holds a file, or other text.
 | `wq` | Make all windows the same size. |
 | `w#` | Don't let other windows push this one below its current size. |
 | `wl` | List the buffers and files. |
+| `wu` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
+| `wk` | Line numbers on or off. |
 | `+` `-` | Next or previous page (each page has its own windows). |
 | `#` | Go to a page by number; a new page starts as a copy of this one. |
 | `%` | Where the cursor is, and the buffer's state. |

@@ -115,11 +115,23 @@ fn character_movement_steps_over_whole_graphemes() {
 
 #[test]
 fn long_lines_are_truncated_with_a_dollar() {
-    // SCREEN.RAT sc_fill_window: `$` in the last column; cursor clamped.
-    let mut h = Harness::new(10, 5, "0123456789abc\nshort\n");
+    // SCREEN.RAT sc_fill_window: `$` in the last column, in a buffer whose
+    // lines don't wrap (text wraps to start with: `wu` turns it off).
+    let mut h = Harness::new(10, 5, "0123456789abcdefghij\nshort\n");
+    h.keys("wu");
+    assert_eq!(h.message(), "Long lines don't wrap.");
     assert_eq!(h.rows()[0], "012345678$");
-    h.keys("m");
-    assert_eq!(h.cursor(), (9, 0));
+    // New: the cursor's line slides half a row at a time to keep the
+    // cursor in view, with `$` at the left for what's hidden.
+    h.keys("8l");
+    assert_eq!((h.rows()[0].as_str(), h.cursor()), ("012345678$", (8, 0)));
+    h.keys("l");
+    assert_eq!((h.rows()[0].as_str(), h.cursor()), ("$56789abc$", (5, 0)));
+    h.keys("mm");
+    assert_eq!((h.rows()[0].as_str(), h.cursor()), ("$defghij", (8, 0)));
+    // Only the cursor's line slides.
+    h.keys("j");
+    assert_eq!(h.rows()[0], "012345678$");
 }
 
 #[test]

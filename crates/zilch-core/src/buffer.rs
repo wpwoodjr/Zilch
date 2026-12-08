@@ -75,6 +75,8 @@ pub struct Buffer {
     pub styles: Vec<(Range<usize>, Kind)>,
     /// Edits are refused: the text is made by Zilch (a preview).
     pub read_only: bool,
+    /// Long lines go on over more rows (else they're cut off).
+    pub wrap: bool,
     /// For a preview: its source, and how it maps to it.
     pub preview: Option<Box<crate::preview::Preview>>,
     /// Highlights its text, from its language's engine. In a `RefCell` so
@@ -116,6 +118,7 @@ impl Buffer {
             restore: None,
             styles: Vec::new(),
             read_only: false,
+            wrap: false,
             preview: None,
             highlighter: None,
         }
