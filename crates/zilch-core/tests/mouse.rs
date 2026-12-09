@@ -168,3 +168,56 @@ fn the_mouse_waits_at_prompts() {
     h.keys("^G");
     assert_eq!(h.cursor(), (0, 0));
 }
+
+/// New: moving to another window sends `<LeaveWindow>` and `<EnterWindow>`;
+/// og-zilch binds the first in insert and overstrike modes to go back to
+/// control mode, as the original had you do before changing windows.
+#[test]
+fn a_click_in_another_window_leaves_insert_mode() {
+    let mut h = Harness::new(40, 12, &numbered_lines(20));
+    h.keys("wh`");
+    assert!(h.rows()[10].starts_with("<I> "), "{:?}", h.rows()[10]);
+    h.click(2, 0);
+    h.keys("j");
+    // Control mode: j moved down rather than being typed.
+    assert_eq!(h.cursor(), (0, 3));
+    assert_eq!(h.text(), numbered_lines(20));
+    // Back in the window left, control mode too.
+    h.click(7, 0);
+    h.keys("j");
+    assert_eq!(h.text(), numbered_lines(20));
+}
+
+/// New: each buffer keeps its own mode. Without a `<LeaveWindow>` binding,
+/// a buffer left in insert mode is in insert mode when shown again; and
+/// `<EnterWindow>` runs on arriving.
+#[test]
+fn each_buffer_keeps_its_mode() {
+    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
+    let mine = og
+        .replace(
+            "| {{exit_insert_mode_without_popping_mappings <LeaveWindow>",
+            "| {{redraw <F20>",
+        )
+        .replace("| {{set_mark1 < ,}}", "| {{set_mark1 < , <EnterWindow>}}");
+    let mut h = Harness::new(40, 12, "aaa\n");
+    h.editor.load_markdown_bindings("mine", &mine);
+    assert!(
+        h.editor.binding_warnings().is_empty(),
+        "{:?}",
+        h.editor.binding_warnings()
+    );
+    // A second buffer below; type in the first.
+    h.keys("wh");
+    h.keys("wxother^M");
+    h.click(0, 0);
+    h.keys("`x");
+    // To the other buffer: control mode there, and <EnterWindow> set mark 1.
+    h.click(7, 0);
+    assert!(h.message().contains("Mark 1"), "{}", h.message());
+    h.keys("j");
+    // Back: still in insert mode, so j is typed.
+    h.click(0, 1);
+    h.keys("j`");
+    assert_eq!(h.text(), "xjaaa\n");
+}

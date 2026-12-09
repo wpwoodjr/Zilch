@@ -52,7 +52,9 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | Command | Description |
 |---|---|
 | `in_self_insert` | Type the key as it is. |
+| `paste` | Put in text pasted from the system, as one undo step. |
 | `overstrike` | Type the key over the character at the cursor. |
+| `paste_over` | Type text pasted from the system over the text at the cursor; a line break in it ends the line and starts a new one. |
 | `newline` | End the line and start a new one. |
 | `overstrike_tab` | Replace the text up to the next tab stop with a tab. |
 | `tab_to_indent` | To the indent if before it, else the next tab stop. |
@@ -103,7 +105,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 
 ## Key maps
 
-Zilch starts in key map 0. Maps 1 and 2 are insert and overstrike mode: the mode line shows `<I>` or `<O>`, the rest of the line moves down a row while you insert, and undo goes a line at a time. Leaving either goes back to map 0. Maps 5 and 7 to 9 are for your own use.
+Each buffer has its own key map. A new one starts in the map a bindings file names first (`%mode`); help, previews and the buffer list start in map 5, readonly, if the file has one. Maps 1 and 2 are insert and overstrike mode: the mode line shows `<I>` or `<O>`, the rest of the line moves down a row while you insert, and undo goes a line at a time. Leaving either goes back to map 0. Map 5 is for looking without changing, and 7 to 9 are for your own use. `<LeaveWindow>` and `<EnterWindow>` are keys Zilch sends on moving to another window, or another buffer in the same window: the first in the mode being left, the second in the one arrived in.
 
 | Command | Description |
 |---|---|
@@ -115,10 +117,12 @@ Zilch starts in key map 0. Maps 1 and 2 are insert and overstrike mode: the mode
 | `exit_insert_mode_without_popping_mappings` | Back to map 0, keeping a template's next parts for later. |
 | `enter_overstrike_mode` | Overstrike mode. |
 | `exit_overstrike_mode` | Back to map 0. |
+| `enter_readonly_mode` | Readonly mode, for looking without changing. |
+| `exit_readonly_mode` | Back to the map the buffer started in; not in help, a preview or the buffer list. |
 | `mode_0` | Key map 0. |
 | `mode_1` | Key map 1, insert mode. |
 | `mode_2` | Key map 2, overstrike mode. |
-| `mode_5` | Key map 5. |
+| `mode_5` | Key map 5, readonly. |
 | `mode_7` | Key map 7. |
 | `mode_8` | Key map 8. |
 | `mode_9` | Key map 9. |
@@ -191,6 +195,7 @@ Zilch uses key map 3 while it asks a question; these commands work only there.
 | Command | Description |
 |---|---|
 | `pr_self_insert` | Type the key as it is. |
+| `pr_paste` | Type text pasted from the system into the answer, without its line breaks. |
 | `exit_prompt_mode` | Give the answer. |
 | `pr_abort` | Abort. |
 | `pr_previous_character` | Back one character. |

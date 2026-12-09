@@ -84,6 +84,7 @@ impl Editor {
             return;
         }
         self.last_input = self.now;
+        self.check_focus();
         match m.kind {
             MouseKind::Press => self.press(m),
             MouseKind::Drag => self.drag_to(m),
@@ -110,6 +111,7 @@ impl Editor {
                 }
             }
         }
+        self.check_focus();
         self.adjust_windows();
     }
 

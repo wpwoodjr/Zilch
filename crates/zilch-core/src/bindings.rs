@@ -8,8 +8,9 @@
 //! * Letters match either case, unless escaped (`\a` matches only `a`).
 //! * `a-z` binds a range of keys, one binding per key.
 //! * Key maps are numbered as in the original (`BIND.SYM`): 0 control, 1
-//!   insert, 2 overstrike, 3 prompt, 4 change, 6 calc, and 5 (the original's
-//!   sequence editor) and 7-9 free; `mode_N` switches to map N.
+//!   insert, 2 overstrike, 3 prompt, 4 change, 6 calc, and 7-9 free. New: 5
+//!   (the original's sequence editor) is readonly. `mode_N` switches to
+//!   map N.
 //!
 //! New: named keys in angle brackets, such as `<Up>`, `<F1>` and `<C-S-z>`.
 
@@ -26,7 +27,10 @@ pub enum Mode {
     Prompt,
     Change,
     Calc,
-    /// The key maps with no name: `%mode 5` and `%mode 7` to `%mode 9`.
+    /// New: map 5, for looking without changing (the original's was the
+    /// sequence editor, never written).
+    ReadOnly,
+    /// The key maps with no name: `%mode 7` to `%mode 9`.
     User(u8),
 }
 
@@ -39,13 +43,14 @@ impl Mode {
             "prompt" => Mode::Prompt,
             "change" => Mode::Change,
             "calc" => Mode::Calc,
+            "readonly" => Mode::ReadOnly,
             n => return n.parse::<u8>().ok().and_then(Mode::number),
         })
     }
 
     /// Key map N, numbered as in the original (`BIND.SYM:3-9`): the named
-    /// modes are 0 to 4 and 6; 5 (the original's sequence editor) and 7 to
-    /// 9 have no name.
+    /// modes are 0 to 6 (5, readonly, is new: the original's was the
+    /// sequence editor); 7 to 9 have no name.
     pub fn number(n: u8) -> Option<Mode> {
         Some(match n {
             0 => Mode::Control,
@@ -53,8 +58,9 @@ impl Mode {
             2 => Mode::Overstrike,
             3 => Mode::Prompt,
             4 => Mode::Change,
+            5 => Mode::ReadOnly,
             6 => Mode::Calc,
-            5 | 7..=9 => Mode::User(n),
+            7..=9 => Mode::User(n),
             _ => return None,
         })
     }
@@ -128,9 +134,11 @@ pub enum Lookup<'a> {
     Unbound,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Bindings {
     modes: HashMap<Mode, Node>,
+    /// The map new buffers start in: the file's first `%mode`.
+    pub start: Mode,
     pub macros: BTreeMap<u8, Vec<Key>>,
     pub warnings: Vec<String>,
     /// Every binding made, in the order made (later ones may have replaced
@@ -141,7 +149,24 @@ pub struct Bindings {
 /// Says whether a command name is built in.
 pub type KnownFn<'a> = &'a dyn Fn(&str) -> bool;
 
+impl Default for Bindings {
+    fn default() -> Self {
+        Bindings {
+            modes: HashMap::new(),
+            start: Mode::Control,
+            macros: BTreeMap::new(),
+            warnings: Vec::new(),
+            log: Vec::new(),
+        }
+    }
+}
+
 impl Bindings {
+    /// Whether the file binds any keys in `mode`.
+    pub fn has_mode(&self, mode: Mode) -> bool {
+        self.modes.contains_key(&mode)
+    }
+
     pub fn lookup(&self, mode: Mode, keys: &[Key]) -> Lookup<'_> {
         let Some(mut node) = self.modes.get(&mode) else {
             return Lookup::Unbound;
@@ -388,7 +413,8 @@ mod tests {
         assert_eq!(n("2"), Some(Mode::Overstrike));
         assert_eq!(n("3"), Some(Mode::Prompt));
         assert_eq!(n("4"), Some(Mode::Change));
-        assert_eq!(n("5"), Some(Mode::User(5)));
+        assert_eq!(n("5"), Some(Mode::ReadOnly));
+        assert_eq!(n("readonly"), Some(Mode::ReadOnly));
         assert_eq!(n("6"), Some(Mode::Calc));
         assert_eq!(n("9"), Some(Mode::User(9)));
         assert_eq!(n("10"), None);

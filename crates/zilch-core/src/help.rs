@@ -121,6 +121,9 @@ pub fn key_label(key: &Key) -> String {
         Key::Named(Named::BackTab) => "Shift+Tab".into(),
         Key::Named(Named::F(n)) => format!("F{n}"),
         Key::Named(Named::NonAscii) => "any other character".into(),
+        Key::Named(Named::Paste) => "Paste".into(),
+        Key::Named(Named::LeaveWindow) => "Leaving a window".into(),
+        Key::Named(Named::EnterWindow) => "Entering a window".into(),
         Key::Named(n) => format!("{n:?}"),
         Key::CtrlShift(c) => format!("Ctrl+Shift+{}", c.to_ascii_uppercase()),
     }

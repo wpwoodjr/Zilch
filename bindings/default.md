@@ -4,7 +4,7 @@
 
 Type Return to leave this help. Move around it with the usual keys; `/` searches it.
 
-Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are Zilch's default keys (the `default` bindings): for now the original Zilch's (`og-zilch`), but with `^S` to write the file, in insert mode too. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are Zilch's default keys (the `default` bindings): for now the original Zilch's (`og-zilch`), but with `^S` to write the file, in insert mode too, and a readonly mode for help, previews and the buffer list. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## Moving the cursor
 
@@ -182,6 +182,61 @@ A buffer holds a file, or other text.
 | {{help ?}} | |
 | `^C` | Stop a repeat count, keyboard macro or shell command. |
 
+## Readonly mode
+
+For looking without changing: help, previews and the buffer list are in it, and `Return` leaves them.
+
+%mode readonly
+
+| | |
+|---|---|
+| {{previous_character h <Left>}} | |
+| {{next_character l <Right>}} | |
+| {{previous_line k <Up>}} | |
+| {{next_line j <Down>}} | |
+| {{previous_line_and_hug_column i}} | |
+| {{next_line_and_hug_column u}} | |
+| {{previous_word o}} | |
+| {{next_word p}} | |
+| {{previous_section f}} | |
+| {{next_section v}} | |
+| {{ends_of_line m}} | |
+| {{beginning_of_line <Home>}} | |
+| {{end_of_line <End>}} | |
+| {{goto_beginning_of_file t}} | |
+| {{goto_last_lines_of_file e}} | |
+| {{previous_screen y}} | |
+| {{next_screen n}} | |
+| {{page_up <PageUp>}} | |
+| {{page_down <PageDown>}} | |
+| {{previous_half_screen g}} | |
+| {{next_half_screen b}} | |
+| {{scroll_one_line_down ^K}} | |
+| {{scroll_one_line_up ^J}} | |
+| {{beginning_of_window wt}} | |
+| {{search_forward /}} | |
+| {{search_reverse \\}} | |
+| {{macro <F2> = /^M}} | Search forward again. |
+| {{macro <F1> = \\^M}} | Search backward again. |
+| {{save_location =}} | |
+| {{goto_save_location \^}} | |
+| {{exchange_dot_and_save_location *}} | |
+| {{set_mark1 < ,}} | |
+| {{set_mark2 > .}} | |
+| {{save_text s}} | |
+| {{exit ^M}} | |
+| {{list_buffers wl}} | |
+| {{previous_window wp}} | |
+| {{next_window wn}} | |
+| {{toggle_wrap wu}} | |
+| {{toggle_line_numbers wk}} | |
+| {{next_page +}} | |
+| {{previous_page \-}} | |
+| {{switch_to_page \#}} | |
+| {{repeat_count 0-9}} | |
+| {{redraw r}} | |
+| {{help ?}} | |
+
 ## Insert mode
 
 %mode insert
@@ -189,9 +244,11 @@ A buffer holds a file, or other text.
 | | |
 |---|---|
 | {{in_self_insert \40-~ <NonASCII>\|Any character}} | |
+| {{paste <Paste>}} | |
 | {{write_current_buffer ^S}} | |
 | {{exit_insert_mode ^[ `}} | Back to control mode (or on to a template's next part). |
 | {{exit_insert_mode_without_popping_mappings ^Q}} | Back to control mode, keeping a template's next parts for the next `Esc`. |
+| {{exit_insert_mode_without_popping_mappings <LeaveWindow>\|Moving to another window}} | Back to control mode first, as the original had you do, keeping a template's next parts. |
 | {{macro <Insert> = ^[~}} | Overstrike mode. |
 | {{newline ^M}} | |
 | {{delete_previous_character \177}} | |
@@ -230,7 +287,9 @@ A buffer holds a file, or other text.
 | | |
 |---|---|
 | {{overstrike \40-~ <NonASCII> \\\0-\177 \\<NonASCII>\|Any character}} | Typed over the character at the cursor (after `\`, any key as it is). |
+| {{paste_over <Paste>}} | |
 | {{exit_overstrike_mode ^[ ` ^Q}} | Back to control mode. |
+| {{exit_overstrike_mode <LeaveWindow>\|Moving to another window}} | Back to control mode first, as the original had you do. |
 | {{macro <Insert> = ^[^[}} | Insert mode. |
 | {{newline ^M}} | |
 | {{overstrike_tab ^I}} | |
@@ -259,6 +318,7 @@ A buffer holds a file, or other text.
 | | |
 |---|---|
 | {{pr_self_insert \1-\177 <NonASCII>\|Any character}} | |
+| {{pr_paste <Paste>}} | |
 | {{exit_prompt_mode ^M}} | |
 | {{pr_abort ^G}} | |
 | {{pr_previous_character ^D <Left>}} | |

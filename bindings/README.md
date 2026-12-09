@@ -48,7 +48,8 @@ place. Most go in table rows, with the description after them:
   badly: `{{in_self_insert \40-~ <NonASCII>\|Any character}}`.
 
 A line `%mode NAME` says which key map the placeholders after it bind,
-until the next `%mode`. By convention a file starts with `%mode control`.
+until the next `%mode`. The first `%mode` in the file is the key map new
+buffers start in: `og-zilch` starts with `%mode control`.
 `%mode` lines aren't shown in help, and nothing inside a fenced code block
 (between lines of three backticks) is read, so a file can show examples.
 
@@ -67,6 +68,8 @@ until the next `%mode`. By convention a file starts with `%mode control`.
 | `<F1>` to `<F24>` | Function keys (terminals don't all send the higher ones) |
 | `<C-S-z>` | Ctrl+Shift+Z, where the terminal can tell it from Ctrl+Z |
 | `<NonASCII>` | Any character beyond ASCII without a binding of its own |
+| `<Paste>` | Text pasted from the system (`paste`, `paste_over`, `pr_paste`); where it isn't bound, a paste does nothing |
+| `<LeaveWindow>` `<EnterWindow>` | Sent on moving to another window or buffer (see Modes) |
 | `a-z` | A range: one binding for each key from `a` to `z` |
 
 ### A key bound twice
@@ -83,13 +86,27 @@ bound, `w` alone can never run, which is reported too.
 
 | `%mode` | Number | Its keys |
 |---|---|---|
-| `control` | `0` | Where Zilch starts |
+| `control` | `0` | The original's commands (`og-zilch`) |
 | `insert` | `1` | Typing text |
 | `overstrike` | `2` | Typing over text |
 | `prompt` | `3` | Answering a question on the message line |
 | `change` | `4` | Answering query replace |
+| `readonly` | `5` | Looking without changing |
 | `calc` | `6` | The calculator |
-| | `5`, `7`, `8`, `9` | Key maps of your own |
+| | `7`, `8`, `9` | Key maps of your own |
+
+Each buffer has its own key map: moving to another window, or another
+buffer in the same window, takes you to that buffer's map, the one it was
+left in. Zilch sends two keys then, for a file to bind if it wants to:
+`<LeaveWindow>`, in the map being left (`og-zilch` leaves insert and
+overstrike mode on it, as the original had you do before changing
+windows), then `<EnterWindow>`, in the one arrived in. Unbound, they do
+nothing.
+
+Help, previews and the buffer list start in `readonly` if the file has
+it, else in the first map; `exit_readonly_mode` can't leave it there.
+`enter_readonly_mode` puts a file in it, and `exit_readonly_mode` takes it
+back to the first map.
 
 Zilch enters prompts by itself, so every file needs keys for them (copy
 `default.md`'s if you don't want to change them). A file that binds

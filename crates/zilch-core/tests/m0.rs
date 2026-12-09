@@ -178,7 +178,9 @@ fn write_round_trips_crlf_and_8_bit_files() {
 #[test]
 fn paste_inserts_text_and_marks_the_buffer_modified() {
     let mut h = ten_rows("world\n");
+    h.keys("`");
     h.paste("hello\r\n");
+    h.keys("`");
     assert_eq!(h.text(), "hello\nworld\n");
     assert!(h.rows()[8].starts_with("test.txt *"));
     h.keys("^T");
@@ -192,8 +194,9 @@ fn new_file() {
     let mut h = Harness::empty(40, 10);
     h.open("new.txt");
     assert_eq!(h.message(), "New file: new.txt");
+    h.keys("`");
     h.paste("x");
-    h.keys("^T");
+    h.keys("`^T");
     assert_eq!(h.files["new.txt"], b"x");
 }
 
@@ -429,4 +432,33 @@ fn an_unbound_key_says_so() {
     let bottom = h.rows().last().cloned().unwrap_or_default();
     assert!(bottom.trim_end().ends_with("ab"), "{bottom}");
     assert!(!bottom.contains("isn't bound"), "{bottom}");
+}
+
+/// New: a paste is the `<Paste>` key, so the bindings decide what it does.
+/// og-zilch inserts it in insert mode, types it over the text in overstrike
+/// mode and into the answer at a prompt, and doesn't bind it in control mode.
+#[test]
+fn a_paste_does_what_its_mode_binds() {
+    let mut h = ten_rows("abcdef\nxyz\n");
+    h.paste("12");
+    assert_eq!((h.text().as_str(), h.bells), ("abcdef\nxyz\n", 1));
+    assert_eq!(h.message(), "Paste isn't bound to anything.");
+    // Insert mode: one undo step.
+    h.keys("`q");
+    h.paste("12\n3");
+    h.keys("`");
+    assert_eq!(h.text(), "q12\n3abcdef\nxyz\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "qabcdef\nxyz\n");
+    // Overstrike mode: over the text, and a line break starts a new line.
+    h.keys("~");
+    h.paste("AB\nX");
+    h.keys("^[");
+    assert_eq!(h.text(), "qAB\nXdef\nxyz\n");
+    // At a prompt: without its line breaks.
+    h.keys("/");
+    h.paste("x\nyz");
+    h.keys("^M");
+    // Found "xyz": the search ends after it.
+    assert_eq!(h.cursor(), (3, 2));
 }

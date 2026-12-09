@@ -75,6 +75,9 @@ pub struct Buffer {
     pub styles: Vec<(Range<usize>, Kind)>,
     /// Edits are refused: the text is made by Zilch (a preview).
     pub read_only: bool,
+    /// New: the key map it was left in (`None`: never shown since the
+    /// bindings were loaded, so the map buffers start in).
+    pub mode: Option<crate::bindings::Mode>,
     /// Long lines go on over more rows (else they're cut off).
     pub wrap: bool,
     /// For a preview: its source, and how it maps to it.
@@ -118,6 +121,7 @@ impl Buffer {
             restore: None,
             styles: Vec::new(),
             read_only: false,
+            mode: None,
             wrap: false,
             preview: None,
             highlighter: None,

@@ -196,6 +196,7 @@ fn prompts_must_have_keys_and_so_must_modes_a_file_starts() {
 #[test]
 fn keys_from_a_range_can_be_taken_without_an_error() {
     let source = "\
+%mode control
 %mode prompt
 | {{pr_self_insert \\1-\\177\\|Any character}} | |
 | {{exit_prompt_mode ^M}} | |
@@ -260,4 +261,85 @@ fn zilch_starts_with_the_default_set() {
     let e = zilch_core::Editor::new(80, 24);
     let help = e.help_markdown();
     assert!(help.contains("the `default` bindings"), "{help}");
+}
+
+#[test]
+fn buffers_start_in_the_first_mode_named() {
+    let source = "\
+%mode 7
+| {{enter_insert_mode i}} | |
+%mode insert
+| {{in_self_insert a-z}} | |
+| {{mode_7 ^[}} | |
+%mode prompt
+| {{exit_prompt_mode ^M}} | |
+";
+    let mut h = with("mine.md", source, "x\n");
+    assert!(
+        h.editor.binding_warnings().is_empty(),
+        "{:?}",
+        h.editor.binding_warnings()
+    );
+    h.keys("iab^[");
+    assert_eq!(h.text(), "abx\n");
+    // A map Zilch enters by itself can't be the first.
+    let h = with(
+        "bad.md",
+        "%mode prompt\n| {{exit_prompt_mode ^M}} | |\n",
+        "",
+    );
+    let e = h.editor.binding_warnings().join("\n");
+    assert!(e.contains("so it can't be prompt"), "{e}");
+}
+
+/// Map 5, readonly: views start in it when the bindings have it, and can't
+/// leave it; a file can be put in it and taken out again.
+#[test]
+fn readonly_mode() {
+    let default = zilch_core::md_bindings::built_in("default").expect("default");
+    let mine = format!(
+        "{default}\n%mode control\n| {{{{enter_readonly_mode <F9>}}}} | |\n\
+         %mode readonly\n| {{{{exit_readonly_mode <F9>}}}} | |\n"
+    );
+    let mut h = with("mine", &mine, "one\ntwo\n");
+    assert!(
+        h.editor.binding_warnings().is_empty(),
+        "{:?}",
+        h.editor.binding_warnings()
+    );
+    // Help is in readonly mode: no insert mode, no pasting, no leaving it.
+    h.keys("?`");
+    assert_eq!(h.message(), "` isn't bound to anything.");
+    h.paste("x");
+    assert_eq!(h.message(), "Paste isn't bound to anything.");
+    h.keys("<F9>");
+    assert_eq!(h.message(), "Help can't be changed.");
+    // Return leaves it, back to control mode in the file.
+    h.keys("^M`a`");
+    assert_eq!(h.text(), "aone\ntwo\n");
+    // The file in readonly mode, and out again.
+    h.keys("<F9>`");
+    assert_eq!(h.message(), "` isn't bound to anything.");
+    h.keys("j<F9>`b`");
+    assert_eq!(h.text(), "aone\nbtwo\n");
+}
+
+/// og-zilch has no map 5: views stay in control mode, as in the original.
+#[test]
+fn without_a_readonly_map_views_are_in_the_first_map() {
+    let mut h = Harness::new(40, 12, "one\n");
+    h.keys("?j");
+    assert_eq!(h.cursor().1, 1);
+    // Control mode's keys: insert mode can be entered, though help can't be
+    // changed.
+    h.keys("`");
+    assert!(
+        h.rows().iter().any(|r| r.starts_with("<I> ")),
+        "{:?}",
+        h.rows()
+    );
+    h.keys("x");
+    assert_eq!(h.message(), "Help can't be changed.");
+    h.keys("`^M");
+    assert_eq!(h.text(), "one\n");
 }

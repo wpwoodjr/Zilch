@@ -132,6 +132,15 @@ commands! {
     // the line shown on the next row by the screen rather than moved in the
     // text, they're the plain commands, bound in insert mode.
     "in_self_insert", Repeat, self_insert;
+    // New: the `<Paste>` key, a paste from the system. A paste is one undo
+    // step.
+    "paste", Ignore, |e| {
+        e.seal_groups();
+        let text = e.pasted();
+        e.insert_text(&text);
+        e.seal_groups();
+        Ok(())
+    };
     "in_delete_white_space", Ignore, |e| {
         delete_white_space(e);
         Ok(())
@@ -155,7 +164,31 @@ commands! {
     };
 
     // Overstrike mode (KEY1.BND).
-    "overstrike", Repeat, overstrike;
+    "overstrike", Repeat, |e| {
+        let c = typed(e)?;
+        overstrike_text(e, &c);
+        Ok(())
+    };
+    // New: a paste typed over the text, as `overstrike` and `newline` would
+    // type it.
+    "paste_over", Ignore, |e| {
+        e.seal_groups();
+        let text = e.pasted();
+        for line in text.split_inclusive('\n') {
+            let (chars, newline) = match line.strip_suffix('\n') {
+                Some(l) => (l, true),
+                None => (line, false),
+            };
+            for c in chars.chars() {
+                overstrike_text(e, c.encode_utf8(&mut [0; 4]));
+            }
+            if newline {
+                e.insert_text("\n");
+            }
+        }
+        e.seal_groups();
+        Ok(())
+    };
     "newline", Repeat, |e| {
         e.insert_text("\n");
         // In insert and overstrike modes, each line typed is one undo group.
@@ -165,6 +198,9 @@ commands! {
     "overstrike_tab", Repeat, overstrike_tab;
     "delete_previous_character", Repeat, delete_previous_character;
     "exit_overstrike_mode", Ignore, |e| leave_mode(e, Mode::Overstrike);
+    // New: map 5.
+    "enter_readonly_mode", Ignore, |e| e.enter_readonly();
+    "exit_readonly_mode", Ignore, |e| e.exit_readonly();
 
     // Marks, regions, kill and Save (MARK.RAT, REGION.RAT).
     "set_mark1", Repeat, |e| region::set_mark(e, 0);
@@ -330,6 +366,13 @@ commands! {
     "pr_self_insert", Ignore, |e| match e.last_key() {
         Key::Char(c) => e.prompt_insert(c),
         _ => Err(CommandError::bell()),
+    };
+    // New: a paste at a prompt, without its line breaks.
+    "pr_paste", Ignore, |e| {
+        for c in e.pasted().chars().filter(|&c| c != '\n') {
+            e.prompt_insert(c)?;
+        }
+        Ok(())
     };
     "exit_prompt_mode", Ignore, |e| e.finish_prompt(true);
     "pr_abort", Ignore, |e| e.finish_prompt(false);
@@ -707,8 +750,9 @@ fn tab_to_indent(e: &mut Editor) -> CommandResult {
 /// Replaces the character under the cursor; a tab is replaced only by the
 /// character that fills its last column, and line breaks never
 /// (`KEY1.BND:428-438`).
-fn overstrike(e: &mut Editor) -> CommandResult {
-    let c = typed(e)?;
+/// Types `c` over the character at the cursor (a tab only when this is
+/// its last column), or after it at the end of a line.
+fn overstrike_text(e: &mut Editor, c: &str) {
     let dot = e.dot();
     let t = e.text();
     let replace = match t.char_at(dot) {
@@ -720,8 +764,7 @@ fn overstrike(e: &mut Editor) -> CommandResult {
         let next = t.next_grapheme(dot);
         e.delete(dot, next);
     }
-    e.insert_text(&c);
-    Ok(())
+    e.insert_text(c);
 }
 
 /// Tab in overstrike mode: replaces the text up to the next tab stop with a

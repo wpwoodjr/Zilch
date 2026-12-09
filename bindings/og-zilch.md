@@ -189,8 +189,10 @@ A buffer holds a file, or other text.
 | | |
 |---|---|
 | {{in_self_insert \40-~ <NonASCII>\|Any character}} | |
+| {{paste <Paste>}} | |
 | {{exit_insert_mode ^[ `}} | Back to control mode (or on to a template's next part). |
 | {{exit_insert_mode_without_popping_mappings ^Q}} | Back to control mode, keeping a template's next parts for the next `Esc`. |
+| {{exit_insert_mode_without_popping_mappings <LeaveWindow>\|Moving to another window}} | Back to control mode first, as the original had you do, keeping a template's next parts. |
 | {{macro <Insert> = ^[~}} | Overstrike mode. |
 | {{newline ^M}} | |
 | {{delete_previous_character \177}} | |
@@ -229,7 +231,9 @@ A buffer holds a file, or other text.
 | | |
 |---|---|
 | {{overstrike \40-~ <NonASCII> \\\0-\177 \\<NonASCII>\|Any character}} | Typed over the character at the cursor (after `\`, any key as it is). |
+| {{paste_over <Paste>}} | |
 | {{exit_overstrike_mode ^[ ` ^Q}} | Back to control mode. |
+| {{exit_overstrike_mode <LeaveWindow>\|Moving to another window}} | Back to control mode first, as the original had you do. |
 | {{macro <Insert> = ^[^[}} | Insert mode. |
 | {{newline ^M}} | |
 | {{overstrike_tab ^I}} | |
@@ -258,6 +262,7 @@ A buffer holds a file, or other text.
 | | |
 |---|---|
 | {{pr_self_insert \1-\177 <NonASCII>\|Any character}} | |
+| {{pr_paste <Paste>}} | |
 | {{exit_prompt_mode ^M}} | |
 | {{pr_abort ^G}} | |
 | {{pr_previous_character ^D <Left>}} | |

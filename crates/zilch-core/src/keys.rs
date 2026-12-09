@@ -34,6 +34,14 @@ pub enum Named {
     /// beyond ASCII that has no binding of its own, so self-inserting
     /// commands can take all of Unicode.
     NonAscii,
+    /// Not a real key: text pasted from the system (bracketed paste) comes
+    /// as `<Paste>`, so bindings decide what a paste does, if anything.
+    Paste,
+    /// Not real keys: sent on leaving the current window (in its mode) and
+    /// on entering another (in that one's), or when the window changes to
+    /// another buffer. Unbound, they do nothing.
+    LeaveWindow,
+    EnterWindow,
 }
 
 pub const ESC: Key = Key::Char('\x1b');
@@ -77,6 +85,9 @@ impl Key {
             "delete" => Named::Delete,
             "backtab" => Named::BackTab,
             "nonascii" => Named::NonAscii,
+            "paste" => Named::Paste,
+            "leavewindow" => Named::LeaveWindow,
+            "enterwindow" => Named::EnterWindow,
             _ => {
                 if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
                     return (1..=24).contains(&n).then_some(Key::Named(Named::F(n)));

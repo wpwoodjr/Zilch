@@ -144,8 +144,12 @@ pub struct Editor {
     /// The last key of the command being run (the original's
     /// `pu_last_key_struck`), for self-inserting commands.
     last_key: Key,
+    pasted: String,
     read_next: Option<ReadNext>,
     pub(crate) prompt: Option<Prompt>,
+    /// The window and buffer the mode belongs to, to notice moving to
+    /// another (`check_focus`).
+    focus: Option<(WindowId, BufferId)>,
     pub(crate) recall: Recall,
     /// The column `u` and `i` keep to while they're repeated (the original's
     /// `hugcol`); `usize::MAX` for the end of the line.
@@ -239,7 +243,9 @@ impl Editor {
             count: None,
             prefix_typed: false,
             last_key: Key::Char('\0'),
+            pasted: String::new(),
             read_next: None,
+            focus: None,
             prompt: None,
             recall: Recall::default(),
             hug: None,
@@ -290,6 +296,103 @@ impl Editor {
             crate::md_bindings::load(name, source, &|n| commands::find(n).is_some());
         self.bindings = bindings;
         self.bindings_file = Some(file);
+        // Every buffer starts again in the new file's maps.
+        for (_, b) in self.buffers.iter_mut() {
+            b.mode = None;
+        }
+        self.mode = Mode::Control;
+        self.focus = None;
+        self.check_focus();
+    }
+
+    /// The map a buffer is in: the one it was left in, else the map buffers
+    /// start in, or readonly for a buffer Zilch made (help, previews, the
+    /// buffer list) if the bindings have it.
+    fn buffer_mode(&self, b: BufferId) -> Mode {
+        let buffer = &self.buffers[b];
+        buffer.mode.unwrap_or(
+            if buffer.read_only && self.bindings.has_mode(Mode::ReadOnly) {
+                Mode::ReadOnly
+            } else {
+                self.bindings.start
+            },
+        )
+    }
+
+    /// New: each buffer has its own mode. After the current window, or the
+    /// buffer in it, has changed: `<LeaveWindow>` in the mode and window
+    /// left (if it's still there, showing the same buffer), which is kept
+    /// for that buffer; then the new buffer's mode, and `<EnterWindow>`.
+    /// Not while a prompt, query replace or the calculator is in charge:
+    /// after them.
+    pub(crate) fn check_focus(&mut self) {
+        let temporary = |m: Mode| matches!(m, Mode::Prompt | Mode::Change | Mode::Calc);
+        if self.prompt.is_some() || temporary(self.mode) {
+            return;
+        }
+        let now = (self.current, self.windows[self.current].buffer);
+        let Some((ow, ob)) = self.focus else {
+            self.focus = Some(now);
+            self.mode = self.buffer_mode(now.1);
+            return;
+        };
+        if (ow, ob) == now {
+            return;
+        }
+        let back = self.windows.get(ow).is_some_and(|w| w.buffer == ob);
+        if back {
+            self.current = ow;
+        }
+        self.fire(Named::LeaveWindow);
+        if back && self.current == ow {
+            self.current = now.0;
+        }
+        if !temporary(self.mode)
+            && let Some(b) = self.buffers.get_mut(ob)
+        {
+            b.mode = Some(self.mode);
+        }
+        self.mode = self.buffer_mode(self.windows[self.current].buffer);
+        self.fire(Named::EnterWindow);
+        self.focus = Some((self.current, self.windows[self.current].buffer));
+    }
+
+    /// `enter_readonly_mode`: map 5, if the bindings have it.
+    pub(crate) fn enter_readonly(&mut self) -> CommandResult {
+        if !self.bindings.has_mode(Mode::ReadOnly) {
+            return Err(CommandError::msg("These bindings have no readonly mode."));
+        }
+        self.mode = Mode::ReadOnly;
+        Ok(())
+    }
+
+    /// `exit_readonly_mode`: back to the map buffers start in, except in a
+    /// buffer Zilch made (help, a preview, the buffer list).
+    pub(crate) fn exit_readonly(&mut self) -> CommandResult {
+        if self.mode != Mode::ReadOnly {
+            return Ok(());
+        }
+        let b = self.buffer_id();
+        if self.buffers[b].read_only {
+            let name = self.buffers[b].name.clone();
+            return Err(CommandError::msg(format!("{name} can't be changed.")));
+        }
+        self.mode = self.bindings.start;
+        Ok(())
+    }
+
+    /// Runs what an event key (`<LeaveWindow>`) is bound to in the current
+    /// mode; unbound, nothing.
+    fn fire(&mut self, named: Named) {
+        let key = Key::Named(named);
+        let Lookup::Found(action) = self.bindings.lookup(self.mode, &[key]) else {
+            return;
+        };
+        let action = action.clone();
+        self.last_key = key;
+        if let Err(e) = self.run_action(&action, None) {
+            self.fail(e);
+        }
     }
 
     /// Problems found in bindings files.
@@ -350,7 +453,7 @@ impl Editor {
         self.fail(CommandError::msg("Interrupted."));
     }
 
-    /// Bracketed paste: inserted as text, never run as commands.
+    /// Bracketed paste: the `<Paste>` key, whose command takes the text.
     pub fn handle_paste(&mut self, text: &str) {
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         self.last_input = self.now;
@@ -434,6 +537,9 @@ impl Editor {
             let Some(i) = self.next_input_index() else {
                 break;
             };
+            // A change made outside keys (a file opened, a file read)
+            // settles before the next key.
+            self.check_focus();
             let Some(input) = self.input.remove(i) else {
                 break;
             };
@@ -446,7 +552,10 @@ impl Editor {
             }
             match input {
                 Input::Key(k, origin) => self.dispatch(k, origin),
-                Input::Paste(text) => self.paste(&text),
+                Input::Paste(text) => {
+                    self.pasted = text;
+                    self.dispatch(Key::Named(Named::Paste), Origin::Typed);
+                }
                 Input::Repeat { cmd, remaining } => match (cmd.run)(self) {
                     Ok(()) if remaining > 1 => self.input.push_front(Input::Repeat {
                         cmd,
@@ -471,6 +580,7 @@ impl Editor {
                     }
                 }
             }
+            self.check_focus();
         }
         self.adjust_windows();
         self.arm_checkpoints();
@@ -552,7 +662,8 @@ impl Editor {
         }
         // Each command typed in control mode is one undo group. In insert
         // and overstrike modes a group is a line (see `newline`).
-        if self.prefix_typed && matches!(self.mode, Mode::Control | Mode::User(_)) {
+        if self.prefix_typed && matches!(self.mode, Mode::Control | Mode::ReadOnly | Mode::User(_))
+        {
             self.seal_groups();
         }
         self.last_key = key;
@@ -740,17 +851,9 @@ impl Editor {
 
     /// Pasted text goes into the prompt when one is showing, and otherwise
     /// into the buffer at the cursor.
-    fn paste(&mut self, text: &str) {
-        if let Some(p) = &mut self.prompt {
-            for c in text.chars().filter(|&c| c != '\n') {
-                p.insert(c);
-            }
-            return;
-        }
-        if self.mode == Mode::Control {
-            self.seal_groups();
-        }
-        self.insert_text(text);
+    /// The text of the last paste, for the `<Paste>` key's command.
+    pub(crate) fn pasted(&self) -> String {
+        self.pasted.clone()
     }
 
     // ---- Requests and responses -------------------------------------------

@@ -4,8 +4,8 @@
 //! command, and help shows the keys in its place; `{{command keys…\|Label}}`
 //! shows the label instead. Keys are in bindings-file notation, alternatives
 //! separated by spaces (`\40` is the space key). A line `%mode NAME` or
-//! `%mode N` sets the key map for the placeholders after it; files start in
-//! map 0, and by convention say so (`%mode control`). Directive lines aren't
+//! `%mode N` sets the key map for the placeholders after it; the first is
+//! the map new buffers start in (without one, map 0). Directive lines aren't
 //! shown in help, and nothing in a fenced code block is read.
 //!
 //! A table row whose last cell is empty takes the description of its command
@@ -127,6 +127,7 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
     let mut rows = Vec::new();
     let mut hidden = Vec::new();
     let mut mode = Mode::Control;
+    let mut first_mode = None;
     let mut fence: Option<&str> = None;
     // Each placeholder that bound keys: its row, mode, action, and the
     // sequences with whether each came from a range.
@@ -159,7 +160,10 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
             let (name, arg) = directive.split_once([' ', '\t']).unwrap_or((directive, ""));
             match name {
                 "mode" => match Mode::from_name(arg.trim()) {
-                    Some(m) => mode = m,
+                    Some(m) => {
+                        mode = m;
+                        first_mode.get_or_insert(m);
+                    }
                     None => error(format!("unknown mode: {}", arg.trim())),
                 },
                 _ => error(format!("unknown directive: %{name}")),
@@ -297,6 +301,16 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
             errors.push(format!("{file}: no keys for {what}"));
         }
     }
+    // New buffers start in the first map named; Zilch enters prompts, query
+    // replace and the calculator by itself.
+    match first_mode {
+        Some(m @ (Mode::Prompt | Mode::Change | Mode::Calc)) => errors.push(format!(
+            "{file}: the first `%mode` is the map buffers start in, so it can't be {}",
+            mode_name(m)
+        )),
+        Some(m) => b.start = m,
+        None => {}
+    }
     b.warnings = errors.clone();
     let f = BindingsFile {
         file: file.to_string(),
@@ -306,6 +320,14 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
         errors,
     };
     (b, f)
+}
+
+fn mode_name(m: Mode) -> &'static str {
+    match m {
+        Mode::Prompt => "prompt",
+        Mode::Change => "change",
+        _ => "calc",
+    }
 }
 
 /// The placeholders in a line: their byte ranges and what's inside.
