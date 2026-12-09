@@ -2,7 +2,9 @@
 //!
 //! Front ends convert their key events to this form before the core sees them:
 //! Tab is `^I`, Enter is `^M`, Esc is `^[`, Backspace is Rubout (`\177`), and
-//! Alt+key arrives as Esc followed by the key.
+//! Ctrl+letter is its control character. Other keys held with Ctrl, Alt or
+//! Shift are [`Key::Mod`]: Shift+Up, Ctrl+Left, Alt+x (new: Alt was turned
+//! into Esc followed by the key, as the original saw it).
 
 use std::fmt;
 
@@ -11,9 +13,32 @@ pub enum Key {
     /// A character, including control characters such as `'\x01'` for `^A`.
     Char(char),
     Named(Named),
-    /// Ctrl+Shift+letter, only where the front end can report it. Holds the
-    /// lower-case letter.
-    CtrlShift(char),
+    /// A key held with modifiers, only where the front end can report it:
+    /// a named key with any of Ctrl, Alt and Shift (`<S-Up>`, `<C-A-Left>`),
+    /// a character with Alt (`<A-x>`, the case as typed), or a letter with
+    /// Ctrl+Shift (`<C-S-z>`, held in lower case).
+    Mod(Mods, Base),
+}
+
+/// Ctrl, Alt and Shift, as bits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Mods(pub u8);
+
+impl Mods {
+    pub const CTRL: u8 = 1;
+    pub const ALT: u8 = 2;
+    pub const SHIFT: u8 = 4;
+
+    pub fn has(self, bit: u8) -> bool {
+        self.0 & bit != 0
+    }
+}
+
+/// The key held with modifiers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Base {
+    Char(char),
+    Named(Named),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -44,6 +69,25 @@ pub enum Named {
     EnterWindow,
 }
 
+impl Named {
+    /// The name inside `<...>`.
+    pub fn name(self) -> String {
+        match self {
+            Named::F(n) => format!("F{n}"),
+            Named::NonAscii => "NonASCII".into(),
+            n => format!("{n:?}"),
+        }
+    }
+
+    /// Not a key on the keyboard: no modifiers are held with it.
+    pub fn is_event(self) -> bool {
+        matches!(
+            self,
+            Named::NonAscii | Named::Paste | Named::LeaveWindow | Named::EnterWindow
+        )
+    }
+}
+
 pub const ESC: Key = Key::Char('\x1b');
 pub const RUBOUT: Key = Key::Char('\x7f');
 pub const RETURN: Key = Key::Char('\r');
@@ -68,9 +112,68 @@ impl Key {
         }
     }
 
-    /// Parses the name inside `<...>` in bindings files, such as `Up`, `F1`
-    /// or `C-S-z`.
+    /// A key held with modifiers, if the combination is one a front end
+    /// reports this way; with none, the plain key. A character takes Alt
+    /// (and Ctrl+Shift for a letter): Ctrl alone is its control character,
+    /// Shift alone its other case, and Ctrl+Alt is AltGr on Windows.
+    pub fn with(mods: Mods, base: Base) -> Option<Key> {
+        let (c, a, s) = (
+            mods.has(Mods::CTRL),
+            mods.has(Mods::ALT),
+            mods.has(Mods::SHIFT),
+        );
+        match base {
+            _ if mods.0 == 0 => Some(match base {
+                Base::Char(ch) => Key::Char(ch),
+                Base::Named(n) => Key::Named(n),
+            }),
+            Base::Named(_) => Some(Key::Mod(mods, base)),
+            Base::Char(ch) if c && s && !a && ch.is_ascii_alphabetic() => {
+                Some(Key::Mod(mods, Base::Char(ch.to_ascii_lowercase())))
+            }
+            Base::Char(_) if a && !c && !s => Some(Key::Mod(mods, base)),
+            Base::Char(_) => None,
+        }
+    }
+
+    /// Parses the name inside `<...>` in bindings files: `Up`, `F1`, or
+    /// with modifiers first, `S-Up`, `C-S-Left`, `A-x`, `C-S-z`.
     pub fn from_name(name: &str) -> Option<Key> {
+        let mut mods = 0;
+        let mut rest = name;
+        while rest.len() > 2 && rest.as_bytes()[1] == b'-' {
+            mods |= match rest.as_bytes()[0].to_ascii_lowercase() {
+                b'c' => Mods::CTRL,
+                b'a' => Mods::ALT,
+                b's' => Mods::SHIFT,
+                _ => return None,
+            };
+            rest = &rest[2..];
+        }
+        if mods == 0 {
+            return Self::plain_name(name);
+        }
+        let base = match Self::plain_name(rest) {
+            Some(Key::Named(n)) => Base::Named(n),
+            _ => {
+                let mut chars = rest.chars();
+                match (chars.next(), chars.next(), chars.next()) {
+                    (Some(c), None, _) => Base::Char(c),
+                    (Some('^'), Some(c), None) => match Key::ctrl(c) {
+                        Key::Char(c) => Base::Char(c),
+                        _ => return None,
+                    },
+                    _ => return None,
+                }
+            }
+        };
+        if matches!(base, Base::Named(n) if n.is_event()) {
+            return None;
+        }
+        Key::with(Mods(mods), base)
+    }
+
+    fn plain_name(name: &str) -> Option<Key> {
         let lower = name.to_ascii_lowercase();
         let named = match lower.as_str() {
             "up" => Named::Up,
@@ -92,13 +195,6 @@ impl Key {
                 if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
                     return (1..=24).contains(&n).then_some(Key::Named(Named::F(n)));
                 }
-                if let Some(c) = lower.strip_prefix("c-s-") {
-                    let mut chars = c.chars();
-                    return match (chars.next(), chars.next()) {
-                        (Some(c), None) if c.is_ascii_alphabetic() => Some(Key::CtrlShift(c)),
-                        _ => None,
-                    };
-                }
                 return None;
             }
         };
@@ -113,10 +209,23 @@ impl fmt::Display for Key {
             Key::Char(c) if (c as u32) < 0x20 => write!(f, "^{}", char::from(c as u8 + 0x40)),
             Key::Char(' ') => write!(f, "\\40"),
             Key::Char(c) => write!(f, "{c}"),
-            Key::Named(Named::F(n)) => write!(f, "<F{n}>"),
-            Key::Named(Named::NonAscii) => write!(f, "<NonASCII>"),
-            Key::Named(n) => write!(f, "<{n:?}>"),
-            Key::CtrlShift(c) => write!(f, "<C-S-{c}>"),
+            Key::Named(n) => write!(f, "<{}>", n.name()),
+            Key::Mod(m, base) => {
+                f.write_str("<")?;
+                for (bit, p) in [(Mods::CTRL, "C-"), (Mods::ALT, "A-"), (Mods::SHIFT, "S-")] {
+                    if m.has(bit) {
+                        f.write_str(p)?;
+                    }
+                }
+                match base {
+                    Base::Named(n) => f.write_str(&n.name())?,
+                    Base::Char(c) if (c as u32) < 0x20 => {
+                        write!(f, "^{}", char::from(c as u8 + 0x40))?
+                    }
+                    Base::Char(c) => write!(f, "{c}")?,
+                }
+                f.write_str(">")
+            }
         }
     }
 }
@@ -137,7 +246,39 @@ mod tests {
     #[test]
     fn names() {
         assert_eq!(Key::from_name("F12"), Some(Key::Named(Named::F(12))));
-        assert_eq!(Key::from_name("c-s-Z"), Some(Key::CtrlShift('z')));
+        let m = |bits, base| Some(Key::Mod(Mods(bits), base));
+        assert_eq!(
+            Key::from_name("c-s-Z"),
+            m(Mods::CTRL | Mods::SHIFT, Base::Char('z'))
+        );
+        assert_eq!(
+            Key::from_name("S-Up"),
+            m(Mods::SHIFT, Base::Named(Named::Up))
+        );
+        assert_eq!(
+            Key::from_name("C-S-Left"),
+            m(Mods::CTRL | Mods::SHIFT, Base::Named(Named::Left))
+        );
+        assert_eq!(Key::from_name("A-x"), m(Mods::ALT, Base::Char('x')));
+        assert_eq!(Key::from_name("A-X"), m(Mods::ALT, Base::Char('X')));
+        assert_eq!(Key::from_name("A-^M"), m(Mods::ALT, Base::Char('\r')));
+        // Ctrl+x is ^X, Shift+x is X, and Ctrl+Alt is AltGr.
+        assert_eq!(Key::from_name("C-x"), None);
+        assert_eq!(Key::from_name("S-x"), None);
+        assert_eq!(Key::from_name("C-A-x"), None);
+        assert_eq!(Key::from_name("S-Paste"), None);
         assert_eq!(Key::from_name("nope"), None);
+        // Written back as read.
+        for name in [
+            "<C-S-z>",
+            "<S-Up>",
+            "<C-A-S-F5>",
+            "<A-x>",
+            "<A-^M>",
+            "<PageDown>",
+        ] {
+            let k = Key::from_name(&name[1..name.len() - 1]).expect(name);
+            assert_eq!(k.to_string(), name);
+        }
     }
 }

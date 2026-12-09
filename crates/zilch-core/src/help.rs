@@ -2,7 +2,7 @@
 //! descriptions filled in (`md_bindings`). Here: how keys are written in it.
 
 use crate::editor::Editor;
-use crate::keys::{Key, Named};
+use crate::keys::{Base, Key, Mods, Named};
 
 impl Editor {
     /// Help in Markdown: the bindings file loaded, its errors first and the
@@ -125,7 +125,28 @@ pub fn key_label(key: &Key) -> String {
         Key::Named(Named::LeaveWindow) => "Leaving a window".into(),
         Key::Named(Named::EnterWindow) => "Entering a window".into(),
         Key::Named(n) => format!("{n:?}"),
-        Key::CtrlShift(c) => format!("Ctrl+Shift+{}", c.to_ascii_uppercase()),
+        Key::Mod(m, base) => {
+            let mut s = String::new();
+            for (bit, p) in [
+                (Mods::CTRL, "Ctrl+"),
+                (Mods::ALT, "Alt+"),
+                (Mods::SHIFT, "Shift+"),
+            ] {
+                if m.has(bit) {
+                    s.push_str(p);
+                }
+            }
+            match base {
+                // Alt+X for Alt and x; Alt+Shift+X for Alt and X.
+                Base::Char(c) if c.is_ascii_uppercase() && !m.has(Mods::SHIFT) => {
+                    s.push_str("Shift+");
+                    s.push(c);
+                }
+                Base::Char(c) => s.push_str(&key_label(&Key::Char(c.to_ascii_uppercase()))),
+                Base::Named(n) => s.push_str(&key_label(&Key::Named(n))),
+            }
+            s
+        }
     }
 }
 
@@ -154,6 +175,10 @@ mod tests {
         assert_eq!(
             keys_text(&[k("^Y"), k("<C-S-z>")]),
             "`^Y` or `Ctrl+Shift+Z`"
+        );
+        assert_eq!(
+            keys_text(&[k("<S-Up>"), k("<C-S-PageDown>"), k("<A-x>"), k("<A-X>")]),
+            "`Shift+Up` or `Ctrl+Shift+Page Down` or `Alt+X` or `Alt+Shift+X`"
         );
         let digits: Vec<Vec<Key>> = (b'0'..=b'9').map(|c| vec![Key::Char(c as char)]).collect();
         assert_eq!(keys_text(&digits), "`0`–`9`");

@@ -67,7 +67,9 @@ buffers start in: `og-zilch` starts with `%mode control`.
 | `<Home>` `<End>` `<PageUp>` `<PageDown>` | |
 | `<Insert>` `<Delete>` `<BackTab>` | `<BackTab>` is Shift+Tab |
 | `<F1>` to `<F24>` | Function keys (terminals don't all send the higher ones) |
-| `<C-S-z>` | Ctrl+Shift+Z, where the terminal can tell it from Ctrl+Z |
+| `<S-Up>` `<C-Left>` `<C-S-End>` `<A-F5>` | A named key held with Shift (`S-`), Ctrl (`C-`) or Alt (`A-`), in any mix |
+| `<A-x>` `<A-X>` | Alt with a character: Alt+X, and Alt+Shift+X (Ctrl with a letter is `^X`) |
+| `<C-S-z>` | Ctrl+Shift with a letter, where the terminal can tell it from Ctrl+Z |
 | `<NonASCII>` | Any character beyond ASCII without a binding of its own |
 | `<Paste>` | Text pasted from the system (`paste`, `paste_over`, `pr_paste`); where it isn't bound, a paste does nothing |
 | `<LeaveWindow>` `<EnterWindow>` | Sent on moving to another window or buffer (see Modes) |

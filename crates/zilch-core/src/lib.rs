@@ -38,7 +38,7 @@ pub mod windows;
 pub mod word;
 
 pub use editor::Editor;
-pub use keys::{Key, Named};
+pub use keys::{Base, Key, Mods, Named};
 pub use mouse::{Mouse, MouseKind};
 pub use requests::{IoError, IoErrorKind, Request, RequestId, Response};
 pub use screen::{Frame, Kind, Row, Span, Style};

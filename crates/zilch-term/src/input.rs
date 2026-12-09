@@ -2,10 +2,10 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use zilch_core::keys::{ESC, RETURN, RUBOUT, TAB};
-use zilch_core::{Key, Named};
+use zilch_core::{Base, Key, Mods, Named};
 
-/// The canonical keys for one key event: usually one, two for Alt+key (Esc
-/// then the key), none for key releases and keys Zilch doesn't use.
+/// The canonical keys for one key event: one, or none for key releases and
+/// keys Zilch doesn't use.
 pub fn convert(ev: KeyEvent) -> Vec<Key> {
     if ev.kind == KeyEventKind::Release {
         return Vec::new();
@@ -21,7 +21,9 @@ pub fn convert(ev: KeyEvent) -> Vec<Key> {
             return vec![Key::Char(c)];
         }
         KeyCode::Char(c) if ctrl && shift && c.is_ascii_alphabetic() => {
-            Key::CtrlShift(c.to_ascii_lowercase())
+            return Key::with(Mods(Mods::CTRL | Mods::SHIFT), Base::Char(c))
+                .into_iter()
+                .collect();
         }
         KeyCode::Char(c) if ctrl => match c {
             ' ' | '2' => Key::Char('\0'),
@@ -36,28 +38,50 @@ pub fn convert(ev: KeyEvent) -> Vec<Key> {
         KeyCode::Char(c) => Key::Char(c),
         KeyCode::Enter => RETURN,
         KeyCode::Tab => TAB,
-        KeyCode::BackTab => Key::Named(Named::BackTab),
         KeyCode::Backspace => RUBOUT,
         KeyCode::Esc => ESC,
-        KeyCode::Up => Key::Named(Named::Up),
-        KeyCode::Down => Key::Named(Named::Down),
-        KeyCode::Left => Key::Named(Named::Left),
-        KeyCode::Right => Key::Named(Named::Right),
-        KeyCode::Home => Key::Named(Named::Home),
-        KeyCode::End => Key::Named(Named::End),
-        KeyCode::PageUp => Key::Named(Named::PageUp),
-        KeyCode::PageDown => Key::Named(Named::PageDown),
-        KeyCode::Insert => Key::Named(Named::Insert),
-        KeyCode::Delete => Key::Named(Named::Delete),
-        KeyCode::F(n) => Key::Named(Named::F(n)),
+        // Shift+Tab, with no more Shift to add.
+        KeyCode::BackTab => return modified(m & !KeyModifiers::SHIFT, Named::BackTab),
+        KeyCode::Up => return modified(m, Named::Up),
+        KeyCode::Down => return modified(m, Named::Down),
+        KeyCode::Left => return modified(m, Named::Left),
+        KeyCode::Right => return modified(m, Named::Right),
+        KeyCode::Home => return modified(m, Named::Home),
+        KeyCode::End => return modified(m, Named::End),
+        KeyCode::PageUp => return modified(m, Named::PageUp),
+        KeyCode::PageDown => return modified(m, Named::PageDown),
+        KeyCode::Insert => return modified(m, Named::Insert),
+        KeyCode::Delete => return modified(m, Named::Delete),
+        KeyCode::F(n) => return modified(m, Named::F(n)),
         _ => return Vec::new(),
     };
     if alt {
-        // Alt+key is Esc followed by the key, as the original saw it.
-        vec![ESC, key]
-    } else {
-        vec![key]
+        // New: Alt+key is a key of its own (`<A-x>`); it was Esc followed
+        // by the key, as the original saw it.
+        let base = match key {
+            Key::Char(c) => Base::Char(c),
+            _ => return vec![key],
+        };
+        return Key::with(Mods(Mods::ALT), base).into_iter().collect();
     }
+    vec![key]
+}
+
+/// A named key with the modifiers held.
+fn modified(m: KeyModifiers, named: Named) -> Vec<Key> {
+    let mut bits = 0;
+    for (modifier, bit) in [
+        (KeyModifiers::CONTROL, Mods::CTRL),
+        (KeyModifiers::ALT, Mods::ALT),
+        (KeyModifiers::SHIFT, Mods::SHIFT),
+    ] {
+        if m.contains(modifier) {
+            bits |= bit;
+        }
+    }
+    Key::with(Mods(bits), Base::Named(named))
+        .into_iter()
+        .collect()
 }
 
 #[cfg(test)]
@@ -75,13 +99,35 @@ mod tests {
         assert_eq!(key(KeyCode::Char('j'), ctrl), vec![Key::Char('\n')]);
         assert_eq!(key(KeyCode::Enter, KeyModifiers::NONE), vec![RETURN]);
         assert_eq!(key(KeyCode::Backspace, KeyModifiers::NONE), vec![RUBOUT]);
+        let m = |bits, base| vec![Key::Mod(Mods(bits), base)];
         assert_eq!(
             key(KeyCode::Char('Z'), ctrl | KeyModifiers::SHIFT),
-            vec![Key::CtrlShift('z')]
+            m(Mods::CTRL | Mods::SHIFT, Base::Char('z'))
         );
+        // New: Alt is a key of its own, not Esc then the key.
         assert_eq!(
             key(KeyCode::Char('p'), KeyModifiers::ALT),
-            vec![ESC, Key::Char('p')]
+            m(Mods::ALT, Base::Char('p'))
+        );
+        assert_eq!(
+            key(KeyCode::Char('P'), KeyModifiers::ALT | KeyModifiers::SHIFT),
+            m(Mods::ALT, Base::Char('P'))
+        );
+        assert_eq!(
+            key(KeyCode::Enter, KeyModifiers::ALT),
+            m(Mods::ALT, Base::Char('\r'))
+        );
+        assert_eq!(
+            key(KeyCode::Up, KeyModifiers::SHIFT),
+            m(Mods::SHIFT, Base::Named(Named::Up))
+        );
+        assert_eq!(
+            key(KeyCode::Left, ctrl | KeyModifiers::SHIFT),
+            m(Mods::CTRL | Mods::SHIFT, Base::Named(Named::Left))
+        );
+        assert_eq!(
+            key(KeyCode::BackTab, KeyModifiers::SHIFT),
+            vec![Key::Named(Named::BackTab)]
         );
         assert_eq!(
             key(KeyCode::Char('@'), ctrl | KeyModifiers::ALT),

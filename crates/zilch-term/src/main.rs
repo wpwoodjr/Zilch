@@ -665,9 +665,9 @@ fn look(style: Style) -> Option<ContentStyle> {
         Style::Truncated if has_256_colours() => s.with(Color::Black).on(Color::AnsiValue(186)),
         Style::Truncated => s.with(Color::Black).on(Color::DarkYellow),
         Style::LineNumber => s.with(Color::DarkGrey),
-        // A dark grey (236 of the 256), else the theme's grey ("bright
+        // A dark grey (238 of the 256), else the theme's grey ("bright
         // black"); either is quieter than reverse video.
-        Style::ModeLine if has_256_colours() => s.on(Color::AnsiValue(236)),
+        Style::ModeLine if has_256_colours() => s.on(Color::AnsiValue(238)),
         Style::ModeLine => s.on(Color::DarkGrey),
         Style::Selected => s.attribute(Attribute::Reverse),
         Style::Kind(k) => match k {

@@ -581,7 +581,18 @@ mod tests {
             Key::ctrl('A'),
             Key::Named(Named::PageDown),
             Key::Named(Named::F(3)),
-            Key::CtrlShift('z'),
+            Key::Mod(
+                crate::keys::Mods(crate::keys::Mods::ALT),
+                crate::keys::Base::Char('x'),
+            ),
+            Key::Mod(
+                crate::keys::Mods(crate::keys::Mods::SHIFT),
+                crate::keys::Base::Named(Named::Up),
+            ),
+            Key::Mod(
+                crate::keys::Mods(crate::keys::Mods::CTRL | crate::keys::Mods::SHIFT),
+                crate::keys::Base::Char('z'),
+            ),
         ];
         assert_eq!(parse_notation(&to_notation(&keys)), keys);
     }
@@ -590,7 +601,13 @@ mod tests {
     fn named_keys_and_literal_angle_brackets() {
         let b = load("redo <C-S-z>\nup <Up>\nset_mark1 <\nset_mark2 >\n");
         assert_eq!(
-            b.lookup(Mode::Control, &[Key::CtrlShift('z')]),
+            b.lookup(
+                Mode::Control,
+                &[Key::Mod(
+                    crate::keys::Mods(crate::keys::Mods::CTRL | crate::keys::Mods::SHIFT),
+                    crate::keys::Base::Char('z')
+                )]
+            ),
             Lookup::Found(&cmd("redo"))
         );
         assert_eq!(
