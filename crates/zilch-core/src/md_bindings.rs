@@ -4,8 +4,9 @@
 //! command, and help shows the keys in its place; `{{command keys…\|Label}}`
 //! shows the label instead. Keys are in bindings-file notation, alternatives
 //! separated by spaces (`\40` is the space key). A line `%mode NAME` or
-//! `%mode N` sets the key map for the placeholders after it; the first is
-//! the map new buffers start in (without one, map 0). Directive lines aren't
+//! `%mode N` sets the key map for the placeholders after it, or several
+//! (`%mode control readonly`) to bind them in each; the first map named is
+//! the one new buffers start in (without one, map 0). Directive lines aren't
 //! shown in help, and nothing in a fenced code block is read.
 //!
 //! A table row whose last cell is empty takes the description of its command
@@ -126,12 +127,13 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
     let mut errors = Vec::new();
     let mut rows = Vec::new();
     let mut hidden = Vec::new();
-    let mut mode = Mode::Control;
+    let mut modes = vec![Mode::Control];
     let mut first_mode = None;
     let mut fence: Option<&str> = None;
-    // Each placeholder that bound keys: its row, mode, action, and the
-    // sequences with whether each came from a range.
-    type Bound = (usize, Mode, Action, Vec<(Vec<Key>, bool)>);
+    // Each placeholder that bound keys, once for each map: its row, the map,
+    // whether there were several, the action, and the sequences with
+    // whether each came from a range.
+    type Bound = (usize, Mode, bool, Action, Vec<(Vec<Key>, bool)>);
     let mut bound: Vec<Bound> = Vec::new();
     for (i, line) in source.lines().enumerate() {
         let mut error = |msg: String| errors.push(format!("{file}:{}: {msg}", i + 1));
@@ -159,13 +161,23 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
             hidden.push(i);
             let (name, arg) = directive.split_once([' ', '\t']).unwrap_or((directive, ""));
             match name {
-                "mode" => match Mode::from_name(arg.trim()) {
-                    Some(m) => {
-                        mode = m;
-                        first_mode.get_or_insert(m);
+                "mode" => {
+                    let mut named = Vec::new();
+                    for word in arg.split_whitespace() {
+                        match Mode::from_name(word) {
+                            Some(m) if !named.contains(&m) => named.push(m),
+                            Some(_) => {}
+                            None => error(format!("unknown mode: {word}")),
+                        }
                     }
-                    None => error(format!("unknown mode: {}", arg.trim())),
-                },
+                    if arg.trim().is_empty() {
+                        error("%mode needs a mode".into());
+                    }
+                    if let Some(&m) = named.first() {
+                        first_mode.get_or_insert(m);
+                        modes = named;
+                    }
+                }
                 _ => error(format!("unknown directive: %{name}")),
             }
             continue;
@@ -234,9 +246,11 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                     error(format!("unknown key <{bad}> for {name}"));
                 }
                 (Some(action), false) => {
-                    let seqs = b.bind_written(mode, keys, action);
+                    for &mode in &modes {
+                        let seqs = b.bind_written(mode, keys, action);
+                        bound.push((rows.len(), mode, modes.len() > 1, action.clone(), seqs));
+                    }
                     row.ok = true;
-                    bound.push((rows.len(), mode, action.clone(), seqs));
                 }
             }
             rows.push(row);
@@ -247,7 +261,7 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
     // are errors, except for a key from a range: "every key types itself,
     // but these do something else" is how the original's files were written.
     let mut live_modes: Vec<Mode> = Vec::new();
-    for (r, mode, action, seqs) in bound {
+    for (r, mode, several, action, seqs) in bound {
         for (seq, ranged) in seqs {
             match b.lookup(mode, &seq) {
                 // A key written twice in one row is shown once.
@@ -266,8 +280,13 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                         Lookup::Found(other) => format!("is bound again to {}", other.name()),
                         _ => "begins a longer key sequence, so it's never reached".into(),
                     };
+                    let map = if several {
+                        format!(" in {}", mode.name())
+                    } else {
+                        String::new()
+                    };
                     errors.push(format!(
-                        "{file}:{}: {} for {} {why}",
+                        "{file}:{}: {} for {}{map} {why}",
                         rows[r].line + 1,
                         keys_text(std::slice::from_ref(&seq)),
                         rows[r].name
@@ -306,7 +325,7 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
     match first_mode {
         Some(m @ (Mode::Prompt | Mode::Change | Mode::Calc)) => errors.push(format!(
             "{file}: the first `%mode` is the map buffers start in, so it can't be {}",
-            mode_name(m)
+            m.name()
         )),
         Some(m) => b.start = m,
         None => {}
@@ -320,14 +339,6 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
         errors,
     };
     (b, f)
-}
-
-fn mode_name(m: Mode) -> &'static str {
-    match m {
-        Mode::Prompt => "prompt",
-        Mode::Change => "change",
-        _ => "calc",
-    }
 }
 
 /// The placeholders in a line: their byte ranges and what's inside.

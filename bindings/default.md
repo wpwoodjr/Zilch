@@ -8,6 +8,8 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 
 ## Moving the cursor
 
+%mode control readonly
+
 | | |
 |---|---|
 | {{previous_character h <Left>}} | |
@@ -42,16 +44,19 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{goto_save_location \^}} | |
 | {{exchange_dot_and_save_location *}} | |
 
+
 ## Changing mode
 
 | | |
 |---|---|
+%mode control
 | {{enter_insert_mode ^[ ` <Insert>}} | Insert mode (and back to control mode). |
 | {{macro \40 = ^[\40}} | Insert mode, typing a space first. |
 | {{delete_and_enter_insert_mode \177}} | |
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
 | {{delete_white_space ^F}} | |
 | {{enter_overstrike_mode ~}} | |
+%mode control readonly
 | {{exit ^M}} | |
 | {{write_all_modified_files_and_exit ^Q}} | |
 
@@ -59,6 +64,7 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 
 | | |
 |---|---|
+%mode control
 | {{undo ^Z}} | |
 | {{redo ^Y <C-S-z>}} | |
 | {{query_replace_string c}} | |
@@ -66,17 +72,23 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{add_kill_after_cursor ^R}} | |
 | {{macro <F3> = ^[<F3>}} | Delete the previous word, in insert mode. |
 | {{macro <F4> = ^[<F4>}} | Delete the next word, in insert mode. |
+%mode control readonly
 | {{set_mark1 < ,}} | |
 | {{set_mark2 > .}} | |
 | {{save_text s}} | |
+%mode control
 | {{extract_text ^E}} | |
 | {{delete_text ^D}} | |
 | {{add_text_after_cursor ^A}} | |
+%mode control readonly
 | {{write_text ^P}} | |
+%mode control
 | {{change_case x\^}} | |
 | {{toggle_buffer_case w\^}} | |
 | {{change_mappings wm}} | |
+%mode control readonly
 | {{preview xp}} | Open or close a preview of a Markdown file below its window. It follows the cursor; `Return` in it goes to the same place in the file. |
+%mode control
 | {{indent_line ^B}} | |
 | {{exdent_line ^V}} | |
 | {{get_current_indent ^I}} | Take the line's indentation as the indent for insert-mode `Tab`. |
@@ -87,11 +99,14 @@ A buffer holds a file, or other text.
 
 | | |
 |---|---|
+%mode control readonly
 | {{write_current_buffer ^S}} | |
 | {{write_all_modified_files wa}} | |
 | {{write_named_file ww}} | |
+%mode control
 | {{read_named_file wr}} | |
 | {{insert_named_file wi}} | |
+%mode control readonly
 | {{visit_file wv}} | |
 | {{change_file wc}} | |
 | {{visit_buffer wb}} | |
@@ -131,10 +146,10 @@ A buffer holds a file, or other text.
 
 ## Shell commands
 
-%mode control
 
 | | |
 |---|---|
+%mode control readonly
 | {{execute_dcl_command x$ xdcl}} | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. Just `Return`: a shell whose output also goes to the Session log when you exit it. |
 | {{enter_dcl $ dcl}} | |
 
@@ -142,6 +157,7 @@ A buffer holds a file, or other text.
 
 | | |
 |---|---|
+%mode control readonly
 | {{enter_calc_mode xc}} | |
 %mode calc
 | {{calc_digit 0-9 .}} | |
@@ -173,10 +189,10 @@ A buffer holds a file, or other text.
 
 ## Miscellaneous
 
-%mode control
 
 | | |
 |---|---|
+%mode control readonly
 | {{repeat_count 0-9}} | |
 | {{redraw r}} | |
 | {{help ?}} | |
@@ -184,58 +200,7 @@ A buffer holds a file, or other text.
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it, and `Return` leaves them.
-
-%mode readonly
-
-| | |
-|---|---|
-| {{previous_character h <Left>}} | |
-| {{next_character l <Right>}} | |
-| {{previous_line k <Up>}} | |
-| {{next_line j <Down>}} | |
-| {{previous_line_and_hug_column i}} | |
-| {{next_line_and_hug_column u}} | |
-| {{previous_word o}} | |
-| {{next_word p}} | |
-| {{previous_section f}} | |
-| {{next_section v}} | |
-| {{ends_of_line m}} | |
-| {{beginning_of_line <Home>}} | |
-| {{end_of_line <End>}} | |
-| {{goto_beginning_of_file t}} | |
-| {{goto_last_lines_of_file e}} | |
-| {{previous_screen y}} | |
-| {{next_screen n}} | |
-| {{page_up <PageUp>}} | |
-| {{page_down <PageDown>}} | |
-| {{previous_half_screen g}} | |
-| {{next_half_screen b}} | |
-| {{scroll_one_line_down ^K}} | |
-| {{scroll_one_line_up ^J}} | |
-| {{beginning_of_window wt}} | |
-| {{search_forward /}} | |
-| {{search_reverse \\}} | |
-| {{macro <F2> = /^M}} | Search forward again. |
-| {{macro <F1> = \\^M}} | Search backward again. |
-| {{save_location =}} | |
-| {{goto_save_location \^}} | |
-| {{exchange_dot_and_save_location *}} | |
-| {{set_mark1 < ,}} | |
-| {{set_mark2 > .}} | |
-| {{save_text s}} | |
-| {{exit ^M}} | |
-| {{list_buffers wl}} | |
-| {{previous_window wp}} | |
-| {{next_window wn}} | |
-| {{toggle_wrap wu}} | |
-| {{toggle_line_numbers wk}} | |
-| {{next_page +}} | |
-| {{previous_page \-}} | |
-| {{switch_to_page \#}} | |
-| {{repeat_count 0-9}} | |
-| {{redraw r}} | |
-| {{help ?}} | |
+For looking without changing: help, previews and the buffer list are in it, and `Return` leaves them. It has control mode's keys, except those that change the text.
 
 ## Insert mode
 

@@ -343,3 +343,61 @@ fn without_a_readonly_map_views_are_in_the_first_map() {
     h.keys("`^M");
     assert_eq!(h.text(), "one\n");
 }
+
+/// `%mode` with several maps binds the rows after it in each, shown once in
+/// help; a clash in one of them names the map.
+#[test]
+fn a_mode_line_can_name_several_maps() {
+    let source = "\
+%mode control readonly
+| {{next_line j}} | |
+| {{enter_readonly_mode r}} | |
+%mode readonly
+| {{exit_readonly_mode r}} | |
+%mode control
+| {{enter_insert_mode i}} | |
+%mode insert
+| {{in_self_insert a-z}} | |
+| {{mode_0 ^[}} | |
+%mode prompt
+| {{exit_prompt_mode ^M}} | |
+";
+    let mut h = with("mine.md", source, "one\ntwo\nthree\n");
+    let e = h.editor.binding_warnings().join("\n");
+    assert_eq!(
+        e,
+        "mine.md:3: `r` for enter_readonly_mode in readonly is bound again to exit_readonly_mode"
+    );
+    // j in control, and in readonly.
+    h.keys("jrjr");
+    assert_eq!(h.cursor(), (0, 2));
+    h.keys("ix^[");
+    assert_eq!(h.text(), "one\ntwo\nxthree\n");
+    // Help shows the shared row once, with its key.
+    let help = h.editor.help_markdown();
+    assert_eq!(help.matches("| `j` |").count(), 1, "{help}");
+}
+
+/// default's readonly mode has control mode's keys, except those that change
+/// the text.
+#[test]
+fn readonly_has_controls_keys_that_dont_change_text() {
+    let default = zilch_core::md_bindings::built_in("default").expect("default");
+    let mut h = with("default", default, "one\ntwo\n");
+    h.keys("?");
+    // Windows: split, and back to one.
+    h.keys("wh");
+    assert!(!h.message().contains("isn't bound"), "{}", h.message());
+    h.keys("wo");
+    // The calculator, which doesn't change the text, and back.
+    h.keys("xc1^Q");
+    assert!(!h.message().contains("isn't bound"), "{}", h.message());
+    // Editing keys aren't bound.
+    for k in ["^Z", "c", "^U", "\\177", "wr"] {
+        h.keys(k);
+        assert_eq!(
+            h.message(),
+            format!("{k} isn't bound to anything.").replace("\\177", "Rubout")
+        );
+    }
+}

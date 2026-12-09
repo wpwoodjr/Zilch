@@ -48,6 +48,20 @@ impl Mode {
         })
     }
 
+    /// The name `%mode` knows it by: a word, or 7 to 9.
+    pub fn name(self) -> String {
+        match self {
+            Mode::Control => "control".into(),
+            Mode::Insert => "insert".into(),
+            Mode::Overstrike => "overstrike".into(),
+            Mode::Prompt => "prompt".into(),
+            Mode::Change => "change".into(),
+            Mode::Calc => "calc".into(),
+            Mode::ReadOnly => "readonly".into(),
+            Mode::User(n) => n.to_string(),
+        }
+    }
+
     /// Key map N, numbered as in the original (`BIND.SYM:3-9`): the named
     /// modes are 0 to 6 (5, readonly, is new: the original's was the
     /// sequence editor); 7 to 9 have no name.

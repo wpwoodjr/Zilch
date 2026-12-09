@@ -48,7 +48,8 @@ place. Most go in table rows, with the description after them:
   badly: `{{in_self_insert \40-~ <NonASCII>\|Any character}}`.
 
 A line `%mode NAME` says which key map the placeholders after it bind,
-until the next `%mode`. The first `%mode` in the file is the key map new
+until the next `%mode`. It can name several, such as `%mode control
+readonly`, to bind the rows after it in each; help shows them once. The first `%mode` in the file is the key map new
 buffers start in: `og-zilch` starts with `%mode control`.
 `%mode` lines aren't shown in help, and nothing inside a fenced code block
 (between lines of three backticks) is read, so a file can show examples.
