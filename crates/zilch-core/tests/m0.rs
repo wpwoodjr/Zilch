@@ -235,14 +235,99 @@ fn redraw() {
     assert_eq!(h.redraws, 1);
 }
 
+/// og-zilch with more at the end, as a copy of it with changes would be.
+fn og_zilch_and(extra: &str) -> String {
+    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
+    format!("{og}\n{extra}")
+}
+
 #[test]
-fn bindings_files_load_on_top_of_the_defaults() {
+fn a_copy_of_og_zilch_can_add_keys() {
     let mut h = ten_rows(&numbered_lines(20));
-    h.editor
-        .load_bindings("user.bnd", "next_line <Down>\nmacro_1 z\n\tjj\n", &|_| None);
-    assert!(h.editor.binding_warnings().is_empty());
+    let source = og_zilch_and("%mode control\n| {{macro z = jj}} | Down two lines. |\n");
+    h.editor.load_markdown_bindings("mine.md", &source);
+    assert!(
+        h.editor.binding_warnings().is_empty(),
+        "{:?}",
+        h.editor.binding_warnings()
+    );
     h.keys("<Down>z");
     assert_eq!(h.cursor(), (0, 3));
+}
+
+/// A keypad map of one's own, as in the original's `WOOD/EDT.BND`:
+/// `mode_N` switches to it, and `mode_0` back to control mode.
+#[test]
+fn mode_n_switches_key_maps_and_mode_0_is_control() {
+    let mut h = ten_rows(&numbered_lines(20));
+    let source = og_zilch_and(
+        "%mode control\n{{mode_7 <F5>}} {{mode_1 <F7>}} {{mode_3 <F8>}}\n\
+         %mode 7\n{{next_line z}} {{mode_0 <F5>}}\n",
+    );
+    h.editor.load_markdown_bindings("edt.md", &source);
+    assert!(
+        h.editor.binding_warnings().is_empty(),
+        "{:?}",
+        h.editor.binding_warnings()
+    );
+    h.keys("<F5>");
+    assert_eq!(h.message(), "Mode 7");
+    h.keys("zz");
+    assert_eq!(h.cursor(), (0, 2));
+    // Control's keys aren't in map 7.
+    h.keys("j");
+    assert_eq!((h.cursor(), h.bells), ((0, 2), 1));
+    h.keys("<F5>");
+    assert_eq!(h.message(), "Mode 0");
+    h.keys("j");
+    assert_eq!(h.cursor(), (0, 3));
+    // Map 1 is insert mode.
+    h.keys("<F7>ab");
+    assert!(h.text().contains("abline 4"), "{}", h.text());
+    h.keys("`");
+    // Prompts are entered only by the commands that ask.
+    h.keys("<F8>");
+    assert_eq!(h.message(), "Can't switch to mode 3.");
+}
+
+/// The example in bindings/README.md, added to og-zilch, loads cleanly and
+/// does what it says.
+#[test]
+fn the_bindings_readmes_example_works() {
+    let readme = include_str!("../../../bindings/README.md");
+    let example = readme
+        .split("```markdown\n")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .expect("an example");
+    let mut h = ten_rows(&numbered_lines(40));
+    h.editor
+        .load_markdown_bindings("mine.md", &og_zilch_and(example));
+    assert!(
+        h.editor.binding_warnings().is_empty(),
+        "{:?}",
+        h.editor.binding_warnings()
+    );
+    // E goes to the very end; e is as it was.
+    h.keys("E`X`");
+    assert!(h.text().ends_with("X"), "{}", h.text());
+    h.keys("te");
+    assert_eq!(h.cursor(), (0, 0));
+    assert!(h.rows()[0].starts_with("line 3"), "{:?}", h.rows());
+    // F5 to key map 7 and back.
+    // Right is next_word there (Zilch's stops at the end of a word).
+    h.keys("t<F5><Down><Right>");
+    assert_eq!(h.cursor(), (4, 1));
+    h.keys("j");
+    assert_eq!(h.bells, 1);
+    h.keys("<F5>j");
+    assert_eq!(h.cursor(), (0, 2));
+    // Help shows the new section.
+    let help = h.editor.help_markdown();
+    assert!(
+        help.contains("| `F5` | Key map 7, for the arrow keys. |"),
+        "{help}"
+    );
 }
 
 #[test]
@@ -321,4 +406,27 @@ fn without_cross_lines_delete_stops_at_the_line_end() {
     h.editor.set_cross_lines(false);
     h.keys("<End><Delete>");
     assert_eq!(h.text(), "ab\ncd\n");
+}
+
+/// New: an unbound key says so, as well as ringing the bell, which many
+/// terminals don't sound.
+#[test]
+fn an_unbound_key_says_so() {
+    let mut h = ten_rows("x\n");
+    h.keys("z");
+    assert_eq!(
+        (h.message().as_str(), h.bells),
+        ("z isn't bound to anything.", 1)
+    );
+    h.keys("wz");
+    assert_eq!(h.message(), "wz isn't bound to anything.");
+    h.keys("`^N");
+    assert_eq!(h.message(), "^N isn't bound to anything.");
+    h.keys("`");
+    // At a prompt the message line is the question: only the bell.
+    h.keys("/ab<F5>");
+    assert_eq!(h.bells, 4);
+    let bottom = h.rows().last().cloned().unwrap_or_default();
+    assert!(bottom.trim_end().ends_with("ab"), "{bottom}");
+    assert!(!bottom.contains("isn't bound"), "{bottom}");
 }

@@ -1,0 +1,161 @@
+# Bindings files
+
+A bindings file says which keys run which commands, and is also the help
+Zilch shows for them with `?`. It's Markdown: ordinary text, with the keys
+written in placeholders that help replaces with the keys themselves.
+
+Zilch has two built in: [`default.md`](default.md), its own keys, and
+[`og-zilch.md`](og-zilch.md), the original Zilch's. For now `default` is
+`og-zilch` with `^S` to write the file. Zilch uses, in order:
+
+1. `zilch --bindings NAME`: the built-in set `NAME` (`default` or
+   `og-zilch`), or else the file `NAME`;
+2. `~/.config/zilch/zilch.md`, if there is one;
+3. `default`.
+
+A file is complete in itself: Zilch doesn't add its own keys to it. To make
+your own, copy `default.md` (or `og-zilch.md`) to `~/.config/zilch/zilch.md`
+and change it.
+
+Press `?` to see the result. Problems in the file (a misspelt command, a bad
+key, a key bound twice) are listed under "Errors" at the top of help, and
+again when Zilch exits. Help ends with "Unbound commands": everything your
+file doesn't bind, by the name you'd use to bind it.
+
+## What you can bind
+
+[`reference.md`](reference.md) lists every command that can be bound, and
+what it does. Any command can be bound in any key map, apart from those for
+prompts, query replace and the calculator, which only work there.
+
+## The format
+
+A placeholder binds keys to a command, and help shows the keys in its
+place. Most go in table rows, with the description after them:
+
+```
+| {{next_word p}} | |
+| {{redo ^Y <C-S-z>}} | Redo what was undone. |
+```
+
+- The command's name comes first, then its keys. Several keys are separated
+  by spaces: `redo` has two, `^Y` and Ctrl+Shift+Z.
+- Keys typed one after another are written together: `{{visit_file wv}}` is
+  `w` then `v`.
+- An empty description is filled in from `reference.md`. A row of several
+  commands gets one only if they share it there, as `udk_1` to `udk_9` do.
+- `\|` and a label show the label instead of the keys, for keys that read
+  badly: `{{in_self_insert \40-~ <NonASCII>\|Any character}}`.
+
+A line `%mode NAME` says which key map the placeholders after it bind,
+until the next `%mode`. By convention a file starts with `%mode control`.
+`%mode` lines aren't shown in help, and nothing inside a fenced code block
+(between lines of three backticks) is read, so a file can show examples.
+
+### Keys
+
+| Write | For |
+|---|---|
+| `a`, `7`, `/` | That key. A letter matches either case: `j` is also `J` |
+| `\a` | Only lower-case `a` (any character after `\` is taken as it is) |
+| `^X` | Ctrl+X: `^[` is Esc, `^M` Return, `^I` Tab, `^H` Backspace on some terminals |
+| `\177` | A character by its octal code: `\177` is Rubout (Backspace on most terminals), `\40` a space |
+| `\#`, `\^`, `\\`, `\-`, `\40` | `#`, `^`, `\`, `-` and space, which otherwise mean something else |
+| `<Up>` `<Down>` `<Left>` `<Right>` | The arrow keys |
+| `<Home>` `<End>` `<PageUp>` `<PageDown>` | |
+| `<Insert>` `<Delete>` `<BackTab>` | `<BackTab>` is Shift+Tab |
+| `<F1>` to `<F24>` | Function keys (terminals don't all send the higher ones) |
+| `<C-S-z>` | Ctrl+Shift+Z, where the terminal can tell it from Ctrl+Z |
+| `<NonASCII>` | Any character beyond ASCII without a binding of its own |
+| `a-z` | A range: one binding for each key from `a` to `z` |
+
+### A key bound twice
+
+The later row wins, and the earlier row loses that key in help (and isn't
+shown if it has no keys left). It's reported under "Errors", except for a
+key from a range: binding every key to type itself and then giving a few of
+them other jobs is how the original's files were written.
+
+A key can't both run a command and start a longer sequence: with `wv`
+bound, `w` alone can never run, which is reported too.
+
+### Modes
+
+| `%mode` | Number | Its keys |
+|---|---|---|
+| `control` | `0` | Where Zilch starts |
+| `insert` | `1` | Typing text |
+| `overstrike` | `2` | Typing over text |
+| `prompt` | `3` | Answering a question on the message line |
+| `change` | `4` | Answering query replace |
+| `calc` | `6` | The calculator |
+| | `5`, `7`, `8`, `9` | Key maps of your own |
+
+Zilch enters prompts by itself, so every file needs keys for them (copy
+`default.md`'s if you don't want to change them). A file that binds
+`query_replace_string` or `enter_calc_mode` needs keys for query replace or
+the calculator too.
+
+`mode_N` switches to key map N: `mode_7` to one of your own, and `mode_0`
+back to control mode. Prompts, query replace and the calculator are only
+entered by their own commands, so `mode_3`, `mode_4` and `mode_6` do
+nothing.
+
+### Keyboard macros
+
+A key can type other keys, as if you had typed them:
+
+```
+| {{macro <F1> = ^Q\\^M}} | Leave insert mode and search backward again. |
+```
+
+The keys that run it come before `=`, and the keys it types after. Here, in
+insert mode, `^Q` leaves insert mode, then `\` and Return search backward for
+the last string. Macro keys are exact: letters don't match the other case. A
+macro isn't in `reference.md`, so its row needs a description.
+
+These are different from the keys you remember with `[` and `]` and run
+with `xm`, which `udk_N` and `udk_replace_N` bind.
+
+## An example
+
+A section added at the end of a copy of `og-zilch.md`: a key of one's own,
+and a map of arrow keys entered with F5.
+
+```markdown
+%mode control
+
+## My keys
+
+| | |
+|---|---|
+| {{goto_end_of_file \E}} | The very end of the file, beside `e`. |
+| {{mode_7 <F5>}} | Key map 7, for the arrow keys. |
+
+%mode 7
+
+## Key map 7
+
+| | |
+|---|---|
+| {{next_line <Down>}} | |
+| {{previous_line <Up>}} | |
+| {{next_word <Right>}} | |
+| {{previous_word <Left>}} | |
+| {{mode_0 <F5>}} | Back to control mode. |
+
+%mode insert
+
+## More insert-mode keys
+
+| | |
+|---|---|
+| {{next_word <F6>}} | |
+```
+
+`\E` is only upper-case `E`: written `E`, it would match `e` too, and take it
+from `goto_last_lines_of_file`. In key map 7, any key not bound there rings
+the bell until F5 goes back.
+
+To change a key og-zilch already binds, change its row rather than adding
+another: two rows binding `^K` are an error, and only the later one works.

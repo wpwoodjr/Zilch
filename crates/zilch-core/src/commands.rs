@@ -126,27 +126,16 @@ commands! {
         enter_insert_mode(e)
     };
 
-    // Insert mode (KEY1.BND, INSERT.RAT). With the rest of the line shown
-    // on the next row by the screen rather than moved in the text, the
-    // movement commands need nothing extra.
+    // Insert mode (KEY1.BND, INSERT.RAT). The original's in_ versions of
+    // the movement commands, in_newline and in_delete_previous_character
+    // wrapped the plain ones in insert-display bookkeeping; with the rest of
+    // the line shown on the next row by the screen rather than moved in the
+    // text, they're the plain commands, bound in insert mode.
     "in_self_insert", Repeat, self_insert;
-    "in_newline", Repeat, |e| {
-        e.insert_text("\n");
-        // Each line typed is one undo group.
-        e.seal_groups();
-        Ok(())
-    };
-    "in_delete_previous_character", Repeat, in_delete_previous_character;
     "in_delete_white_space", Ignore, |e| {
         delete_white_space(e);
         Ok(())
     };
-    "in_previous_character", Repeat, previous_character;
-    "in_next_character", Repeat, next_character;
-    "in_previous_line", Repeat, scroll_previous_line;
-    "in_next_line", Repeat, scroll_next_line;
-    "in_previous_word", Repeat, previous_word;
-    "in_next_word", Repeat, next_word;
     "tab_to_indent", Repeat, tab_to_indent;
     // Esc: the next held-back part of a template, else control mode
     // (INSERT.RAT:79-87).
@@ -169,6 +158,7 @@ commands! {
     "overstrike", Repeat, overstrike;
     "newline", Repeat, |e| {
         e.insert_text("\n");
+        // In insert and overstrike modes, each line typed is one undo group.
         e.seal_groups();
         Ok(())
     };
@@ -617,13 +607,14 @@ fn ends_of_line(e: &mut Editor) -> CommandResult {
 }
 
 /// Deletes the character before the cursor; without cross-lines, not a line
-/// break (`KEY1.BND:452-456`).
+/// break (`KEY1.BND:455-459`, `INSERT.RAT:149-173`).
 fn delete_previous_character(e: &mut Editor) -> CommandResult {
-    if e.cross_lines() || !is_bol(e) {
-        let dot = e.dot();
-        let p = e.text().prev_grapheme(dot);
-        e.delete(p, dot);
+    let dot = e.dot();
+    if dot == 0 || (e.text().char_at(dot - 1) == Some('\n') && !e.cross_lines()) {
+        return Ok(());
     }
+    let p = e.text().prev_grapheme(dot);
+    e.delete(p, dot);
     Ok(())
 }
 
@@ -667,17 +658,6 @@ fn typed(e: &Editor) -> Result<String, CommandError> {
 fn self_insert(e: &mut Editor) -> CommandResult {
     let s = typed(e)?;
     e.insert_text(&s);
-    Ok(())
-}
-
-/// Rubout in insert mode (`INSERT.RAT:153-175`).
-fn in_delete_previous_character(e: &mut Editor) -> CommandResult {
-    let dot = e.dot();
-    if dot == 0 || (e.text().char_at(dot - 1) == Some('\n') && !e.cross_lines()) {
-        return Ok(());
-    }
-    let p = e.text().prev_grapheme(dot);
-    e.delete(p, dot);
     Ok(())
 }
 

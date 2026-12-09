@@ -1,7 +1,8 @@
 //! Scripted behaviour tests: start with given files, feed keys, check the
 //! text, cursor and screen (architecture-plan.md section 6).
 //!
-//! A fake front end answers requests from an in-memory file system.
+//! A fake front end answers requests from an in-memory file system. The
+//! editor has the `og-zilch` bindings, the original's keys.
 
 #![allow(dead_code)]
 
@@ -39,6 +40,9 @@ impl Harness {
     pub fn empty(width: u16, height: u16) -> Self {
         let mut editor = Editor::new(width, height);
         editor.line_numbers = false;
+        // The tests type the original's keys.
+        let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
+        editor.load_markdown_bindings("og-zilch", og);
         Harness {
             editor,
             files: HashMap::new(),

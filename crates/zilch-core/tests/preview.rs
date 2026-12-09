@@ -42,13 +42,13 @@ fn help_is_markdown_laid_out() {
     let row = rows.iter().position(|r| r == "Moving the cursor").unwrap();
     assert_eq!(styled(&h, row, Kind::Heading), "Moving the cursor");
     assert_eq!(rows[row + 1], "─".repeat(17));
-    // Keys are code, and long descriptions wrap beside them.
+    // Keys, filled in from the bindings, are code.
     let r = &rows[row + 3];
     assert!(
-        r.starts_with("h l or Left Right ") && r.ends_with("  Back or forward one character."),
+        r.starts_with("h or Left ") && r.ends_with("  Back one character."),
         "{rows:?}"
     );
-    assert_eq!(styled(&h, row + 3, Kind::Code), "hlLeftRight");
+    assert_eq!(styled(&h, row + 3, Kind::Code), "hLeft");
     // It can't be changed; Return leaves it.
     h.keys("`x");
     assert_eq!(h.message(), "Help can't be changed.");

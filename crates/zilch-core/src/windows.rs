@@ -12,11 +12,11 @@ use crate::requests::Request;
 use crate::window::{Window, WindowId};
 
 /// The help shown by `?`, in Markdown.
-pub const HELP: &str = include_str!("help.md");
-
-/// The help laid out for reading in `width` columns (`zilch --help`).
+/// The help, with the default bindings' keys, laid out for reading in
+/// `width` columns (`zilch --help`).
 pub fn help_text(width: usize) -> String {
-    crate::markdown::layout(HELP, width).text
+    let help = Editor::new(80, 24).help_markdown();
+    crate::markdown::layout(&help, width).text
 }
 
 const BUFFER_LIST: &str = "Buffer list";
@@ -781,8 +781,11 @@ pub fn help(e: &mut Editor) -> CommandResult {
     }
     let b = match e.buffer_named(HELP_NAME) {
         Some(b) => b,
-        None => e.new_preview(HELP_NAME.into(), crate::preview::Source::Text(HELP.into())),
+        None => e.new_preview(HELP_NAME.into(), crate::preview::Source::Text("".into())),
     };
+    // With the keys of the bindings loaded.
+    let help = e.help_markdown();
+    e.set_preview_text(b, &help);
     e.enter_special(b, HELP_NAME)
 }
 

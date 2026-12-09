@@ -18,9 +18,6 @@ use std::rc::Rc;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-/// The standard bindings, built in (plan section 3.6).
-pub const DEFAULT_BINDINGS: &str = include_str!("../../../bindings/default.bnd");
-
 /// Input waiting to be processed. Typed keys, macro keys and pastes share one
 /// queue, which waits while a request is outstanding.
 #[derive(Clone, Debug)]
@@ -133,7 +130,9 @@ pub struct Editor {
     written: usize,
     /// The next buffer's creation number.
     pub(crate) next_serial: u64,
-    bindings: Bindings,
+    pub(crate) bindings: Bindings,
+    /// The Markdown bindings file loaded, if any: help is made from it.
+    pub(crate) bindings_file: Option<crate::md_bindings::BindingsFile>,
     pub(crate) mode: Mode,
     pub(crate) input: VecDeque<Input>,
     /// Keys typed so far of a multi-key command.
@@ -233,6 +232,7 @@ impl Editor {
             written: 0,
             next_serial: 1,
             bindings: Bindings::default(),
+            bindings_file: None,
             mode: Mode::Control,
             input: VecDeque::new(),
             prefix: Vec::new(),
@@ -274,7 +274,8 @@ impl Editor {
             cross_lines: true,
             exiting: false,
         };
-        e.load_bindings("default.bnd", DEFAULT_BINDINGS, &|_| None);
+        let (name, source) = crate::md_bindings::BUILT_IN[0];
+        e.load_markdown_bindings(name, source);
         for (file, source) in crate::mappings::BUILT_IN {
             e.load_mapping(file, source);
         }
@@ -282,15 +283,13 @@ impl Editor {
         e
     }
 
-    /// Loads a bindings file on top of those already loaded.
-    pub fn load_bindings(
-        &mut self,
-        name: &str,
-        source: &str,
-        include: &dyn Fn(&str) -> Option<String>,
-    ) {
-        self.bindings
-            .load(name, source, include, &|n| commands::find(n).is_some());
+    /// Loads a bindings file in Markdown in place of all the bindings
+    /// loaded so far; help is made from it (`md_bindings`).
+    pub fn load_markdown_bindings(&mut self, name: &str, source: &str) {
+        let (bindings, file) =
+            crate::md_bindings::load(name, source, &|n| commands::find(n).is_some());
+        self.bindings = bindings;
+        self.bindings_file = Some(file);
     }
 
     /// Problems found in bindings files.
@@ -523,8 +522,16 @@ impl Editor {
             if self.mode == Mode::Change {
                 // Any other key ends a query replace (`CHANGE.BND`).
                 self.finish_change();
-            } else {
+            } else if matches!(self.mode, Mode::Prompt | Mode::Calc) {
+                // The message line holds the question, or the calculator's X.
                 self.fail(CommandError::bell());
+            } else {
+                // New: the original only rang the bell (`KEY1.BND:19-21`),
+                // which many terminals don't sound.
+                let keys = crate::help::sequence(&keys);
+                self.fail(CommandError::msg(format!(
+                    "{keys} isn't bound to anything."
+                )));
             }
             return;
         };
@@ -544,7 +551,7 @@ impl Editor {
             return;
         }
         // Each command typed in control mode is one undo group. In insert
-        // and overstrike modes a group is a line (see `in_newline`).
+        // and overstrike modes a group is a line (see `newline`).
         if self.prefix_typed && matches!(self.mode, Mode::Control | Mode::User(_)) {
             self.seal_groups();
         }
@@ -604,11 +611,7 @@ impl Editor {
                 self.run_macro(body, count.unwrap_or(1));
                 Ok(())
             }
-            Action::UserMode(n) => {
-                self.mode = Mode::User(*n);
-                self.message = format!("Mode {n}");
-                Ok(())
-            }
+            Action::SwitchMode(n) => self.switch_mode(*n),
             Action::Udk(n) => self.run_keyboard_macro(*n, count.unwrap_or(1)),
             Action::UdkReplace(n) => self.rename_keyboard_macro(*n),
         }
@@ -1385,6 +1388,32 @@ impl Editor {
 
     pub(crate) fn mode(&self) -> Mode {
         self.mode
+    }
+
+    /// `mode_N`: key map N, numbered as in the original, so `mode_0` is
+    /// control mode (`KEY1.BND:32-34`).
+    fn switch_mode(&mut self, n: u8) -> CommandResult {
+        match self.mode {
+            // Only control's routine knew `mode_N` (`KEY1.BND:15-37`): in
+            // query replace it ends the replace, like any key it doesn't
+            // know (`CHANGE.BND:10`); a prompt or the calculator refuses it
+            // (`PROMPT.BND:10`, `CALC.BND:9`).
+            Mode::Change => {
+                self.finish_change();
+                return Ok(());
+            }
+            Mode::Prompt | Mode::Calc => return Err(CommandError::bell()),
+            _ => {}
+        }
+        let mode = Mode::number(n).ok_or_else(CommandError::bell)?;
+        // Prompts, query replace and the calculator are entered by their
+        // commands, which set them up; their keys alone would do nothing.
+        if matches!(mode, Mode::Prompt | Mode::Change | Mode::Calc) {
+            return Err(CommandError::msg(format!("Can't switch to mode {n}.")));
+        }
+        self.mode = mode;
+        self.message = format!("Mode {n}");
+        Ok(())
     }
 
     pub(crate) fn set_mode(&mut self, mode: Mode) {

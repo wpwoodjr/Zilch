@@ -1,19 +1,15 @@
-//! Bindings files (`.BND`), read at start-up (plan section 3.6).
+//! Key bindings: key maps, and the notation keys are written in (plan
+//! section 3.6). The files themselves are Markdown, read by `md_bindings`.
 //!
-//! The syntax is the original's (`WOOD/MAKEBIND.RAT`, `esc` and `bindit`):
+//! The notation is the original's (`WOOD/MAKEBIND.RAT`, `esc` and `bindit`):
 //!
-//! * A line starting in column 1 is `command keys…`. A command with no keys is
-//!   declared but not bound.
-//! * Spaces and tabs are ignored after the command name; `#` starts a comment.
 //! * `^X` is a control key; `\ooo` is an octal character code; `\c` is the
 //!   character `c` literally (needed for space, `#`, `-`, `^` and `\`).
 //! * Letters match either case, unless escaped (`\a` matches only `a`).
 //! * `a-z` binds a range of keys, one binding per key.
-//! * Indented lines after `macro_N` or `macro_x` are the macro's keystrokes.
-//!   Indented lines after other commands are Ratfor code from the original
-//!   files; they are ignored with a warning.
-//! * `%mode NAME`, `%include FILE`; `%keypad`, `%restart` and
-//!   `%alternate_escape` are accepted and ignored.
+//! * Key maps are numbered as in the original (`BIND.SYM`): 0 control, 1
+//!   insert, 2 overstrike, 3 prompt, 4 change, 6 calc, and 5 (the original's
+//!   sequence editor) and 7-9 free; `mode_N` switches to map N.
 //!
 //! New: named keys in angle brackets, such as `<Up>`, `<F1>` and `<C-S-z>`.
 
@@ -30,7 +26,7 @@ pub enum Mode {
     Prompt,
     Change,
     Calc,
-    /// User key maps `%mode 0` to `%mode 9`, entered with `mode_N` commands.
+    /// The key maps with no name: `%mode 5` and `%mode 7` to `%mode 9`.
     User(u8),
 }
 
@@ -43,10 +39,23 @@ impl Mode {
             "prompt" => Mode::Prompt,
             "change" => Mode::Change,
             "calc" => Mode::Calc,
-            n => match n.parse::<u8>() {
-                Ok(d) if d <= 9 => Mode::User(d),
-                _ => return None,
-            },
+            n => return n.parse::<u8>().ok().and_then(Mode::number),
+        })
+    }
+
+    /// Key map N, numbered as in the original (`BIND.SYM:3-9`): the named
+    /// modes are 0 to 4 and 6; 5 (the original's sequence editor) and 7 to
+    /// 9 have no name.
+    pub fn number(n: u8) -> Option<Mode> {
+        Some(match n {
+            0 => Mode::Control,
+            1 => Mode::Insert,
+            2 => Mode::Overstrike,
+            3 => Mode::Prompt,
+            4 => Mode::Change,
+            6 => Mode::Calc,
+            5 | 7..=9 => Mode::User(n),
+            _ => return None,
         })
     }
 }
@@ -58,8 +67,8 @@ pub enum Action {
     Command(String),
     /// Run macro N.
     Macro(u8),
-    /// Switch to user key map N.
-    UserMode(u8),
+    /// Switch to key map N (`mode_N`).
+    SwitchMode(u8),
     /// Run keyboard macro N (`udk_N`).
     Udk(u8),
     /// Rename the keyboard macro to N (`udk_replace_N`).
@@ -124,10 +133,10 @@ pub struct Bindings {
     modes: HashMap<Mode, Node>,
     pub macros: BTreeMap<u8, Vec<Key>>,
     pub warnings: Vec<String>,
+    /// Every binding made, in the order made (later ones may have replaced
+    /// earlier ones): for help, which lists keys as the files do.
+    pub log: Vec<(Mode, Vec<Key>, Action)>,
 }
-
-/// Supplies the text of `%include`d files.
-pub type IncludeFn<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 /// Says whether a command name is built in.
 pub type KnownFn<'a> = &'a dyn Fn(&str) -> bool;
@@ -150,179 +159,85 @@ impl Bindings {
         }
     }
 
-    /// Loads a bindings file on top of what is already loaded.
-    pub fn load(&mut self, file: &str, source: &str, include: IncludeFn, known: KnownFn) {
-        let mut loader = Loader {
-            b: self,
-            include,
-            known,
-            mode: Mode::Control,
-            depth: 0,
-        };
-        loader.load(file, source);
-    }
-}
-
-struct Loader<'a, 'b> {
-    b: &'a mut Bindings,
-    include: IncludeFn<'b>,
-    known: KnownFn<'b>,
-    mode: Mode,
-    depth: usize,
-}
-
-/// What indented lines that follow belong to.
-enum Body {
-    None,
-    Macro(u8),
-    Code,
-}
-
-impl Loader<'_, '_> {
-    fn warn(&mut self, file: &str, line_no: usize, msg: impl std::fmt::Display) {
-        self.b.warnings.push(format!("{file}:{line_no}: {msg}"));
+    /// The action a name in a bindings file stands for, other than a
+    /// keyboard macro (`macro_x`, `macro_N`): a built-in command if `known`
+    /// says so, `udk_N`, `udk_replace_N` or `mode_N`.
+    pub fn action_named(name: &str, known: KnownFn) -> Option<Action> {
+        let number = |prefix: &str| name.strip_prefix(prefix)?.parse::<u8>().ok();
+        if let Some(n) = number("udk_replace_").filter(|&n| n < 10) {
+            return Some(Action::UdkReplace(n));
+        }
+        if let Some(n) = number("udk_").filter(|&n| n < 10) {
+            return Some(Action::Udk(n));
+        }
+        if let Some(n) = number("mode_").filter(|&n| n < 10) {
+            return Some(Action::SwitchMode(n));
+        }
+        known(name).then(|| Action::Command(name.to_string()))
     }
 
-    fn load(&mut self, file: &str, source: &str) {
-        let mut body = Body::None;
-        let mut code_lines = 0;
-        for (i, line) in source.lines().enumerate() {
-            let line_no = i + 1;
-            if line.trim().is_empty() {
-                continue;
-            }
-            if line.starts_with([' ', '\t']) {
-                match body {
-                    Body::Macro(n) => {
-                        let keys = parse_keys(line, false).into_iter().map(|t| match t {
-                            Token::Key(k) => k.key,
-                            Token::Range => Key::Char('-'),
-                        });
-                        self.b.macros.entry(n).or_default().extend(keys);
-                    }
-                    _ if line.trim_start().starts_with('#') => {}
-                    Body::Code | Body::None => code_lines += 1,
+    /// Binds key sequences written in bindings-file notation to `action` in
+    /// `mode`: alternatives separated by spaces (`\40` or `\ ` is the space
+    /// key), each perhaps a range (`\40-~`). Returns the sequences bound,
+    /// each with whether it came from a range.
+    pub(crate) fn bind_written(
+        &mut self,
+        mode: Mode,
+        written: &str,
+        action: &Action,
+    ) -> Vec<(Vec<Key>, bool)> {
+        let mut bound = Vec::new();
+        for alternative in split_alternatives(written) {
+            let expanded = expand_ranges(&parse_keys(alternative, true));
+            let ranged = expanded.len() > 1;
+            for keys in expanded {
+                if keys.is_empty() {
+                    continue;
                 }
-                continue;
-            }
-            body = self.command_line(file, line_no, line);
-        }
-        if code_lines > 0 {
-            self.b.warnings.push(format!(
-                "{file}: ignored {code_lines} lines of Ratfor code (commands are built in)"
-            ));
-        }
-    }
-
-    fn command_line(&mut self, file: &str, line_no: usize, line: &str) -> Body {
-        let (name, rest) = split_name(line);
-        let name = name.to_ascii_lowercase();
-        if name.is_empty() {
-            return Body::None;
-        }
-        if let Some(directive) = name.strip_prefix('%') {
-            self.directive(file, line_no, directive, strip_comment(rest).trim());
-            return Body::None;
-        }
-        let tokens = parse_keys(rest, true);
-        let (action, body) = match self.action_for(&name) {
-            Ok(x) => x,
-            Err(msg) => {
-                self.warn(file, line_no, msg);
-                return Body::Code;
-            }
-        };
-        for keys in expand_ranges(&tokens) {
-            if !keys.is_empty() {
-                self.b
-                    .modes
-                    .entry(self.mode)
+                self.modes
+                    .entry(mode)
                     .or_default()
                     .bind(&keys, action.clone());
+                let typed: Vec<Key> = keys.iter().map(|k| k.key).collect();
+                self.log.push((mode, typed.clone(), action.clone()));
+                bound.push((typed, ranged));
             }
         }
-        body
-    }
-
-    fn action_for(&mut self, name: &str) -> Result<(Action, Body), String> {
-        let number = |prefix: &str, limit: u8| -> Option<Result<u8, String>> {
-            let digits = name.strip_prefix(prefix)?;
-            Some(match digits.parse::<u8>() {
-                Ok(n) if n < limit => Ok(n),
-                _ => Err(format!("illegal number in {name}")),
-            })
-        };
-        if name == "macro_x" {
-            // The highest unused macro number, as in the original.
-            let n = (0..NUM_MACROS)
-                .rev()
-                .find(|n| !self.b.macros.contains_key(n))
-                .ok_or("too many macros")?;
-            self.b.macros.insert(n, Vec::new());
-            return Ok((Action::Macro(n), Body::Macro(n)));
-        }
-        if let Some(n) = number("macro_", NUM_MACROS) {
-            let n = n?;
-            // The first definition of a macro wins; later bodies are ignored.
-            let body = match self.b.macros.entry(n) {
-                std::collections::btree_map::Entry::Occupied(_) => Body::Code,
-                std::collections::btree_map::Entry::Vacant(v) => {
-                    v.insert(Vec::new());
-                    Body::Macro(n)
-                }
-            };
-            return Ok((Action::Macro(n), body));
-        }
-        if let Some(n) = number("mode_", 10) {
-            return Ok((Action::UserMode(n?), Body::None));
-        }
-        if let Some(n) = number("udk_replace_", 10) {
-            return Ok((Action::UdkReplace(n?), Body::None));
-        }
-        if let Some(n) = number("udk_", 10) {
-            return Ok((Action::Udk(n?), Body::None));
-        }
-        if (self.known)(name) {
-            Ok((Action::Command(name.into()), Body::Code))
-        } else {
-            Err(format!("unrecognized function: {name}"))
-        }
-    }
-
-    fn directive(&mut self, file: &str, line_no: usize, directive: &str, arg: &str) {
-        match directive {
-            "mode" => match Mode::from_name(arg) {
-                Some(m) => self.mode = m,
-                None => self.warn(file, line_no, format!("illegal mode: {arg}")),
-            },
-            "include" => {
-                if self.depth >= 8 {
-                    self.warn(file, line_no, "%include nested too deeply");
-                    return;
-                }
-                match (self.include)(arg) {
-                    Some(source) => {
-                        self.depth += 1;
-                        let mode = self.mode;
-                        self.load(arg, &source);
-                        self.mode = mode;
-                        self.depth -= 1;
-                    }
-                    None => self.warn(file, line_no, format!("can't open {arg}")),
-                }
-            }
-            "keypad" | "restart" | "alternate_escape" => {}
-            _ => self.warn(file, line_no, format!("unknown directive %{directive}")),
-        }
+        bound
     }
 }
 
-/// Splits a command line into the name and the rest, at the first space or tab.
-fn split_name(line: &str) -> (&str, &str) {
-    let line = strip_comment(line);
-    match line.find([' ', '\t']) {
-        Some(i) => (&line[..i], &line[i..]),
-        None => (line, ""),
+/// Splits keys written in notation at spaces and tabs that aren't escaped.
+pub(crate) fn split_alternatives(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = None;
+    let mut escaped = false;
+    for (i, c) in s.char_indices() {
+        if !escaped && (c == ' ' || c == '\t') {
+            if let Some(st) = start.take() {
+                out.push(&s[st..i]);
+            }
+        } else if start.is_none() {
+            start = Some(i);
+        }
+        escaped = !escaped && c == '\\';
+    }
+    if let Some(st) = start {
+        out.push(&s[st..]);
+    }
+    out
+}
+
+impl Action {
+    /// The name a bindings file uses for it.
+    pub fn name(&self) -> String {
+        match self {
+            Action::Command(n) => n.clone(),
+            Action::Macro(n) => format!("macro_{n}"),
+            Action::SwitchMode(n) => format!("mode_{n}"),
+            Action::Udk(n) => format!("udk_{n}"),
+            Action::UdkReplace(n) => format!("udk_replace_{n}"),
+        }
     }
 }
 
@@ -465,11 +380,40 @@ mod tests {
     use super::*;
     use crate::keys::{ESC, RUBOUT};
 
+    #[test]
+    fn modes_are_numbered_as_in_the_original() {
+        let n = |s| Mode::from_name(s);
+        assert_eq!(n("0"), Some(Mode::Control));
+        assert_eq!(n("1"), Some(Mode::Insert));
+        assert_eq!(n("2"), Some(Mode::Overstrike));
+        assert_eq!(n("3"), Some(Mode::Prompt));
+        assert_eq!(n("4"), Some(Mode::Change));
+        assert_eq!(n("5"), Some(Mode::User(5)));
+        assert_eq!(n("6"), Some(Mode::Calc));
+        assert_eq!(n("9"), Some(Mode::User(9)));
+        assert_eq!(n("10"), None);
+        // `%mode 0` and `%mode control` are one key map.
+        let b = load("%mode 0\nredraw <F6>\n");
+        assert_eq!(
+            b.lookup(Mode::Control, &[Key::Named(crate::keys::Named::F(6))]),
+            Lookup::Found(&Action::Command("redraw".into()))
+        );
+    }
+
+    /// Bindings from lines of `command keys` and `%mode` (written as
+    /// placeholders, one per line, for the Markdown loader), leaving out the
+    /// error for having no prompt keys.
     fn load(src: &str) -> Bindings {
-        let mut b = Bindings::default();
-        b.load("test.bnd", src, &|_| None, &|name| {
-            !name.starts_with("bogus")
-        });
+        let md: String = src
+            .lines()
+            .map(|l| match l.starts_with('%') {
+                true => format!("{l}\n"),
+                false => format!("{{{{{}}}}}\n", strip_comment(l).trim()),
+            })
+            .collect();
+        let (mut b, _) =
+            crate::md_bindings::load("test.md", &md, &|name| !name.starts_with("bogus"));
+        b.warnings.retain(|w| !w.contains("no keys for prompts"));
         b
     }
 
@@ -563,17 +507,14 @@ mod tests {
     }
 
     #[test]
-    fn macros_and_code_bodies() {
-        let src = "macro_x\t\\40\t# Space\n\t^[\\40\t# Enter insert, space\nnext_line j\n\tcall scroll_next_line\nmacro_3 q\n\tab-c\n";
-        let b = load(src);
+    fn macros() {
+        let b = load("macro \\40 = ^[\\40\nmacro q = ab-c\n");
         assert_eq!(
             b.lookup(Mode::Control, &[Key::Char(' ')]),
             Lookup::Found(&Action::Macro(99))
         );
         assert_eq!(b.macros[&99], vec![ESC, Key::Char(' ')]);
-        assert_eq!(b.macros[&3], keys("ab-c"));
-        assert_eq!(b.warnings.len(), 1);
-        assert!(b.warnings[0].contains("ignored 1 lines"));
+        assert_eq!(b.macros[&98], keys("ab-c"));
     }
 
     #[test]
@@ -624,21 +565,5 @@ mod tests {
             b.lookup(Mode::Control, &keys(">")),
             Lookup::Found(&cmd("set_mark2"))
         );
-    }
-
-    #[test]
-    fn includes() {
-        let mut b = Bindings::default();
-        b.load(
-            "main.bnd",
-            "%include other\n%mode insert\nx y\n",
-            &|name| (name == "other").then(|| "%mode control\nz z\n".to_string()),
-            &|_| true,
-        );
-        assert_eq!(
-            b.lookup(Mode::Control, &keys("z")),
-            Lookup::Found(&cmd("z"))
-        );
-        assert_eq!(b.lookup(Mode::Insert, &keys("y")), Lookup::Found(&cmd("x")));
     }
 }

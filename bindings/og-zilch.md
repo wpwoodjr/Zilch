@@ -1,0 +1,287 @@
+%mode control
+
+# Zilch keys
+
+Type Return to leave this help. Move around it with the usual keys; `/` searches it.
+
+Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are the original Zilch's keys (the `og-zilch` bindings). Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+
+## Moving the cursor
+
+| | |
+|---|---|
+| {{previous_character h <Left>}} | |
+| {{next_character l <Right>}} | |
+| {{previous_line k <Up>}} | |
+| {{next_line j <Down>}} | |
+| {{previous_line_and_hug_column i}} | |
+| {{next_line_and_hug_column u}} | |
+| {{previous_word o}} | |
+| {{next_word p}} | |
+| {{previous_section f}} | |
+| {{next_section v}} | |
+| {{ends_of_line m}} | |
+| {{beginning_of_line <Home>}} | |
+| {{end_of_line <End>}} | |
+| {{goto_beginning_of_file t}} | |
+| {{goto_last_lines_of_file e}} | |
+| {{previous_screen y}} | |
+| {{next_screen n}} | |
+| {{page_up <PageUp>}} | |
+| {{page_down <PageDown>}} | |
+| {{previous_half_screen g}} | |
+| {{next_half_screen b}} | |
+| {{scroll_one_line_down ^K}} | |
+| {{scroll_one_line_up ^J}} | |
+| {{beginning_of_window wt}} | |
+| {{search_forward /}} | |
+| {{search_reverse \\}} | |
+| {{macro <F2> = /^M}} | Search forward again. |
+| {{macro <F1> = \\^M}} | Search backward again. |
+| {{save_location =}} | |
+| {{goto_save_location \^}} | |
+| {{exchange_dot_and_save_location *}} | |
+
+## Changing mode
+
+| | |
+|---|---|
+| {{enter_insert_mode ^[ ` <Insert>}} | Insert mode (and back to control mode). |
+| {{macro \40 = ^[\40}} | Insert mode, typing a space first. |
+| {{delete_and_enter_insert_mode \177}} | |
+| {{delete_next_character_and_enter_insert_mode <Delete>}} | |
+| {{delete_white_space ^F}} | |
+| {{enter_overstrike_mode ~}} | |
+| {{exit ^M}} | |
+| {{write_all_modified_files_and_exit ^Q}} | |
+
+## Editing
+
+| | |
+|---|---|
+| {{undo ^Z}} | |
+| {{redo ^Y <C-S-z>}} | |
+| {{query_replace_string c}} | |
+| {{kill_through_end_of_line ^U}} | |
+| {{add_kill_after_cursor ^R}} | |
+| {{macro <F3> = ^[<F3>}} | Delete the previous word, in insert mode. |
+| {{macro <F4> = ^[<F4>}} | Delete the next word, in insert mode. |
+| {{set_mark1 < ,}} | |
+| {{set_mark2 > .}} | |
+| {{save_text s}} | |
+| {{extract_text ^E}} | |
+| {{delete_text ^D}} | |
+| {{add_text_after_cursor ^A}} | |
+| {{write_text ^P}} | |
+| {{change_case x\^}} | |
+| {{toggle_buffer_case w\^}} | |
+| {{change_mappings wm}} | |
+| {{preview xp}} | Open or close a preview of a Markdown file below its window. It follows the cursor; `Return` in it goes to the same place in the file. |
+| {{indent_line ^B}} | |
+| {{exdent_line ^V}} | |
+| {{get_current_indent ^I}} | Take the line's indentation as the indent for insert-mode `Tab`. |
+
+## Files, windows and buffers
+
+A buffer holds a file, or other text.
+
+| | |
+|---|---|
+| {{write_current_buffer ^T}} | |
+| {{write_all_modified_files wa}} | |
+| {{write_named_file ww}} | |
+| {{read_named_file wr}} | |
+| {{insert_named_file wi}} | |
+| {{visit_file wv}} | |
+| {{change_file wc}} | |
+| {{visit_buffer wb}} | |
+| {{change_buffer wx}} | |
+| {{split_window wh}} | |
+| {{delete_window wd}} | |
+| {{delete_other_windows wo}} | |
+| {{previous_window wp}} | |
+| {{next_window wn}} | |
+| {{enlarge_window we}} | |
+| {{shrink_window ws}} | |
+| {{fill_window wf}} | |
+| {{equalize_windows wq}} | |
+| {{set_minimum_pushed_size_of_window w\#}} | |
+| {{list_buffers wl}} | |
+| {{toggle_wrap wu}} | |
+| {{toggle_line_numbers wk}} | |
+| {{next_page +}} | |
+| {{previous_page \-}} | |
+| {{switch_to_page \#}} | |
+| {{display_window_status %}} | |
+| {{checkpoint_modified_files !}} | |
+
+## Keyboard macros
+
+| | |
+|---|---|
+| {{start_remembering [}} | |
+| {{stop_remembering ]}} | |
+| {{udk_0 xm x0}} | |
+| {{udk_replace_1 xr1}} {{udk_replace_2 xr2}} {{udk_replace_3 xr3}} {{udk_replace_4 xr4}} {{udk_replace_5 xr5}} {{udk_replace_6 xr6}} {{udk_replace_7 xr7}} {{udk_replace_8 xr8}} {{udk_replace_9 xr9}} | |
+| {{udk_1 x1}} {{udk_2 x2}} {{udk_3 x3}} {{udk_4 x4}} {{udk_5 x5}} {{udk_6 x6}} {{udk_7 x7}} {{udk_8 x8}} {{udk_9 x9}} | |
+| {{write_macros xw}} | Write all the macros to a file (`Return` for `~/.config/zilch/macros.json`, read at start-up). |
+| {{read_macros xg}} | |
+%mode prompt
+| {{pr_read_from_user ^@}} | |
+
+## Shell commands
+
+%mode control
+
+| | |
+|---|---|
+| {{execute_dcl_command x$ xdcl}} | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. Just `Return`: a shell whose output also goes to the Session log when you exit it. |
+| {{enter_dcl $ dcl}} | |
+
+## The calculator
+
+| | |
+|---|---|
+| {{enter_calc_mode xc}} | |
+%mode calc
+| {{calc_digit 0-9 .}} | |
+| {{calc_enter ^M}} | |
+| {{calc_plus +}} | |
+| {{calc_minus \-}} | |
+| {{calc_mult *}} | |
+| {{calc_divide /}} | |
+| {{calc_chs ~}} | |
+| {{calc_invert i}} | |
+| {{calc_store s}} | |
+| {{calc_recall m}} | |
+| {{calc_switch w}} | |
+| {{calc_roll_down r}} | |
+| {{calc_clear c}} | |
+| {{calc_exit ^Q ` ^[}} | |
+
+## The mouse
+
+| | |
+|---|---|
+| Click | Moves the cursor there, in that window. |
+| Drag across text | Sets marks 1 and 2 (the region). |
+| Drag a mode line | Moves the boundary between two windows. |
+| Wheel | Scrolls the window under the pointer. |
+| Double-click | In the buffer list, help or a preview, the same as `Return`. |
+
+`zilch --no-mouse` leaves the mouse to the terminal. With the mouse, Shift and drag selects text the terminal's way.
+
+## Miscellaneous
+
+%mode control
+
+| | |
+|---|---|
+| {{repeat_count 0-9}} | |
+| {{redraw r}} | |
+| {{help ?}} | |
+| `^C` | Stop a repeat count, keyboard macro or shell command. |
+
+## Insert mode
+
+%mode insert
+
+| | |
+|---|---|
+| {{in_self_insert \40-~ <NonASCII>\|Any character}} | |
+| {{exit_insert_mode ^[ `}} | Back to control mode (or on to a template's next part). |
+| {{exit_insert_mode_without_popping_mappings ^Q}} | Back to control mode, keeping a template's next parts for the next `Esc`. |
+| {{macro <Insert> = ^[~}} | Overstrike mode. |
+| {{newline ^M}} | |
+| {{delete_previous_character \177}} | |
+| {{delete_next_character <Delete>}} | |
+| {{kill_to_beginning_of_line ^U}} | |
+| {{add_kill_before_cursor ^R}} | |
+| {{add_text_before_cursor ^A}} | |
+| {{delete_previous_word <F3>}} | |
+| {{delete_next_word <F4>}} | |
+| {{previous_character ^H <Left>}} | |
+| {{next_character ^L <Right>}} | |
+| {{previous_line ^K <Up>}} | |
+| {{next_line ^J <Down>}} | |
+| {{previous_word ^T}} | |
+| {{next_word ^P}} | |
+| {{beginning_of_line <Home>}} | |
+| {{end_of_line <End>}} | |
+| {{page_up <PageUp>}} | |
+| {{page_down <PageDown>}} | |
+| {{macro <F1> = ^Q\\^M}} | Leave insert mode and search backward again. |
+| {{macro <F2> = ^Q/^M}} | Leave insert mode and search forward again. |
+| {{in_delete_white_space ^F}} | |
+| {{tab_to_indent ^I}} | |
+| {{in_decrease_indent ^W}} | |
+| {{in_increase_indent ^E}} | |
+| {{set_indent_at_current_column ^D}} | |
+| {{get_mapping \\}} | Then a key: the language's template for that key: type the first part, then `Esc` for each next part. With no template, the key as it is (`` \` `` types a backtick). `\[` is a block; `\{` a comment; `\` and `Rubout` takes out the template just inserted. |
+| {{stop_remembering ^]}} | |
+| {{undo ^Z}} | |
+| {{redo ^Y <C-S-z>}} | |
+
+## Overstrike mode
+
+%mode overstrike
+
+| | |
+|---|---|
+| {{overstrike \40-~ <NonASCII> \\\0-\177 \\<NonASCII>\|Any character}} | Typed over the character at the cursor (after `\`, any key as it is). |
+| {{exit_overstrike_mode ^[ ` ^Q}} | Back to control mode. |
+| {{macro <Insert> = ^[^[}} | Insert mode. |
+| {{newline ^M}} | |
+| {{overstrike_tab ^I}} | |
+| {{delete_previous_character \177}} | |
+| {{delete_next_character <Delete>}} | |
+| {{delete_previous_word <F3>}} | |
+| {{delete_next_word <F4>}} | |
+| {{previous_character ^H <Left>}} | |
+| {{next_character ^L <Right>}} | |
+| {{previous_line_and_hug_column ^K <Up>}} | |
+| {{next_line_and_hug_column ^J <Down>}} | |
+| {{beginning_of_line <Home>}} | |
+| {{end_of_line <End>}} | |
+| {{page_up <PageUp>}} | |
+| {{page_down <PageDown>}} | |
+| {{macro <F1> = ^Q\\^M}} | Leave overstrike mode and search backward again. |
+| {{macro <F2> = ^Q/^M}} | Leave overstrike mode and search forward again. |
+| {{stop_remembering ^]}} | |
+| {{undo ^Z}} | |
+| {{redo ^Y <C-S-z>}} | |
+
+## Prompts
+
+%mode prompt
+
+| | |
+|---|---|
+| {{pr_self_insert \1-\177 <NonASCII>\|Any character}} | |
+| {{exit_prompt_mode ^M}} | |
+| {{pr_abort ^G}} | |
+| {{pr_previous_character ^D <Left>}} | |
+| {{pr_next_character ^F <Right>}} | |
+| {{pr_beginning_of_line ^H <Home>}} | |
+| {{pr_end_of_line ^E <End>}} | |
+| {{pr_previous_line ^B <Up>}} | |
+| {{pr_next_line <Down>}} | |
+| {{pr_delete_previous_character \177}} | |
+| {{pr_kill_to_beginning_of_line ^U}} | |
+| {{pr_add_text_before_cursor ^A}} | |
+| {{pr_special_character \\}} | |
+
+## Query replace
+
+%mode change
+
+| | |
+|---|---|
+| {{sr_replace \40 y}} | |
+| {{sr_no_replace n}} | |
+| {{sr_replace_all !}} | |
+| {{sr_replace_and_stop .}} | |
+| {{sr_return_here =}} | |
+| {{sr_scroll_one_line_down ^K}} | |
+| {{sr_scroll_one_line_up ^J}} | |
+| Anything else | Stop. |

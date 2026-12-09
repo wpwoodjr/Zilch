@@ -1,0 +1,241 @@
+# Bindable commands
+
+Every command a bindings file can bind, and what it does. A row in a bindings file whose description is left empty takes its description from here, and help ends with the commands a bindings file doesn't bind, listed from here.
+
+These descriptions appear in the help of every bindings file that leaves a description empty, the built-in ones included, so a change here changes how their help reads: reread it there (`zilch --help` shows the `default` set's).
+
+Any command can be bound in any key map. Descriptions never name keys, since every bindings file has its own. Names that share a row are described together.
+
+## Moving the cursor
+
+| Command | Description |
+|---|---|
+| `previous_character` | Back one character. |
+| `next_character` | Forward one character. |
+| `previous_line` | Up a line, to its start (in a buffer that wraps, a row). |
+| `next_line` | Down a line, to its start (in a buffer that wraps, a row). |
+| `previous_line_and_hug_column` | Up a line, staying in the same column. |
+| `next_line_and_hug_column` | Down a line, staying in the same column. |
+| `previous_word` | Back a word. |
+| `next_word` | Forward a word. |
+| `previous_section` | Back to a procedure, with the comments above it (a heading in Markdown, a paragraph in text). |
+| `next_section` | Forward to a procedure, with the comments above it. |
+| `ends_of_line` | Start of the line, or its end if already there. |
+| `beginning_of_line` | Start of the line. |
+| `end_of_line` | End of the line. |
+| `goto_beginning_of_file` | Top of the file. |
+| `goto_last_lines_of_file` | The last screenful of the file, the cursor on its top line. |
+| `goto_end_of_file` | The very end of the file. |
+| `previous_screen` | Up a window's height, less one line. |
+| `next_screen` | The cursor's line to the top of the window; at the top, the bottom line to the top. |
+| `page_up` | Up a window's height. |
+| `page_down` | Down a window's height. |
+| `previous_half_screen` | Up half a window. |
+| `next_half_screen` | Down half a window. |
+| `scroll_one_line_down` | Scroll the text down one line. |
+| `scroll_one_line_up` | Scroll the text up one line. |
+| `beginning_of_window` | Top of the window. |
+| `save_location` | Save the current location. |
+| `goto_save_location` | Go to the saved location. |
+| `exchange_dot_and_save_location` | Go to the saved location and save the current one. |
+
+## Searching
+
+| Command | Description |
+|---|---|
+| `search_forward` | Search forward. An empty answer searches for the last string. |
+| `search_reverse` | Search backward. |
+| `query_replace_string` | Query replace one string with another. |
+
+## Typing
+
+| Command | Description |
+|---|---|
+| `in_self_insert` | Type the key as it is. |
+| `overstrike` | Type the key over the character at the cursor. |
+| `newline` | End the line and start a new one. |
+| `overstrike_tab` | Replace the text up to the next tab stop with a tab. |
+| `tab_to_indent` | To the indent if before it, else the next tab stop. |
+| `get_mapping` | Then a key: the language's template for that key; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Rubout takes out the template just inserted. |
+
+## Deleting and undoing
+
+| Command | Description |
+|---|---|
+| `delete_previous_character` | Delete the previous character. |
+| `delete_next_character` | Delete the next character. |
+| `delete_previous_word` | Delete the previous word. |
+| `delete_next_word` | Delete the next word. |
+| `in_delete_white_space` | Delete spaces and tabs around the cursor. |
+| `kill_to_beginning_of_line` | Delete back to the start of the line. |
+| `kill_through_end_of_line` | Delete through the end of the line, line break included. |
+| `kill_to_end_of_line` | Delete to the end of the line, leaving the line break. |
+| `add_kill_after_cursor` | Put back what was deleted to a line's end, after the cursor. |
+| `add_kill_before_cursor` | Put back what was deleted to a line's end, before the cursor. |
+| `undo` | Undo. |
+| `redo` | Redo. |
+
+## Regions
+
+| Command | Description |
+|---|---|
+| `set_mark1` | Set mark 1 (the start of a region). |
+| `set_mark2` | Set mark 2 (the end of a region). |
+| `save_text` | Save the region (and copy it to the clipboard). |
+| `extract_text` | Extract the region: save it, then delete it. |
+| `delete_text` | Delete the region. |
+| `add_text_after_cursor` | Put the saved text in at the cursor. |
+| `add_text_before_cursor` | Put the saved text in before the cursor. |
+| `write_text` | Write the region to a file. |
+| `change_case` | Change the region to the buffer's case. |
+| `toggle_buffer_case` | Toggle the buffer between lower and upper case. |
+
+## Indenting
+
+| Command | Description |
+|---|---|
+| `indent_line` | Indent the line by 2 and go to the next. |
+| `exdent_line` | Exdent the line by 2 and go to the next. |
+| `in_increase_indent` | Indent 2 more. |
+| `in_decrease_indent` | Indent 2 less. |
+| `get_current_indent` | Take the line's indentation as the indent `tab_to_indent` goes to. |
+| `set_indent_at_current_column` | Set the indent at the cursor. |
+
+## Key maps
+
+Zilch starts in key map 0. Maps 1 and 2 are insert and overstrike mode: the mode line shows `<I>` or `<O>`, the rest of the line moves down a row while you insert, and undo goes a line at a time. Leaving either goes back to map 0. Maps 5 and 7 to 9 are for your own use.
+
+| Command | Description |
+|---|---|
+| `enter_insert_mode` | Insert mode. |
+| `delete_and_enter_insert_mode` | Delete the previous character and enter insert mode. |
+| `delete_next_character_and_enter_insert_mode` | Delete the next character and enter insert mode. |
+| `delete_white_space` | Delete spaces and tabs around the cursor and enter insert mode. |
+| `exit_insert_mode` | Back to map 0 (or on to a template's next part). |
+| `exit_insert_mode_without_popping_mappings` | Back to map 0, keeping a template's next parts for later. |
+| `enter_overstrike_mode` | Overstrike mode. |
+| `exit_overstrike_mode` | Back to map 0. |
+| `mode_0` | Key map 0. |
+| `mode_1` | Key map 1, insert mode. |
+| `mode_2` | Key map 2, overstrike mode. |
+| `mode_5` | Key map 5. |
+| `mode_7` | Key map 7. |
+| `mode_8` | Key map 8. |
+| `mode_9` | Key map 9. |
+| `mode_3` `mode_4` `mode_6` | Nothing: prompts, query replace and the calculator start only from their own commands. |
+
+## Files, windows and buffers
+
+| Command | Description |
+|---|---|
+| `write_current_buffer` | Write the current file. |
+| `write_all_modified_files` | Write all changed files. |
+| `write_named_file` | Write the buffer to a new file name. |
+| `read_named_file` | Read a file into the buffer, replacing its text. |
+| `insert_named_file` | Insert a file at the cursor. |
+| `visit_file` | Visit a file in a new window. |
+| `change_file` | Change the current window to another file. |
+| `visit_buffer` | Visit a buffer in a new window. |
+| `change_buffer` | Change the current window to another buffer. |
+| `split_window` | Split the window in two. |
+| `delete_window` | Delete the window. |
+| `delete_other_windows` | Delete all the other windows. |
+| `previous_window` | Previous window. |
+| `next_window` | Next window. |
+| `enlarge_window` | Enlarge the window by one line. |
+| `shrink_window` | Shrink the window by one line. |
+| `fill_window` | Fit the window to the end of the file. |
+| `equalize_windows` | Make all windows the same size. |
+| `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
+| `list_buffers` | List the buffers and files. |
+| `change_mappings` | Change the buffer's language (from its file name or a `#!` first line: Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, or text). |
+| `preview` | Open or close a preview of a Markdown file below its window. It follows the cursor; leaving it goes to the same place in the file. |
+| `toggle_wrap` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
+| `toggle_line_numbers` | Line numbers on or off. |
+| `next_page` | Next page (each page has its own windows). |
+| `previous_page` | Previous page. |
+| `switch_to_page` | Go to a page by number; a new page starts as a copy of this one. |
+| `display_window_status` | Where the cursor is, and the buffer's state. |
+| `checkpoint_modified_files` | Write checkpoints (`.~FILE`) of changed files now; after a number *n*, write them *n* seconds after a change (normally 30). `zilch --recover FILE` reads one. |
+| `exit` | Exit; offers to save the file, and asks before leaving other changed files unsaved. |
+| `write_all_modified_files_and_exit` | Write all changed files and exit. |
+
+## Keyboard macros
+
+| Command | Description |
+|---|---|
+| `start_remembering` | Start remembering keys. |
+| `stop_remembering` | Stop remembering keys. |
+| `udk_0` | Run the remembered keys. |
+| `udk_1` `udk_2` `udk_3` `udk_4` `udk_5` `udk_6` `udk_7` `udk_8` `udk_9` | Run macro 1 to 9. |
+| `udk_replace_1` `udk_replace_2` `udk_replace_3` `udk_replace_4` `udk_replace_5` `udk_replace_6` `udk_replace_7` `udk_replace_8` `udk_replace_9` | Keep the remembered keys as macro 1 to 9. |
+| `udk_replace_0` | Nothing: macro 0 is the remembered keys already. |
+| `write_macros` | Write all the macros to a file (an empty answer for `~/.config/zilch/macros.json`, read at start-up). |
+| `read_macros` | Get the macros from a file. |
+
+## Other
+
+| Command | Description |
+|---|---|
+| `execute_dcl_command` | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. An empty answer: a shell whose output also goes to the Session log when you exit it. |
+| `enter_dcl` | A shell, until you type `exit`. |
+| `enter_calc_mode` | The calculator (RPN), with X on the message line. |
+| `repeat_count` | A repeat count for the next command. |
+| `redraw` | Redraw the screen. |
+| `help` | This help. |
+
+## At a prompt
+
+Zilch uses key map 3 while it asks a question; these commands work only there.
+
+| Command | Description |
+|---|---|
+| `pr_self_insert` | Type the key as it is. |
+| `exit_prompt_mode` | Give the answer. |
+| `pr_abort` | Abort. |
+| `pr_previous_character` | Back one character. |
+| `pr_next_character` | Forward one character. |
+| `pr_beginning_of_line` | Start of the answer. |
+| `pr_end_of_line` | End of the answer. |
+| `pr_previous_line` | Recall an earlier answer. |
+| `pr_next_line` | Recall a later answer. |
+| `pr_delete_previous_character` | Delete the previous character. |
+| `pr_kill_to_beginning_of_line` | Delete back to the start. |
+| `pr_add_text_before_cursor` | Put in the saved text. |
+| `pr_special_character` | Type the next key as it is. |
+| `pr_read_from_user` | In a keyboard macro: you type the answer. |
+
+## In query replace
+
+Zilch uses key map 4 during a query replace; these commands work only there. Any key not bound stops it.
+
+| Command | Description |
+|---|---|
+| `sr_replace` | Replace this one and go on. |
+| `sr_no_replace` | Leave this one and go on. |
+| `sr_replace_all` | Replace this one and all the rest. |
+| `sr_replace_and_stop` | Replace this one and stop. |
+| `sr_return_here` | Come back here at the end. |
+| `sr_scroll_one_line_down` | Scroll the text down one line. |
+| `sr_scroll_one_line_up` | Scroll the text up one line. |
+
+## In the calculator
+
+Zilch uses key map 6 in the calculator; these commands work only there.
+
+| Command | Description |
+|---|---|
+| `calc_digit` | Type a digit of a number. |
+| `calc_enter` | Enter it. |
+| `calc_plus` | Add. |
+| `calc_minus` | Subtract. |
+| `calc_mult` | Multiply. |
+| `calc_divide` | Divide. |
+| `calc_chs` | Change sign. |
+| `calc_invert` | 1/X. |
+| `calc_store` | Store X. |
+| `calc_recall` | Recall it. |
+| `calc_switch` | Swap X and Y. |
+| `calc_roll_down` | Roll the stack down. |
+| `calc_clear` | Clear. |
+| `calc_exit` | Leave the calculator. |

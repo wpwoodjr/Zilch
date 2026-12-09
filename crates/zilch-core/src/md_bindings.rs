@@ -1,0 +1,597 @@
+//! Bindings files in Markdown, which are their own help (plan section 3.6).
+//!
+//! A bindings file is Markdown. `{{command keys…}}` binds the keys to the
+//! command, and help shows the keys in its place; `{{command keys…\|Label}}`
+//! shows the label instead. Keys are in bindings-file notation, alternatives
+//! separated by spaces (`\40` is the space key). A line `%mode NAME` or
+//! `%mode N` sets the key map for the placeholders after it; files start in
+//! map 0, and by convention say so (`%mode control`). Directive lines aren't
+//! shown in help, and nothing in a fenced code block is read.
+//!
+//! A table row whose last cell is empty takes the description of its command
+//! from `bindings/reference.md`, which lists every command that can be bound.
+
+use crate::bindings::{Action, Bindings, KnownFn, Lookup, Mode, NUM_MACROS, parse_notation};
+use crate::help::{drop_empty, keys_text};
+use crate::keys::Key;
+use std::ops::Range;
+use std::sync::OnceLock;
+
+/// The bindings files built in, by name: `--bindings NAME` picks one, and
+/// Zilch starts with the first.
+pub const BUILT_IN: &[(&str, &str)] = &[
+    ("default", include_str!("../../../bindings/default.md")),
+    ("og-zilch", include_str!("../../../bindings/og-zilch.md")),
+];
+
+/// A built-in bindings file by name.
+pub fn built_in(name: &str) -> Option<&'static str> {
+    BUILT_IN.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)
+}
+
+/// Every command that can be bound, with its description.
+pub const REFERENCE: &str = include_str!("../../../bindings/reference.md");
+
+/// A section of the reference: its heading, any text before its table, and
+/// its rows (names that share a description, and the description).
+#[derive(Debug)]
+pub struct RefSection {
+    pub heading: String,
+    pub intro: String,
+    pub rows: Vec<(Vec<String>, String)>,
+}
+
+/// The reference, read once.
+pub fn reference() -> &'static [RefSection] {
+    static SECTIONS: OnceLock<Vec<RefSection>> = OnceLock::new();
+    SECTIONS.get_or_init(|| parse_reference(REFERENCE))
+}
+
+fn parse_reference(text: &str) -> Vec<RefSection> {
+    let mut sections: Vec<RefSection> = Vec::new();
+    for line in text.lines() {
+        if let Some(h) = line.strip_prefix("## ") {
+            sections.push(RefSection {
+                heading: h.trim().to_string(),
+                intro: String::new(),
+                rows: Vec::new(),
+            });
+            continue;
+        }
+        let Some(section) = sections.last_mut() else {
+            continue;
+        };
+        if let Some(row) = line.strip_prefix("| `") {
+            let Some((names, desc)) = row.split_once(" | ") else {
+                continue;
+            };
+            let names = format!("`{names}")
+                .split('`')
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .map(String::from)
+                .collect();
+            let desc = desc.trim_end().trim_end_matches('|').trim_end();
+            section.rows.push((names, desc.to_string()));
+        } else if !line.starts_with('|') && section.rows.is_empty() && !line.trim().is_empty() {
+            if !section.intro.is_empty() {
+                section.intro.push('\n');
+            }
+            section.intro.push_str(line);
+        }
+    }
+    sections
+}
+
+/// A command's description in the reference.
+pub fn description(name: &str) -> Option<&'static str> {
+    reference()
+        .iter()
+        .flat_map(|s| &s.rows)
+        .find(|(names, _)| names.iter().any(|n| n == name))
+        .map(|(_, d)| d.as_str())
+}
+
+/// A placeholder in a bindings file.
+#[derive(Debug)]
+struct Row {
+    /// Line number, from 0.
+    line: usize,
+    /// Byte range of the placeholder in its line.
+    range: Range<usize>,
+    name: String,
+    label: Option<String>,
+    /// The sequences bound that still are at the end: those not bound again
+    /// later, nor cut off by a longer binding.
+    live: Vec<Vec<Key>>,
+    /// Whether the placeholder named a command and bound keys.
+    ok: bool,
+}
+
+/// A bindings file as loaded: its text, its placeholders and its errors.
+#[derive(Debug)]
+pub struct BindingsFile {
+    pub file: String,
+    source: String,
+    rows: Vec<Row>,
+    /// Lines that aren't shown in help (directives), from 0.
+    hidden: Vec<usize>,
+    pub errors: Vec<String>,
+}
+
+/// Loads a bindings file in Markdown into fresh bindings: nothing else is
+/// bound. Errors are also put in the bindings' warnings.
+pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile) {
+    let mut b = Bindings::default();
+    let mut errors = Vec::new();
+    let mut rows = Vec::new();
+    let mut hidden = Vec::new();
+    let mut mode = Mode::Control;
+    let mut fence: Option<&str> = None;
+    // Each placeholder that bound keys: its row, mode, action, and the
+    // sequences with whether each came from a range.
+    type Bound = (usize, Mode, Action, Vec<(Vec<Key>, bool)>);
+    let mut bound: Vec<Bound> = Vec::new();
+    for (i, line) in source.lines().enumerate() {
+        let mut error = |msg: String| errors.push(format!("{file}:{}: {msg}", i + 1));
+        let trimmed = line.trim_start();
+        let marker = if trimmed.starts_with("```") {
+            Some("```")
+        } else if trimmed.starts_with("~~~") {
+            Some("~~~")
+        } else {
+            None
+        };
+        match (fence, marker) {
+            (Some(f), Some(m)) if f == m => {
+                fence = None;
+                continue;
+            }
+            (Some(_), _) => continue,
+            (None, Some(m)) => {
+                fence = Some(m);
+                continue;
+            }
+            (None, None) => {}
+        }
+        if let Some(directive) = line.strip_prefix('%') {
+            hidden.push(i);
+            let (name, arg) = directive.split_once([' ', '\t']).unwrap_or((directive, ""));
+            match name {
+                "mode" => match Mode::from_name(arg.trim()) {
+                    Some(m) => mode = m,
+                    None => error(format!("unknown mode: {}", arg.trim())),
+                },
+                _ => error(format!("unknown directive: %{name}")),
+            }
+            continue;
+        }
+        for (range, inner) in placeholders(line) {
+            let (spec, label) = match inner.split_once("\\|") {
+                Some((s, l)) => (s, Some(l.trim().to_string())),
+                None => (inner, None),
+            };
+            let spec = spec.trim();
+            let (name, keys) = spec.split_once([' ', '\t']).unwrap_or((spec, ""));
+            let keys = keys.trim();
+            let mut row = Row {
+                line: i,
+                range,
+                name: name.to_string(),
+                label,
+                live: Vec::new(),
+                ok: false,
+            };
+            // `{{macro KEYS = KEYS TYPED}}`: a keyboard macro, which has no
+            // description in the reference, so its row needs its own.
+            let (keys, action) = if name == "macro" {
+                let Some((trigger, body)) = keys.split_once(" = ") else {
+                    error("a macro is written {{macro KEYS = KEYS TYPED}}".into());
+                    rows.push(row);
+                    continue;
+                };
+                if let Some(bad) = unknown_key_name(body) {
+                    error(format!("unknown key <{bad}> in a macro"));
+                    rows.push(row);
+                    continue;
+                }
+                if last_cell_empty(line) {
+                    error("a macro's row needs a description".into());
+                }
+                let body = parse_notation(body);
+                let free = (0..NUM_MACROS).rev().find(|n| !b.macros.contains_key(n));
+                let action = match (body.is_empty(), free) {
+                    (true, _) => {
+                        error("a macro needs keys to type".into());
+                        None
+                    }
+                    (false, None) => {
+                        error("too many macros".into());
+                        None
+                    }
+                    (false, Some(n)) => {
+                        b.macros.insert(n, body);
+                        Some(Action::Macro(n))
+                    }
+                };
+                if action.is_none() {
+                    rows.push(row);
+                    continue;
+                }
+                (trigger.trim(), action)
+            } else {
+                (keys, Bindings::action_named(name, known))
+            };
+            match (&action, keys.is_empty()) {
+                (None, _) => error(format!("unknown command: {name}")),
+                (Some(_), true) => error(format!("no keys for {name}")),
+                (Some(_), false) if unknown_key_name(keys).is_some() => {
+                    let bad = unknown_key_name(keys).unwrap_or_default();
+                    error(format!("unknown key <{bad}> for {name}"));
+                }
+                (Some(action), false) => {
+                    let seqs = b.bind_written(mode, keys, action);
+                    row.ok = true;
+                    bound.push((rows.len(), mode, action.clone(), seqs));
+                }
+            }
+            rows.push(row);
+        }
+    }
+    // A key bound twice: the later binding wins, and the earlier row loses
+    // that key. A key that begins a longer binding is never reached. Both
+    // are errors, except for a key from a range: "every key types itself,
+    // but these do something else" is how the original's files were written.
+    let mut live_modes: Vec<Mode> = Vec::new();
+    for (r, mode, action, seqs) in bound {
+        for (seq, ranged) in seqs {
+            match b.lookup(mode, &seq) {
+                // A key written twice in one row is shown once.
+                Lookup::Found(a) if *a == action => {
+                    if !live_modes.contains(&mode) {
+                        live_modes.push(mode);
+                    }
+                    if !rows[r].live.contains(&seq) {
+                        rows[r].live.push(seq);
+                    }
+                }
+                _ if ranged => {}
+                found => {
+                    let why = match found {
+                        Lookup::Found(Action::Macro(_)) => "is bound again to a macro".into(),
+                        Lookup::Found(other) => format!("is bound again to {}", other.name()),
+                        _ => "begins a longer key sequence, so it's never reached".into(),
+                    };
+                    errors.push(format!(
+                        "{file}:{}: {} for {} {why}",
+                        rows[r].line + 1,
+                        keys_text(std::slice::from_ref(&seq)),
+                        rows[r].name
+                    ));
+                }
+            }
+        }
+    }
+    // Prompts come whatever the file binds (even exit can ask a question);
+    // query replace and the calculator only from their own commands.
+    let binds = |name: &str| rows.iter().any(|r| r.name == name && !r.live.is_empty());
+    let needs = [
+        (
+            Mode::Prompt,
+            None,
+            "prompts (`%mode prompt`): Zilch couldn't ask a question",
+        ),
+        (
+            Mode::Change,
+            Some("query_replace_string"),
+            "query replace (`%mode change`), which query_replace_string starts",
+        ),
+        (
+            Mode::Calc,
+            Some("enter_calc_mode"),
+            "the calculator (`%mode calc`), which enter_calc_mode starts: it couldn't be left",
+        ),
+    ];
+    for (mode, starter, what) in needs {
+        if !live_modes.contains(&mode) && starter.is_none_or(binds) {
+            errors.push(format!("{file}: no keys for {what}"));
+        }
+    }
+    b.warnings = errors.clone();
+    let f = BindingsFile {
+        file: file.to_string(),
+        source: source.to_string(),
+        rows,
+        hidden,
+        errors,
+    };
+    (b, f)
+}
+
+/// The placeholders in a line: their byte ranges and what's inside.
+fn placeholders(line: &str) -> Vec<(Range<usize>, &str)> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(start) = line[from..].find("{{").map(|s| s + from) {
+        let Some(len) = line[start + 2..].find("}}") else {
+            break;
+        };
+        let end = start + 2 + len + 2;
+        out.push((start..end, &line[start + 2..end - 2]));
+        from = end;
+    }
+    out
+}
+
+/// The first `<Name>` in keys that isn't a key's name, if any.
+fn unknown_key_name(keys: &str) -> Option<String> {
+    let chars = keys.char_indices();
+    let mut escaped = false;
+    for (i, c) in chars {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' => escaped = true,
+            '<' => {
+                let rest = &keys[i + 1..];
+                if let Some(close) = rest.find('>') {
+                    let name = &rest[..close];
+                    if !name.is_empty()
+                        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                        && Key::from_name(name).is_none()
+                    {
+                        return Some(name.to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+impl BindingsFile {
+    /// Help: any errors, then the file with its keys and descriptions filled
+    /// in, then the commands it doesn't bind.
+    pub fn help_markdown(&self) -> String {
+        let mut out = String::new();
+        if !self.errors.is_empty() {
+            out.push_str("## Errors\n\n");
+            out.push_str(&format!("In the bindings file `{}`:\n\n", self.file));
+            for e in &self.errors {
+                out.push_str(&format!("- {}\n", escape(e)));
+            }
+            out.push('\n');
+        }
+        out.push_str(&self.text());
+        out.push_str(&self.unbound());
+        out
+    }
+
+    /// The file as help shows it.
+    fn text(&self) -> String {
+        let mut lines = Vec::new();
+        'line: for (i, line) in self.source.lines().enumerate() {
+            if self.hidden.contains(&i) {
+                continue;
+            }
+            let rows: Vec<&Row> = self.rows.iter().filter(|r| r.line == i).collect();
+            let mut out = String::new();
+            let mut at = 0;
+            for r in &rows {
+                if r.live.is_empty() {
+                    continue 'line;
+                }
+                out.push_str(&line[at..r.range.start]);
+                match &r.label {
+                    Some(l) => out.push_str(l),
+                    None => out.push_str(&keys_text(&r.live)),
+                }
+                at = r.range.end;
+            }
+            out.push_str(&line[at..]);
+            let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+            if let Some(filled) = fill_description(&out, &names) {
+                out = filled;
+            }
+            lines.push(out);
+        }
+        drop_empty(lines)
+    }
+
+    /// The commands with no key, under the reference's headings.
+    fn unbound(&self) -> String {
+        let bound: Vec<&str> = self
+            .rows
+            .iter()
+            .filter(|r| r.ok && !r.live.is_empty())
+            .map(|r| r.name.as_str())
+            .collect();
+        let mut out = String::new();
+        for s in reference() {
+            let rows: Vec<String> = s
+                .rows
+                .iter()
+                .filter_map(|(names, desc)| {
+                    let names: Vec<String> = names
+                        .iter()
+                        .filter(|n| !bound.contains(&n.as_str()))
+                        .map(|n| format!("`{n}`"))
+                        .collect();
+                    (!names.is_empty()).then(|| format!("| {} | {desc} |", names.join(" ")))
+                })
+                .collect();
+            if rows.is_empty() {
+                continue;
+            }
+            out.push_str(&format!("\n### {}\n\n", s.heading));
+            if !s.intro.is_empty() {
+                out.push_str(&s.intro);
+                out.push_str("\n\n");
+            }
+            out.push_str("| Command | Description |\n|---|---|\n");
+            for r in rows {
+                out.push_str(&r);
+                out.push('\n');
+            }
+        }
+        if out.is_empty() {
+            return out;
+        }
+        format!(
+            "\n## Unbound commands\n\nNo key does these. To give one a key, bind it in a bindings file by the name shown (see `bindings/README.md`).\n{out}"
+        )
+    }
+}
+
+/// A table row with an empty last cell, given the description its commands
+/// share in the reference (several commands share one there, such as
+/// `udk_1` to `udk_9`). Commands with different descriptions leave it empty.
+fn fill_description(row: &str, names: &[&str]) -> Option<String> {
+    let t = row.trim_end();
+    let body = t.strip_suffix('|')?;
+    let cut = body.rfind('|')?;
+    if !t.trim_start().starts_with('|') || !body[cut + 1..].trim().is_empty() || cut == 0 {
+        return None;
+    }
+    // The `|` before the last cell mustn't be an escaped one.
+    if body[..cut].ends_with('\\') {
+        return None;
+    }
+    let (first, rest) = names.split_first()?;
+    let desc = description(first)?;
+    if rest.iter().any(|n| description(n) != Some(desc)) {
+        return None;
+    }
+    Some(format!("{}| {desc} |", &body[..cut]))
+}
+
+/// Whether a line is a table row whose last cell is empty.
+fn last_cell_empty(line: &str) -> bool {
+    let t = line.trim();
+    let Some(body) = t.strip_suffix('|') else {
+        return false;
+    };
+    match body.rfind('|') {
+        Some(cut) if t.starts_with('|') && cut > 0 => {
+            !body[..cut].ends_with('\\') && body[cut + 1..].trim().is_empty()
+        }
+        _ => false,
+    }
+}
+
+/// Text with nothing in it taken as Markdown.
+fn escape(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        if c.is_ascii_punctuation() {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::COMMANDS;
+    use std::collections::HashMap;
+
+    #[test]
+    fn the_reference_lists_every_command_once() {
+        let mut want: Vec<String> = COMMANDS.iter().map(|c| c.name.to_string()).collect();
+        for p in ["udk_", "udk_replace_", "mode_"] {
+            want.extend((0..10).map(|n| format!("{p}{n}")));
+        }
+        let mut count: HashMap<&str, usize> = HashMap::new();
+        for s in reference() {
+            assert!(!s.rows.is_empty(), "{} has no rows", s.heading);
+            for (names, desc) in &s.rows {
+                assert!(!desc.is_empty(), "{names:?} has no description");
+                for n in names {
+                    *count.entry(n).or_default() += 1;
+                }
+            }
+        }
+        let missing: Vec<&String> = want
+            .iter()
+            .filter(|n| !count.contains_key(n.as_str()))
+            .collect();
+        let extra: Vec<&&str> = count
+            .keys()
+            .filter(|n| !want.iter().any(|w| w == **n))
+            .collect();
+        let twice: Vec<(&&str, &usize)> = count.iter().filter(|(_, c)| **c > 1).collect();
+        assert!(missing.is_empty(), "not in the reference: {missing:?}");
+        assert!(extra.is_empty(), "not commands: {extra:?}");
+        assert!(twice.is_empty(), "listed twice: {twice:?}");
+    }
+
+    fn known(name: &str) -> bool {
+        crate::commands::find(name).is_some()
+    }
+
+    #[test]
+    fn the_built_in_sets_load_without_errors() {
+        for (name, source) in BUILT_IN {
+            let (_, f) = load(name, source, &known);
+            assert!(f.errors.is_empty(), "{name}: {:#?}", f.errors);
+        }
+    }
+
+    #[test]
+    fn macros_need_a_description_and_both_halves() {
+        let source = "%mode prompt\n{{exit_prompt_mode ^M}}\n%mode control\n\
+            | {{macro <F1> = \\\\^M}} | |\n\
+            | {{macro <F2>}} | Two. |\n\
+            | {{macro <F3> = }} | Three. |\n\
+            | {{macro <F4> = <Nowhere>}} | Four. |\n\
+            | {{macro <F5> = ab}} | Five. |\n";
+        let (b, f) = load("m.md", source, &known);
+        let errors = f.errors.join("\n");
+        for e in [
+            "m.md:4: a macro's row needs a description",
+            "m.md:5: a macro is written {{macro KEYS = KEYS TYPED}}",
+            "m.md:6: a macro is written",
+            "m.md:7: unknown key <Nowhere> in a macro",
+        ] {
+            assert!(errors.contains(e), "{e}\nnot in\n{errors}");
+        }
+        let f5 = [Key::Named(crate::keys::Named::F(5))];
+        let Lookup::Found(Action::Macro(n)) = b.lookup(Mode::Control, &f5) else {
+            panic!("F5 isn't a macro");
+        };
+        assert_eq!(b.macros[n], [Key::Char('a'), Key::Char('b')]);
+    }
+
+    #[test]
+    fn placeholders_and_key_names_are_found() {
+        let line = "| {{a b}} | {{c d\\|Label}} |";
+        let found: Vec<&str> = placeholders(line).into_iter().map(|(_, s)| s).collect();
+        assert_eq!(found, ["a b", "c d\\|Label"]);
+        assert_eq!(unknown_key_name("<Up> <F5> \\<x> a<b"), None);
+        assert_eq!(unknown_key_name("j <Escape>"), Some("Escape".into()));
+    }
+
+    #[test]
+    fn empty_descriptions_are_filled_in() {
+        assert_eq!(
+            fill_description("| `j` |  |", &["next_line"]).as_deref(),
+            Some("| `j` | Down a line, to its start (in a buffer that wraps, a row). |")
+        );
+        assert_eq!(fill_description("| `j` | Mine. |", &["next_line"]), None);
+        assert_eq!(fill_description("Not a row", &["next_line"]), None);
+        // Commands that share a description, and ones that don't.
+        assert_eq!(
+            fill_description("| `x1` `x2` | |", &["udk_1", "udk_2"]).as_deref(),
+            Some("| `x1` `x2` | Run macro 1 to 9. |")
+        );
+        assert_eq!(
+            fill_description("| `<` `>` | |", &["set_mark1", "set_mark2"]),
+            None
+        );
+    }
+}

@@ -364,7 +364,7 @@ pub(crate) struct CancelMark {
 /// indent keys, and Esc while it inserts held-back parts.
 pub(crate) const KEEPS_CANCEL: &[&str] = &[
     "in_self_insert",
-    "in_delete_previous_character",
+    "delete_previous_character",
     "tab_to_indent",
     "in_increase_indent",
     "in_decrease_indent",

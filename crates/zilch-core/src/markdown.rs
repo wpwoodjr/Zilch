@@ -620,7 +620,10 @@ impl Writer<'_> {
         let gap = if plain { "  " } else { " │ " };
         let room = self.width.saturating_sub(self.prefix_width());
         // Too wide: the widest column narrows, a column at a time, but not
-        // below its longest word; cells then wrap to their column.
+        // below its longest word; cells then wrap to their column. If even
+        // that can't fit, the widest columns narrow further, breaking words,
+        // but not below BROKEN_COLUMN; if even that can't fit, the table is
+        // left whole, and cut off at the edge.
         let longest_word: Vec<usize> = (0..ncols)
             .map(|i| {
                 rows.iter()
@@ -631,16 +634,27 @@ impl Writer<'_> {
             })
             .collect();
         let gaps = gap.chars().count() * (ncols - 1);
-        // If even that can't fit, it's left whole, and cut off at the edge.
-        let fits = longest_word.iter().map(|w| (*w).max(1)).sum::<usize>() + gaps <= room;
-        while fits && widths.iter().sum::<usize>() + gaps > room {
-            let narrowest_possible = (0..ncols)
-                .filter(|&i| widths[i] > longest_word[i].max(1))
-                .max_by_key(|&i| (widths[i], i));
-            match narrowest_possible {
-                Some(i) => widths[i] -= 1,
-                None => break,
+        let floors: [Vec<usize>; 2] = [
+            longest_word.iter().map(|w| (*w).max(1)).collect(),
+            longest_word
+                .iter()
+                .map(|w| (*w).clamp(1, BROKEN_COLUMN))
+                .collect(),
+        ];
+        let whole = widths.clone();
+        for floor in &floors {
+            while widths.iter().sum::<usize>() + gaps > room {
+                let narrowest_possible = (0..ncols)
+                    .filter(|&i| widths[i] > floor[i])
+                    .max_by_key(|&i| (widths[i], i));
+                match narrowest_possible {
+                    Some(i) => widths[i] -= 1,
+                    None => break,
+                }
             }
+        }
+        if widths.iter().sum::<usize>() + gaps > room {
+            widths = whole;
         }
         let bar = |src: usize, s: &str| -> Vec<Cell> {
             s.chars()
@@ -744,6 +758,9 @@ impl Writer<'_> {
         out
     }
 }
+
+/// The narrowest a table column gets by breaking its words.
+const BROKEN_COLUMN: usize = 10;
 
 /// Breaks text into lines of at most `room` columns, at spaces, and within
 /// words too long for a line.
@@ -1048,6 +1065,22 @@ mod tests {
         );
         assert_eq!(text, "a   one two three four\n    five six\nbb  x\n");
         assert!(kinds.starts_with("c..."), "{kinds}");
+    }
+
+    #[test]
+    fn a_table_too_narrow_for_its_words_breaks_them() {
+        let (text, _) = show(
+            "| | |\n|---|---|\n| `a` | one delete_next_character |\n",
+            16,
+        );
+        assert_eq!(text, "a  one\n   delete_next_\n   character\n");
+        // Not below ten columns: a table that can't fit even so is left
+        // whole, and cut off at the edge.
+        let (text, _) = show(
+            "| | |\n|---|---|\n| `abcdefgh` | delete_next_character |\n",
+            16,
+        );
+        assert_eq!(text, "abcdefgh  delete_next_character\n");
     }
 
     #[test]

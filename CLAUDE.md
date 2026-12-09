@@ -27,8 +27,8 @@ for the area you're changing, the deviations table and the backlog.
 - Commit and push only when asked. Never commit `notes.txt` (the user's
   personal notes).
 - Commit messages end with the attribution line the session asks for.
-- Ask before choosing keys: check `bindings/default.bnd` and the original's
-  `KEY1.BND` for what's taken, and offer free ones.
+- Ask before choosing keys: check `bindings/default.md`, `og-zilch.md`
+  and the original's `KEY1.BND` for what's taken, and offer free ones.
 
 ## Checks before saying something is done
 
@@ -37,11 +37,12 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test --no-fail-fast          # stops at the first failing file without it
 cargo build -p zilch-core --target wasm32-unknown-unknown
-cargo check --target x86_64-pc-windows-gnu
+cargo check --target x86_64-pc-windows-gnu   # type-checks only: no .exe
 ```
 
-A push runs CI on Linux (lint, tests, wasm); `gh workflow run ci.yml --ref
-main` runs it on Linux, macOS and Windows.
+A push runs CI on Linux (lint, tests, wasm). The real Windows (and macOS)
+test is `gh workflow run ci.yml --ref main`, which runs everything on all
+three; nothing builds release binaries yet (backlog 18).
 
 ## Tests
 
@@ -51,6 +52,18 @@ main` runs it on Linux, macOS and Windows.
   were written without them (`wk` turns them on).
 - Each highlighting engine's samples are in `tests/highlight.rs`, with a
   letter for the kind of each character.
+- Bindings files are Markdown and their own help (`bindings/README.md`):
+  `{{command keys}}` placeholders bind keys and show them. A new command
+  needs a row in `bindings/reference.md`, or the tests fail; to give it a
+  key, add a row to `bindings/default.md`, which Zilch starts with.
+- `bindings/og-zilch.md` (the original's keys) is finished: change it only
+  to fix something that doesn't match the original. The harness loads it,
+  as the tests type the original's keys, so a test of a command only
+  `default.md` binds loads `default` itself
+  (`h.editor.load_markdown_bindings`).
+- Changing a description in `bindings/reference.md` changes the help of
+  every built-in set that leaves that description empty: check how it
+  reads there too (`zilch --help` shows the `default` set's).
 - Big files for trying things by hand are in `testfiles/`.
 - Checking the real terminal through a pty: Zilch first asks for the
   terminal's attributes (`ESC [ c`) and waits; answer with `ESC [ ? 62 c`.

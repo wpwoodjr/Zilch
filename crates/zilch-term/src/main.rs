@@ -34,7 +34,10 @@ With no files, Zilch restores the session saved when it last exited in
 this folder (in .USERNAME.zil).
 
 Options:
-  --bindings FILE     Read key bindings from FILE.
+  --bindings NAME     Use the built-in key bindings NAME (default or
+                      og-zilch, the original's), or the bindings file NAME,
+                      instead of ~/.config/zilch/zilch.md or, without that,
+                      default (see bindings/README.md).
   --no-cross-lines    Deleting and word moves stop at line ends.
   --recover           Open files from their checkpoints (.~FILE), left by a
                       session that ended without saving.
@@ -90,7 +93,9 @@ fn parse_args() -> Result<Options, String> {
                 println!("zilch {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
             }
-            "--bindings" => bindings = Some(args.next().ok_or("--bindings needs a file")?),
+            "--bindings" => {
+                bindings = Some(args.next().ok_or("--bindings needs a name or a file")?)
+            }
             "--cross-lines" => cross_lines = true,
             "--no-cross-lines" => cross_lines = false,
             "--recover" => recover = true,
@@ -128,25 +133,25 @@ fn main() {
     };
     let (width, height) = terminal::size().unwrap_or((80, 24));
     let mut editor = Editor::new(width, height);
-    if let Some(path) = &options.bindings {
-        match std::fs::read_to_string(path) {
-            Ok(source) => {
-                let dir = Path::new(path)
-                    .parent()
-                    .map(Path::to_path_buf)
-                    .unwrap_or_default();
-                let include = move |name: &str| {
-                    let p = dir.join(name);
-                    std::fs::read_to_string(&p)
-                        .or_else(|_| std::fs::read_to_string(p.with_extension("bnd")))
-                        .ok()
-                };
-                editor.load_bindings(path, &source, &include);
-            }
-            Err(e) => {
-                eprintln!("zilch: can't read {path}: {e}");
-                std::process::exit(2);
-            }
+    // Bindings: a built-in set by name, or a file, from --bindings; else
+    // zilch.md in the config folder; else the built-in default (plan
+    // section 3.6).
+    let chosen = options.bindings.clone().or_else(|| {
+        config_dir()
+            .map(|d| d.join("zilch.md"))
+            .filter(|p| p.is_file())
+            .map(|p| p.to_string_lossy().into_owned())
+    });
+    if let Some(name) = &chosen {
+        match zilch_core::md_bindings::built_in(name) {
+            Some(source) => editor.load_markdown_bindings(name, source),
+            None => match std::fs::read_to_string(name) {
+                Ok(source) => editor.load_markdown_bindings(name, &source),
+                Err(e) => {
+                    eprintln!("zilch: can't read {name}: {e}");
+                    std::process::exit(2);
+                }
+            },
         }
     }
     // The user's mapping files, which replace or add languages

@@ -10,3 +10,8 @@ repository = "https://github.com/wpwoodjr/Zilch"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# Line tables are enough for backtraces, and make debug and test builds
+# much smaller and quicker to link.
+[profile.dev]
+debug = "line-tables-only"

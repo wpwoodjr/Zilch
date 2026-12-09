@@ -1,0 +1,162 @@
+//! Help (`?`, `zilch --help`): the bindings file loaded, with its keys and
+//! descriptions filled in (`md_bindings`). Here: how keys are written in it.
+
+use crate::editor::Editor;
+use crate::keys::{Key, Named};
+
+impl Editor {
+    /// Help in Markdown: the bindings file loaded, its errors first and the
+    /// commands it doesn't bind last.
+    pub fn help_markdown(&self) -> String {
+        self.bindings_file
+            .as_ref()
+            .map(|f| f.help_markdown())
+            .unwrap_or_default()
+    }
+}
+
+/// Help without the tables that lost all their rows, and the sections
+/// (`##`) left with nothing in them.
+pub(crate) fn drop_empty(lines: Vec<String>) -> String {
+    let is_table = |l: &str| l.starts_with('|');
+    // A table whose rows are all gone is its blank header and rule.
+    let mut kept: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if is_table(&lines[i]) {
+            let end = (i..lines.len())
+                .find(|&j| !is_table(&lines[j]))
+                .unwrap_or(lines.len());
+            if end - i > 2 {
+                kept.extend_from_slice(&lines[i..end]);
+            }
+            i = end;
+        } else {
+            kept.push(lines[i].clone());
+            i += 1;
+        }
+    }
+    // A section with only blank lines left.
+    let mut out = String::new();
+    let mut section: Vec<String> = Vec::new();
+    let flush = |section: &mut Vec<String>, out: &mut String| {
+        let empty = section.len() > 1
+            && section[0].starts_with("## ")
+            && section[1..].iter().all(|l| l.trim().is_empty());
+        if !empty {
+            for l in section.iter() {
+                out.push_str(l);
+                out.push('\n');
+            }
+        }
+        section.clear();
+    };
+    for l in kept {
+        if l.starts_with("## ") {
+            flush(&mut section, &mut out);
+        }
+        section.push(l);
+    }
+    flush(&mut section, &mut out);
+    out
+}
+
+/// Key sequences as help shows them: each in code, `or` between them, and
+/// runs of three or more that differ only in a last character that counts
+/// up (`0`–`9`, `x1`–`x9`) as a range.
+pub fn keys_text(keys: &[Vec<Key>]) -> String {
+    let last = |k: &[Key]| match k.last() {
+        Some(Key::Char(c)) if !c.is_control() && *c != ' ' => Some(*c),
+        _ => None,
+    };
+    let follows = |a: &[Key], b: &[Key]| {
+        a.len() == b.len()
+            && a[..a.len() - 1] == b[..b.len() - 1]
+            && matches!((last(a), last(b)), (Some(x), Some(y)) if y as u32 == x as u32 + 1)
+    };
+    let mut parts = Vec::new();
+    let mut i = 0;
+    while i < keys.len() {
+        let mut j = i;
+        while j + 1 < keys.len() && follows(&keys[j], &keys[j + 1]) {
+            j += 1;
+        }
+        if j >= i + 2 {
+            parts.push(format!(
+                "{}–{}",
+                code(&sequence(&keys[i])),
+                code(&sequence(&keys[j]))
+            ));
+            i = j + 1;
+        } else {
+            parts.push(code(&sequence(&keys[i])));
+            i += 1;
+        }
+    }
+    parts.join(" or ")
+}
+
+/// A key sequence: `wu`, `x$`, `Page Up`, `Esc ~`.
+pub(crate) fn sequence(keys: &[Key]) -> String {
+    let labels: Vec<String> = keys.iter().map(key_label).collect();
+    if labels.iter().all(|l| l.chars().count() == 1) {
+        labels.concat()
+    } else {
+        labels.join(" ")
+    }
+}
+
+/// One key as help names it.
+pub fn key_label(key: &Key) -> String {
+    match *key {
+        Key::Char(' ') => "Space".into(),
+        Key::Char('\x1b') => "Esc".into(),
+        Key::Char('\r') => "Return".into(),
+        Key::Char('\t') => "Tab".into(),
+        Key::Char('\x7f') => "Rubout".into(),
+        Key::Char(c) if (c as u32) < 0x20 => format!("^{}", char::from(c as u8 + 0x40)),
+        Key::Char(c) => c.to_string(),
+        Key::Named(Named::PageUp) => "Page Up".into(),
+        Key::Named(Named::PageDown) => "Page Down".into(),
+        Key::Named(Named::BackTab) => "Shift+Tab".into(),
+        Key::Named(Named::F(n)) => format!("F{n}"),
+        Key::Named(Named::NonAscii) => "any other character".into(),
+        Key::Named(n) => format!("{n:?}"),
+        Key::CtrlShift(c) => format!("Ctrl+Shift+{}", c.to_ascii_uppercase()),
+    }
+}
+
+/// `s` as Markdown code in a table cell: enough backticks around it, and
+/// `|` escaped so it doesn't end the cell.
+fn code(s: &str) -> String {
+    let s = s.replace('|', "\\|");
+    if s.contains('`') {
+        format!("`` {s} ``")
+    } else {
+        format!("`{s}`")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bindings::parse_notation;
+
+    #[test]
+    fn keys_are_written_as_help_writes_them() {
+        let k = |s: &str| parse_notation(s);
+        assert_eq!(keys_text(&[k("^["), k("`")]), "`Esc` or `` ` ``");
+        assert_eq!(keys_text(&[k("wu")]), "`wu`");
+        assert_eq!(keys_text(&[k("<PageUp>")]), "`Page Up`");
+        assert_eq!(
+            keys_text(&[k("^Y"), k("<C-S-z>")]),
+            "`^Y` or `Ctrl+Shift+Z`"
+        );
+        let digits: Vec<Vec<Key>> = (b'0'..=b'9').map(|c| vec![Key::Char(c as char)]).collect();
+        assert_eq!(keys_text(&digits), "`0`–`9`");
+        assert_eq!(keys_text(&[k("x1"), k("x2"), k("x3")]), "`x1`–`x3`");
+        assert_eq!(keys_text(&[k("xm"), k("x0")]), "`xm` or `x0`");
+        assert_eq!(keys_text(&[k("a"), k("b")]), "`a` or `b`");
+        assert_eq!(keys_text(&[k("\\|")]), "`\\|`");
+    }
+}
