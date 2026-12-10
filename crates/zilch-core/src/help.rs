@@ -2,7 +2,7 @@
 //! descriptions filled in (`md_bindings`). Here: how keys are written in it.
 
 use crate::editor::Editor;
-use crate::keys::{Base, Key, Mods, Named};
+use crate::keys::{Area, Base, Gesture, Key, Mods, Named};
 
 impl Editor {
     /// Help in Markdown: the bindings file loaded, its errors first and the
@@ -124,6 +124,28 @@ pub fn key_label(key: &Key) -> String {
         Key::Named(Named::Paste) => "Paste".into(),
         Key::Named(Named::LeaveWindow) => "Leaving a window".into(),
         Key::Named(Named::EnterWindow) => "Entering a window".into(),
+        Key::Named(Named::Mouse(area, gesture)) => {
+            let g = match gesture {
+                Gesture::Click => "click",
+                Gesture::DoubleClick => "double-click",
+                Gesture::TripleClick => "triple-click",
+                Gesture::MiddleClick => "middle-click",
+                Gesture::RightClick => "right-click",
+                Gesture::Drag => "drag",
+                Gesture::Release => "release",
+                Gesture::WheelUp => "wheel up",
+                Gesture::WheelDown => "wheel down",
+            };
+            let s = match area {
+                Area::Text => g.to_string(),
+                Area::ModeLine => format!("mode line {g}"),
+                Area::MessageLine => format!("message line {g}"),
+            };
+            let mut c = s.chars();
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect())
+                .unwrap_or_default()
+        }
         Key::Named(n) => format!("{n:?}"),
         Key::Mod(m, base) => {
             let mut s = String::new();

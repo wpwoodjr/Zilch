@@ -1,29 +1,32 @@
 //! The mouse (new; the original ran on terminals without one). The front
-//! end reports the left button and the wheel by screen row and column; the
-//! core, which knows the layout, finds the window and text position
-//! (plan section 3.8).
+//! end reports buttons and the wheel by screen row and column; the core,
+//! which knows the layout, finds the window and text position, and sends
+//! the event to the bindings as a key: `<Click>`, `<DoubleClick>`,
+//! `<Drag>`, `<WheelUp>`, `<ModeLineDrag>` and so on, with Shift, Ctrl or
+//! Alt if held (plan section 3.8). Where it happened is kept in
+//! `Editor::pointer` for the command bound to it (`move_to_pointer`,
+//! `drag_to_pointer`, `scroll_up_at_pointer`, `move_mode_line`).
 //!
-//! - A click in a window's text makes it current and moves the cursor there,
-//!   in any mode.
-//! - Dragging across text sets marks 1 and 2, and highlights the region
-//!   while the button is down.
-//! - Dragging a mode line moves the boundary between two windows.
-//! - The wheel scrolls the window under the pointer.
-//! - A double-click in the buffer list, help or a preview is Return.
+//! A press starts a drag of the text or of a mode line, whichever it was
+//! on; `<Drag>` then comes each time the pointer reaches another cell, and
+//! `<Release>` when the button is let go. Unbound events do nothing.
 
 use crate::bindings::Mode;
+use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
-use crate::keys::Key;
+use crate::keys::{Area, Base, Gesture, Key, Mods, Named};
 use crate::screen::columns;
 use crate::window::WindowId;
 use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MouseKind {
-    /// The left button.
     Press,
     Drag,
     Release,
+    /// The pointer moved with no button held. Terminals don't always report
+    /// a release beyond their edges; this ends a drag in its place.
+    Move,
     ScrollUp,
     ScrollDown,
 }
@@ -31,8 +34,44 @@ pub enum MouseKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mouse {
     pub kind: MouseKind,
+    /// For a press: drags and releases are the left button's.
+    pub button: Button,
+    pub mods: Mods,
     pub row: u16,
     pub col: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Left,
+    Middle,
+    Right,
+}
+
+impl Mouse {
+    /// The left button, with no modifiers.
+    pub fn left(kind: MouseKind, row: u16, col: u16) -> Mouse {
+        Mouse {
+            kind,
+            button: Button::Left,
+            mods: Mods(0),
+            row,
+            col,
+        }
+    }
+}
+
+/// Where a mouse event happened.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Pointer {
+    /// The window whose text or mode line it was on.
+    pub window: Option<WindowId>,
+    /// The text position, for an event on text.
+    pub pos: Option<usize>,
+    /// The mode line, by place in the window order.
+    pub mode_line: Option<usize>,
+    pub row: usize,
+    pub col: usize,
 }
 
 /// What a drag is moving.
@@ -72,12 +111,31 @@ enum Hit {
 
 /// Lines scrolled by one turn of the wheel.
 const WHEEL_LINES: usize = 3;
+/// While the button is held after a drag across text, `<Drag>` comes again
+/// this often, so dragging past a window's edge scrolls without moving.
+const DRAG_REPEAT_MS: u64 = 50;
+/// How often dragging scrolls a line: on the window's top or bottom row,
+/// one row beyond it, and further (never from the screen's last row).
+const DRAG_SCROLL_MS: [u64; 3] = [100, 66, 33];
 /// Two presses on the same place within this many milliseconds are a
 /// double-click.
 const DOUBLE_CLICK_MS: u64 = 500;
 
 impl Editor {
-    pub fn handle_mouse(&mut self, m: Mouse) {
+    pub fn handle_mouse(&mut self, mut m: Mouse) {
+        // A move with no button held: the button was let go, if a drag
+        // didn't hear it, where the drag last was.
+        if m.kind == MouseKind::Move {
+            let (Some(_), Some((row, col))) = (self.drag, self.drag_cell) else {
+                return;
+            };
+            m = Mouse {
+                kind: MouseKind::Release,
+                row,
+                col,
+                ..m
+            };
+        }
         // Not at prompts, in the calculator, or while macros run.
         if self.prompt.is_some() || self.mode == Mode::Calc || self.is_busy() {
             self.drag = None;
@@ -85,98 +143,276 @@ impl Editor {
         }
         self.last_input = self.now;
         self.check_focus();
-        match m.kind {
-            MouseKind::Press => self.press(m),
-            MouseKind::Drag => self.drag_to(m),
-            MouseKind::Release => {
-                self.drag_to(m);
-                if let Some(Drag::Text {
-                    moved: true,
-                    anchor,
-                    ..
-                }) = self.drag
-                {
-                    let dot = self.dot();
-                    let buffer = self.current_buffer();
-                    buffer.set_mark(0, anchor);
-                    buffer.set_mark(1, dot);
-                    self.set_message("Marks 1 and 2 set.");
-                }
-                self.drag = None;
+        let (row, col) = (m.row as usize, m.col as usize);
+        let mut pointer = Pointer {
+            row,
+            col,
+            ..Pointer::default()
+        };
+        // A release somewhere new is the drag's last move, then the release.
+        if m.kind == MouseKind::Release
+            && self.drag.is_some()
+            && self.drag_cell != Some((m.row, m.col))
+        {
+            self.handle_mouse(Mouse {
+                kind: MouseKind::Drag,
+                ..m
+            });
+        }
+        let kind = m.kind;
+        if matches!(kind, MouseKind::Press | MouseKind::Drag) {
+            self.drag_cell = Some((m.row, m.col));
+        }
+        match kind {
+            MouseKind::Press => {
+                self.drag_mods = m.mods;
+                self.drag_repeat = None;
+                self.drag_scrolled = None;
             }
+            MouseKind::Drag if matches!(self.drag, Some(Drag::Text { .. })) => {
+                self.drag_repeat = Some(self.now + DRAG_REPEAT_MS);
+            }
+            _ => {}
+        }
+        let event = match kind {
+            MouseKind::Press => {
+                self.prefix.clear();
+                let same = self.last_press.is_some_and(|(t, r, c)| {
+                    (r, c) == (m.row, m.col) && self.now.saturating_sub(t) <= DOUBLE_CLICK_MS
+                });
+                self.last_press = Some((self.now, m.row, m.col));
+                self.clicks = if same && self.clicks < 3 {
+                    self.clicks + 1
+                } else {
+                    1
+                };
+                let area = self.hit(&mut pointer);
+                if m.button == Button::Left {
+                    self.drag = match (pointer.window, pointer.pos, pointer.mode_line) {
+                        (Some(window), Some(anchor), _) => Some(Drag::Text {
+                            window,
+                            anchor,
+                            moved: false,
+                        }),
+                        (_, _, Some(i)) if i + 1 < self.window_order.len() => {
+                            Some(Drag::ModeLine(i))
+                        }
+                        _ => None,
+                    };
+                }
+                let gesture = match (m.button, self.clicks) {
+                    (Button::Middle, _) => Gesture::MiddleClick,
+                    (Button::Right, _) => Gesture::RightClick,
+                    (Button::Left, 1) => Gesture::Click,
+                    (Button::Left, 2) => Gesture::DoubleClick,
+                    (Button::Left, _) => Gesture::TripleClick,
+                };
+                Some((area, gesture))
+            }
+            MouseKind::Drag => match self.drag {
+                Some(Drag::Text { window, .. }) if self.windows.contains_key(window) => {
+                    // The text position only while it's in the window
+                    // dragged in; beyond it, the row says which way.
+                    let (top, height) = self.rows_of(window);
+                    pointer.window = Some(window);
+                    if (top..top + height).contains(&row) {
+                        pointer.pos = Some(self.pos_at(window, row - top, col));
+                    }
+                    Some((Area::Text, Gesture::Drag))
+                }
+                Some(Drag::ModeLine(i)) => {
+                    pointer.mode_line = Some(i);
+                    pointer.window = self.window_order.get(i).copied();
+                    Some((Area::ModeLine, Gesture::Drag))
+                }
+                _ => None,
+            },
+            MouseKind::Release => match self.drag {
+                Some(Drag::Text { window, .. }) => {
+                    pointer.window = Some(window);
+                    Some((Area::Text, Gesture::Release))
+                }
+                Some(Drag::ModeLine(i)) => {
+                    pointer.mode_line = Some(i);
+                    pointer.window = self.window_order.get(i).copied();
+                    Some((Area::ModeLine, Gesture::Release))
+                }
+                None => None,
+            },
+            MouseKind::Move => None,
             MouseKind::ScrollUp | MouseKind::ScrollDown => {
+                let area = self.hit(&mut pointer);
                 // The window under the pointer, or whose mode line it's on.
-                if let Some(w) = self.window_at(m.row) {
-                    self.scroll_window(w, m.kind == MouseKind::ScrollDown);
-                }
+                pointer.window = self.window_at(m.row);
+                let up = m.kind == MouseKind::ScrollUp;
+                Some((
+                    area,
+                    if up {
+                        Gesture::WheelUp
+                    } else {
+                        Gesture::WheelDown
+                    },
+                ))
             }
+        };
+        if let Some((area, gesture)) = event
+            && let Some(key) = Key::with(m.mods, Base::Named(Named::Mouse(area, gesture)))
+        {
+            self.pointer = Some(pointer);
+            self.fire_key(key);
+            self.pointer = None;
+        }
+        if m.kind == MouseKind::Release {
+            self.drag = None;
+            self.drag_cell = None;
+            self.drag_repeat = None;
         }
         self.check_focus();
         self.adjust_windows();
     }
 
-    fn press(&mut self, m: Mouse) {
-        let double = self.last_press.is_some_and(|(t, r, c)| {
-            (r, c) == (m.row, m.col) && self.now.saturating_sub(t) <= DOUBLE_CLICK_MS
+    /// `<Drag>` again, with the pointer where it is, while the button is
+    /// held after a drag across text.
+    pub(crate) fn repeat_drag(&mut self) {
+        let (Some(due), Some((row, col))) = (self.drag_repeat, self.drag_cell) else {
+            return;
+        };
+        if self.now < due {
+            return;
+        }
+        self.handle_mouse(Mouse {
+            kind: MouseKind::Drag,
+            button: Button::Left,
+            mods: self.drag_mods,
+            row,
+            col,
         });
-        self.last_press = Some((self.now, m.row, m.col));
-        match self.locate(m.row, m.col) {
+    }
+
+    /// Fills in where a press or the wheel is, and says which area it's in.
+    fn hit(&self, p: &mut Pointer) -> Area {
+        match self.locate(p.row as u16, p.col as u16) {
             Some(Hit::Text(w, pos)) => {
-                self.forget_cancel();
-                self.seal_groups();
-                self.current = w;
-                self.set_dot(pos);
-                self.drag = Some(Drag::Text {
-                    window: w,
-                    anchor: pos,
-                    moved: false,
-                });
-                if double && (self.special.is_some() || self.in_preview()) {
-                    self.last_press = None;
-                    self.drag = None;
-                    self.handle_key(Key::Char('\r'));
-                }
+                p.window = Some(w);
+                p.pos = Some(pos);
+                Area::Text
             }
-            Some(Hit::ModeLine(i)) if i + 1 < self.window_order.len() => {
-                self.drag = Some(Drag::ModeLine(i));
+            Some(Hit::ModeLine(i)) => {
+                p.mode_line = Some(i);
+                p.window = self.window_order.get(i).copied();
+                Area::ModeLine
             }
-            _ => self.drag = None,
+            None => Area::MessageLine,
         }
     }
 
-    fn drag_to(&mut self, m: Mouse) {
-        match self.drag {
-            Some(Drag::Text {
-                window,
-                anchor,
-                moved,
-            }) => {
-                if self.current != window || !self.windows.contains_key(window) {
-                    self.drag = None;
-                    return;
-                }
-                // Beyond the window, it scrolls a line at a time.
-                let (top, height) = self.rows_of(window);
-                let row = if (m.row as usize) < top {
-                    self.scroll_window(window, false);
-                    top
-                } else if m.row as usize >= top + height {
-                    self.scroll_window(window, true);
-                    top + height - 1
-                } else {
-                    m.row as usize
-                };
-                let pos = self.pos_at(window, row - top, m.col as usize);
-                self.set_dot(pos);
-                self.drag = Some(Drag::Text {
-                    window,
-                    anchor,
-                    moved: moved || pos != anchor,
-                });
-            }
-            Some(Drag::ModeLine(i)) => self.move_mode_line(i, m.row as usize),
-            None => {}
+    fn pointer(&self) -> Result<Pointer, CommandError> {
+        self.pointer.ok_or_else(CommandError::bell)
+    }
+
+    /// `move_to_pointer`: the window clicked in becomes current, with the
+    /// cursor where the pointer is.
+    pub(crate) fn move_to_pointer(&mut self) -> CommandResult {
+        let p = self.pointer()?;
+        let (Some(w), Some(pos)) = (p.window, p.pos) else {
+            return Err(CommandError::bell());
+        };
+        self.seal_groups();
+        self.current = w;
+        self.set_dot(pos);
+        Ok(())
+    }
+
+    /// `drag_to_pointer`: the cursor to the pointer, with the text from
+    /// where the drag began highlighted while the button is down. Beyond the
+    /// window's top or bottom, it scrolls a line at a time.
+    /// `mark_dragged_text` sets marks 1 and 2 to it when it's let go.
+    pub(crate) fn drag_to_pointer(&mut self) -> CommandResult {
+        let p = self.pointer()?;
+        let Some(Drag::Text {
+            window,
+            anchor,
+            moved,
+        }) = self.drag
+        else {
+            return Err(CommandError::bell());
+        };
+        if self.current != window || p.window != Some(window) {
+            return Ok(());
         }
+        // On the window's top or bottom row, or beyond, it scrolls that
+        // way at a steady pace, faster the further beyond; the cursor goes
+        // to the nearest row of the window. Not from the screen's last row:
+        // terminals report a pointer below the screen there, and may not
+        // report letting go down there, so it wouldn't stop.
+        let (top, height) = self.rows_of(window);
+        let bottom = top + height.saturating_sub(1);
+        let edge = height >= 3;
+        let last_row = p.row + 1 >= self.height as usize;
+        let scroll = if p.row < top || (edge && p.row == top) {
+            Some((false, top - p.row.min(top)))
+        } else if last_row {
+            None
+        } else if p.row > bottom || (edge && p.row == bottom) {
+            Some((true, p.row - bottom))
+        } else {
+            None
+        };
+        if let Some((down, beyond)) = scroll {
+            let pace = DRAG_SCROLL_MS[beyond.min(2)];
+            if self.drag_scrolled.is_none_or(|t| self.now >= t + pace) {
+                self.scroll_window(window, down, 1);
+                self.drag_scrolled = Some(self.now);
+            }
+        }
+        let row = p.row.clamp(top, bottom) - top;
+        let pos = self.pos_at(window, row, p.col);
+        self.set_dot(pos);
+        let moved = moved || pos != anchor;
+        self.drag = Some(Drag::Text {
+            window,
+            anchor,
+            moved,
+        });
+        Ok(())
+    }
+
+    /// `mark_dragged_text`: on letting go, marks 1 and 2 from where the drag
+    /// began to the cursor, if it moved.
+    pub(crate) fn mark_dragged_text(&mut self) -> CommandResult {
+        self.pointer()?;
+        if let Some(Drag::Text {
+            window,
+            anchor,
+            moved: true,
+        }) = self.drag
+            && self.current == window
+        {
+            let dot = self.dot();
+            let buffer = self.current_buffer();
+            buffer.set_mark(0, anchor);
+            buffer.set_mark(1, dot);
+            self.set_message("Marks 1 and 2 set.");
+        }
+        Ok(())
+    }
+
+    /// `scroll_up_at_pointer` and `scroll_down_at_pointer`: the window under
+    /// the pointer, a few lines.
+    pub(crate) fn scroll_at_pointer(&mut self, down: bool) -> CommandResult {
+        let w = self.pointer()?.window.ok_or_else(CommandError::bell)?;
+        self.scroll_window(w, down, WHEEL_LINES);
+        Ok(())
+    }
+
+    /// `move_mode_line`: a mode line dragged to the pointer's row.
+    pub(crate) fn move_mode_line_to_pointer(&mut self) -> CommandResult {
+        let p = self.pointer()?;
+        let i = p.mode_line.ok_or_else(CommandError::bell)?;
+        if i + 1 < self.window_order.len() {
+            self.move_mode_line(i, p.row);
+        }
+        Ok(())
     }
 
     /// The first screen row of a window's text, and its height.
@@ -249,11 +485,11 @@ impl Editor {
         seg.end
     }
 
-    /// Scrolls a window a few lines, keeping its cursor in it.
-    fn scroll_window(&mut self, w: WindowId, down: bool) {
+    /// Scrolls a window some lines, keeping its cursor in it.
+    fn scroll_window(&mut self, w: WindowId, down: bool, lines: usize) {
         let current = self.current;
         self.current = w;
-        for _ in 0..WHEEL_LINES {
+        for _ in 0..lines {
             let _ = if down {
                 crate::commands::scroll_one_line_up_command(self)
             } else {

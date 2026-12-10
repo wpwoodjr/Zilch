@@ -161,13 +161,16 @@ A buffer holds a file, or other text.
 
 ## The mouse
 
+%mode control insert overstrike
+
 | | |
 |---|---|
-| Click | Moves the cursor there, in that window. |
-| Drag across text | Sets marks 1 and 2 (the region). |
-| Drag a mode line | Moves the boundary between two windows. |
-| Wheel | Scrolls the window under the pointer. |
-| Double-click | In the buffer list, help or a preview, the same as `Return`. |
+| {{move_to_pointer <Click>}} | |
+| {{drag_to_pointer <Drag>}} | |
+| {{mark_dragged_text <Release>}} | |
+| {{move_mode_line <ModeLineDrag>}} | |
+| {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
+| {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
 
 `zilch --no-mouse` leaves the mouse to the terminal. With the mouse, Shift and drag selects text the terminal's way.
 

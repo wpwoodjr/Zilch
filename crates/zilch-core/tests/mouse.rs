@@ -3,7 +3,7 @@
 mod harness;
 
 use harness::{Harness, numbered_lines};
-use zilch_core::MouseKind::{Drag, Press, Release, ScrollDown, ScrollUp};
+use zilch_core::MouseKind::{Drag, Move, Press, Release, ScrollDown, ScrollUp};
 use zilch_core::Style;
 
 #[test]
@@ -69,6 +69,8 @@ fn dragging_sets_marks_1_and_2() {
         .collect();
     assert_eq!(selected, "tw");
     h.mouse(Drag, 1, 2);
+    // Set, and said, once: when it's let go.
+    assert_ne!(h.message(), "Marks 1 and 2 set.");
     h.mouse(Release, 1, 2);
     assert_eq!(h.message(), "Marks 1 and 2 set.");
     assert!(
@@ -144,7 +146,7 @@ fn dragging_a_mode_line_resizes_windows() {
 }
 
 #[test]
-fn a_double_click_leaves_the_buffer_list() {
+fn a_double_click_does_nothing_in_the_buffer_list_for_now() {
     let mut h = Harness::empty(80, 12);
     h.files.insert("a.txt".into(), b"apple\n".to_vec());
     h.files.insert("b.txt".into(), b"banana\n".to_vec());
@@ -154,9 +156,10 @@ fn a_double_click_leaves_the_buffer_list() {
     let row = h.rows().iter().position(|r| r.contains("b.txt")).unwrap() as u16;
     h.click(row, 3);
     h.click(row, 3);
-    // Return, as in the original: back to the windows as they were (it
-    // doesn't pick the buffer clicked on).
-    assert!(!h.screen().contains("Buffer list"));
+    // It was Return there, before the mouse's events were bindings; what
+    // it does in the buffer list is to be decided.
+    assert!(h.screen().contains("Buffer list"));
+    h.keys("^M");
     assert!(h.text().starts_with("banana"), "{}", h.text());
 }
 
@@ -220,4 +223,175 @@ fn each_buffer_keeps_its_mode() {
     h.click(0, 1);
     h.keys("j`");
     assert_eq!(h.text(), "xjaaa\n");
+}
+
+/// New: the mouse's events are keys a bindings file binds, with the area,
+/// the button, the number of clicks and modifiers in the name.
+#[test]
+fn mouse_events_are_keys() {
+    use zilch_core::{Button, Mods, Mouse};
+    let source = "\
+%mode control
+| {{move_to_pointer <Click>}} | |
+| {{set_mark1 <DoubleClick>}} | |
+| {{set_mark2 <TripleClick>}} | |
+| {{redraw <S-Click> <RightClick> <MiddleClick> <ModeLineClick> <MessageLineClick>}} | |
+| {{enter_insert_mode i}} | |
+%mode insert
+| {{in_self_insert a-z}} | |
+| {{mode_0 ^[}} | |
+%mode prompt
+| {{exit_prompt_mode ^M}} | |
+";
+    let mut h = Harness::new(40, 10, "one two\n");
+    h.editor.load_markdown_bindings("mine", source);
+    assert!(
+        h.editor.binding_warnings().is_empty(),
+        "{:?}",
+        h.editor.binding_warnings()
+    );
+    let press = |button, mods: u8, row, col| Mouse {
+        kind: Press,
+        button,
+        mods: Mods(mods),
+        row,
+        col,
+    };
+    // One, two and three presses in the same place.
+    h.mouse(Press, 0, 4);
+    assert_eq!(h.cursor(), (4, 0));
+    h.mouse(Press, 0, 4);
+    assert_eq!(h.message(), "Mark 1 set.");
+    h.mouse(Press, 0, 4);
+    assert_eq!(h.message(), "Mark 2 set.");
+    // Other buttons, modifiers and places.
+    for m in [
+        press(Button::Left, Mods::SHIFT, 0, 1),
+        press(Button::Right, 0, 0, 2),
+        press(Button::Middle, 0, 0, 3),
+        press(Button::Left, 0, 8, 0),
+        press(Button::Left, 0, 9, 0),
+    ] {
+        let before = h.redraws;
+        h.mouse_event(m);
+        assert_eq!(h.redraws, before + 1, "{m:?}");
+    }
+    assert_eq!(h.cursor(), (4, 0));
+    // Insert mode binds no mouse events: a click does nothing there.
+    h.keys("i");
+    h.mouse(Press, 0, 0);
+    h.keys("x^[");
+    assert_eq!(h.text(), "one xtwo\n");
+    assert!(!h.message().contains("isn't bound"), "{}", h.message());
+}
+
+/// The mouse's commands use where the event happened, so they're only for
+/// its events (and the paste commands for `<Paste>`).
+#[test]
+fn mouse_commands_need_mouse_events() {
+    let mut h = Harness::new(40, 10, "");
+    h.editor.load_markdown_bindings(
+        "mine",
+        "%mode control\n| {{move_to_pointer m <Click>}} | |\n| {{paste ^V}} | |\n\
+         %mode prompt\n| {{exit_prompt_mode ^M}} | |\n",
+    );
+    assert_eq!(
+        h.editor.binding_warnings().join("\n"),
+        "mine:2: move_to_pointer is only for the mouse's events (`<Click>`), not `m`\n\
+         mine:3: paste is only for a paste (`<Paste>`), not `^V`"
+    );
+}
+
+/// Dragging past the window scrolls it only through `drag_to_pointer`, at
+/// a steady pace while the button is held (`<Drag>` comes again on a timer),
+/// faster the further beyond; back inside, it stops. With `<Drag>` unbound,
+/// nothing scrolls.
+#[test]
+fn dragging_past_the_window_scrolls_only_if_bound() {
+    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
+    let mut h = Harness::new(40, 12, &numbered_lines(40));
+    let top = |h: &Harness| h.rows()[0].trim_end().to_string();
+    // Two windows: rows 0-4 and 6-9, mode lines 5 and 10; 11 is the
+    // message line.
+    h.keys("wh");
+    let first = top(&h);
+    assert!(h.rows()[5].contains("test.txt"), "{:?}", h.rows());
+    // In the top window, two rows beyond its bottom (in the other window).
+    h.mouse(Press, 2, 0);
+    h.mouse(Drag, 6, 0);
+    let scrolled = top;
+    let one = scrolled(&h);
+    assert_ne!(one, first);
+    // Held still: again after the repeat, at most every 33 ms.
+    h.tick(20);
+    assert_eq!(scrolled(&h), one);
+    h.tick(60);
+    let two = scrolled(&h);
+    assert_ne!(two, one);
+    // Moving up, but still below the window: still down, more slowly.
+    h.mouse(Drag, 5, 0);
+    h.tick(100);
+    assert_eq!(scrolled(&h), two);
+    h.tick(160);
+    let three = scrolled(&h);
+    assert_ne!(three, two);
+    // Back inside: it stops.
+    h.mouse(Drag, 2, 0);
+    h.tick(400);
+    h.tick(800);
+    assert_eq!(scrolled(&h), three);
+    // On the window's top row it scrolls up: nothing is above the top
+    // window.
+    h.mouse(Drag, 0, 0);
+    assert_eq!(scrolled(&h), two);
+    h.tick(900);
+    assert_eq!(scrolled(&h), one);
+    h.mouse(Release, 0, 0);
+    assert_eq!(h.editor.next_wakeup(), None);
+    let mine = og.replace("| {{drag_to_pointer <Drag>}} | |\n", "");
+    let mut h = Harness::new(40, 10, &numbered_lines(30));
+    h.editor.load_markdown_bindings("mine", &mine);
+    let before = h.rows()[0].clone();
+    h.mouse(Press, 3, 0);
+    h.mouse(Drag, 9, 0);
+    h.mouse(Drag, 9, 0);
+    assert_eq!(h.rows()[0], before);
+}
+
+/// A terminal may not report letting go beyond its edge; the next move with
+/// no button held ends the drag where it last was.
+#[test]
+fn a_move_after_a_lost_release_ends_the_drag() {
+    let mut h = Harness::new(40, 10, &numbered_lines(30));
+    h.mouse(Press, 3, 0);
+    h.mouse(Drag, 7, 2);
+    h.mouse(Drag, 9, 2);
+    // Let go off the screen: nothing comes. The pointer comes back in.
+    h.mouse(Move, 2, 5);
+    assert_eq!(h.message(), "Marks 1 and 2 set.");
+    assert_eq!(h.editor.next_wakeup(), None);
+    let top = h.rows()[0].clone();
+    h.tick(1000);
+    assert_eq!(h.rows()[0], top, "no more scrolling");
+    // Moving with nothing held does nothing.
+    h.mouse(Move, 4, 1);
+    assert_eq!(h.rows()[0], top);
+}
+
+/// Not from the screen's last row, where terminals report a pointer below
+/// the screen and may not report letting go: the bottom window scrolls from
+/// its own last row and its mode line.
+#[test]
+fn dragging_onto_the_screens_last_row_doesnt_scroll() {
+    let mut h = Harness::new(40, 10, &numbered_lines(30));
+    let before = h.rows()[0].clone();
+    // Rows 0-7 are the window, 8 its mode line, 9 the message line.
+    h.mouse(Press, 3, 0);
+    h.mouse(Drag, 9, 0);
+    h.tick(1000);
+    assert_eq!(h.rows()[0], before);
+    assert_eq!(h.cursor().1, 7, "on the window's bottom row");
+    h.mouse(Drag, 8, 0);
+    assert_ne!(h.rows()[0], before, "the mode line scrolls");
+    h.mouse(Release, 8, 0);
 }

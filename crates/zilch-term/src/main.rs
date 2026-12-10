@@ -20,7 +20,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use zilch_core::{
-    Editor, Frame, IoError, IoErrorKind, Kind, Mouse, MouseKind, Request, Response, Row, Style,
+    Button, Editor, Frame, IoError, IoErrorKind, Kind, Mouse, MouseKind, Request, Response, Row,
+    Style,
 };
 
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
@@ -398,6 +399,14 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
         };
         editor.handle_tick(now());
         handle_event(editor, &mut screen, event);
+        // Everything already waiting goes in before the next draw, so a
+        // burst (a drag, fast typing) can't fall behind the screen: a drag
+        // past a window's edge stops when the button is let go.
+        while !editor.is_exiting() && event::poll(Duration::ZERO)? {
+            let e = event::read()?;
+            editor.handle_tick(now());
+            handle_event(editor, &mut screen, e);
+        }
         // Long repeats and macros run in slices; between them, keys are
         // read so the interrupt key (^C) can stop them.
         while editor.is_busy() {
@@ -453,16 +462,24 @@ fn handle_event(editor: &mut Editor, screen: &mut Screen, event: Event) {
         }
         Event::Paste(text) => editor.handle_paste(&text),
         Event::Mouse(m) => {
-            let kind = match m.kind {
-                MouseEventKind::Down(MouseButton::Left) => MouseKind::Press,
-                MouseEventKind::Drag(MouseButton::Left) => MouseKind::Drag,
-                MouseEventKind::Up(MouseButton::Left) => MouseKind::Release,
-                MouseEventKind::ScrollUp => MouseKind::ScrollUp,
-                MouseEventKind::ScrollDown => MouseKind::ScrollDown,
+            let button = |b| match b {
+                MouseButton::Left => Button::Left,
+                MouseButton::Middle => Button::Middle,
+                MouseButton::Right => Button::Right,
+            };
+            let (kind, button) = match m.kind {
+                MouseEventKind::Down(b) => (MouseKind::Press, button(b)),
+                MouseEventKind::Drag(MouseButton::Left) => (MouseKind::Drag, Button::Left),
+                MouseEventKind::Up(MouseButton::Left) => (MouseKind::Release, Button::Left),
+                MouseEventKind::Moved => (MouseKind::Move, Button::Left),
+                MouseEventKind::ScrollUp => (MouseKind::ScrollUp, Button::Left),
+                MouseEventKind::ScrollDown => (MouseKind::ScrollDown, Button::Left),
                 _ => return,
             };
             editor.handle_mouse(Mouse {
                 kind,
+                button,
+                mods: input::mods(m.modifiers),
                 row: m.row,
                 col: m.column,
             });

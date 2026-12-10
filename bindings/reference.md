@@ -177,6 +177,19 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `write_macros` | Write all the macros to a file (an empty answer for `~/.config/zilch/macros.json`, read at start-up). |
 | `read_macros` | Get the macros from a file. |
 
+## The mouse
+
+The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `<TripleClick>`, `<MiddleClick>`, `<RightClick>`, `<Drag>`, `<Release>`, `<WheelUp>` and `<WheelDown>` on text; the same after `ModeLine` or `MessageLine` on those (`<ModeLineDrag>`); with Shift, Ctrl or Alt if held (`<S-Click>`). These commands use where the event happened, so they're only for mouse events.
+
+| Command | Description |
+|---|---|
+| `move_to_pointer` | Make the window clicked in current, with the cursor where the pointer is. |
+| `drag_to_pointer` | Move the cursor to the pointer, highlighting the text from where the drag began while the button is down; beyond the window's top or bottom, scroll it a line at a time. |
+| `mark_dragged_text` | Set marks 1 and 2 to the text dragged across, if any (for `<Release>`). |
+| `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. |
+| `scroll_up_at_pointer` | Scroll the window under the pointer back a few lines. |
+| `scroll_down_at_pointer` | Scroll the window under the pointer on a few lines. |
+
 ## Other
 
 | Command | Description |

@@ -117,7 +117,13 @@ impl Harness {
     /// A mouse event at a screen row and column.
     pub fn mouse(&mut self, kind: zilch_core::MouseKind, row: u16, col: u16) {
         self.editor
-            .handle_mouse(zilch_core::Mouse { kind, row, col });
+            .handle_mouse(zilch_core::Mouse::left(kind, row, col));
+        self.service();
+    }
+
+    /// Any mouse event: another button, or with modifiers.
+    pub fn mouse_event(&mut self, m: zilch_core::Mouse) {
+        self.editor.handle_mouse(m);
         self.service();
     }
 

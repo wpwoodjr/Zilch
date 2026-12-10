@@ -69,6 +69,11 @@ pub fn convert(ev: KeyEvent) -> Vec<Key> {
 
 /// A named key with the modifiers held.
 fn modified(m: KeyModifiers, named: Named) -> Vec<Key> {
+    Key::with(mods(m), Base::Named(named)).into_iter().collect()
+}
+
+/// Ctrl, Alt and Shift, for keys and the mouse.
+pub fn mods(m: KeyModifiers) -> Mods {
     let mut bits = 0;
     for (modifier, bit) in [
         (KeyModifiers::CONTROL, Mods::CTRL),
@@ -79,9 +84,7 @@ fn modified(m: KeyModifiers, named: Named) -> Vec<Key> {
             bits |= bit;
         }
     }
-    Key::with(Mods(bits), Base::Named(named))
-        .into_iter()
-        .collect()
+    Mods(bits)
 }
 
 #[cfg(test)]

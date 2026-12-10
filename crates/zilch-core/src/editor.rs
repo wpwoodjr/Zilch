@@ -136,7 +136,7 @@ pub struct Editor {
     pub(crate) mode: Mode,
     pub(crate) input: VecDeque<Input>,
     /// Keys typed so far of a multi-key command.
-    prefix: Vec<Key>,
+    pub(crate) prefix: Vec<Key>,
     /// Repeat count being typed.
     count: Option<usize>,
     /// Whether the first key of `prefix` was typed.
@@ -178,6 +178,19 @@ pub struct Editor {
     /// Lines' rows, worked out once per change (rows.rs).
     pub(crate) row_cache: std::cell::RefCell<crate::rows::RowCache>,
     pub(crate) last_press: Option<(u64, u16, u16)>,
+    /// Presses in a row in the same place (a double-click is 2).
+    pub(crate) clicks: u8,
+    /// The cell of the last press or drag, while the button is down.
+    pub(crate) drag_cell: Option<(u16, u16)>,
+    /// The modifiers held at the press.
+    pub(crate) drag_mods: crate::keys::Mods,
+    /// While the button is held after a drag across text: when `<Drag>`
+    /// comes again with the pointer where it is.
+    pub(crate) drag_repeat: Option<u64>,
+    /// When dragging last scrolled the window, for its pace.
+    pub(crate) drag_scrolled: Option<u64>,
+    /// Where the last mouse event happened, for the command bound to it.
+    pub(crate) pointer: Option<crate::mouse::Pointer>,
     /// The shell command running (`xdcl`).
     pub(crate) command: Option<crate::shell::Running>,
     /// The calculator's registers (`xc`).
@@ -261,6 +274,12 @@ impl Editor {
             line_numbers: true,
             row_cache: Default::default(),
             last_press: None,
+            clicks: 0,
+            drag_cell: None,
+            drag_mods: crate::keys::Mods(0),
+            drag_repeat: None,
+            drag_scrolled: None,
+            pointer: None,
             languages: Vec::new(),
             mapping_warnings: Vec::new(),
             held: Vec::new(),
@@ -384,7 +403,11 @@ impl Editor {
     /// Runs what an event key (`<LeaveWindow>`) is bound to in the current
     /// mode; unbound, nothing.
     fn fire(&mut self, named: Named) {
-        let key = Key::Named(named);
+        self.fire_key(Key::Named(named));
+    }
+
+    /// Runs what an event key is bound to in the current mode, if anything.
+    pub(crate) fn fire_key(&mut self, key: Key) {
         let Lookup::Found(action) = self.bindings.lookup(self.mode, &[key]) else {
             return;
         };
@@ -495,12 +518,16 @@ impl Editor {
     pub fn handle_tick(&mut self, now_ms: u64) {
         self.now = now_ms;
         self.checkpoint_due();
+        self.repeat_drag();
     }
 
     /// When to call [`Editor::handle_tick`] next, in milliseconds on the
     /// front end's clock.
     pub fn next_wakeup(&self) -> Option<u64> {
-        self.checkpoint_wakeup()
+        match (self.checkpoint_wakeup(), self.drag_repeat) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {

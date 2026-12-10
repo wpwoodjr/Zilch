@@ -14,7 +14,7 @@
 
 use crate::bindings::{Action, Bindings, KnownFn, Lookup, Mode, NUM_MACROS, parse_notation};
 use crate::help::{drop_empty, keys_text};
-use crate::keys::Key;
+use crate::keys::{Base, Key, Named};
 use std::ops::Range;
 use std::sync::OnceLock;
 
@@ -256,6 +256,39 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
             rows.push(row);
         }
     }
+    // Commands that use an event's data are for that event's keys.
+    for (r, _, _, action, seqs) in &bound {
+        let Action::Command(name) = action else {
+            continue;
+        };
+        let Some(needs) = needs_event(name) else {
+            continue;
+        };
+        for (seq, _) in seqs {
+            let named = match seq.as_slice() {
+                [Key::Named(n)] | [Key::Mod(_, Base::Named(n))] => Some(*n),
+                _ => None,
+            };
+            let fits = matches!(
+                (needs, named),
+                (Needs::Paste, Some(Named::Paste)) | (Needs::Mouse, Some(Named::Mouse(..)))
+            );
+            if !fits {
+                let what = match needs {
+                    Needs::Paste => "a paste (`<Paste>`)",
+                    Needs::Mouse => "the mouse's events (`<Click>`)",
+                };
+                let msg = format!(
+                    "{file}:{}: {name} is only for {what}, not {}",
+                    rows[*r].line + 1,
+                    keys_text(std::slice::from_ref(seq))
+                );
+                if !errors.contains(&msg) {
+                    errors.push(msg);
+                }
+            }
+        }
+    }
     // A key bound twice: the later binding wins, and the earlier row loses
     // that key. A key that begins a longer binding is never reached. Both
     // are errors, except for a key from a range: "every key types itself,
@@ -339,6 +372,26 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
         errors,
     };
     (b, f)
+}
+
+#[derive(Clone, Copy)]
+enum Needs {
+    Paste,
+    Mouse,
+}
+
+/// Which event a command needs, for the data it uses.
+fn needs_event(name: &str) -> Option<Needs> {
+    match name {
+        "paste" | "paste_over" | "pr_paste" => Some(Needs::Paste),
+        "move_to_pointer"
+        | "drag_to_pointer"
+        | "mark_dragged_text"
+        | "move_mode_line"
+        | "scroll_up_at_pointer"
+        | "scroll_down_at_pointer" => Some(Needs::Mouse),
+        _ => None,
+    }
 }
 
 /// The placeholders in a line: their byte ranges and what's inside.

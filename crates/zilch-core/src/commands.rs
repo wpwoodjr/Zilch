@@ -198,6 +198,13 @@ commands! {
     "overstrike_tab", Repeat, overstrike_tab;
     "delete_previous_character", Repeat, delete_previous_character;
     "exit_overstrike_mode", Ignore, |e| leave_mode(e, Mode::Overstrike);
+    // New: the mouse's events (mouse.rs).
+    "move_to_pointer", Ignore, |e| e.move_to_pointer();
+    "drag_to_pointer", Ignore, |e| e.drag_to_pointer();
+    "mark_dragged_text", Ignore, |e| e.mark_dragged_text();
+    "move_mode_line", Ignore, |e| e.move_mode_line_to_pointer();
+    "scroll_up_at_pointer", Ignore, |e| e.scroll_at_pointer(false);
+    "scroll_down_at_pointer", Ignore, |e| e.scroll_at_pointer(true);
     // New: map 5.
     "enter_readonly_mode", Ignore, |e| e.enter_readonly();
     "exit_readonly_mode", Ignore, |e| e.exit_readonly();

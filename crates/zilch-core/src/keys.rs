@@ -67,7 +67,53 @@ pub enum Named {
     /// another buffer. Unbound, they do nothing.
     LeaveWindow,
     EnterWindow,
+    /// Not keys: the mouse (`<Click>`, `<ModeLineDrag>`), with where it
+    /// happened kept for the command bound to it.
+    Mouse(Area, Gesture),
 }
+
+/// Where on the screen a mouse event happened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Area {
+    Text,
+    ModeLine,
+    MessageLine,
+}
+
+/// What the mouse did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    Click,
+    DoubleClick,
+    TripleClick,
+    MiddleClick,
+    RightClick,
+    /// Moving with the left button held, after a press: once for each
+    /// screen cell the pointer reaches.
+    Drag,
+    /// The left button let go, after a press.
+    Release,
+    WheelUp,
+    WheelDown,
+}
+
+const AREAS: [(Area, &str); 3] = [
+    (Area::ModeLine, "ModeLine"),
+    (Area::MessageLine, "MessageLine"),
+    (Area::Text, ""),
+];
+
+const GESTURES: [Gesture; 9] = [
+    Gesture::Click,
+    Gesture::DoubleClick,
+    Gesture::TripleClick,
+    Gesture::MiddleClick,
+    Gesture::RightClick,
+    Gesture::Drag,
+    Gesture::Release,
+    Gesture::WheelUp,
+    Gesture::WheelDown,
+];
 
 impl Named {
     /// The name inside `<...>`.
@@ -75,11 +121,35 @@ impl Named {
         match self {
             Named::F(n) => format!("F{n}"),
             Named::NonAscii => "NonASCII".into(),
+            Named::Mouse(area, gesture) => {
+                let prefix = AREAS
+                    .iter()
+                    .find(|(a, _)| *a == area)
+                    .map_or("", |(_, p)| p);
+                format!("{prefix}{gesture:?}")
+            }
             n => format!("{n:?}"),
         }
     }
 
-    /// Not a key on the keyboard: no modifiers are held with it.
+    /// A mouse event's name: `Click`, `ModeLineDrag`.
+    fn mouse(lower: &str) -> Option<Named> {
+        for (area, prefix) in AREAS {
+            let Some(rest) = lower.strip_prefix(&prefix.to_ascii_lowercase()) else {
+                continue;
+            };
+            if let Some(&g) = GESTURES
+                .iter()
+                .find(|g| format!("{g:?}").eq_ignore_ascii_case(rest))
+            {
+                return Some(Named::Mouse(area, g));
+            }
+        }
+        None
+    }
+
+    /// Not a key on the keyboard, and no modifiers are held with it (the
+    /// mouse's events can have them: `<S-Click>`).
     pub fn is_event(self) -> bool {
         matches!(
             self,
@@ -195,7 +265,7 @@ impl Key {
                 if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
                     return (1..=24).contains(&n).then_some(Key::Named(Named::F(n)));
                 }
-                return None;
+                return Named::mouse(&lower).map(Key::Named);
             }
         };
         Some(Key::Named(named))
@@ -269,6 +339,7 @@ mod tests {
         assert_eq!(Key::from_name("S-Paste"), None);
         assert_eq!(Key::from_name("nope"), None);
         // Written back as read.
+        assert_eq!(Key::from_name("ModeLine"), None);
         for name in [
             "<C-S-z>",
             "<S-Up>",
@@ -276,6 +347,11 @@ mod tests {
             "<A-x>",
             "<A-^M>",
             "<PageDown>",
+            "<Click>",
+            "<S-Click>",
+            "<MessageLineClick>",
+            "<C-WheelUp>",
+            "<ModeLineDrag>",
         ] {
             let k = Key::from_name(&name[1..name.len() - 1]).expect(name);
             assert_eq!(k.to_string(), name);
