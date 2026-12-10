@@ -393,7 +393,10 @@ fn needs_event(name: &str) -> Option<Needs> {
         | "mark_dragged_text"
         | "move_mode_line"
         | "scroll_up_at_pointer"
-        | "scroll_down_at_pointer" => Some(Needs::Mouse),
+        | "scroll_down_at_pointer"
+        | "select_to_pointer"
+        | "select_word"
+        | "select_line" => Some(Needs::Mouse),
         _ => None,
     }
 }

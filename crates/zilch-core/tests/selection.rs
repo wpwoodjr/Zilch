@@ -149,3 +149,96 @@ fn home_and_the_ctrl_keys() {
     h.keys("`<Down><End><S-Home>");
     assert_eq!(selected(&h), "two three");
 }
+
+/// In `default`, dragging selects; the selection stays when the button is
+/// let go, and Shift with a movement key extends it.
+#[test]
+fn dragging_selects() {
+    use zilch_core::MouseKind::{Drag, Press, Release};
+    let mut h = with_default("one two three\nfour five\n");
+    h.mouse(Press, 0, 4);
+    h.mouse(Drag, 0, 6);
+    assert_eq!(selected(&h), "tw");
+    h.mouse(Drag, 1, 2);
+    h.mouse(Release, 1, 2);
+    assert_eq!(selected(&h), "two three|fo");
+    assert_eq!(h.message(), "");
+    h.keys("<S-Right>");
+    assert_eq!(selected(&h), "two three|fou");
+    // Backwards, then a click ends it.
+    h.mouse(Press, 1, 4);
+    h.mouse(Drag, 0, 8);
+    h.mouse(Release, 0, 8);
+    assert_eq!(selected(&h), "three|four");
+    h.click(1, 0);
+    assert_eq!(selected(&h), "");
+    // The wheel leaves it.
+    h.mouse(Press, 0, 0);
+    h.mouse(Drag, 0, 3);
+    h.mouse(Release, 0, 3);
+    h.mouse(zilch_core::MouseKind::ScrollDown, 0, 0);
+    h.mouse(zilch_core::MouseKind::ScrollUp, 0, 0);
+    assert_eq!(selected(&h), "one");
+}
+
+/// Shift+click extends the selection, or makes one from the cursor.
+#[test]
+fn shift_click_selects_to_the_pointer() {
+    use zilch_core::{Button, Mods, Mouse, MouseKind};
+    let mut h = with_default("one two three\nfour five\n");
+    let shift_click = |h: &mut Harness, row, col| {
+        for kind in [MouseKind::Press, MouseKind::Release] {
+            h.mouse_event(Mouse {
+                kind,
+                button: Button::Left,
+                mods: Mods(Mods::SHIFT),
+                row,
+                col,
+            });
+        }
+    };
+    h.keys("llll");
+    shift_click(&mut h, 0, 7);
+    assert_eq!(selected(&h), "two");
+    shift_click(&mut h, 1, 4);
+    assert_eq!(selected(&h), "two three|four");
+}
+
+/// A double-click selects a word, a triple-click the line.
+#[test]
+fn double_and_triple_clicks_select_a_word_and_a_line() {
+    let mut h = with_default("let foo_bar = 12;\nnext\n");
+    h.click(0, 6);
+    h.click(0, 6);
+    // Words as moving by words sees them, `_` a letter.
+    assert_eq!(selected(&h), "foo_bar");
+    h.click(0, 6);
+    assert_eq!(selected(&h), "let foo_bar = 12;");
+    assert_eq!(h.cursor(), (0, 1), "the line break too");
+    // Punctuation is a character; a run of spaces, the run.
+    h.tick(1000);
+    h.click(0, 16);
+    h.click(0, 16);
+    assert_eq!(selected(&h), ";");
+    h.tick(2000);
+    h.click(0, 14);
+    h.click(0, 14);
+    assert_eq!(selected(&h), "12");
+    // Past the line's end, the word before it.
+    h.tick(3000);
+    h.click(1, 20);
+    h.click(1, 20);
+    assert_eq!(selected(&h), "next");
+}
+
+/// New: `_` is a letter in words (plan section 8), for moving by words too.
+#[test]
+fn an_identifier_is_one_word() {
+    let mut h = Harness::new(40, 10, "foo_bar _x y\n");
+    h.keys("p");
+    assert_eq!(h.cursor(), (7, 0));
+    h.keys("p");
+    assert_eq!(h.cursor(), (10, 0));
+    h.keys("o");
+    assert_eq!(h.cursor(), (8, 0));
+}

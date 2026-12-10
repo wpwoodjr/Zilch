@@ -194,6 +194,9 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | Command | Description |
 |---|---|
 | `move_to_pointer` | Make the window clicked in current, with the cursor where the pointer is. |
+| `select_to_pointer` | Extend the selection to the pointer, starting one at the cursor if there's none (for `<Drag>` after a click, and `<S-Click>`); beyond the window's top or bottom, scroll it a line at a time. |
+| `select_word` | Select the word at the pointer, as moving by words sees words; or a run of spaces, or one other character. |
+| `select_line` | Select the line at the pointer, with its line break. |
 | `drag_to_pointer` | Move the cursor to the pointer, highlighting the text from where the drag began while the button is down; beyond the window's top or bottom, scroll it a line at a time. |
 | `mark_dragged_text` | Set marks 1 and 2 to the text dragged across, if any (for `<Release>`). |
 | `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. |

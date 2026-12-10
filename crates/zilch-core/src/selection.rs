@@ -55,7 +55,87 @@ const KEEPS_SELECTION: &[&str] = &[
     "write_macros",
     "enter_calc_mode",
     "exit_prompt_mode",
+    "select_to_pointer",
+    "select_word",
+    "select_line",
 ];
+
+/// The word at `pos` for a double-click, as word movement defines words
+/// (word.rs); else a run of spaces and tabs, or the one character. Past a
+/// line's end, the word before it, if any.
+pub(crate) fn word_at(t: &crate::text::Text, pos: usize) -> (usize, usize) {
+    use crate::word::{continues, primary_class};
+    let in_word = |c: Option<char>| c.is_some_and(|c| (1..=3).any(|k| continues(c, k)));
+    let blank = |c: Option<char>| matches!(c, Some(' ' | '\t'));
+    let mut pos = pos;
+    let at = t.char_at(pos);
+    if matches!(at, None | Some('\n')) {
+        if pos > 0 && in_word(t.char_at(pos - 1)) {
+            pos -= 1;
+        } else {
+            return (pos, pos);
+        }
+    } else if blank(at) {
+        let (mut start, mut end) = (pos, pos);
+        while start > 0 && blank(t.char_at(start - 1)) {
+            start -= 1;
+        }
+        while blank(t.char_at(end)) {
+            end += 1;
+        }
+        return (start, end);
+    } else if !in_word(at) {
+        return grapheme_at(t, pos);
+    }
+    // Back to where the run of word characters begins, then forward a word
+    // at a time, as `next_word` goes, to the one holding `pos`.
+    let mut q = pos;
+    while q > 0 && in_word(t.char_at(q - 1)) {
+        q -= 1;
+    }
+    loop {
+        let Some(c) = t.char_at(q) else {
+            return grapheme_at(t, pos);
+        };
+        let class = primary_class(c);
+        if class == 0 {
+            // Continues a word but doesn't start one (a `.` on its own).
+            if q == pos {
+                return grapheme_at(t, pos);
+            }
+            q += 1;
+            continue;
+        }
+        let start = q;
+        while t.char_at(q).is_some_and(|c| continues(c, class)) {
+            q += 1;
+        }
+        if pos < q {
+            return (start, q);
+        }
+    }
+}
+
+/// The character as it's seen at `pos`: an emoji with a skin tone, a flag
+/// or a family is several `char`s.
+fn grapheme_at(t: &crate::text::Text, pos: usize) -> (usize, usize) {
+    use unicode_segmentation::UnicodeSegmentation;
+    // A cluster is far shorter than this either side.
+    const AROUND: usize = 64;
+    let line = t.line_of(pos);
+    let (bol, eol) = (t.line_start(line), t.eol(pos));
+    let from = pos.saturating_sub(AROUND).max(bol);
+    let s = t.slice_string(from..(pos + AROUND).min(eol));
+    let mut p = from;
+    for g in s.graphemes(true) {
+        let n = g.chars().count();
+        if pos < p + n {
+            return (p, p + n);
+        }
+        p += n;
+    }
+    (pos, pos + 1)
+}
 
 /// Whether a command leaves the selection as it is.
 pub(crate) fn keeps_selection(name: &str) -> bool {
@@ -123,9 +203,48 @@ impl Editor {
         }
     }
 
+    /// Selects from `start` to `end`, the cursor at the end.
+    pub(crate) fn select_range(&mut self, start: usize, end: usize) {
+        let w = self.current;
+        self.end_selection(w);
+        let b = self.windows[w].buffer;
+        let buffer = &mut self.buffers[b];
+        let ends = (buffer.new_position(start), buffer.new_position(end));
+        self.windows[w].selection = Some(ends);
+        self.set_dot(end);
+    }
+
     /// `end_selection`.
     pub(crate) fn end_selection_command(&mut self) -> CommandResult {
         self.end_selection(self.current);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::word_at;
+    use crate::text::Text;
+
+    /// The word at a character position (not a byte's).
+    fn word(s: &str, pos: usize) -> String {
+        let (a, b) = word_at(&Text::new(s), pos);
+        s.chars().skip(a).take(b - a).collect()
+    }
+
+    #[test]
+    fn words_as_moving_by_words_sees_them() {
+        let s = "foo123 3.5x f(a) é_b";
+        assert_eq!(word(s, 4), "foo123", "letters, then letters and digits");
+        assert_eq!(word(s, 8), "3.5x", "a number takes `.` and letters");
+        assert_eq!(word(s, 15), ")", "`)` is a class of its own");
+        assert_eq!(word(s, 13), "(");
+        assert_eq!(word(s, 6), " ");
+        assert_eq!(word(s, 17), "é_b", "`_` is a letter");
+        // An emoji is one character as seen, whichever `char` is clicked.
+        let s = "a 👍🏽 🇳🇿 b";
+        assert_eq!(word(s, 2), "👍🏽");
+        assert_eq!(word(s, 3), "👍🏽");
+        assert_eq!(word(s, 6), "🇳🇿");
     }
 }

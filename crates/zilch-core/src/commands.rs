@@ -248,6 +248,9 @@ commands! {
     "scroll_down_at_pointer", Ignore, |e| e.scroll_at_pointer(true);
     // New: selection (selection.rs).
     "end_selection", Ignore, Editor::end_selection_command;
+    "select_to_pointer", Ignore, |e| e.select_to_pointer();
+    "select_word", Ignore, |e| e.select_at_pointer(false);
+    "select_line", Ignore, |e| e.select_at_pointer(true);
     // New: map 5.
     "enter_readonly_mode", Ignore, |e| e.enter_readonly();
     "exit_readonly_mode", Ignore, |e| e.exit_readonly();

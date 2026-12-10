@@ -204,13 +204,14 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | | |
 |---|---|
 | {{move_to_pointer <Click>}} | |
-| {{drag_to_pointer <Drag>}} | |
-| {{mark_dragged_text <Release>}} | |
+| {{select_to_pointer <Drag> <S-Click> <S-Drag>}} | |
+| {{select_word <DoubleClick>}} | |
+| {{select_line <TripleClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
 
-`zilch --no-mouse` leaves the mouse to the terminal. With the mouse, Shift and drag selects text the terminal's way.
+`zilch --no-mouse` leaves the mouse to the terminal. Most terminals keep Shift with the mouse for selecting text their own way, so Shift+click may not reach Zilch.
 
 ## Miscellaneous
 

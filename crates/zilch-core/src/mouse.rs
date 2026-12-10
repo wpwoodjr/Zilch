@@ -72,6 +72,8 @@ pub(crate) struct Pointer {
     pub mode_line: Option<usize>,
     pub row: usize,
     pub col: usize,
+    /// Whether it's a drag, which may be beyond the window.
+    pub dragging: bool,
 }
 
 /// What a drag is moving.
@@ -258,6 +260,7 @@ impl Editor {
         if let Some((area, gesture)) = event
             && let Some(key) = Key::with(m.mods, Base::Named(Named::Mouse(area, gesture)))
         {
+            pointer.dragging = gesture == Gesture::Drag;
             self.pointer = Some(pointer);
             self.fire_key(key);
             self.pointer = None;
@@ -340,11 +343,24 @@ impl Editor {
         if self.current != window || p.window != Some(window) {
             return Ok(());
         }
-        // On the window's top or bottom row, or beyond, it scrolls that
-        // way at a steady pace, faster the further beyond; the cursor goes
-        // to the nearest row of the window. Not from the screen's last row:
-        // terminals report a pointer below the screen there, and may not
-        // report letting go down there, so it wouldn't stop.
+        let pos = self.drag_pos(&p, window);
+        self.set_dot(pos);
+        let moved = moved || pos != anchor;
+        self.drag = Some(Drag::Text {
+            window,
+            anchor,
+            moved,
+        });
+        Ok(())
+    }
+
+    /// Where a drag in `window` has reached. On the window's top or bottom
+    /// row, or beyond, it scrolls that way at a steady pace, faster the
+    /// further beyond, and the position is on the nearest row of the
+    /// window. Not from the screen's last row: terminals report a pointer
+    /// below the screen there, and may not report letting go down there, so
+    /// it wouldn't stop.
+    fn drag_pos(&mut self, p: &Pointer, window: WindowId) -> usize {
         let (top, height) = self.rows_of(window);
         let bottom = top + height.saturating_sub(1);
         let edge = height >= 3;
@@ -366,14 +382,54 @@ impl Editor {
             }
         }
         let row = p.row.clamp(top, bottom) - top;
-        let pos = self.pos_at(window, row, p.col);
+        self.pos_at(window, row, p.col)
+    }
+
+    /// `select_to_pointer`: the selection extended to the pointer, starting
+    /// one at the cursor if there's none: bound to `<Drag>`, after a click
+    /// has put the cursor where it was pressed, and to `<S-Click>`. A click
+    /// in another window makes it current first.
+    pub(crate) fn select_to_pointer(&mut self) -> CommandResult {
+        let p = self.pointer()?;
+        let Some(w) = p.window else {
+            return Err(CommandError::bell());
+        };
+        let pos = if p.dragging {
+            if self.current != w {
+                return Ok(());
+            }
+            self.drag_pos(&p, w)
+        } else {
+            let Some(pos) = p.pos else {
+                return Err(CommandError::bell());
+            };
+            if self.current != w {
+                self.seal_groups();
+                self.current = w;
+            }
+            pos
+        };
+        self.begin_selecting();
         self.set_dot(pos);
-        let moved = moved || pos != anchor;
-        self.drag = Some(Drag::Text {
-            window,
-            anchor,
-            moved,
-        });
+        self.extend_selection();
+        Ok(())
+    }
+
+    /// `select_word` and `select_line`: the word or line at the pointer.
+    pub(crate) fn select_at_pointer(&mut self, line: bool) -> CommandResult {
+        let p = self.pointer()?;
+        let (Some(w), Some(pos)) = (p.window, p.pos) else {
+            return Err(CommandError::bell());
+        };
+        self.seal_groups();
+        self.current = w;
+        let (start, end) = if line {
+            let t = self.text();
+            (t.bol(pos), (t.eol(pos) + 1).min(t.len()))
+        } else {
+            crate::selection::word_at(self.text(), pos)
+        };
+        self.select_range(start, end);
         Ok(())
     }
 
