@@ -10,9 +10,14 @@
 //! or end instead of moving. The head is kept apart from the cursor because
 //! scrolling, which keeps the cursor in the window, mustn't change it.
 
-use crate::commands::CommandResult;
+use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::window::WindowId;
+
+fn count(n: usize, what: &str) -> String {
+    let s = if n == 1 { "" } else { "s" };
+    format!("{what} {n} character{s}.")
+}
 
 /// Commands that leave the selection as it is: scrolling, windows, modes,
 /// writing files, the help, prompts and the calculator.
@@ -58,6 +63,11 @@ const KEEPS_SELECTION: &[&str] = &[
     "select_to_pointer",
     "select_word",
     "select_line",
+    "copy",
+    "clipboard_may_be_stale",
+    // `og-zilch`'s copy, and writing the region to a file.
+    "save_text",
+    "write_text",
 ];
 
 /// The word at `pos` for a double-click, as word movement defines words
@@ -179,6 +189,18 @@ impl Editor {
             let b = self.windows[w].buffer;
             self.buffers[b].set_pos(head, dot);
         }
+        self.mark_selection();
+    }
+
+    /// Marks 1 and 2 to the selection's start and end, so the region
+    /// commands (`s`, `^E`, `^D`, `^P`, `x^`) act on it; they're the
+    /// buffer's, and stay when the selection ends.
+    fn mark_selection(&mut self) {
+        if let Some((start, end)) = self.selection(self.current) {
+            let b = self.current_buffer();
+            b.set_mark(0, start);
+            b.set_mark(1, end);
+        }
     }
 
     /// Left or Right with a selection: to its start or end, ending it.
@@ -212,6 +234,102 @@ impl Editor {
         let ends = (buffer.new_position(start), buffer.new_position(end));
         self.windows[w].selection = Some(ends);
         self.set_dot(end);
+        self.mark_selection();
+    }
+
+    /// Text copied or cut: to `Save`, which `og-zilch`'s `^A` puts in too,
+    /// and the system clipboard. `line`: a whole line, with nothing
+    /// selected.
+    pub(crate) fn save_copy(&mut self, text: String, line: bool) {
+        self.set_named_buffer("Save", &text);
+        self.set_clipboard(text);
+        self.save_is_line = line;
+        self.clipboard_stale = false;
+    }
+
+    /// What copy and cut take: the selection, else the cursor's line with
+    /// its line break. Whether it's a whole line.
+    fn copy_range(&self) -> (usize, usize, bool) {
+        match self.selection(self.current) {
+            Some((a, b)) if a < b => (a, b, false),
+            _ => {
+                let t = self.text();
+                let dot = self.dot();
+                (t.bol(dot), (t.eol(dot) + 1).min(t.len()), true)
+            }
+        }
+    }
+
+    /// `copy`: the selection, or the line, to `Save` and the clipboard.
+    pub(crate) fn copy_command(&mut self) -> CommandResult {
+        let (start, end, line) = self.copy_range();
+        let text = self.text().slice_string(start..end);
+        self.save_copy(text, line);
+        if line {
+            self.set_message("Copied the line.");
+        } else {
+            self.set_message(&count(end - start, "Copied"));
+        }
+        Ok(())
+    }
+
+    /// `cut`: as `copy`, then deleted, in one undo step.
+    pub(crate) fn cut_command(&mut self) -> CommandResult {
+        if self.current_buffer_ref().read_only {
+            return Err(CommandError::msg(format!(
+                "{} can't be changed.",
+                self.current_buffer_ref().name
+            )));
+        }
+        let (start, end, line) = self.copy_range();
+        let text = self.text().slice_string(start..end);
+        self.save_copy(text, line);
+        self.seal_groups();
+        self.delete(start, end);
+        self.seal_groups();
+        if line {
+            self.set_message("Cut the line.");
+        } else {
+            self.set_message(&count(end - start, "Cut"));
+        }
+        Ok(())
+    }
+
+    /// `paste_copied`: what Zilch last copied (`Save`), at the cursor, or a
+    /// copied line above the cursor's line. Unless the system clipboard may
+    /// hold something newer, which only the terminal's paste can bring.
+    pub(crate) fn paste_copied(&mut self) -> CommandResult {
+        if self.clipboard_stale {
+            return Err(CommandError::msg(
+                "You may have copied something since: use the terminal's paste (Ctrl+Shift+V, or Cmd+V on a Mac).",
+            ));
+        }
+        let mut text = self.named_buffer("Save").unwrap_or_default();
+        if text.is_empty() {
+            return Err(CommandError::msg("Nothing has been copied."));
+        }
+        self.seal_groups();
+        if self.save_is_line {
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+            let dot = self.dot();
+            let bol = self.text().bol(dot);
+            self.set_dot(bol);
+            self.insert_text(&text);
+            self.set_dot(dot + text.chars().count());
+        } else {
+            self.insert_text(&text);
+        }
+        self.seal_groups();
+        Ok(())
+    }
+
+    /// `clipboard_may_be_stale`: for `<FocusLost>`. Until Zilch copies
+    /// again, `paste_copied` says to use the terminal's paste instead.
+    pub(crate) fn clipboard_may_be_stale(&mut self) -> CommandResult {
+        self.clipboard_stale = true;
+        Ok(())
     }
 
     /// `end_selection`.

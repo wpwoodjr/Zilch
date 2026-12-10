@@ -32,6 +32,10 @@ pub enum Mode {
     ReadOnly,
     /// The key maps with no name: `%mode 7` to `%mode 9`.
     User(u8),
+    /// New: keys that act the moment they arrive while something is running
+    /// (a repeat, a macro, type-ahead, a shell command), ahead of the keys
+    /// waiting: the interrupt key. Map 10; `mode_10` can't switch to it.
+    Running,
 }
 
 impl Mode {
@@ -44,6 +48,7 @@ impl Mode {
             "change" => Mode::Change,
             "calc" => Mode::Calc,
             "readonly" => Mode::ReadOnly,
+            "running" => Mode::Running,
             n => return n.parse::<u8>().ok().and_then(Mode::number),
         })
     }
@@ -58,13 +63,14 @@ impl Mode {
             Mode::Change => "change".into(),
             Mode::Calc => "calc".into(),
             Mode::ReadOnly => "readonly".into(),
+            Mode::Running => "running".into(),
             Mode::User(n) => n.to_string(),
         }
     }
 
     /// Key map N, numbered as in the original (`BIND.SYM:3-9`): the named
     /// modes are 0 to 6 (5, readonly, is new: the original's was the
-    /// sequence editor); 7 to 9 have no name.
+    /// sequence editor); 7 to 9 have no name; 10, running, is new.
     pub fn number(n: u8) -> Option<Mode> {
         Some(match n {
             0 => Mode::Control,
@@ -75,6 +81,7 @@ impl Mode {
             5 => Mode::ReadOnly,
             6 => Mode::Calc,
             7..=9 => Mode::User(n),
+            10 => Mode::Running,
             _ => return None,
         })
     }
@@ -209,7 +216,7 @@ impl Bindings {
         if let Some(n) = number("udk_").filter(|&n| n < 10) {
             return Some(Action::Udk(n));
         }
-        if let Some(n) = number("mode_").filter(|&n| n < 10) {
+        if let Some(n) = number("mode_").filter(|&n| n <= 10) {
             return Some(Action::SwitchMode(n));
         }
         known(name).then(|| Action::Command(name.to_string()))
@@ -431,7 +438,9 @@ mod tests {
         assert_eq!(n("readonly"), Some(Mode::ReadOnly));
         assert_eq!(n("6"), Some(Mode::Calc));
         assert_eq!(n("9"), Some(Mode::User(9)));
-        assert_eq!(n("10"), None);
+        assert_eq!(n("10"), Some(Mode::Running));
+        assert_eq!(n("running"), Some(Mode::Running));
+        assert_eq!(n("11"), None);
         // `%mode 0` and `%mode control` are one key map.
         let b = load("%mode 0\nredraw <F6>\n");
         assert_eq!(
@@ -453,7 +462,8 @@ mod tests {
             .collect();
         let (mut b, _) =
             crate::md_bindings::load("test.md", &md, &|name| !name.starts_with("bogus"));
-        b.warnings.retain(|w| !w.contains("no keys for prompts"));
+        b.warnings
+            .retain(|w| !w.contains("no keys for prompts") && !w.contains("no keys for stopping"));
         b
     }
 

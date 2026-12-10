@@ -184,6 +184,12 @@ pub struct Editor {
     pub(crate) clicks: u8,
     /// The cell of the last press or drag, while the button is down.
     pub(crate) drag_cell: Option<(u16, u16)>,
+    /// What `Save` holds was a whole line, copied or cut with nothing
+    /// selected: `paste_copied` puts it in as a line.
+    pub(crate) save_is_line: bool,
+    /// Something else may be on the system clipboard since Zilch last put
+    /// text there (`clipboard_may_be_stale`).
+    pub(crate) clipboard_stale: bool,
     /// The modifiers held at the press.
     pub(crate) drag_mods: crate::keys::Mods,
     /// While the button is held after a drag across text: when `<Drag>`
@@ -280,6 +286,8 @@ impl Editor {
             clicks: 0,
             drag_cell: None,
             drag_mods: crate::keys::Mods(0),
+            save_is_line: false,
+            clipboard_stale: false,
             drag_repeat: None,
             drag_scrolled: None,
             pointer: None,
@@ -448,14 +456,16 @@ impl Editor {
     // ---- Events ------------------------------------------------------------
 
     pub fn handle_key(&mut self, key: Key) {
-        if key == Key::ctrl('C') {
-            if self.is_busy() {
-                self.interrupt();
-                return;
+        // While something runs, the `running` map's keys act at once, ahead
+        // of the keys waiting (the interrupt key, `^C`).
+        if (self.is_busy() || self.command_running())
+            && let Lookup::Found(action) = self.bindings.lookup(Mode::Running, &[key])
+        {
+            let action = action.clone();
+            if let Err(e) = self.run_action(&action, None) {
+                self.fail(e);
             }
-            if self.stop_command() {
-                return;
-            }
+            return;
         }
         self.last_input = self.now;
         self.input.push_back(Input::Key(key, Origin::Typed));
@@ -474,10 +484,24 @@ impl Editor {
         self.process_input();
     }
 
-    /// The interrupt key (`^C`, `IOBUFFER.RAT` `ti_ctrl_ast`): stops repeats,
-    /// macros and type-ahead.
-    fn interrupt(&mut self) {
-        self.fail(CommandError::msg("Interrupted."));
+    /// `interrupt`, the original's `^C` (`IOBUFFER.RAT` `ti_ctrl_ast`):
+    /// stops repeats, macros and type-ahead, or else a shell command.
+    pub(crate) fn interrupt(&mut self) -> CommandResult {
+        if self.is_busy() {
+            return Err(CommandError::msg("Interrupted."));
+        }
+        self.stop_command();
+        Ok(())
+    }
+
+    /// The terminal's window gained or lost focus: `<FocusGained>` or
+    /// `<FocusLost>`, in the current mode.
+    pub fn handle_focus(&mut self, gained: bool) {
+        self.fire(if gained {
+            Named::FocusGained
+        } else {
+            Named::FocusLost
+        });
     }
 
     /// Bracketed paste: the `<Paste>` key, whose command takes the text.
@@ -1591,7 +1615,11 @@ impl Editor {
         let mode = Mode::number(n).ok_or_else(CommandError::bell)?;
         // Prompts, query replace and the calculator are entered by their
         // commands, which set them up; their keys alone would do nothing.
-        if matches!(mode, Mode::Prompt | Mode::Change | Mode::Calc) {
+        // `running` isn't a mode to be in: its keys act alongside one.
+        if matches!(
+            mode,
+            Mode::Prompt | Mode::Change | Mode::Calc | Mode::Running
+        ) {
             return Err(CommandError::msg(format!("Can't switch to mode {n}.")));
         }
         self.mode = mode;
@@ -1655,7 +1683,7 @@ impl Editor {
             let buffer = &self.buffers[win.buffer];
             let text = &buffer.text;
             let dot = buffer.pos(win.dot);
-            let dragged = self.dragged(w).or_else(|| self.selection(w));
+            let dragged = self.selection(w);
             let segments = self.segments(w);
             let kinds = match (segments.first(), segments.iter().flatten().last()) {
                 (Some(Some(first)), Some(last)) => {

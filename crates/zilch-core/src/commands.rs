@@ -241,16 +241,20 @@ commands! {
     "exit_overstrike_mode", Ignore, |e| leave_mode(e, Mode::Overstrike);
     // New: the mouse's events (mouse.rs).
     "move_to_pointer", Ignore, |e| e.move_to_pointer();
-    "drag_to_pointer", Ignore, |e| e.drag_to_pointer();
-    "mark_dragged_text", Ignore, |e| e.mark_dragged_text();
     "move_mode_line", Ignore, |e| e.move_mode_line_to_pointer();
     "scroll_up_at_pointer", Ignore, |e| e.scroll_at_pointer(false);
     "scroll_down_at_pointer", Ignore, |e| e.scroll_at_pointer(true);
+    // New: the `running` map's command, before the original's ^C was a key.
+    "interrupt", Ignore, Editor::interrupt;
     // New: selection (selection.rs).
     "end_selection", Ignore, Editor::end_selection_command;
     "select_to_pointer", Ignore, |e| e.select_to_pointer();
     "select_word", Ignore, |e| e.select_at_pointer(false);
     "select_line", Ignore, |e| e.select_at_pointer(true);
+    "copy", Ignore, Editor::copy_command;
+    "cut", Ignore, Editor::cut_command;
+    "paste_copied", Ignore, Editor::paste_copied;
+    "clipboard_may_be_stale", Ignore, Editor::clipboard_may_be_stale;
     // New: map 5.
     "enter_readonly_mode", Ignore, |e| e.enter_readonly();
     "exit_readonly_mode", Ignore, |e| e.exit_readonly();

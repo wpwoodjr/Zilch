@@ -249,7 +249,12 @@ fn emergency_checkpoints(editor: &mut Editor) -> usize {
 fn setup_terminal() -> io::Result<()> {
     terminal::enable_raw_mode()?;
     let mut out = io::stdout();
-    execute!(out, EnterAlternateScreen, EnableBracketedPaste)?;
+    execute!(
+        out,
+        EnterAlternateScreen,
+        EnableBracketedPaste,
+        event::EnableFocusChange
+    )?;
     if MOUSE.load(std::sync::atomic::Ordering::Relaxed) {
         execute!(out, EnableMouseCapture)?;
     }
@@ -282,6 +287,7 @@ fn restore_terminal() {
         out,
         DisableMouseCapture,
         DisableBracketedPaste,
+        event::DisableFocusChange,
         SetAttribute(Attribute::Reset),
         cursor::Show,
         LeaveAlternateScreen
@@ -461,6 +467,8 @@ fn handle_event(editor: &mut Editor, screen: &mut Screen, event: Event) {
             }
         }
         Event::Paste(text) => editor.handle_paste(&text),
+        Event::FocusGained => editor.handle_focus(true),
+        Event::FocusLost => editor.handle_focus(false),
         Event::Mouse(m) => {
             let button = |b| match b {
                 MouseButton::Left => Button::Left,
@@ -488,7 +496,6 @@ fn handle_event(editor: &mut Editor, screen: &mut Screen, event: Event) {
             editor.handle_resize(w, h);
             screen.invalidate();
         }
-        _ => {}
     }
 }
 

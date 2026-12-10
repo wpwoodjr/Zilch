@@ -73,6 +73,7 @@ buffers start in: `og-zilch` starts with `%mode control`.
 | `<NonASCII>` | Any character beyond ASCII without a binding of its own |
 | `<Paste>` | Text pasted from the system (`paste`, `paste_over`, `pr_paste`); where it isn't bound, a paste does nothing |
 | `<LeaveWindow>` `<EnterWindow>` | Sent on moving to another window or buffer (see Modes) |
+| `<FocusGained>` `<FocusLost>` | The terminal's window gaining or losing focus, where the terminal reports it (`default` binds `<FocusLost>` to `clipboard_may_be_stale`) |
 | `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those; with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
 | `a-z` | A range: one binding for each key from `a` to `z` |
 
@@ -98,6 +99,7 @@ bound, `w` alone can never run, which is reported too.
 | `readonly` | `5` | Looking without changing |
 | `calc` | `6` | The calculator |
 | | `7`, `8`, `9` | Key maps of your own |
+| `running` | `10` | Keys that act while something is running |
 
 Each buffer has its own key map: moving to another window, or another
 buffer in the same window, takes you to that buffer's map, the one it was
@@ -106,6 +108,13 @@ left in. Zilch sends two keys then, for a file to bind if it wants to:
 overstrike mode on it, as the original had you do before changing
 windows), then `<EnterWindow>`, in the one arrived in. Unbound, they do
 nothing.
+
+While a repeat count, a keyboard macro, keys typed ahead or a shell
+command is running, the keys typed wait their turn, except those bound in
+`running`: they act the moment they arrive. Both built-in sets bind
+`{{interrupt ^C}}` there, and every file needs a key for it, or a runaway
+macro couldn't be stopped. Only single keys work there, and when nothing
+is running `^C` is looked up in the current map like any other key.
 
 Help, previews and the buffer list start in `readonly` if the file has
 it, else in the first map; `exit_readonly_mode` can't leave it there.

@@ -154,6 +154,8 @@ fn keys_are_separated_by_spaces_and_code_blocks_are_not_read() {
 
 {{goto_beginning_of_file g}}
 
+%mode running
+| {{interrupt ^C}} | |
 %mode prompt
 {{exit_prompt_mode ^M}}
 ";
@@ -186,7 +188,7 @@ fn prompts_must_have_keys_and_so_must_modes_a_file_starts() {
     assert!(!e.contains("query replace"), "{e}");
     assert!(!e.contains("calculator"), "{e}");
     let e = errors(
-        "%mode control\n{{query_replace_string c}} {{enter_calc_mode ^N}}\n%mode prompt\n{{exit_prompt_mode ^M}}\n",
+        "%mode control\n{{query_replace_string c}} {{enter_calc_mode ^N}}\n%mode running\n{{interrupt ^C}}\n%mode prompt\n{{exit_prompt_mode ^M}}\n",
     );
     assert!(!e.contains("prompts"), "{e}");
     assert!(e.contains("mine.md: no keys for query replace"), "{e}");
@@ -197,6 +199,8 @@ fn prompts_must_have_keys_and_so_must_modes_a_file_starts() {
 fn keys_from_a_range_can_be_taken_without_an_error() {
     let source = "\
 %mode control
+%mode running
+| {{interrupt ^C}} | |
 %mode prompt
 | {{pr_self_insert \\1-\\177\\|Any character}} | |
 | {{exit_prompt_mode ^M}} | |
@@ -271,6 +275,8 @@ fn buffers_start_in_the_first_mode_named() {
 %mode insert
 | {{in_self_insert a-z}} | |
 | {{mode_7 ^[}} | |
+%mode running
+| {{interrupt ^C}} | |
 %mode prompt
 | {{exit_prompt_mode ^M}} | |
 ";
@@ -285,11 +291,18 @@ fn buffers_start_in_the_first_mode_named() {
     // A map Zilch enters by itself can't be the first.
     let h = with(
         "bad.md",
-        "%mode prompt\n| {{exit_prompt_mode ^M}} | |\n",
+        "%mode prompt\n| {{exit_prompt_mode ^M}} | |\n%mode running\n{{interrupt ^C}}\n",
         "",
     );
     let e = h.editor.binding_warnings().join("\n");
     assert!(e.contains("so it can't be prompt"), "{e}");
+    let h = with(
+        "bad.md",
+        "%mode running\n{{interrupt ^C}}\n%mode prompt\n| {{exit_prompt_mode ^M}} | |\n",
+        "",
+    );
+    let e = h.editor.binding_warnings().join("\n");
+    assert!(e.contains("so it can't be running"), "{e}");
 }
 
 /// Map 5, readonly: views start in it when the bindings have it, and can't
@@ -359,6 +372,8 @@ fn a_mode_line_can_name_several_maps() {
 %mode insert
 | {{in_self_insert a-z}} | |
 | {{mode_0 ^[}} | |
+%mode running
+| {{interrupt ^C}} | |
 %mode prompt
 | {{exit_prompt_mode ^M}} | |
 ";

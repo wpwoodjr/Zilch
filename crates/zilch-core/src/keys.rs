@@ -67,6 +67,10 @@ pub enum Named {
     /// another buffer. Unbound, they do nothing.
     LeaveWindow,
     EnterWindow,
+    /// Not real keys: the terminal's window gaining or losing focus, where
+    /// the terminal reports it (you may have copied something elsewhere).
+    FocusGained,
+    FocusLost,
     /// Not keys: the mouse (`<Click>`, `<ModeLineDrag>`), with where it
     /// happened kept for the command bound to it.
     Mouse(Area, Gesture),
@@ -153,7 +157,12 @@ impl Named {
     pub fn is_event(self) -> bool {
         matches!(
             self,
-            Named::NonAscii | Named::Paste | Named::LeaveWindow | Named::EnterWindow
+            Named::NonAscii
+                | Named::Paste
+                | Named::LeaveWindow
+                | Named::EnterWindow
+                | Named::FocusGained
+                | Named::FocusLost
         )
     }
 }
@@ -261,6 +270,8 @@ impl Key {
             "paste" => Named::Paste,
             "leavewindow" => Named::LeaveWindow,
             "enterwindow" => Named::EnterWindow,
+            "focusgained" => Named::FocusGained,
+            "focuslost" => Named::FocusLost,
             _ => {
                 if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
                     return (1..=24).contains(&n).then_some(Key::Named(Named::F(n)));

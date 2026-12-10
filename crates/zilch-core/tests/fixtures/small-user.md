@@ -34,6 +34,12 @@ Two modes: control mode for moving about, and insert mode for typing.
 | {{next_character <Right>}} | |
 | {{exit_insert_mode ^[}} | Back to control mode. |
 
+%mode running
+
+| | |
+|---|---|
+| {{interrupt ^C}} | Stop a repeat or macro. |
+
 %mode prompt
 
 ## Answering a question

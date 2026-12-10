@@ -4,7 +4,7 @@
 
 Type Return to leave this help. Move around it with the usual keys; `/` searches it.
 
-Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are Zilch's default keys (the `default` bindings): for now the original Zilch's (`og-zilch`), but with `^S` to write the file, in insert mode too, Up and Down keeping the column, Home going to a line's text first, Ctrl with Left, Right, Home and End, and a readonly mode for help, previews and the buffer list. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are Zilch's default keys (the `default` bindings): for now the original Zilch's (`og-zilch`), but with `^S` to write the file, in insert mode too, Home going to a line's text first, Ctrl with Left, Right, Home and End, and a readonly mode for help, previews and the buffer list. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## Moving the cursor
 
@@ -91,7 +91,7 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{preview xp}} | Open or close a preview of a Markdown file below its window. It follows the cursor; `Return` in it goes to the same place in the file. |
 %mode control
 | {{indent_line ^B}} | |
-| {{exdent_line ^V}} | |
+| {{exdent_line <BackTab>}} | |
 | {{get_current_indent ^I}} | Take the line's indentation as the indent for insert-mode `Tab`. |
 
 ## Files, windows and buffers
@@ -180,7 +180,7 @@ A buffer holds a file, or other text.
 
 %mode control insert overstrike readonly
 
-Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end.
+Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. A selection is marks 1 and 2 too, so the region keys act on it.
 
 | | |
 |---|---|
@@ -196,6 +196,18 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_page_down <S-PageDown>}} | |
 | {{select_goto_beginning_of_file <C-S-Home>}} | |
 | {{select_goto_end_of_file <C-S-End>}} | |
+
+`^C` copies the selection, or with nothing selected the line, to the system clipboard and to Zilch's `Save` buffer; `^X` cuts it. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste.
+
+| | |
+|---|---|
+%mode control insert overstrike readonly
+| {{copy ^C}} | |
+%mode control insert overstrike
+| {{cut ^X}} | |
+| {{paste_copied ^V}} | Put in what was copied: at the cursor, or a copied line above the cursor's line. |
+%mode control insert overstrike readonly prompt change calc
+| {{clipboard_may_be_stale <FocusLost>\|The terminal losing focus}} | So `^V` won't put in an old copy. |
 
 ## The mouse
 
@@ -222,7 +234,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{repeat_count 0-9}} | |
 | {{redraw r}} | |
 | {{help ?}} | |
-| `^C` | Stop a repeat count, keyboard macro or shell command. |
+%mode running
+| {{interrupt ^C}} | Stop a repeat count, keyboard macro or shell command. |
 
 ## Readonly mode
 

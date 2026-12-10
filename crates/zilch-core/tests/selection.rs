@@ -242,3 +242,106 @@ fn an_identifier_is_one_word() {
     h.keys("o");
     assert_eq!(h.cursor(), (8, 0));
 }
+
+/// `^C` and `^X` copy and cut the selection to `Save` and the system
+/// clipboard; `^V` puts it in.
+#[test]
+fn copy_cut_and_paste_a_selection() {
+    let mut h = with_default("one two three\n");
+    h.keys("<S-Right><S-Right><S-Right>^C");
+    assert_eq!(h.message(), "Copied 3 characters.");
+    assert_eq!(h.clipboard.as_deref(), Some("one"));
+    assert_eq!(selected(&h), "one", "copying keeps it");
+    h.keys("<End>^V");
+    assert_eq!(h.text(), "one two threeone\n");
+    // Cut, in one undo step.
+    h.keys("<Home><C-S-Right>^X");
+    assert_eq!(h.text(), " two threeone\n");
+    assert_eq!(h.clipboard.as_deref(), Some("one"));
+    h.keys("^Z");
+    assert_eq!(h.text(), "one two threeone\n");
+    // og-zilch's `s` fills the same Save.
+    h.keys("<End>.<C-Left>,s<End>^V");
+    assert_eq!(h.text(), "one two threeonethreeone\n");
+}
+
+/// With nothing selected, `^C` and `^X` take the line, and `^V` puts it in
+/// above the cursor's line, the cursor staying where it was in its line.
+#[test]
+fn copy_and_cut_take_the_line_with_nothing_selected() {
+    let mut h = with_default("one\ntwo\nthree\n");
+    h.keys("^C");
+    assert_eq!(h.message(), "Copied the line.");
+    assert_eq!(h.clipboard.as_deref(), Some("one\n"));
+    h.keys("<Down><Down><Right><Right>^V");
+    assert_eq!(h.text(), "one\ntwo\none\nthree\n");
+    assert_eq!(h.cursor(), (2, 3));
+    h.keys("^X");
+    assert_eq!(h.message(), "Cut the line.");
+    assert_eq!(h.text(), "one\ntwo\none\n");
+    // The last line, with no line break, goes in as a line all the same.
+    let mut h = with_default("one\ntwo");
+    h.keys("<Down>^C<Up>^V");
+    assert_eq!(h.text(), "two\none\ntwo");
+}
+
+/// `<FocusLost>` (bound to `clipboard_may_be_stale`): something newer may
+/// be on the system clipboard, so `^V` says to use the terminal's paste,
+/// until Zilch copies again.
+#[test]
+fn after_losing_focus_paste_says_to_use_the_terminals() {
+    let mut h = with_default("one two\n");
+    h.keys("<S-Right><S-Right><S-Right>^C");
+    h.editor.handle_focus(true);
+    h.editor.handle_focus(false);
+    h.keys("<End>^V");
+    assert!(
+        h.message().contains("use the terminal's paste"),
+        "{}",
+        h.message()
+    );
+    assert_eq!(h.text(), "one two\n");
+    // The selection survives losing focus.
+    assert_eq!(selected(&h), "");
+    h.keys("<S-Left>^C^V");
+    assert_eq!(h.text(), "one twoo\n");
+    // Unbound, losing focus changes nothing: a file can choose.
+    let mut h = with_default("one\n");
+    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
+    h.editor.load_markdown_bindings("og", og);
+    h.editor.handle_focus(false);
+    assert_eq!((h.message().as_str(), h.bells), ("", 0));
+}
+
+/// Back-ported to `og-zilch`: Shift with the movement keys selects, and a
+/// selection is marks 1 and 2, so the original's region keys act on it.
+#[test]
+fn og_zilch_selects_and_its_region_keys_act_on_it() {
+    let mut h = Harness::new(40, 10, "one two three\n");
+    h.keys("llll<S-Right><S-Right><S-Right>");
+    assert_eq!(selected(&h), "two");
+    h.keys("s");
+    assert_eq!(h.message(), "Saved 3 characters.");
+    // h goes to its start, ending it; the marks stay, so ^E cuts it.
+    h.keys("h");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("", (4, 0)));
+    h.keys("^E");
+    assert_eq!(h.text(), "one  three\n");
+    // ^A puts Save back.
+    h.keys("^A");
+    assert_eq!(h.text(), "one two three\n");
+}
+
+/// `og-zilch` has `^C` and `^X` too (not `^V`, its exdent): to `Save`,
+/// which `^A` puts in.
+#[test]
+fn og_zilch_copies_and_cuts_with_control_c_and_x() {
+    let mut h = Harness::new(40, 10, "one two\n");
+    h.keys("<S-Right><S-Right><S-Right>^C");
+    assert_eq!(h.clipboard.as_deref(), Some("one"));
+    h.keys("<End>^A");
+    assert_eq!(h.text(), "one twoone\n");
+    h.keys("^X");
+    assert_eq!(h.message(), "Cut the line.");
+    assert_eq!(h.text(), "");
+}

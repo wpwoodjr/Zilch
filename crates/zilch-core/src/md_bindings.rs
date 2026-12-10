@@ -347,6 +347,11 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
             "query replace (`%mode change`), which query_replace_string starts",
         ),
         (
+            Mode::Running,
+            None,
+            "stopping what's running (`%mode running`): a long repeat or macro couldn't be interrupted",
+        ),
+        (
             Mode::Calc,
             Some("enter_calc_mode"),
             "the calculator (`%mode calc`), which enter_calc_mode starts: it couldn't be left",
@@ -360,10 +365,12 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
     // New buffers start in the first map named; Zilch enters prompts, query
     // replace and the calculator by itself.
     match first_mode {
-        Some(m @ (Mode::Prompt | Mode::Change | Mode::Calc)) => errors.push(format!(
-            "{file}: the first `%mode` is the map buffers start in, so it can't be {}",
-            m.name()
-        )),
+        Some(m @ (Mode::Prompt | Mode::Change | Mode::Calc | Mode::Running)) => {
+            errors.push(format!(
+                "{file}: the first `%mode` is the map buffers start in, so it can't be {}",
+                m.name()
+            ))
+        }
         Some(m) => b.start = m,
         None => {}
     }
@@ -389,8 +396,6 @@ fn needs_event(name: &str) -> Option<Needs> {
     match name {
         "paste" | "paste_over" | "pr_paste" => Some(Needs::Paste),
         "move_to_pointer"
-        | "drag_to_pointer"
-        | "mark_dragged_text"
         | "move_mode_line"
         | "scroll_up_at_pointer"
         | "scroll_down_at_pointer"
@@ -599,6 +604,7 @@ mod tests {
         for p in ["udk_", "udk_replace_", "mode_"] {
             want.extend((0..10).map(|n| format!("{p}{n}")));
         }
+        want.push("mode_10".to_string());
         // The pattern `select_` with a movement, in one row.
         want.push("select_".to_string());
         let mut count: HashMap<&str, usize> = HashMap::new();

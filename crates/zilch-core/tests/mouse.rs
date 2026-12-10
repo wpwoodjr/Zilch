@@ -54,8 +54,10 @@ fn a_click_in_insert_mode_stays_in_insert_mode() {
     assert_eq!(h.text(), "heYllo world\nneXxt\n");
 }
 
+/// A drag selects, which sets marks 1 and 2 (back-ported to `og-zilch`),
+/// so `s` saves it; the marks stay when the selection ends.
 #[test]
-fn dragging_sets_marks_1_and_2() {
+fn dragging_selects_and_sets_marks_1_and_2() {
     let mut h = Harness::new(40, 10, "one two three\nfour\n");
     h.mouse(Press, 0, 4);
     h.mouse(Drag, 0, 6);
@@ -69,10 +71,18 @@ fn dragging_sets_marks_1_and_2() {
         .collect();
     assert_eq!(selected, "tw");
     h.mouse(Drag, 1, 2);
-    // Set, and said, once: when it's let go.
-    assert_ne!(h.message(), "Marks 1 and 2 set.");
     h.mouse(Release, 1, 2);
-    assert_eq!(h.message(), "Marks 1 and 2 set.");
+    // Still selected when it's let go.
+    assert!(
+        h.editor.render().rows[1]
+            .spans
+            .iter()
+            .any(|s| s.style == Style::Selected)
+    );
+    h.keys("s");
+    assert_eq!(h.message(), "Saved 12 characters.");
+    // Moving ends the selection; the marks stay.
+    h.keys("j");
     assert!(
         h.editor.render().rows[0]
             .spans
@@ -240,6 +250,8 @@ fn mouse_events_are_keys() {
 %mode insert
 | {{in_self_insert a-z}} | |
 | {{mode_0 ^[}} | |
+%mode running
+| {{interrupt ^C}} | |
 %mode prompt
 | {{exit_prompt_mode ^M}} | |
 ";
@@ -293,7 +305,7 @@ fn mouse_commands_need_mouse_events() {
     h.editor.load_markdown_bindings(
         "mine",
         "%mode control\n| {{move_to_pointer m <Click>}} | |\n| {{paste ^V}} | |\n\
-         %mode prompt\n| {{exit_prompt_mode ^M}} | |\n",
+         %mode running\n{{interrupt ^C}}\n%mode prompt\n| {{exit_prompt_mode ^M}} | |\n",
     );
     assert_eq!(
         h.editor.binding_warnings().join("\n"),
@@ -302,7 +314,7 @@ fn mouse_commands_need_mouse_events() {
     );
 }
 
-/// Dragging past the window scrolls it only through `drag_to_pointer`, at
+/// Dragging past the window scrolls it only through `select_to_pointer`, at
 /// a steady pace while the button is held (`<Drag>` comes again on a timer),
 /// faster the further beyond; back inside, it stops. With `<Drag>` unbound,
 /// nothing scrolls.
@@ -348,7 +360,7 @@ fn dragging_past_the_window_scrolls_only_if_bound() {
     assert_eq!(scrolled(&h), one);
     h.mouse(Release, 0, 0);
     assert_eq!(h.editor.next_wakeup(), None);
-    let mine = og.replace("| {{drag_to_pointer <Drag>}} | |\n", "");
+    let mine = og.replace("{{select_to_pointer <Drag> <S-Click> <S-Drag>}}", "");
     let mut h = Harness::new(40, 10, &numbered_lines(30));
     h.editor.load_markdown_bindings("mine", &mine);
     let before = h.rows()[0].clone();
@@ -368,7 +380,6 @@ fn a_move_after_a_lost_release_ends_the_drag() {
     h.mouse(Drag, 9, 2);
     // Let go off the screen: nothing comes. The pointer comes back in.
     h.mouse(Move, 2, 5);
-    assert_eq!(h.message(), "Marks 1 and 2 set.");
     assert_eq!(h.editor.next_wakeup(), None);
     let top = h.rows()[0].clone();
     h.tick(1000);

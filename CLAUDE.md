@@ -56,8 +56,11 @@ three; nothing builds release binaries yet (backlog 18).
   `{{command keys}}` placeholders bind keys and show them. A new command
   needs a row in `bindings/reference.md`, or the tests fail; to give it a
   key, add a row to `bindings/default.md`, which Zilch starts with.
-- `bindings/og-zilch.md` (the original's keys) is finished: change it only
-  to fix something that doesn't match the original. The harness loads it,
+- `bindings/og-zilch.md` (the original's keys) keeps its integrity: its
+  own keys do what the original's did, and anything else is a deviation
+  the user agrees to, recorded in the plan. New things can be back-ported
+  to it (selection was) on keys the original left free, when the user
+  asks. The harness loads it,
   as the tests type the original's keys, so a test of a command only
   `default.md` binds loads `default` itself
   (`h.editor.load_markdown_bindings`).

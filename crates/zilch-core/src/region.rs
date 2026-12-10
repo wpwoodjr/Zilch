@@ -22,8 +22,7 @@ pub fn set_mark(e: &mut Editor, which: usize) -> CommandResult {
 pub fn save_text(e: &mut Editor) -> CommandResult {
     let (start, end) = e.region()?;
     let text = e.text().slice_string(start..end);
-    e.set_named_buffer("Save", &text);
-    e.set_clipboard(text);
+    e.save_copy(text, false);
     e.set_message(&count(end - start, "Saved"));
     Ok(())
 }
@@ -33,8 +32,7 @@ pub fn save_text(e: &mut Editor) -> CommandResult {
 pub fn extract_text(e: &mut Editor) -> CommandResult {
     let (start, end) = e.region()?;
     let text = e.text().slice_string(start..end);
-    e.set_named_buffer("Save", &text);
-    e.set_clipboard(text);
+    e.save_copy(text, false);
     e.delete(start, end);
     e.current_buffer().clear_marks();
     e.set_message(&count(end - start, "Extracted"));

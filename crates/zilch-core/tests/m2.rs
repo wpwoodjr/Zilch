@@ -407,6 +407,30 @@ fn long_repeats_run_in_slices_and_control_c_interrupts() {
     assert!(h.editor.cursor_position() < text.find("line 9001").unwrap());
 }
 
+/// New: the interrupt key is the file's, in `%mode running`, whose keys act
+/// at once while something runs; other keys wait their turn.
+#[test]
+fn the_interrupt_key_is_bound_in_the_running_map() {
+    let text: String = (1..=10_000).map(|i| format!("line {i}\n")).collect();
+    let mut h = ten_rows(&text);
+    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
+    let mine = og.replace("{{interrupt ^C}}", "{{interrupt ^G}}");
+    h.editor.load_markdown_bindings("mine", &mine);
+    assert!(h.editor.binding_warnings().is_empty());
+    h.key_now("9000j");
+    h.key_now("^C");
+    assert!(h.editor.is_busy(), "^C waits its turn");
+    h.key_now("^G");
+    assert!(!h.editor.is_busy());
+    assert_eq!(h.message(), "Interrupted.");
+    // Map 10, which `mode_10` can't switch to.
+    let mine = mine.replace("{{redraw r}}", "{{redraw r}} {{mode_10 <F9>}}");
+    h.editor.load_markdown_bindings("mine", &mine);
+    assert!(h.editor.binding_warnings().is_empty());
+    h.keys("<F9>");
+    assert_eq!(h.message(), "Can't switch to mode 10.");
+}
+
 // ---- Checkpoints -----------------------------------------------------------
 
 #[test]

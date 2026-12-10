@@ -80,12 +80,16 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 
 ## Selecting
 
-A selection runs from where it began to where it was last extended, highlighted. Moving without selecting, clicking or editing ends it, but Left and Right (`previous_character`, `next_character`) with a selection go to its start or end. Scrolling, windows and modes leave it as it is.
+A selection runs from where it began to where it was last extended, highlighted. Moving without selecting, clicking or editing ends it, but Left and Right (`previous_character`, `next_character`) with a selection go to its start or end. Scrolling, windows and modes leave it as it is. Making or extending a selection sets marks 1 and 2 to its start and end, so the region commands act on it; the marks stay when it ends.
 
 | Command | Description |
 |---|---|
 | `select_` | Before a command that moves the cursor (one under *Moving the cursor*: `select_next_line`, `select_next_word`), extend the selection as it moves, starting one at the cursor if there's none. |
 | `end_selection` | End the selection, leaving the cursor where it is. |
+| `copy` | Copy the selection, or with nothing selected the cursor's line, to `Save` and the system clipboard. |
+| `cut` | Copy the selection, or the line, then delete it. |
+| `paste_copied` | Put in what was last copied (`Save`) at the cursor, or a copied line above the cursor's line; after `clipboard_may_be_stale`, say to use the terminal's paste instead. |
+| `clipboard_may_be_stale` | Note that something else may be on the system clipboard (for `<FocusLost>`), until Zilch copies again. |
 
 ## Regions
 
@@ -137,6 +141,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `mode_8` | Key map 8. |
 | `mode_9` | Key map 9. |
 | `mode_3` `mode_4` `mode_6` | Nothing: prompts, query replace and the calculator start only from their own commands. |
+| `mode_10` | Nothing: the `running` map's keys act alongside the current map while something runs; it isn't one to be in. |
 
 ## Files, windows and buffers
 
@@ -197,8 +202,6 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `select_to_pointer` | Extend the selection to the pointer, starting one at the cursor if there's none (for `<Drag>` after a click, and `<S-Click>`); beyond the window's top or bottom, scroll it a line at a time. |
 | `select_word` | Select the word at the pointer, as moving by words sees words; or a run of spaces, or one other character. |
 | `select_line` | Select the line at the pointer, with its line break. |
-| `drag_to_pointer` | Move the cursor to the pointer, highlighting the text from where the drag began while the button is down; beyond the window's top or bottom, scroll it a line at a time. |
-| `mark_dragged_text` | Set marks 1 and 2 to the text dragged across, if any (for `<Release>`). |
 | `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. |
 | `scroll_up_at_pointer` | Scroll the window under the pointer back a few lines. |
 | `scroll_down_at_pointer` | Scroll the window under the pointer on a few lines. |
@@ -211,6 +214,7 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `enter_dcl` | A shell, until you type `exit`. |
 | `enter_calc_mode` | The calculator (RPN), with X on the message line. |
 | `repeat_count` | A repeat count for the next command. |
+| `interrupt` | Stop a repeat count, keyboard macro or keys typed ahead, or else a shell command (for `%mode running`, whose keys act while something runs). |
 | `redraw` | Redraw the screen. |
 | `help` | This help. |
 

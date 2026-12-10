@@ -124,6 +124,8 @@ pub fn key_label(key: &Key) -> String {
         Key::Named(Named::Paste) => "Paste".into(),
         Key::Named(Named::LeaveWindow) => "Leaving a window".into(),
         Key::Named(Named::EnterWindow) => "Entering a window".into(),
+        Key::Named(Named::FocusGained) => "The terminal gaining focus".into(),
+        Key::Named(Named::FocusLost) => "The terminal losing focus".into(),
         Key::Named(Named::Mouse(area, gesture)) => {
             let g = match gesture {
                 Gesture::Click => "click",

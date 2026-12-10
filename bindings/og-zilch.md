@@ -12,10 +12,10 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 |---|---|
 | {{previous_character h <Left>}} | |
 | {{next_character l <Right>}} | |
-| {{previous_line k <Up>}} | |
-| {{next_line j <Down>}} | |
-| {{previous_line_and_hug_column i}} | |
-| {{next_line_and_hug_column u}} | |
+| {{previous_line k}} | |
+| {{next_line j}} | |
+| {{previous_line_and_hug_column i <Up>}} | |
+| {{next_line_and_hug_column u <Down>}} | |
 | {{previous_word o}} | |
 | {{next_word p}} | |
 | {{previous_section f}} | |
@@ -159,6 +159,29 @@ A buffer holds a file, or other text.
 | {{calc_clear c}} | |
 | {{calc_exit ^Q ` ^[}} | |
 
+## Selecting
+
+%mode control insert overstrike
+
+New: Shift with a key that moves the cursor selects text as it moves, and so does dragging with the mouse. A selection is marks 1 and 2 too, so `s`, `^E`, `^D`, `^P` and `x^` act on it; the marks stay when it ends. Moving without Shift ends it, except that `h`, `l`, Left and Right go to its start or end. `^C` copies the selection, or with nothing selected the line, to `Save` and the system clipboard, and `^X` cuts it; `^A` puts `Save` in.
+
+| | |
+|---|---|
+| {{select_previous_character <S-Left>}} | |
+| {{select_next_character <S-Right>}} | |
+| {{select_previous_line_and_hug_column <S-Up>}} | |
+| {{select_next_line_and_hug_column <S-Down>}} | |
+| {{select_previous_word <C-S-Left>}} | |
+| {{select_next_word <C-S-Right>}} | |
+| {{select_beginning_of_line <S-Home>}} | |
+| {{select_end_of_line <S-End>}} | |
+| {{select_page_up <S-PageUp>}} | |
+| {{select_page_down <S-PageDown>}} | |
+| {{select_goto_beginning_of_file <C-S-Home>}} | |
+| {{select_goto_end_of_file <C-S-End>}} | |
+| {{copy ^C}} | |
+| {{cut ^X}} | |
+
 ## The mouse
 
 %mode control insert overstrike
@@ -166,13 +189,14 @@ A buffer holds a file, or other text.
 | | |
 |---|---|
 | {{move_to_pointer <Click>}} | |
-| {{drag_to_pointer <Drag>}} | |
-| {{mark_dragged_text <Release>}} | |
+| {{select_to_pointer <Drag> <S-Click> <S-Drag>}} | |
+| {{select_word <DoubleClick>}} | |
+| {{select_line <TripleClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
 
-`zilch --no-mouse` leaves the mouse to the terminal. With the mouse, Shift and drag selects text the terminal's way.
+`zilch --no-mouse` leaves the mouse to the terminal. Most terminals keep Shift with the mouse for selecting text their own way, so Shift+click may not reach Zilch.
 
 ## Miscellaneous
 
@@ -183,7 +207,8 @@ A buffer holds a file, or other text.
 | {{repeat_count 0-9}} | |
 | {{redraw r}} | |
 | {{help ?}} | |
-| `^C` | Stop a repeat count, keyboard macro or shell command. |
+%mode running
+| {{interrupt ^C}} | Stop a repeat count, keyboard macro or shell command. |
 
 ## Insert mode
 
@@ -207,8 +232,10 @@ A buffer holds a file, or other text.
 | {{delete_next_word <F4>}} | |
 | {{previous_character ^H <Left>}} | |
 | {{next_character ^L <Right>}} | |
-| {{previous_line ^K <Up>}} | |
-| {{next_line ^J <Down>}} | |
+| {{previous_line ^K}} | |
+| {{next_line ^J}} | |
+| {{previous_line_and_hug_column <Up>}} | |
+| {{next_line_and_hug_column <Down>}} | |
 | {{previous_word ^T}} | |
 | {{next_word ^P}} | |
 | {{beginning_of_line <Home>}} | |

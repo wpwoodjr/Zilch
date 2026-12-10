@@ -5,7 +5,7 @@
 //! `<Drag>`, `<WheelUp>`, `<ModeLineDrag>` and so on, with Shift, Ctrl or
 //! Alt if held (plan section 3.8). Where it happened is kept in
 //! `Editor::pointer` for the command bound to it (`move_to_pointer`,
-//! `drag_to_pointer`, `scroll_up_at_pointer`, `move_mode_line`).
+//! `select_to_pointer`, `scroll_up_at_pointer`, `move_mode_line`).
 //!
 //! A press starts a drag of the text or of a mode line, whichever it was
 //! on; `<Drag>` then comes each time the pointer reaches another cell, and
@@ -79,12 +79,8 @@ pub(crate) struct Pointer {
 /// What a drag is moving.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Drag {
-    /// Text, from `anchor`; `moved` once the pointer has left it.
-    Text {
-        window: WindowId,
-        anchor: usize,
-        moved: bool,
-    },
+    /// Text in a window.
+    Text { window: WindowId },
     /// The mode line of the window at this place in the window order.
     ModeLine(usize),
 }
@@ -191,11 +187,7 @@ impl Editor {
                 let area = self.hit(&mut pointer);
                 if m.button == Button::Left {
                     self.drag = match (pointer.window, pointer.pos, pointer.mode_line) {
-                        (Some(window), Some(anchor), _) => Some(Drag::Text {
-                            window,
-                            anchor,
-                            moved: false,
-                        }),
+                        (Some(window), Some(_), _) => Some(Drag::Text { window }),
                         (_, _, Some(i)) if i + 1 < self.window_order.len() => {
                             Some(Drag::ModeLine(i))
                         }
@@ -326,34 +318,6 @@ impl Editor {
         Ok(())
     }
 
-    /// `drag_to_pointer`: the cursor to the pointer, with the text from
-    /// where the drag began highlighted while the button is down. Beyond the
-    /// window's top or bottom, it scrolls a line at a time.
-    /// `mark_dragged_text` sets marks 1 and 2 to it when it's let go.
-    pub(crate) fn drag_to_pointer(&mut self) -> CommandResult {
-        let p = self.pointer()?;
-        let Some(Drag::Text {
-            window,
-            anchor,
-            moved,
-        }) = self.drag
-        else {
-            return Err(CommandError::bell());
-        };
-        if self.current != window || p.window != Some(window) {
-            return Ok(());
-        }
-        let pos = self.drag_pos(&p, window);
-        self.set_dot(pos);
-        let moved = moved || pos != anchor;
-        self.drag = Some(Drag::Text {
-            window,
-            anchor,
-            moved,
-        });
-        Ok(())
-    }
-
     /// Where a drag in `window` has reached. On the window's top or bottom
     /// row, or beyond, it scrolls that way at a steady pace, faster the
     /// further beyond, and the position is on the nearest row of the
@@ -430,26 +394,6 @@ impl Editor {
             crate::selection::word_at(self.text(), pos)
         };
         self.select_range(start, end);
-        Ok(())
-    }
-
-    /// `mark_dragged_text`: on letting go, marks 1 and 2 from where the drag
-    /// began to the cursor, if it moved.
-    pub(crate) fn mark_dragged_text(&mut self) -> CommandResult {
-        self.pointer()?;
-        if let Some(Drag::Text {
-            window,
-            anchor,
-            moved: true,
-        }) = self.drag
-            && self.current == window
-        {
-            let dot = self.dot();
-            let buffer = self.current_buffer();
-            buffer.set_mark(0, anchor);
-            buffer.set_mark(1, dot);
-            self.set_message("Marks 1 and 2 set.");
-        }
         Ok(())
     }
 
@@ -572,20 +516,5 @@ impl Editor {
         let new_a = row.saturating_sub(top).clamp(min_a, total - min_b);
         self.windows[a].height = new_a;
         self.windows[b].height = total - new_a;
-    }
-
-    /// The region being dragged out in a window, to highlight.
-    pub(crate) fn dragged(&self, w: WindowId) -> Option<(usize, usize)> {
-        match self.drag {
-            Some(Drag::Text {
-                window,
-                anchor,
-                moved: true,
-            }) if window == w => {
-                let dot = self.buffers[self.windows[w].buffer].pos(self.windows[w].dot);
-                Some((anchor.min(dot), anchor.max(dot)))
-            }
-            _ => None,
-        }
     }
 }

@@ -334,14 +334,23 @@ fn the_bindings_readmes_example_works() {
 }
 
 #[test]
-fn arrow_keys_move_like_h_j_k_l() {
-    // WOOD/VT.BND: arrows bound to the same commands as h j k l.
+fn arrow_keys_move_like_h_l_i_u() {
+    // WOOD/VT.BND: Left and Right are h and l. Up and Down were k and j,
+    // to the start of the line; now they keep the column, like i and u
+    // (plan section 8).
     let mut h = ten_rows(&numbered_lines(20));
     h.keys("<Down><Down><Right><Right><Right>");
     assert_eq!(h.cursor(), (3, 2));
     h.keys("<Left><Up>");
-    // k goes to the start of the previous line.
-    assert_eq!(h.cursor(), (0, 1));
+    assert_eq!(h.cursor(), (2, 1));
+    // k still goes to the start of the previous line.
+    h.keys("k");
+    assert_eq!(h.cursor(), (0, 0));
+    // In insert mode too.
+    let text = numbered_lines(20);
+    h.keys("j`<Right><Right><Down>");
+    assert_eq!(h.editor.cursor_position(), text.find("line 3").unwrap() + 2);
+    h.keys("`");
 }
 
 #[test]
