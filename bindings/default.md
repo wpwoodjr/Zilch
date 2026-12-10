@@ -4,7 +4,7 @@
 
 Type Return to leave this help. Move around it with the usual keys; `/` searches it.
 
-Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are Zilch's default keys (the `default` bindings): for now the original Zilch's (`og-zilch`), but with `^S` to write the file, in insert mode too, and a readonly mode for help, previews and the buffer list. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are Zilch's default keys (the `default` bindings): for now the original Zilch's (`og-zilch`), but with `^S` to write the file, in insert mode too, Up and Down keeping the column, Home going to a line's text first, Ctrl with Left, Right, Home and End, and a readonly mode for help, previews and the buffer list. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## Moving the cursor
 
@@ -14,19 +14,20 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 |---|---|
 | {{previous_character h <Left>}} | |
 | {{next_character l <Right>}} | |
-| {{previous_line k <Up>}} | |
-| {{next_line j <Down>}} | |
-| {{previous_line_and_hug_column i}} | |
-| {{next_line_and_hug_column u}} | |
-| {{previous_word o}} | |
-| {{next_word p}} | |
+| {{previous_line k}} | |
+| {{next_line j}} | |
+| {{previous_line_and_hug_column i <Up>}} | |
+| {{next_line_and_hug_column u <Down>}} | |
+| {{previous_word o <C-Left>}} | |
+| {{next_word p <C-Right>}} | |
 | {{previous_section f}} | |
 | {{next_section v}} | |
 | {{ends_of_line m}} | |
-| {{beginning_of_line <Home>}} | |
+| {{beginning_of_text_or_line <Home>}} | |
 | {{end_of_line <End>}} | |
-| {{goto_beginning_of_file t}} | |
+| {{goto_beginning_of_file t <C-Home>}} | |
 | {{goto_last_lines_of_file e}} | |
+| {{goto_end_of_file <C-End>}} | |
 | {{previous_screen y}} | |
 | {{next_screen n}} | |
 | {{page_up <PageUp>}} | |
@@ -175,6 +176,27 @@ A buffer holds a file, or other text.
 | {{calc_clear c}} | |
 | {{calc_exit ^Q ` ^[}} | |
 
+## Selecting
+
+%mode control insert overstrike readonly
+
+Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end.
+
+| | |
+|---|---|
+| {{select_previous_character <S-Left>}} | |
+| {{select_next_character <S-Right>}} | |
+| {{select_previous_line_and_hug_column <S-Up>}} | |
+| {{select_next_line_and_hug_column <S-Down>}} | |
+| {{select_previous_word <C-S-Left>}} | |
+| {{select_next_word <C-S-Right>}} | |
+| {{select_beginning_of_text_or_line <S-Home>}} | |
+| {{select_end_of_line <S-End>}} | |
+| {{select_page_up <S-PageUp>}} | |
+| {{select_page_down <S-PageDown>}} | |
+| {{select_goto_beginning_of_file <C-S-Home>}} | |
+| {{select_goto_end_of_file <C-S-End>}} | |
+
 ## The mouse
 
 %mode control insert overstrike readonly
@@ -228,12 +250,16 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{delete_next_word <F4>}} | |
 | {{previous_character ^H <Left>}} | |
 | {{next_character ^L <Right>}} | |
-| {{previous_line ^K <Up>}} | |
-| {{next_line ^J <Down>}} | |
-| {{previous_word ^T}} | |
-| {{next_word ^P}} | |
-| {{beginning_of_line <Home>}} | |
+| {{previous_line ^K}} | |
+| {{next_line ^J}} | |
+| {{previous_line_and_hug_column <Up>}} | |
+| {{next_line_and_hug_column <Down>}} | |
+| {{previous_word ^T <C-Left>}} | |
+| {{next_word ^P <C-Right>}} | |
+| {{beginning_of_text_or_line <Home>}} | |
 | {{end_of_line <End>}} | |
+| {{goto_beginning_of_file <C-Home>}} | |
+| {{goto_end_of_file <C-End>}} | |
 | {{page_up <PageUp>}} | |
 | {{page_down <PageDown>}} | |
 | {{macro <F1> = ^Q\\^M}} | Leave insert mode and search backward again. |
@@ -269,8 +295,12 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{next_character ^L <Right>}} | |
 | {{previous_line_and_hug_column ^K <Up>}} | |
 | {{next_line_and_hug_column ^J <Down>}} | |
-| {{beginning_of_line <Home>}} | |
+| {{previous_word <C-Left>}} | |
+| {{next_word <C-Right>}} | |
+| {{beginning_of_text_or_line <Home>}} | |
 | {{end_of_line <End>}} | |
+| {{goto_beginning_of_file <C-Home>}} | |
+| {{goto_end_of_file <C-End>}} | |
 | {{page_up <PageUp>}} | |
 | {{page_down <PageDown>}} | |
 | {{macro <F1> = ^Q\\^M}} | Leave overstrike mode and search backward again. |

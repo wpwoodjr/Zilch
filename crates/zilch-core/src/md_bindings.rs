@@ -85,12 +85,16 @@ fn parse_reference(text: &str) -> Vec<RefSection> {
 }
 
 /// A command's description in the reference.
-pub fn description(name: &str) -> Option<&'static str> {
+pub fn description(name: &str) -> Option<String> {
+    // `select_` with a movement: the movement's, extending the selection.
+    if let Some(cmd) = crate::commands::selecting(name) {
+        return description(cmd.name).map(|d| format!("{d} Extends the selection."));
+    }
     reference()
         .iter()
         .flat_map(|s| &s.rows)
         .find(|(names, _)| names.iter().any(|n| n == name))
-        .map(|(_, d)| d.as_str())
+        .map(|(_, d)| d.clone())
 }
 
 /// A placeholder in a bindings file.
@@ -548,7 +552,7 @@ fn fill_description(row: &str, names: &[&str]) -> Option<String> {
     }
     let (first, rest) = names.split_first()?;
     let desc = description(first)?;
-    if rest.iter().any(|n| description(n) != Some(desc)) {
+    if rest.iter().any(|n| description(n).as_ref() != Some(&desc)) {
         return None;
     }
     Some(format!("{}| {desc} |", &body[..cut]))
@@ -592,6 +596,8 @@ mod tests {
         for p in ["udk_", "udk_replace_", "mode_"] {
             want.extend((0..10).map(|n| format!("{p}{n}")));
         }
+        // The pattern `select_` with a movement, in one row.
+        want.push("select_".to_string());
         let mut count: HashMap<&str, usize> = HashMap::new();
         for s in reference() {
             assert!(!s.rows.is_empty(), "{} has no rows", s.heading);
@@ -617,7 +623,7 @@ mod tests {
     }
 
     fn known(name: &str) -> bool {
-        crate::commands::find(name).is_some()
+        crate::commands::known(name)
     }
 
     #[test]

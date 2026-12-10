@@ -28,4 +28,6 @@ pub struct Window {
     /// Columns the cursor's line is slid left, in a buffer that doesn't
     /// wrap. It changes only when the cursor leaves what's shown.
     pub slide: usize,
+    /// The selection's anchor and head (selection.rs).
+    pub selection: Option<(PosId, PosId)>,
 }

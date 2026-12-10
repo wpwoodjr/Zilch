@@ -28,6 +28,8 @@ pub(crate) enum Input {
     Repeat {
         cmd: &'static Command,
         remaining: usize,
+        /// A `select_` movement: the selection follows each.
+        select: bool,
     },
     /// Run a macro's keys, `remaining` times.
     Macro {
@@ -237,6 +239,7 @@ impl Editor {
             min_height: 1,
             restore: None,
             slide: 0,
+            selection: None,
         });
         let mut e = Editor {
             buffers,
@@ -311,8 +314,7 @@ impl Editor {
     /// Loads a bindings file in Markdown in place of all the bindings
     /// loaded so far; help is made from it (`md_bindings`).
     pub fn load_markdown_bindings(&mut self, name: &str, source: &str) {
-        let (bindings, file) =
-            crate::md_bindings::load(name, source, &|n| commands::find(n).is_some());
+        let (bindings, file) = crate::md_bindings::load(name, source, &commands::known);
         self.bindings = bindings;
         self.bindings_file = Some(file);
         // Every buffer starts again in the new file's maps.
@@ -413,7 +415,9 @@ impl Editor {
         };
         let action = action.clone();
         self.last_key = key;
-        if let Err(e) = self.run_action(&action, None) {
+        let result = self.run_action(&action, None);
+        self.after_action(&action);
+        if let Err(e) = result {
             self.fail(e);
         }
     }
@@ -583,14 +587,25 @@ impl Editor {
                     self.pasted = text;
                     self.dispatch(Key::Named(Named::Paste), Origin::Typed);
                 }
-                Input::Repeat { cmd, remaining } => match (cmd.run)(self) {
-                    Ok(()) if remaining > 1 => self.input.push_front(Input::Repeat {
-                        cmd,
-                        remaining: remaining - 1,
-                    }),
-                    Ok(()) => {}
-                    Err(e) => self.fail(e),
-                },
+                Input::Repeat {
+                    cmd,
+                    remaining,
+                    select,
+                } => {
+                    let r = (cmd.run)(self);
+                    if select {
+                        self.extend_selection();
+                    }
+                    match r {
+                        Ok(()) if remaining > 1 => self.input.push_front(Input::Repeat {
+                            cmd,
+                            remaining: remaining - 1,
+                            select,
+                        }),
+                        Ok(()) => {}
+                        Err(e) => self.fail(e),
+                    }
+                }
                 Input::Macro { body, remaining } => {
                     if remaining > 1 {
                         self.input.push_front(Input::Macro {
@@ -697,48 +712,52 @@ impl Editor {
         let count = self.count.take();
         self.message.clear();
         let result = self.run_action(&action, count);
-        if let Action::Command(name) = &action
-            && !KEEPS_HUG_COLUMN.contains(&name.as_str())
-        {
-            self.hug = None;
-        }
+        self.after_action(&action);
         if let Err(e) = result {
             self.fail(e);
+        }
+    }
+
+    /// After a key's or an event's command: the column `i` and `u` hug,
+    /// and the selection, end unless it keeps them.
+    fn after_action(&mut self, action: &Action) {
+        let Action::Command(name) = action else {
+            return;
+        };
+        let select = commands::selecting(name);
+        let base = select.map_or(name.as_str(), |c| c.name);
+        if !KEEPS_HUG_COLUMN.contains(&base) {
+            self.hug = None;
+        }
+        // Built in: other commands end the selection (selection.rs).
+        if select.is_none() && !crate::selection::keeps_selection(base) {
+            self.end_selection(self.current);
         }
     }
 
     fn run_action(&mut self, action: &Action, count: Option<usize>) -> CommandResult {
         match action {
             Action::Command(name) => {
-                let Some(cmd) = commands::find(name) else {
+                let select = commands::selecting(name);
+                let Some(cmd) = select.or_else(|| commands::find(name)) else {
                     return Err(CommandError::bell());
                 };
-                if !crate::mappings::KEEPS_CANCEL.contains(&name.as_str()) {
+                if !crate::mappings::KEEPS_CANCEL.contains(&cmd.name) {
                     self.forget_cancel();
                 }
-                match cmd.count {
-                    CountRule::Repeat => {
-                        let n = count.unwrap_or(1);
-                        if n == 0 {
-                            return Ok(());
-                        }
-                        (cmd.run)(self)?;
-                        if n > 1 {
-                            // The rest run from the input queue, so an error
-                            // or the interrupt key can stop them.
-                            self.input.push_front(Input::Repeat {
-                                cmd,
-                                remaining: n - 1,
-                            });
-                        }
-                        Ok(())
-                    }
-                    CountRule::Argument => {
-                        self.arg = count;
-                        (cmd.run)(self)
-                    }
-                    CountRule::Ignore => (cmd.run)(self),
+                if select.is_some() {
+                    self.begin_selecting();
+                    let r = self.run_counted(cmd, count, true);
+                    self.extend_selection();
+                    return r;
                 }
+                // Left and Right with a selection go to its start or end.
+                if matches!(cmd.name, "previous_character" | "next_character")
+                    && self.collapse_selection(cmd.name == "next_character")
+                {
+                    return Ok(());
+                }
+                self.run_counted(cmd, count, false)
             }
             Action::Macro(n) => {
                 let keys = self.bindings.macros.get(n).cloned().unwrap_or_default();
@@ -752,6 +771,40 @@ impl Editor {
             Action::SwitchMode(n) => self.switch_mode(*n),
             Action::Udk(n) => self.run_keyboard_macro(*n, count.unwrap_or(1)),
             Action::UdkReplace(n) => self.rename_keyboard_macro(*n),
+        }
+    }
+
+    /// Runs a command with a repeat count, as its rule says; `select`, for
+    /// a `select_` movement, has the selection follow each repeat.
+    fn run_counted(
+        &mut self,
+        cmd: &'static Command,
+        count: Option<usize>,
+        select: bool,
+    ) -> CommandResult {
+        match cmd.count {
+            CountRule::Repeat => {
+                let n = count.unwrap_or(1);
+                if n == 0 {
+                    return Ok(());
+                }
+                (cmd.run)(self)?;
+                if n > 1 {
+                    // The rest run from the input queue, so an error or the
+                    // interrupt key can stop them.
+                    self.input.push_front(Input::Repeat {
+                        cmd,
+                        remaining: n - 1,
+                        select,
+                    });
+                }
+                Ok(())
+            }
+            CountRule::Argument => {
+                self.arg = count;
+                (cmd.run)(self)
+            }
+            CountRule::Ignore => (cmd.run)(self),
         }
     }
 
@@ -1602,7 +1655,7 @@ impl Editor {
             let buffer = &self.buffers[win.buffer];
             let text = &buffer.text;
             let dot = buffer.pos(win.dot);
-            let dragged = self.dragged(w);
+            let dragged = self.dragged(w).or_else(|| self.selection(w));
             let segments = self.segments(w);
             let kinds = match (segments.first(), segments.iter().flatten().last()) {
                 (Some(Some(first)), Some(last)) => {

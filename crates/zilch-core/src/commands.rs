@@ -52,6 +52,46 @@ pub fn find(name: &str) -> Option<&'static Command> {
     COMMANDS.iter().find(|c| c.name == name)
 }
 
+/// Commands that only move the cursor: `select_` before one's name
+/// (`select_next_line`) extends the selection as it moves (selection.rs).
+pub const MOVEMENTS: &[&str] = &[
+    "previous_character",
+    "next_character",
+    "previous_line",
+    "next_line",
+    "previous_line_and_hug_column",
+    "next_line_and_hug_column",
+    "previous_word",
+    "next_word",
+    "previous_section",
+    "next_section",
+    "ends_of_line",
+    "beginning_of_line",
+    "beginning_of_text_or_line",
+    "end_of_line",
+    "beginning_of_window",
+    "goto_beginning_of_file",
+    "goto_last_lines_of_file",
+    "goto_end_of_file",
+    "previous_screen",
+    "next_screen",
+    "page_up",
+    "page_down",
+    "previous_half_screen",
+    "next_half_screen",
+];
+
+/// The movement a `select_` name moves by.
+pub fn selecting(name: &str) -> Option<&'static Command> {
+    let base = name.strip_prefix("select_")?;
+    MOVEMENTS.contains(&base).then(|| find(base)).flatten()
+}
+
+/// Whether a bindings file can name a command.
+pub fn known(name: &str) -> bool {
+    find(name).is_some() || selecting(name).is_some()
+}
+
 use CountRule::*;
 
 macro_rules! commands {
@@ -85,6 +125,7 @@ commands! {
     // Named in the original but left unbound there (KEY1.BND:492-497).
     "beginning_of_line", Ignore, beginning_of_line_command;
     "end_of_line", Ignore, end_of_line_command;
+    "beginning_of_text_or_line", Ignore, beginning_of_text_or_line;
     "goto_end_of_file", Ignore, goto_end_of_file;
     "delete_next_character", Repeat, delete_next_character;
     "kill_to_beginning_of_line", Repeat, kill_to_beginning_of_line;
@@ -205,6 +246,8 @@ commands! {
     "move_mode_line", Ignore, |e| e.move_mode_line_to_pointer();
     "scroll_up_at_pointer", Ignore, |e| e.scroll_at_pointer(false);
     "scroll_down_at_pointer", Ignore, |e| e.scroll_at_pointer(true);
+    // New: selection (selection.rs).
+    "end_selection", Ignore, Editor::end_selection_command;
     // New: map 5.
     "enter_readonly_mode", Ignore, |e| e.enter_readonly();
     "exit_readonly_mode", Ignore, |e| e.exit_readonly();
@@ -459,6 +502,19 @@ fn beginning_of_row(e: &mut Editor) {
 fn beginning_of_line(e: &mut Editor) {
     let p = e.text().bol(e.dot());
     e.set_dot(p);
+}
+
+/// New: Home in many editors. The line's first character that isn't a
+/// space or tab, or its start if already there.
+fn beginning_of_text_or_line(e: &mut Editor) -> CommandResult {
+    let t = e.text();
+    let (dot, bol, eol) = (e.dot(), t.bol(e.dot()), t.eol(e.dot()));
+    let mut first = bol;
+    while first < eol && matches!(t.char_at(first), Some(' ' | '\t')) {
+        first += 1;
+    }
+    e.set_dot(if dot == first { bol } else { first });
+    Ok(())
 }
 
 fn end_of_line(e: &mut Editor) {

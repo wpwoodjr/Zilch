@@ -232,12 +232,14 @@ impl Editor {
             min_height: 1,
             restore: None,
             slide: 0,
+            selection: None,
         })
     }
 
     /// The window stops showing its buffer. If no other window on the
     /// screen shows it, the buffer remembers the window's cursor and top.
     fn detach(&mut self, w: WindowId) {
+        self.end_selection(w);
         let win = &self.windows[w];
         let b = win.buffer;
         let shown_elsewhere = self

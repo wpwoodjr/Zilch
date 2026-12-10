@@ -22,6 +22,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `next_section` | Forward to a procedure, with the comments above it. |
 | `ends_of_line` | Start of the line, or its end if already there. |
 | `beginning_of_line` | Start of the line. |
+| `beginning_of_text_or_line` | The line's first character that isn't a space or tab, or its start if already there. |
 | `end_of_line` | End of the line. |
 | `goto_beginning_of_file` | Top of the file. |
 | `goto_last_lines_of_file` | The last screenful of the file, the cursor on its top line. |
@@ -76,6 +77,15 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `add_kill_before_cursor` | Put back what was deleted to a line's end, before the cursor. |
 | `undo` | Undo. |
 | `redo` | Redo. |
+
+## Selecting
+
+A selection runs from where it began to where it was last extended, highlighted. Moving without selecting, clicking or editing ends it, but Left and Right (`previous_character`, `next_character`) with a selection go to its start or end. Scrolling, windows and modes leave it as it is.
+
+| Command | Description |
+|---|---|
+| `select_` | Before a command that moves the cursor (one under *Moving the cursor*: `select_next_line`, `select_next_word`), extend the selection as it moves, starting one at the cursor if there's none. |
+| `end_selection` | End the selection, leaving the cursor where it is. |
 
 ## Regions
 

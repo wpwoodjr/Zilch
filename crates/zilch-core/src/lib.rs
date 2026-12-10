@@ -29,6 +29,7 @@ pub mod rows;
 pub mod rules;
 pub mod screen;
 pub mod search;
+pub mod selection;
 pub mod session;
 pub mod shell;
 pub mod text;
