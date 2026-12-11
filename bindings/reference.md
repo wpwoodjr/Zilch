@@ -58,7 +58,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `paste_over` | Type text pasted from the system over the text at the cursor; a line break in it ends the line and starts a new one. |
 | `newline` | End the line and start a new one. |
 | `overstrike_tab` | Replace the text up to the next tab stop with a tab. |
-| `tab_to_indent` | To the indent if before it, else the next tab stop. |
+| `tab_to_indent` | To the indent if before it, else the next tab stop. With a selection, indent its lines. |
 | `get_mapping` | Then a key: the language's template for that key; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Rubout takes out the template just inserted. |
 
 ## Deleting and undoing
@@ -80,7 +80,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 
 ## Selecting
 
-A selection runs from where it began to where it was last extended, highlighted. Moving without selecting, clicking or editing ends it, but Left and Right (`previous_character`, `next_character`) with a selection go to its start or end. Scrolling, windows and modes leave it as it is. Typing, `newline`, a paste and `paste_copied` replace it; `delete_previous_character`, `delete_next_character` and deleting words delete it; `undo` brings it back selected. Making or extending a selection sets marks 1 and 2 to its start and end, so the region commands act on it; the marks stay when it ends.
+A selection runs from where it began to where it was last extended, highlighted. Moving without selecting, clicking or editing ends it, but Left and Right (`previous_character`, `next_character`) with a selection go to its start or end. Scrolling, windows and modes leave it as it is. Typing, `newline`, a paste and `paste_copied` replace it; `delete_previous_character`, `delete_next_character` and deleting words delete it; `undo` brings it back selected. Undoing an indent or a case change selects again what was selected. Making or extending a selection sets marks 1 and 2 to its start and end; the region commands act on the selection when there is one (a search's too, which doesn't set the marks), else between the marks, which stay when it ends.
 
 | Command | Description |
 |---|---|
@@ -110,10 +110,11 @@ A selection runs from where it began to where it was last extended, highlighted.
 
 | Command | Description |
 |---|---|
-| `indent_line` | Indent the line by 2 and go to the next. |
-| `exdent_line` | Exdent the line by 2 and go to the next. |
-| `in_increase_indent` | Indent 2 more. |
-| `in_decrease_indent` | Indent 2 less. |
+| `indent_line` | Indent the line by 2 and go to the next. With a selection, indent each of its lines, keeping it. |
+| `exdent_line` | Exdent the line by 2 and go to the next. With a selection, exdent each of its lines, keeping it. |
+| `in_increase_indent` | Indent 2 more. With a selection, indent each of its lines, keeping it. |
+| `exdent_line_in_place` | Exdent the line by 2, the cursor staying where it is in the text. With a selection, exdent each of its lines, keeping it. |
+| `in_decrease_indent` | Indent 2 less. With a selection, exdent each of its lines, keeping it. |
 | `get_current_indent` | Take the line's indentation as the indent `tab_to_indent` goes to. |
 | `set_indent_at_current_column` | Set the indent at the cursor. |
 

@@ -169,7 +169,11 @@ pub fn change_case(e: &mut Editor) -> CommandResult {
         text.to_lowercase()
     };
     if changed != text {
+        let ends = e.selection_ends();
+        e.seal_groups();
         e.replace(start, end, &changed);
+        e.select_on_undo(ends);
+        e.seal_groups();
     }
     Ok(())
 }

@@ -436,3 +436,54 @@ fn a_search_selects_the_match() {
     assert_eq!(h.message(), "Can't find it!");
     assert_eq!(selected(&h), "");
 }
+
+/// Tab, Shift+Tab and `^B` shift every line a selection touches, keeping
+/// it, as one undo step; a line it ends at the start of isn't taken.
+#[test]
+fn tab_and_shift_tab_indent_the_selected_lines() {
+    let mut h = with_default("a\n  b\n\nc\nd\n");
+    h.keys("l<S-Down><S-Down><S-Down>");
+    assert_eq!(selected(&h), "  b|c");
+    h.keys("`^I");
+    assert_eq!(h.text(), "  a\n    b\n\n  c\nd\n");
+    assert_eq!(selected(&h), "    b|  c");
+    h.keys("`<BackTab>");
+    assert_eq!(h.text(), "a\n  b\n\nc\nd\n");
+    h.keys("^B");
+    assert_eq!(h.text(), "  a\n    b\n\n  c\nd\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "a\n  b\n\nc\nd\n");
+    assert_eq!(selected(&h), "  b|c", "undo selects it again");
+    // Shift+Tab in insert mode too.
+    h.keys("`^I<BackTab>");
+    assert_eq!(h.text(), "a\n  b\n\nc\nd\n");
+    assert_eq!(selected(&h), "  b|c");
+    // Without a selection, Shift+Tab in insert mode takes the line back a
+    // step, the cursor staying in the text.
+    let mut g = with_default("      foo bar\n");
+    g.keys("`<End><Left><Left><BackTab>");
+    assert_eq!((g.text(), g.cursor()), ("    foo bar\n".into(), (9, 0)));
+    g.keys("<Home><BackTab><BackTab><BackTab>");
+    assert_eq!((g.text(), g.cursor()), ("foo bar\n".into(), (0, 0)));
+    // Ending at a line's start leaves that line alone.
+    let mut h = with_default("a\nb\nc\n");
+    h.keys("<S-Down><S-Down>^B");
+    assert_eq!(h.text(), "  a\n  b\nc\n");
+    assert_eq!(selected(&h), "  a|  b");
+}
+
+/// Change case and the region keys act on the selection, a search's too,
+/// and keep it.
+#[test]
+fn change_case_acts_on_the_selection_and_keeps_it() {
+    let mut h = Harness::new(40, 10, "One Two three\n");
+    h.keys("w^");
+    h.keys("/two^Mx^");
+    assert_eq!(h.text(), "One TWO three\n");
+    assert_eq!(selected(&h), "TWO");
+    h.keys("s");
+    assert_eq!(h.message(), "Saved 3 characters.");
+    h.keys("^Z");
+    assert_eq!(h.text(), "One Two three\n");
+    assert_eq!(selected(&h), "Two", "undo selects it again");
+}

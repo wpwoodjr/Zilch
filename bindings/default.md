@@ -180,7 +180,7 @@ A buffer holds a file, or other text.
 
 %mode control insert overstrike readonly
 
-Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Return` or a paste replaces it, and `Backspace`, `Delete`, `F3` and `F4` delete it; `^Z` brings it back selected. A search selects what it finds. A selection is marks 1 and 2 too, so the region keys act on it.
+Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Return` or a paste replaces it, and `Backspace`, `Delete`, `F3` and `F4` delete it; `^Z` brings it back selected. A search selects what it finds. `Tab` in insert mode, and `^B` and `Shift+Tab`, shift its lines, and `x^` changes its case, keeping it. A selection is marks 1 and 2 too, so the region keys act on it.
 
 | | |
 |---|---|
@@ -282,6 +282,7 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{in_delete_white_space ^F}} | |
 | {{tab_to_indent ^I}} | |
 | {{in_decrease_indent ^W}} | |
+| {{exdent_line_in_place <BackTab>}} | |
 | {{in_increase_indent ^E}} | |
 | {{set_indent_at_current_column ^D}} | |
 | {{get_mapping \\}} | Then a key: the language's template for that key: type the first part, then `Esc` for each next part. With no template, the key as it is (`` \` `` types a backtick). `\[` is a block; `\{` a comment; `\` and `Rubout` takes out the template just inserted. |

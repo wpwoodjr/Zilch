@@ -72,6 +72,14 @@ const KEEPS_SELECTION: &[&str] = &[
     // `og-zilch`'s copy, and writing the region to a file.
     "save_text",
     "write_text",
+    // With a selection, they act on it and keep it.
+    "change_case",
+    "indent_line",
+    "exdent_line",
+    "tab_to_indent",
+    "in_increase_indent",
+    "in_decrease_indent",
+    "exdent_line_in_place",
 ];
 
 /// The word at `pos` for a double-click, as word movement defines words
@@ -207,6 +215,31 @@ impl Editor {
         }
     }
 
+    /// The current window's selection as it was made: anchor, then head.
+    pub(crate) fn selection_ends(&self) -> Option<(usize, usize)> {
+        let win = &self.windows[self.current];
+        let (anchor, head) = win.selection?;
+        let b = &self.buffers[win.buffer];
+        Some((b.pos(anchor), b.pos(head)))
+    }
+
+    /// The undo step being made began with this selection: undoing it
+    /// selects it again. After the step's first edit, before it's sealed.
+    pub(crate) fn select_on_undo(&mut self, ends: Option<(usize, usize)>) {
+        if let Some(ends) = ends {
+            self.current_buffer().undo.select_on_undo(ends);
+        }
+    }
+
+    /// The cursor to the selection's head, after editing the lines it's on.
+    pub(crate) fn cursor_to_selection_head(&mut self) {
+        let w = self.current;
+        if let Some((_, head)) = self.windows[w].selection {
+            let h = self.buffers[self.windows[w].buffer].pos(head);
+            self.set_dot(h);
+        }
+    }
+
     /// Left or Right with a selection: to its start or end, ending it.
     /// Whether it did.
     pub(crate) fn collapse_selection(&mut self, to_end: bool) -> bool {
@@ -276,7 +309,7 @@ impl Editor {
         self.set_dot(start);
         self.seal_groups();
         self.delete(start, end);
-        self.buffers[b].undo.select_on_undo((a, h));
+        self.select_on_undo(Some((a, h)));
         true
     }
 

@@ -1505,8 +1505,12 @@ impl Editor {
     }
 
     /// The region between the marks, in order, or an error if a mark isn't
-    /// set.
+    /// set. New: the selection, if there is one; usually the same, as
+    /// selecting sets the marks, but a search's match doesn't.
     pub(crate) fn region(&self) -> Result<(usize, usize), CommandError> {
+        if let Some(r) = self.selection(self.current).filter(|(a, b)| a < b) {
+            return Ok(r);
+        }
         let b = &self.buffers[self.buffer_id()];
         match (b.mark(0), b.mark(1)) {
             (Some(m1), Some(m2)) => Ok((m1.min(m2), m1.max(m2))),

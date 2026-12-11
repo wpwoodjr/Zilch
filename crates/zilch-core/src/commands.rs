@@ -324,11 +324,17 @@ commands! {
     "indent_line", Repeat, |e| do_indent(e, true);
     "exdent_line", Repeat, |e| do_indent(e, false);
     "in_increase_indent", Repeat, |e| {
-        change_indent(e, true);
+        if !indent_selection(e, true)? {
+            change_indent(e, true);
+        }
         Ok(())
     };
+    // New: insert-mode Shift+Tab in `default`.
+    "exdent_line_in_place", Repeat, exdent_line_in_place;
     "in_decrease_indent", Repeat, |e| {
-        change_indent(e, false);
+        if !indent_selection(e, false)? {
+            change_indent(e, false);
+        }
         Ok(())
     };
     "set_indent_at_current_column", Ignore, |e| {
@@ -827,6 +833,9 @@ fn kill_to_beginning_of_line(e: &mut Editor) -> CommandResult {
 /// Tab in insert mode: indents to the buffer's indent column, or inserts a
 /// tab when already past it (`KEY1.BND:406-410`).
 fn tab_to_indent(e: &mut Editor) -> CommandResult {
+    if indent_selection(e, true)? {
+        return Ok(());
+    }
     let col = column_of(e.text(), e.dot());
     let indent = e.indent();
     let s = if col < indent {
@@ -984,6 +993,9 @@ fn reindent(e: &mut Editor, col: usize) {
 /// `^B` and `^V`: indent or exdent the line by the indent step, make that
 /// the buffer's indent, and move to the next line (`INDENT.RAT` `do_indent`).
 fn do_indent(e: &mut Editor, more: bool) -> CommandResult {
+    if indent_selection(e, more)? {
+        return Ok(());
+    }
     let cur = first_nonblank_column(e);
     let step = e.indent_step();
     let col = if more {
@@ -994,6 +1006,76 @@ fn do_indent(e: &mut Editor, more: bool) -> CommandResult {
     e.set_indent(col);
     reindent(e, col);
     next_line(e);
+    Ok(())
+}
+
+/// New: with a selection, `^B`, `^V`, Shift+Tab and insert-mode Tab shift
+/// every line it touches by the indent step instead (blank lines left
+/// alone), keeping the selection, as one undo step. A selection ending at a
+/// line's start doesn't take that line. Whether there was one.
+fn indent_selection(e: &mut Editor, more: bool) -> Result<bool, CommandError> {
+    let Some((start, end)) = e.selection(e.current).filter(|(a, b)| a < b) else {
+        return Ok(false);
+    };
+    if e.current_buffer_ref().read_only {
+        let name = e.current_buffer_ref().name.clone();
+        return Err(CommandError::msg(format!("{name} can't be changed.")));
+    }
+    let t = e.text();
+    let last = if t.bol(end) == end { end - 1 } else { end };
+    let mut starts = vec![t.bol(start)];
+    while let Some(&p) = starts.last() {
+        let next = t.eol(p) + 1;
+        if next > last || next >= t.len() {
+            break;
+        }
+        starts.push(next);
+    }
+    let step = e.indent_step();
+    let ends = e.selection_ends();
+    e.seal_groups();
+    // From the last line up, so the earlier lines' starts stay where they
+    // are; the selection's ends follow the edits.
+    for &bol in starts.iter().rev() {
+        e.set_dot(bol);
+        let cur = first_nonblank_column(e);
+        let col = if more {
+            cur + step
+        } else {
+            cur.saturating_sub(step)
+        };
+        reindent(e, col);
+    }
+    e.select_on_undo(ends);
+    e.cursor_to_selection_head();
+    e.seal_groups();
+    Ok(true)
+}
+
+/// `exdent_line_in_place`: the line's indentation back a step, as other
+/// editors' Shift+Tab; the cursor stays with the text (or within what's
+/// left of the indentation), and the line's new indentation is the
+/// buffer's indent. With a selection, its lines.
+fn exdent_line_in_place(e: &mut Editor) -> CommandResult {
+    if indent_selection(e, false)? {
+        return Ok(());
+    }
+    let dot = e.dot();
+    let text_start = first_nonblank(e);
+    let bol = e.text().bol(text_start);
+    let col = first_nonblank_column(e).saturating_sub(e.indent_step());
+    let indent = e.fill_to(0, col);
+    let n = indent.chars().count();
+    e.set_indent(col);
+    e.set_dot(bol);
+    e.delete(bol, text_start);
+    e.insert_text(&indent);
+    let dot = if dot >= text_start {
+        bol + n + (dot - text_start)
+    } else {
+        bol + (dot - bol).min(n)
+    };
+    e.set_dot(dot);
     Ok(())
 }
 
