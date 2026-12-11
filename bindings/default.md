@@ -180,7 +180,7 @@ A buffer holds a file, or other text.
 
 %mode control insert overstrike readonly
 
-Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. A selection is marks 1 and 2 too, so the region keys act on it.
+Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Return` or a paste replaces it, and `Backspace`, `Delete`, `F3` and `F4` delete it; `^Z` brings it back selected. A search selects what it finds. A selection is marks 1 and 2 too, so the region keys act on it.
 
 | | |
 |---|---|
@@ -219,6 +219,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_to_pointer <Drag> <S-Click> <S-Drag>}} | |
 | {{select_word <DoubleClick>}} | |
 | {{select_line <TripleClick>}} | |
+| {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |

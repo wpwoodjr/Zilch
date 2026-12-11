@@ -62,6 +62,9 @@ pub struct Group {
     /// The cursor before the first edit and after the last.
     pub before: usize,
     pub after: usize,
+    /// A selection the group began by replacing or deleting (anchor, head),
+    /// for undo to select again.
+    pub selection: Option<(usize, usize)>,
 }
 
 #[derive(Debug)]
@@ -107,6 +110,7 @@ impl UndoLog {
                 edits: Vec::new(),
                 before: cursor,
                 after: cursor,
+                selection: None,
             });
             self.next_id += 1;
             self.open = true;
@@ -132,6 +136,21 @@ impl UndoLog {
                 g.after = c;
             }
         }
+    }
+
+    /// The open group began by replacing or deleting this selection
+    /// (anchor, head).
+    pub fn select_on_undo(&mut self, selection: (usize, usize)) {
+        if self.open
+            && let Some(g) = self.done.last_mut()
+        {
+            g.selection = Some(selection);
+        }
+    }
+
+    /// The selection the group last undone began by replacing, if any.
+    pub fn undone_selection(&self) -> Option<(usize, usize)> {
+        self.undone.last()?.selection
     }
 
     /// Takes the last group for undoing.

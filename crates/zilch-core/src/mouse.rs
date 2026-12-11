@@ -318,6 +318,18 @@ impl Editor {
         Ok(())
     }
 
+    /// `switch_to_window_at_pointer`: the window whose mode line (or text)
+    /// the pointer is on becomes current, its cursor and selection as they
+    /// were.
+    pub(crate) fn switch_to_window_at_pointer(&mut self) -> CommandResult {
+        let w = self.pointer()?.window.ok_or_else(CommandError::bell)?;
+        if w != self.current {
+            self.seal_groups();
+            self.current = w;
+        }
+        Ok(())
+    }
+
     /// Where a drag in `window` has reached. On the window's top or bottom
     /// row, or beyond, it scrolls that way at a steady pace, faster the
     /// further beyond, and the position is on the nearest row of the

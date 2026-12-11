@@ -1330,7 +1330,11 @@ impl Editor {
             }
             Purpose::Search { forward, count } => {
                 self.set_search(&answer)?;
-                self.search_repeatedly(forward, count)
+                self.search_repeatedly(forward, count)?;
+                // New: the match is selected (plan section 8).
+                let end = self.dot();
+                self.select_match(end - self.search.len(), end);
+                Ok(())
             }
             Purpose::ReplaceOld { count } => {
                 self.set_search(&answer)?;
@@ -1571,18 +1575,24 @@ impl Editor {
         self.group_start = Some((current, dot));
     }
 
+    /// `undo`; a step that replaced or deleted a selection selects it again.
     pub(crate) fn undo(&mut self) -> CommandResult {
+        self.end_selection(self.current);
         self.seal_groups();
         let b = self.buffer_id();
         let dot = self.buffers[b]
             .undo()
             .ok_or_else(|| CommandError::msg("Nothing to undo."))?;
         self.set_dot(dot);
-        self.group_start = Some((b, dot));
+        if let Some((anchor, head)) = self.buffers[b].undo.undone_selection() {
+            self.select_ends(anchor, head);
+        }
+        self.group_start = Some((b, self.dot()));
         Ok(())
     }
 
     pub(crate) fn redo(&mut self) -> CommandResult {
+        self.end_selection(self.current);
         self.seal_groups();
         let b = self.buffer_id();
         let dot = self.buffers[b]

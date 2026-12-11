@@ -44,8 +44,8 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 
 | Command | Description |
 |---|---|
-| `search_forward` | Search forward. An empty answer searches for the last string. |
-| `search_reverse` | Search backward. |
+| `search_forward` | Search forward, selecting the match. An empty answer searches for the last string. |
+| `search_reverse` | Search backward, selecting the match. |
 | `query_replace_string` | Query replace one string with another. |
 
 ## Typing
@@ -80,7 +80,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 
 ## Selecting
 
-A selection runs from where it began to where it was last extended, highlighted. Moving without selecting, clicking or editing ends it, but Left and Right (`previous_character`, `next_character`) with a selection go to its start or end. Scrolling, windows and modes leave it as it is. Making or extending a selection sets marks 1 and 2 to its start and end, so the region commands act on it; the marks stay when it ends.
+A selection runs from where it began to where it was last extended, highlighted. Moving without selecting, clicking or editing ends it, but Left and Right (`previous_character`, `next_character`) with a selection go to its start or end. Scrolling, windows and modes leave it as it is. Typing, `newline`, a paste and `paste_copied` replace it; `delete_previous_character`, `delete_next_character` and deleting words delete it; `undo` brings it back selected. Making or extending a selection sets marks 1 and 2 to its start and end, so the region commands act on it; the marks stay when it ends.
 
 | Command | Description |
 |---|---|
@@ -202,6 +202,7 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `select_to_pointer` | Extend the selection to the pointer, starting one at the cursor if there's none (for `<Drag>` after a click, and `<S-Click>`); beyond the window's top or bottom, scroll it a line at a time. |
 | `select_word` | Select the word at the pointer, as moving by words sees words; or a run of spaces, or one other character. |
 | `select_line` | Select the line at the pointer, with its line break. |
+| `switch_to_window_at_pointer` | Make the window whose mode line was clicked current, leaving its cursor and any selection as they were. |
 | `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. |
 | `scroll_up_at_pointer` | Scroll the window under the pointer back a few lines. |
 | `scroll_down_at_pointer` | Scroll the window under the pointer on a few lines. |

@@ -163,7 +163,7 @@ A buffer holds a file, or other text.
 
 %mode control insert overstrike
 
-New: Shift with a key that moves the cursor selects text as it moves, and so does dragging with the mouse. A selection is marks 1 and 2 too, so `s`, `^E`, `^D`, `^P` and `x^` act on it; the marks stay when it ends. Moving without Shift ends it, except that `h`, `l`, Left and Right go to its start or end. `^C` copies the selection, or with nothing selected the line, to `Save` and the system clipboard, and `^X` cuts it; `^A` puts `Save` in.
+New: Shift with a key that moves the cursor selects text as it moves, and so does dragging with the mouse. A selection is marks 1 and 2 too, so `s`, `^E`, `^D`, `^P` and `x^` act on it; the marks stay when it ends. Moving without Shift ends it, except that `h`, `l`, Left and Right go to its start or end. Typing, `Return` or a paste replaces it, and `Rubout`, `Delete`, `PF3` and `PF4` delete it; `^Z` brings it back selected. A search selects what it finds. `^C` copies the selection, or with nothing selected the line, to `Save` and the system clipboard, and `^X` cuts it; `^A` puts `Save` in.
 
 | | |
 |---|---|
@@ -192,6 +192,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 | {{select_to_pointer <Drag> <S-Click> <S-Drag>}} | |
 | {{select_word <DoubleClick>}} | |
 | {{select_line <TripleClick>}} | |
+| {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |

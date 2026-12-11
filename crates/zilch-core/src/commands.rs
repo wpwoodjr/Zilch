@@ -178,6 +178,7 @@ commands! {
     "paste", Ignore, |e| {
         e.seal_groups();
         let text = e.pasted();
+        e.delete_selection();
         e.insert_text(&text);
         e.seal_groups();
         Ok(())
@@ -207,7 +208,11 @@ commands! {
     // Overstrike mode (KEY1.BND).
     "overstrike", Repeat, |e| {
         let c = typed(e)?;
-        overstrike_text(e, &c);
+        if e.delete_selection() {
+            e.insert_text(&c);
+        } else {
+            overstrike_text(e, &c);
+        }
         Ok(())
     };
     // New: a paste typed over the text, as `overstrike` and `newline` would
@@ -215,6 +220,11 @@ commands! {
     "paste_over", Ignore, |e| {
         e.seal_groups();
         let text = e.pasted();
+        if e.delete_selection() {
+            e.insert_text(&text);
+            e.seal_groups();
+            return Ok(());
+        }
         for line in text.split_inclusive('\n') {
             let (chars, newline) = match line.strip_suffix('\n') {
                 Some(l) => (l, true),
@@ -231,6 +241,7 @@ commands! {
         Ok(())
     };
     "newline", Repeat, |e| {
+        e.delete_selection();
         e.insert_text("\n");
         // In insert and overstrike modes, each line typed is one undo group.
         e.seal_groups();
@@ -242,6 +253,7 @@ commands! {
     // New: the mouse's events (mouse.rs).
     "move_to_pointer", Ignore, |e| e.move_to_pointer();
     "move_mode_line", Ignore, |e| e.move_mode_line_to_pointer();
+    "switch_to_window_at_pointer", Ignore, |e| e.switch_to_window_at_pointer();
     "scroll_up_at_pointer", Ignore, |e| e.scroll_at_pointer(false);
     "scroll_down_at_pointer", Ignore, |e| e.scroll_at_pointer(true);
     // New: the `running` map's command, before the original's ^C was a key.
@@ -327,6 +339,9 @@ commands! {
 
     // Deleting words: the VT keyboard's PF3 and PF4 (WOOD/VT.BND).
     "delete_previous_word", Repeat, |e| {
+        if e.delete_selection() {
+            return Ok(());
+        }
         let end = e.dot();
         previous_word(e)?;
         let start = e.dot();
@@ -334,6 +349,9 @@ commands! {
         Ok(())
     };
     "delete_next_word", Repeat, |e| {
+        if e.delete_selection() {
+            return Ok(());
+        }
         let start = e.dot();
         next_word(e)?;
         let end = e.dot();
@@ -699,6 +717,9 @@ fn goto_end_of_file(e: &mut Editor) -> CommandResult {
 /// Deletes the character after the cursor (KEY1.BND:483-487). Without
 /// cross-lines it won't delete the line break at the end of a line.
 fn delete_next_character(e: &mut Editor) -> CommandResult {
+    if e.delete_selection() {
+        return Ok(());
+    }
     let dot = e.dot();
     let t = e.text();
     if dot >= t.len() || (!e.cross_lines() && t.char_at(dot) == Some('\n')) {
@@ -722,6 +743,9 @@ fn ends_of_line(e: &mut Editor) -> CommandResult {
 /// Deletes the character before the cursor; without cross-lines, not a line
 /// break (`KEY1.BND:455-459`, `INSERT.RAT:149-173`).
 fn delete_previous_character(e: &mut Editor) -> CommandResult {
+    if e.delete_selection() {
+        return Ok(());
+    }
     let dot = e.dot();
     if dot == 0 || (e.text().char_at(dot - 1) == Some('\n') && !e.cross_lines()) {
         return Ok(());
@@ -770,6 +794,7 @@ fn typed(e: &Editor) -> Result<String, CommandError> {
 
 fn self_insert(e: &mut Editor) -> CommandResult {
     let s = typed(e)?;
+    e.delete_selection();
     e.insert_text(&s);
     Ok(())
 }

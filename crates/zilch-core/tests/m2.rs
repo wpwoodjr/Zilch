@@ -382,7 +382,8 @@ fn control_at_lets_the_user_answer_a_prompt_in_a_macro() {
 #[test]
 fn an_error_stops_a_macro() {
     let mut h = ten_rows("a x\nb\n");
-    h.keys("[/x^M`!`]t99xm");
+    // `l` ends the selected match, so "!" goes in after it.
+    h.keys("[/x^Ml`!`]t99xm");
     // The first run adds a second "!"; the second can't find an "x" after
     // the cursor, which stops the other 97.
     assert_eq!(h.text(), "a x!!\nb\n");

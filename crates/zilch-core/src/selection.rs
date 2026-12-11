@@ -29,6 +29,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "scroll_up_at_pointer",
     "scroll_down_at_pointer",
     "move_mode_line",
+    "switch_to_window_at_pointer",
     "write_current_buffer",
     "write_all_modified_files",
     "checkpoint_modified_files",
@@ -65,6 +66,9 @@ const KEEPS_SELECTION: &[&str] = &[
     "select_line",
     "copy",
     "clipboard_may_be_stale",
+    // They end it themselves; undo may select again what it brings back.
+    "undo",
+    "redo",
     // `og-zilch`'s copy, and writing the region to a file.
     "save_text",
     "write_text",
@@ -227,14 +231,53 @@ impl Editor {
 
     /// Selects from `start` to `end`, the cursor at the end.
     pub(crate) fn select_range(&mut self, start: usize, end: usize) {
+        self.select_ends(start, end);
+    }
+
+    /// Selects from `anchor` to `head`, the cursor at the head.
+    pub(crate) fn select_ends(&mut self, anchor: usize, head: usize) {
+        self.set_selection(anchor, head);
+        self.mark_selection();
+    }
+
+    /// A search's match, selected so typing replaces it and Shift extends
+    /// it, but without moving the marks: `og-zilch`'s `,`, a search, then
+    /// `.` still marks from where the search began.
+    pub(crate) fn select_match(&mut self, start: usize, end: usize) {
+        self.set_selection(start, end);
+    }
+
+    fn set_selection(&mut self, anchor: usize, head: usize) {
         let w = self.current;
         self.end_selection(w);
         let b = self.windows[w].buffer;
         let buffer = &mut self.buffers[b];
-        let ends = (buffer.new_position(start), buffer.new_position(end));
+        let ends = (buffer.new_position(anchor), buffer.new_position(head));
         self.windows[w].selection = Some(ends);
-        self.set_dot(end);
-        self.mark_selection();
+        self.set_dot(head);
+    }
+
+    /// Replace-on-type, built in (plan section 3.10a): typing, a paste,
+    /// Return, Backspace and Delete take out the selection first, if it has
+    /// text and the buffer can be changed, starting an undo step that undo
+    /// selects again. Whether it did.
+    pub(crate) fn delete_selection(&mut self) -> bool {
+        let w = self.current;
+        let Some((anchor, head)) = self.windows[w].selection else {
+            return false;
+        };
+        let b = self.windows[w].buffer;
+        let (a, h) = (self.buffers[b].pos(anchor), self.buffers[b].pos(head));
+        if a == h || self.buffers[b].read_only {
+            return false;
+        }
+        self.end_selection(w);
+        let (start, end) = (a.min(h), a.max(h));
+        self.set_dot(start);
+        self.seal_groups();
+        self.delete(start, end);
+        self.buffers[b].undo.select_on_undo((a, h));
+        true
     }
 
     /// Text copied or cut: to `Save`, which `og-zilch`'s `^A` puts in too,
@@ -309,7 +352,8 @@ impl Editor {
             return Err(CommandError::msg("Nothing has been copied."));
         }
         self.seal_groups();
-        if self.save_is_line {
+        // Over a selection, a copied line replaces it as it is.
+        if !self.delete_selection() && self.save_is_line {
             if !text.ends_with('\n') {
                 text.push('\n');
             }

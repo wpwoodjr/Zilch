@@ -406,3 +406,36 @@ fn dragging_onto_the_screens_last_row_doesnt_scroll() {
     assert_ne!(h.rows()[0], before, "the mode line scrolls");
     h.mouse(Release, 8, 0);
 }
+
+/// A click on a window's mode line makes it current without moving its
+/// cursor, so a selection in it stays; a click in its text would end it.
+#[test]
+fn clicking_a_mode_line_switches_to_its_window() {
+    let mut h = Harness::new(40, 12, "one two three\nfour\n");
+    h.keys("wh<S-Right><S-Right>");
+    let (col, row) = h.cursor();
+    let rows = h.rows();
+    // The mode lines; the selection's window is the one whose mode line is
+    // the first below the cursor, and the other window's text is clicked.
+    let mode_lines: Vec<usize> = (0..rows.len())
+        .filter(|&r| {
+            h.editor.render().rows[r]
+                .spans
+                .iter()
+                .any(|s| s.style == Style::ModeLine)
+        })
+        .collect();
+    let own_mode_line = *mode_lines.iter().find(|&&r| r > row as usize).unwrap();
+    let other_text = if own_mode_line == mode_lines[0] {
+        own_mode_line + 1
+    } else {
+        0
+    };
+    h.click(other_text as u16, 0);
+    assert_ne!(h.cursor(), (col, row));
+    h.click(own_mode_line as u16, 5);
+    assert_eq!(h.cursor(), (col, row));
+    h.keys("<S-Right>");
+    h.keys("s");
+    assert_eq!(h.message(), "Saved 3 characters.");
+}

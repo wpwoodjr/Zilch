@@ -83,13 +83,12 @@ fn scrolling_and_modes_keep_it_and_editing_ends_it() {
     assert_eq!(selected(&h), "line 1");
     h.keys("<S-Down>");
     assert_eq!(selected(&h), "line 1|line 2");
-    // Insert mode keeps it; typing ends it (for now; replacing it comes
-    // later).
+    // Insert mode keeps it; typing replaces it.
     h.keys("`");
     assert_eq!(selected(&h), "line 1|line 2");
     h.keys("Z");
     assert_eq!(selected(&h), "");
-    assert!(h.text().starts_with("line 1\nline 2\nZline 3\n"));
+    assert!(h.text().starts_with("Zline 3\n"));
 }
 
 #[test]
@@ -303,7 +302,7 @@ fn after_losing_focus_paste_says_to_use_the_terminals() {
     assert_eq!(h.text(), "one two\n");
     // The selection survives losing focus.
     assert_eq!(selected(&h), "");
-    h.keys("<S-Left>^C^V");
+    h.keys("<S-Left>^C<End>^V");
     assert_eq!(h.text(), "one twoo\n");
     // Unbound, losing focus changes nothing: a file can choose.
     let mut h = with_default("one\n");
@@ -344,4 +343,96 @@ fn og_zilch_copies_and_cuts_with_control_c_and_x() {
     h.keys("^X");
     assert_eq!(h.message(), "Cut the line.");
     assert_eq!(h.text(), "");
+}
+
+/// Replace-on-type: typing, Return, a paste and `^V` replace a selection,
+/// Backspace and Delete delete it; undo brings it back selected.
+#[test]
+fn typing_replaces_a_selection_and_undo_brings_it_back() {
+    let mut h = with_default("one two three\n");
+    h.keys("llll<S-C-Right>");
+    assert_eq!(selected(&h), "two");
+    h.keys("`XY");
+    assert_eq!(h.text(), "one XY three\n");
+    // One step: the typing and the selection it replaced.
+    h.keys("^Z");
+    assert_eq!(h.text(), "one two three\n");
+    assert_eq!(selected(&h), "two");
+    // Backspace deletes it, and undo selects it again, the cursor at its
+    // head.
+    h.keys("<S-Left><S-Left>");
+    assert_eq!(selected(&h), "t");
+    h.keys("\\177");
+    assert_eq!(h.text(), "one wo three\n");
+    h.keys("^Z");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("t", (5, 0)));
+    // Delete.
+    h.keys("<S-Right><S-Right><Delete>");
+    assert_eq!(h.text(), "one  three\n");
+    h.keys("^Z");
+    assert_eq!(selected(&h), "two");
+    // Return.
+    h.keys("^M");
+    assert_eq!(h.text(), "one \n three\n");
+    h.keys("^Z");
+    // A paste, in one undo step with the selection.
+    h.paste("2");
+    assert_eq!(h.text(), "one 2 three\n");
+    h.keys("^Z");
+    assert_eq!(selected(&h), "two");
+    // ^V over a selection, even of a copied line.
+    h.keys("^C<Home>^C");
+    assert_eq!(h.message(), "Copied the line.");
+    h.keys("<Right><Right><Right><Right><S-C-Right>^V");
+    assert_eq!(h.text(), "one one two three\n three\n");
+    // Redo leaves nothing selected.
+    h.keys("^Z^Y");
+    assert_eq!(selected(&h), "");
+}
+
+/// In overstrike mode a selection is replaced, not typed over.
+#[test]
+fn overstrike_replaces_a_selection() {
+    let mut h = with_default("one two three\n");
+    h.keys("llll<S-C-Right>`<Insert>X");
+    assert_eq!(h.text(), "one X three\n");
+    h.paste("ab");
+    assert_eq!(h.text(), "one Xabhree\n", "no selection: typed over");
+}
+
+/// `og-zilch` too: Rubout in control mode deletes it, then insert mode.
+#[test]
+fn og_zilch_rubout_deletes_a_selection() {
+    let mut h = Harness::new(40, 10, "one two three\n");
+    h.keys("llll<S-C-Right>\\177");
+    assert_eq!(h.text(), "one  three\n");
+    h.keys("Z`");
+    assert_eq!(h.text(), "one Z three\n");
+}
+
+/// A search selects the match (in `og-zilch` too, plan section 8), without
+/// moving the marks.
+#[test]
+fn a_search_selects_the_match() {
+    let mut h = Harness::new(40, 10, "one two three two\n");
+    h.keys(",/two^M");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (7, 0)));
+    // The marks are where they were: , then the search, then . marks
+    // from the start.
+    h.keys(".s");
+    assert_eq!(h.message(), "Saved 7 characters.");
+    // Searching again moves the selection on; backwards too.
+    h.keys("/^M");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (17, 0)));
+    h.keys("\\\\^M");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (7, 0)));
+    // h goes to its start; Rubout deletes it.
+    h.keys("h");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("", (4, 0)));
+    h.keys("/two^M\\177");
+    assert_eq!(h.text(), "one  three two\n");
+    // Not found: nothing selected.
+    h.keys("`/xyz^M");
+    assert_eq!(h.message(), "Can't find it!");
+    assert_eq!(selected(&h), "");
 }
