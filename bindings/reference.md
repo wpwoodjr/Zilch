@@ -14,8 +14,8 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `next_character` | Forward one character. |
 | `previous_line` | Up a line, to its start (in a buffer that wraps, a row). |
 | `next_line` | Down a line, to its start (in a buffer that wraps, a row). |
-| `previous_line_and_hug_column` | Up a line, staying in the same column. |
-| `next_line_and_hug_column` | Down a line, staying in the same column. |
+| `previous_line_and_hug_column` | Up a line, staying in the same column; on the first line, to its start. |
+| `next_line_and_hug_column` | Down a line, staying in the same column; on the last line, to its end. |
 | `previous_word` | Back a word. |
 | `next_word` | Forward a word. |
 | `previous_section` | Back to a procedure, with the comments above it (a heading in Markdown, a paragraph in text). |

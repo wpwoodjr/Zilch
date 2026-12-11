@@ -487,3 +487,36 @@ fn change_case_acts_on_the_selection_and_keeps_it() {
     assert_eq!(h.text(), "One Two three\n");
     assert_eq!(selected(&h), "Two", "undo selects it again");
 }
+
+#[test]
+fn undoing_a_cut_extract_or_delete_selects_the_text_again() {
+    // og-zilch's keys: a search selects "two" without setting the marks.
+    for (keys, what) in [("^X", "cut"), ("^E", "extract_text"), ("^D", "delete_text")] {
+        let mut h = Harness::new(40, 10, "one two three\nfour\n");
+        h.keys("/two^M");
+        assert_eq!(selected(&h), "two", "{what}");
+        h.keys(keys);
+        assert_eq!(h.text(), "one  three\nfour\n", "{what}");
+        assert_eq!(selected(&h), "", "{what}");
+        h.keys("^Z");
+        assert_eq!(h.text(), "one two three\nfour\n", "{what}");
+        assert_eq!(selected(&h), "two", "{what}: undo selects it again");
+    }
+    // A whole-line cut, with nothing selected: undo puts the line back,
+    // with nothing to select.
+    let mut h = Harness::new(40, 10, "one two three\nfour\n");
+    h.keys("j^X");
+    assert_eq!(h.text(), "one two three\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "one two three\nfour\n");
+    assert_eq!(selected(&h), "");
+}
+
+#[test]
+fn shift_up_and_down_at_the_first_and_last_line_select_to_the_file_s_ends() {
+    let mut h = with_default("one two\nthree");
+    h.keys("llll<S-Up>");
+    assert_eq!(selected(&h), "one ");
+    h.keys("<Right><S-Down><S-Down>");
+    assert_eq!(selected(&h), "two|three");
+}

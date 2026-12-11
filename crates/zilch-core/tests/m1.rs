@@ -250,10 +250,14 @@ fn u_and_i_keep_the_column() {
 }
 
 #[test]
-fn u_from_the_end_of_a_line_keeps_to_line_ends() {
+fn u_from_the_end_of_a_line_keeps_its_column() {
+    // New (plan section 8), as VS Code: the original kept to line ends,
+    // reaching (3, 2).
     let mut h = ten_rows("ab\nabcdef\nabc\n");
-    h.keys("muu");
-    assert_eq!(h.cursor(), (3, 2));
+    h.keys("mu");
+    assert_eq!(h.cursor(), (2, 1), "not further right on a longer line");
+    h.keys("u");
+    assert_eq!(h.cursor(), (2, 2));
 }
 
 #[test]
@@ -323,6 +327,23 @@ fn undo_in_insert_mode_takes_back_one_line_at_a_time() {
     h.keys("`^Z^Z^Z");
     assert_eq!(h.text(), "\n");
     assert_eq!(h.cursor(), (0, 0));
+}
+
+#[test]
+fn redo_puts_the_cursor_where_the_editing_ended() {
+    // Moving after typing, still in insert mode, doesn't change where a
+    // redo puts the cursor: after what it put back.
+    let mut h = ten_rows("a\nb\nc\nd\n");
+    h.keys("jjj`X^MYZ<Up><Up><Up>`");
+    assert_eq!(h.text(), "a\nb\nc\nX\nYZd\n");
+    assert_eq!(h.cursor(), (1, 1));
+    h.keys("^Z^Z");
+    assert_eq!(h.text(), "a\nb\nc\nd\n");
+    h.keys("^Y");
+    assert_eq!(h.cursor(), (0, 4));
+    h.keys("^Y");
+    assert_eq!(h.text(), "a\nb\nc\nX\nYZd\n");
+    assert_eq!(h.cursor(), (2, 4));
 }
 
 #[test]

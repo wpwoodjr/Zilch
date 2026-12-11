@@ -745,6 +745,13 @@ impl Editor {
     /// After a key's or an event's command: the column `i` and `u` hug,
     /// and the selection, end unless it keeps them.
     fn after_action(&mut self, action: &Action) {
+        // Where redo puts the cursor: where it is after the last command
+        // that edited, not where it has moved to by the time the step ends.
+        let current = self.buffer_id();
+        let dot = self.dot();
+        for (id, b) in self.buffers.iter_mut() {
+            b.undo.command_done((id == current).then_some(dot));
+        }
         let Action::Command(name) = action else {
             return;
         };
@@ -1659,6 +1666,10 @@ impl Editor {
 
     pub(crate) fn set_hug(&mut self, col: usize) {
         self.hug = Some(col);
+    }
+
+    pub(crate) fn clear_hug(&mut self) {
+        self.hug = None;
     }
 
     pub(crate) fn indent(&self) -> usize {

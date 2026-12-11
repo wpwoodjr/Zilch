@@ -215,12 +215,14 @@ impl Editor {
         }
     }
 
-    /// The current window's selection as it was made: anchor, then head.
+    /// The current window's selection as it was made, anchor then head, if
+    /// it has text in it.
     pub(crate) fn selection_ends(&self) -> Option<(usize, usize)> {
         let win = &self.windows[self.current];
         let (anchor, head) = win.selection?;
         let b = &self.buffers[win.buffer];
-        Some((b.pos(anchor), b.pos(head)))
+        let (a, h) = (b.pos(anchor), b.pos(head));
+        (a != h).then_some((a, h))
     }
 
     /// The undo step being made began with this selection: undoing it
@@ -228,6 +230,20 @@ impl Editor {
     pub(crate) fn select_on_undo(&mut self, ends: Option<(usize, usize)>) {
         if let Some(ends) = ends {
             self.current_buffer().undo.select_on_undo(ends);
+        }
+    }
+
+    /// Deletes text that may be the selection (cut, `^E`, `^D`): if it is,
+    /// as one undo step that undo selects again.
+    pub(crate) fn delete_region_text(&mut self, start: usize, end: usize) {
+        let ends = self.selection_ends();
+        if ends.is_some() {
+            self.seal_groups();
+        }
+        self.delete(start, end);
+        if ends.is_some() {
+            self.select_on_undo(ends);
+            self.seal_groups();
         }
     }
 
@@ -361,7 +377,7 @@ impl Editor {
         let text = self.text().slice_string(start..end);
         self.save_copy(text, line);
         self.seal_groups();
-        self.delete(start, end);
+        self.delete_region_text(start, end);
         self.seal_groups();
         if line {
             self.set_message("Cut the line.");

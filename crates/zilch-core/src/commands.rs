@@ -884,20 +884,38 @@ fn overstrike_tab(e: &mut Editor) -> CommandResult {
 }
 
 /// `u` and `i`: move a line, keeping to the column the first of a run of
-/// them started in (`EDFUNC.RAT:60-104`).
+/// them started in (`EDFUNC.RAT:60-104`). New: with no line to move to, to
+/// the end of the file going down, or its start going up, keeping the
+/// column for coming back; already there, the column is forgotten, so the
+/// next starts afresh (as VS Code; the original stayed at the column).
 fn hug_move(e: &mut Editor, down: bool) -> CommandResult {
     let b = e.buffer_id();
     let wrap = e.buffers[b].wrap;
+    let dot = e.dot();
+    let edge = if down {
+        e.next_row(b, dot).is_none().then(|| e.text().len())
+    } else {
+        e.previous_row(b, dot).is_none().then_some(0)
+    };
+    if edge == Some(dot) {
+        e.clear_hug();
+        return Ok(());
+    }
+    // In a buffer that wraps, the column in the row. New: at a line's end,
+    // its column too, so a run never goes further right than it began (as
+    // VS Code); the original kept to line ends.
     let col = e.hug().unwrap_or_else(|| {
-        let dot = e.dot();
-        match e.text().char_at(dot) {
-            None | Some('\n') => usize::MAX,
-            // In a buffer that wraps, the column in the row.
-            _ if wrap => e.row_column(b, dot),
-            _ => column_of(e.text(), dot),
+        if wrap {
+            e.row_column(b, dot)
+        } else {
+            column_of(e.text(), dot)
         }
     });
     e.set_hug(col);
+    if let Some(p) = edge {
+        e.set_dot(p);
+        return Ok(());
+    }
     if down {
         scroll_next_line(e)?;
     } else {

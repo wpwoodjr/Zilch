@@ -354,6 +354,38 @@ fn arrow_keys_move_like_h_l_i_u() {
 }
 
 #[test]
+fn up_and_down_at_the_first_and_last_line_go_to_its_start_or_end() {
+    // New (plan section 8), as VS Code: with no line to go to, to the
+    // file's start or end, keeping the column for coming back; already
+    // there, the column is forgotten.
+    let mut h = ten_rows("alpha\nbravo charlie\ndelta");
+    h.keys("jlll<Up>");
+    assert_eq!(h.cursor(), (3, 0));
+    h.keys("<Up>");
+    assert_eq!(h.cursor(), (0, 0));
+    h.keys("<Down>");
+    assert_eq!(h.cursor(), (3, 1), "the column kept");
+    h.keys("<Up><Up><Up><Down>");
+    assert_eq!(h.cursor(), (0, 1), "the column forgotten");
+    h.keys("llll<Down>");
+    assert_eq!(h.cursor(), (4, 2));
+    h.keys("<Down>");
+    assert_eq!(h.cursor(), (5, 2));
+    h.keys("<Up>");
+    assert_eq!(h.cursor(), (4, 1), "the column kept");
+    // Forgotten at the end of the file: the next starts from its column,
+    // never going further right, even on a longer line (the original kept
+    // to line ends).
+    h.keys("<Down><Down><Down><Up>");
+    assert_eq!(h.cursor(), (5, 1));
+    // i and u are the same commands.
+    h.keys("i");
+    assert_eq!(h.cursor(), (5, 0));
+    h.keys("i");
+    assert_eq!(h.cursor(), (0, 0));
+}
+
+#[test]
 fn home_and_end() {
     let mut h = ten_rows("hello world\n");
     h.keys("lll<End>");

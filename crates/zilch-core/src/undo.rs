@@ -73,6 +73,9 @@ pub struct UndoLog {
     undone: Vec<Group>,
     /// Whether the last group in `done` still accepts edits.
     open: bool,
+    /// Whether an edit was recorded since the last command finished
+    /// ([`Self::command_done`]).
+    touched: bool,
     next_id: u64,
     /// The id of the last group in `done` when the file was last read or
     /// written (0 for none); `None` once that state can't be reached again.
@@ -85,6 +88,7 @@ impl Default for UndoLog {
             done: Vec::new(),
             undone: Vec::new(),
             open: false,
+            touched: false,
             next_id: 1,
             saved: Some(0),
         }
@@ -115,6 +119,7 @@ impl UndoLog {
             self.next_id += 1;
             self.open = true;
         }
+        self.touched = true;
         let group = self.done.last_mut().expect("open group");
         group.after = match &edit {
             Edit::Insert { at, text } => at + text.chars().count(),
@@ -128,13 +133,28 @@ impl UndoLog {
         group.edits.push(edit);
     }
 
-    /// Closes the open group. `cursor`, if given, is where the cursor ended.
+    /// Closes the open group. `cursor`, if given, is where the cursor ended,
+    /// for redo to put it back: heeded only if the command sealing it made
+    /// an edit, as the cursor may have moved since the last one.
     pub fn seal(&mut self, cursor: Option<usize>) {
         if self.open {
             self.open = false;
-            if let (Some(c), Some(g)) = (cursor, self.done.last_mut()) {
+            if self.touched
+                && let (Some(c), Some(g)) = (cursor, self.done.last_mut())
+            {
                 g.after = c;
             }
+        }
+    }
+
+    /// A command finished: if it made an edit, `cursor` (if given) is where
+    /// redoing the open group puts the cursor, unless a later command edits.
+    pub fn command_done(&mut self, cursor: Option<usize>) {
+        if std::mem::take(&mut self.touched)
+            && self.open
+            && let (Some(c), Some(g)) = (cursor, self.done.last_mut())
+        {
+            g.after = c;
         }
     }
 

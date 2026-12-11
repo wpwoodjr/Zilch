@@ -33,7 +33,7 @@ pub fn extract_text(e: &mut Editor) -> CommandResult {
     let (start, end) = e.region()?;
     let text = e.text().slice_string(start..end);
     e.save_copy(text, false);
-    e.delete(start, end);
+    e.delete_region_text(start, end);
     e.current_buffer().clear_marks();
     e.set_message(&count(end - start, "Extracted"));
     Ok(())
@@ -42,7 +42,7 @@ pub fn extract_text(e: &mut Editor) -> CommandResult {
 /// `^D`: deletes the region without saving it. Clears the marks.
 pub fn delete_text(e: &mut Editor) -> CommandResult {
     let (start, end) = e.region()?;
-    e.delete(start, end);
+    e.delete_region_text(start, end);
     e.current_buffer().clear_marks();
     e.set_message(&count(end - start, "Deleted"));
     Ok(())
