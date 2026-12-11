@@ -12,7 +12,10 @@
 //! A table row whose last cell is empty takes the description of its command
 //! from `bindings/reference.md`, which lists every command that can be bound.
 
-use crate::bindings::{Action, Bindings, KnownFn, Lookup, Mode, NUM_MACROS, parse_notation};
+use crate::bindings::{
+    Action, Bindings, CursorShape, Exit, KnownFn, Lookup, MapSettings, Mode, NUM_MACROS,
+    parse_notation,
+};
 use crate::help::{drop_empty, keys_text};
 use crate::keys::{Base, Key, Named};
 use std::ops::Range;
@@ -168,7 +171,7 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                 "mode" => {
                     let mut named = Vec::new();
                     for word in arg.split_whitespace() {
-                        match Mode::from_name(word) {
+                        match b.mode_named(word) {
                             Some(m) if !named.contains(&m) => named.push(m),
                             Some(_) => {}
                             None => error(format!("unknown mode: {word}")),
@@ -182,6 +185,10 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                         modes = named;
                     }
                 }
+                "define" => match define(&b, arg) {
+                    Ok((mode, settings)) => b.defined.push((mode, settings)),
+                    Err(msg) => error(msg),
+                },
                 _ => error(format!("unknown directive: %{name}")),
             }
             continue;
@@ -383,6 +390,76 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
         errors,
     };
     (b, f)
+}
+
+/// A `%define N NAME SETTING…` line: map N's name and settings. Settings
+/// not given are plain ones, not the map's built-in ones, so a line says
+/// all there is about its map.
+fn define(b: &Bindings, arg: &str) -> Result<(Mode, MapSettings), String> {
+    let mut words = arg.split_whitespace();
+    let (Some(n), Some(name)) = (words.next(), words.next()) else {
+        return Err("%define needs a map's number and its name".into());
+    };
+    let mode = n
+        .parse::<u8>()
+        .ok()
+        .and_then(Mode::number)
+        .ok_or_else(|| format!("%define: no map {n} (0 to 10)"))?;
+    if b.defined.iter().any(|(m, _)| *m == mode) {
+        return Err(format!("map {n} is defined twice"));
+    }
+    match mode {
+        Mode::User(_) => {
+            let fine = name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+            if !fine || name.parse::<u8>().is_ok() {
+                return Err(format!("%define: {name} can't be a map's name"));
+            }
+            if b.mode_named(name).is_some() {
+                return Err(format!("%define: {name} is another map's name"));
+            }
+        }
+        _ if !name.eq_ignore_ascii_case(&mode.name()) => {
+            return Err(format!("map {n} is called {}, not {name}", mode.name()));
+        }
+        _ => {}
+    }
+    let mut s = MapSettings::plain(mode);
+    s.name = name.to_string();
+    for word in words {
+        if mode.is_fixed() {
+            return Err(format!(
+                "{name} takes no settings: Zilch enters it by itself"
+            ));
+        }
+        let (key, value) = word.split_once('=').unwrap_or((word, ""));
+        let bad = || format!("%define: unknown setting {word}");
+        match (key, value) {
+            ("nowrite", "") => s.nowrite = true,
+            ("write", "") => s.nowrite = false,
+            ("indicator", v) if word.contains('=') => s.indicator = v.to_string(),
+            ("insert", "split") => s.split = true,
+            ("insert", "nosplit") => s.split = false,
+            ("cursor", "default") => s.cursor = CursorShape::Default,
+            ("cursor", "block") => s.cursor = CursorShape::Block,
+            ("cursor", "bar") => s.cursor = CursorShape::Bar,
+            ("cursor", "underline") => s.cursor = CursorShape::Underline,
+            ("exit", "previous") => s.exit = Exit::Previous,
+            ("exit", to) if !to.is_empty() => {
+                let target = (to.eq_ignore_ascii_case(name))
+                    .then_some(mode)
+                    .or_else(|| b.mode_named(to))
+                    .ok_or_else(|| format!("%define: exit to an unknown map: {to}"))?;
+                if target.is_fixed() || target == mode {
+                    return Err(format!("%define: can't exit to {to}"));
+                }
+                s.exit = Exit::To(target);
+            }
+            _ => return Err(bad()),
+        }
+    }
+    Ok((mode, s))
 }
 
 #[derive(Clone, Copy)]

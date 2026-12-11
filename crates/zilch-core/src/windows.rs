@@ -463,7 +463,8 @@ impl Editor {
 
     /// The buffer list, in Markdown (`BUFFER.RAT:355-444`, as a table):
     /// files first, then other buffers, each with its language, size and
-    /// every page showing it. As in the original, `M` marks a changed buffer, and `*`
+    /// every page showing it. As in the original, `M` marks a changed buffer
+    /// (new: `R` one in readonly mode), and `*`
     /// after this page's number the current window's buffer, whose name is
     /// also in bold.
     fn buffer_list_markdown(&self) -> String {
@@ -479,11 +480,18 @@ impl Editor {
             None => self.buffer_id(),
         };
         let mut s = String::from(
-            "| M | Name | Language | Size | Pages | File |\n|---|---|---|--:|---|---|\n",
+            "| MR | Name | Language | Size | Pages | File |\n|---|---|---|--:|---|---|\n",
         );
         for (_, _, id) in ids {
             let b = &self.buffers[id];
-            let flag = if b.is_modified() { "M" } else { "" };
+            // M first and R second, always: a lone R after a no-break
+            // space, which the table doesn't trim.
+            let flag = match (b.is_modified(), self.in_nowrite_map(id)) {
+                (true, true) => "MR",
+                (true, false) => "M",
+                (false, true) => "\u{a0}R",
+                (false, false) => "",
+            };
             let mut name = escape_markdown(&b.name);
             if id == current {
                 name = format!("**{name}**");
@@ -513,7 +521,7 @@ impl Editor {
             ));
         }
         s.push_str(&format!(
-            "\nM: changed since it was read or written. \\* after a page, and in bold: the buffer in the current window. This is page {}.\n",
+            "\nM: changed since it was read or written. R: in readonly mode. \\* after a page, and in bold: the buffer in the current window. This is page {}.\n",
             self.page
         ));
         s

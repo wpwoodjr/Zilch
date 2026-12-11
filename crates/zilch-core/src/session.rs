@@ -121,6 +121,12 @@ pub struct SessionBuffer {
     /// Long lines wrap (`wu`), if not as its language says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrap: Option<bool>,
+    /// New: a file in readonly mode (`xv`), restored in it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub readonly: bool,
+    /// The map it came from, by name, for leaving readonly mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_map: Option<String>,
 }
 
 /// The `=` location: the cursor and the top line of its window.
@@ -214,6 +220,7 @@ impl Editor {
                     return (**r).clone();
                 }
                 let t = &b.text;
+                let readonly = !b.read_only && self.in_nowrite_map(id);
                 SessionBuffer {
                     shows: shows(self, b),
                     marks: [0, 1].map(|i| b.mark(i).map(|p| place_of(t, p))),
@@ -225,6 +232,11 @@ impl Editor {
                     indent: b.indent,
                     language: Some(self.languages[b.language].name.clone()),
                     wrap: (b.wrap != self.languages[b.language].wrap).then_some(b.wrap),
+                    readonly,
+                    previous_map: readonly
+                        .then(|| self.previous_map_of(id))
+                        .flatten()
+                        .map(|m| self.bindings.settings(m).name),
                 }
             })
             .collect();
@@ -416,6 +428,16 @@ impl Editor {
         self.buffers[b].indent = sb.indent;
         if let Some(wrap) = sb.wrap {
             self.buffers[b].wrap = wrap;
+        }
+        if sb.readonly
+            && let Some(m) = self.bindings.nowrite_start()
+        {
+            let from = sb
+                .previous_map
+                .as_deref()
+                .and_then(|n| self.bindings.mode_named(n))
+                .filter(|m| !m.is_fixed());
+            self.put_in_map(b, m, from);
         }
     }
 }

@@ -120,7 +120,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 
 ## Key maps
 
-Each buffer has its own key map. A new one starts in the map a bindings file names first (`%mode`); help, previews and the buffer list start in map 5, readonly, if the file has one. Maps 1 and 2 are insert and overstrike mode: the mode line shows `<I>` or `<O>`, the rest of the line moves down a row while you insert, and undo goes a line at a time. Leaving either goes back to map 0. Map 5 is for looking without changing, and 7 to 9 are for your own use. `<LeaveWindow>` and `<EnterWindow>` are keys Zilch sends on moving to another window, or another buffer in the same window: the first in the mode being left, the second in the one arrived in.
+Each buffer has its own key map. A new one starts in the map a bindings file names first (`%mode`); help, previews and the buffer list start in the first map that can't change text (`nowrite`), map 5, readonly, in both built-in sets. A file's `%define` lines say what each map is like: what the mode line shows (`<I>`, `<O>`, `<R>`), whether it can change text, where leaving it goes, and the cursor's shape. Maps 1 and 2 are insert and overstrike mode, map 5 is for looking without changing, and 7 to 9 are for your own use. `<LeaveWindow>` and `<EnterWindow>` are keys Zilch sends on moving to another window, or another buffer in the same window: the first in the mode being left, the second in the one arrived in.
 
 | Command | Description |
 |---|---|
@@ -128,12 +128,12 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `delete_and_enter_insert_mode` | Delete the previous character and enter insert mode. |
 | `delete_next_character_and_enter_insert_mode` | Delete the next character and enter insert mode. |
 | `delete_white_space` | Delete spaces and tabs around the cursor and enter insert mode. |
-| `exit_insert_mode` | Back to map 0 (or on to a template's next part). |
-| `exit_insert_mode_without_popping_mappings` | Back to map 0, keeping a template's next parts for later. |
+| `exit_insert_mode` | Leave insert mode, for where its `exit=` says: map 0 in both built-in sets (or on to a template's next part). |
+| `exit_insert_mode_without_popping_mappings` | Leave insert mode, keeping a template's next parts for later. |
 | `enter_overstrike_mode` | Overstrike mode. |
-| `exit_overstrike_mode` | Back to map 0. |
+| `exit_overstrike_mode` | Leave overstrike mode, for where its `exit=` says: map 0 in both built-in sets. |
 | `enter_readonly_mode` | Readonly mode, for looking without changing. |
-| `exit_readonly_mode` | Back to the map the buffer started in; not in help, a preview or the buffer list. |
+| `exit_readonly_mode` | Close help or the buffer list, or go from a preview to its file; in a file, back to the map it was in before, as `default`'s `exit=previous` says. |
 | `mode_0` | Key map 0. |
 | `mode_1` | Key map 1, insert mode. |
 | `mode_2` | Key map 2, overstrike mode. |

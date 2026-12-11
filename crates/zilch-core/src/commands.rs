@@ -242,9 +242,9 @@ commands! {
     };
     "newline", Repeat, |e| {
         e.delete_selection();
+        // A Return begins a run of typing, one undo step with what's typed
+        // after it (Editor::dispatch).
         e.insert_text("\n");
-        // In insert and overstrike modes, each line typed is one undo group.
-        e.seal_groups();
         Ok(())
     };
     "overstrike_tab", Repeat, overstrike_tab;
@@ -772,13 +772,10 @@ fn enter_insert_mode(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-/// Returns to control mode, if in `mode` (the original's `q_bi_in_mode`
-/// checks).
+/// Leaves `mode`, if in it (the original's `q_bi_in_mode` checks), for
+/// where its `exit=` says: control mode in the original.
 fn leave_mode(e: &mut Editor, mode: Mode) -> CommandResult {
-    if e.mode() == mode {
-        e.set_mode(Mode::Control);
-    }
-    Ok(())
+    e.exit_map(mode)
 }
 
 fn last_char(e: &Editor) -> Result<char, CommandError> {

@@ -144,12 +144,13 @@ fn buffer_list() {
     h.keys("wvb.txt^M`x`wbnotes^M");
     h.keys("wl");
     let rows = h.rows();
-    // A table now (Markdown, laid out), with the original's M and *; the
+    // A table now (Markdown, laid out), with the original's M and * (and R,
+    // new, for readonly mode); the
     // current window's buffer is also in bold.
-    assert_eq!(rows[0], "M │ Name  │ Language │ Size │ Pages │ File");
-    assert_eq!(rows[2], "  │ a.txt │ Text     │   12 │ 0     │ a.txt");
-    assert_eq!(rows[3], "M │ b.txt │ Text     │   13 │ 0     │ b.txt");
-    assert_eq!(rows[4], "  │ notes │ Text     │    0 │ 0*    │");
+    assert_eq!(rows[0], "MR │ Name  │ Language │ Size │ Pages │ File");
+    assert_eq!(rows[2], "   │ a.txt │ Text     │   12 │ 0     │ a.txt");
+    assert_eq!(rows[3], "M  │ b.txt │ Text     │   13 │ 0     │ b.txt");
+    assert_eq!(rows[4], "   │ notes │ Text     │    0 │ 0*    │");
     let bold: String = h.editor.render().rows[4]
         .spans
         .iter()
@@ -158,7 +159,7 @@ fn buffer_list() {
         .collect();
     assert_eq!(bold, "notes");
     assert_eq!(h.message(), "Type carriage-return to exit Buffer list.");
-    assert!(h.rows()[10].starts_with("Buffer list"));
+    assert!(h.rows()[10].starts_with("<R> Buffer list"));
     h.keys("wl");
     assert_eq!(h.message(), "Can't enter Buffer list!");
     // Return goes back to the windows as they were.
@@ -280,7 +281,7 @@ fn files_without_windows_are_read_when_shown() {
     h.keys("wl");
     // Not read yet: no size.
     assert!(
-        h.rows()[3].starts_with("  │ b.txt │ Text     │      │ 1"),
+        h.rows()[3].starts_with("   │ b.txt │ Text     │      │ 1"),
         "{:?}",
         h.rows()
     );
@@ -367,12 +368,12 @@ fn the_buffer_list_shows_every_page() {
     h.keys("wl");
     let rows = h.rows();
     assert!(
-        rows[2].starts_with("  │ a.txt │ Text     │   12 │ 0, 2, 3 │"),
+        rows[2].starts_with("   │ a.txt │ Text     │   12 │ 0, 2, 3"),
         "{rows:?}"
     );
     // The current window's buffer: * after this page.
     assert!(
-        rows[3].starts_with("  │ b.txt │ Text     │   12 │ 2*, 3   │"),
+        rows[3].starts_with("   │ b.txt │ Text     │   12 │ 2*, 3"),
         "{rows:?}"
     );
     assert!(rows.join(" ").contains("This is page 2."), "{rows:?}");

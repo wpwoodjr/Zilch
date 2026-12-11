@@ -314,15 +314,21 @@ fn undo_and_redo_a_command() {
 }
 
 #[test]
-fn undo_in_insert_mode_takes_back_one_line_at_a_time() {
+fn undo_takes_back_typing_through_the_last_return() {
+    // As in every map: each command is a step, a run of typing is one,
+    // back through the Return that began it, and a run of Backspace is one.
     let mut h = ten_rows("\n");
     h.keys("`one^Mtwo^Mthr");
     h.keys("^Z");
-    assert_eq!(h.text(), "one\ntwo\n\n");
+    assert_eq!(h.text(), "one\ntwo\n");
     h.keys("^Z");
-    assert_eq!(h.text(), "one\n\n");
+    assert_eq!(h.text(), "one\n");
     assert!(mode_line(&h).starts_with("<I>"));
     h.keys("^Y^Y");
+    assert_eq!(h.text(), "one\ntwo\nthr\n");
+    h.keys("\\177\\177");
+    assert_eq!(h.text(), "one\ntwo\nt\n");
+    h.keys("^Z");
     assert_eq!(h.text(), "one\ntwo\nthr\n");
     h.keys("`^Z^Z^Z");
     assert_eq!(h.text(), "\n");
@@ -340,7 +346,7 @@ fn redo_puts_the_cursor_where_the_editing_ended() {
     h.keys("^Z^Z");
     assert_eq!(h.text(), "a\nb\nc\nd\n");
     h.keys("^Y");
-    assert_eq!(h.cursor(), (0, 4));
+    assert_eq!(h.cursor(), (1, 3));
     h.keys("^Y");
     assert_eq!(h.text(), "a\nb\nc\nX\nYZd\n");
     assert_eq!(h.cursor(), (2, 4));

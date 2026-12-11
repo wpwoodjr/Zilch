@@ -49,10 +49,11 @@ fn help_is_markdown_laid_out() {
         "{rows:?}"
     );
     assert_eq!(styled(&h, row + 3, Kind::Code), "hLeft");
-    // It can't be changed; Return leaves it.
-    h.keys("`x");
-    assert_eq!(h.message(), "Help can't be changed.");
-    h.keys("^[^M");
+    // It's in readonly mode, with no keys that change text; Return
+    // leaves it.
+    h.keys("`");
+    assert_eq!(h.message(), "` isn't bound to anything.");
+    h.keys("^M");
     assert!(!h.screen().contains("Moving the cursor"));
 }
 
@@ -74,7 +75,7 @@ fn xp_opens_a_preview_below() {
     assert_eq!(h.cursor(), (0, 0));
     assert!(rows[9].starts_with("r.md "), "{rows:?}");
     assert_eq!(&rows[10..15], ["Title", "═════", "", "Some bold text.", ""]);
-    assert!(rows[19 - 1].starts_with("r.md preview"), "{rows:?}");
+    assert!(rows[19 - 1].starts_with("<R> r.md preview"), "{rows:?}");
     assert_eq!(styled(&h, 10, Kind::Heading), "Title");
     assert_eq!(styled(&h, 13, Kind::Strong), "bold");
     // Again: it closes.
@@ -110,7 +111,7 @@ fn return_in_the_preview_goes_to_the_source() {
 fn a_preview_can_t_be_changed() {
     let mut h = editing("r.md", DOC);
     h.keys("xpwn`x");
-    assert_eq!(h.message(), "r.md preview can't be changed.");
+    assert_eq!(h.message(), "` isn't bound to anything.");
     assert!(!h.screen().contains("xTitle"));
 }
 

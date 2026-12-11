@@ -457,3 +457,69 @@ fn an_empty_command_logs_a_shell() {
     h.keys("j");
     assert_eq!(h.rows()[h.cursor().1 as usize].trim_end(), "$ hello");
 }
+
+/// New: the buffer list marks a buffer in readonly mode `R`, beside `M`;
+/// and a session restores a file in readonly mode in it.
+#[test]
+fn readonly_files_are_listed_and_restored() {
+    let mut h = two_files();
+    h.keys("`y`xvwvb.txt^M");
+    h.keys("wl");
+    let rows = h.rows();
+    assert!(rows.iter().any(|r| r.starts_with("MR │ a.txt")), "{rows:?}");
+    assert!(rows.iter().any(|r| r.starts_with("   │ b.txt")), "{rows:?}");
+    assert!(h.screen().contains("R: in readonly mode."));
+    // M always first and R second: alone, R stays in the second place.
+    h.keys("^Mwpxvwl");
+    let rows = h.rows();
+    assert!(rows.iter().any(|r| r.starts_with("M  │ a.txt")), "{rows:?}");
+    h.keys("^Mwnxvwl");
+    let rows = h.rows();
+    assert!(
+        rows.iter().any(|r| r.starts_with("\u{a0}R │ b.txt")),
+        "{rows:?}"
+    );
+    // a.txt back in readonly mode, b.txt out of it, for the session.
+    h.keys("^Mxvwpxvwn");
+    let mut n = round_trip(&h, 40, 12);
+    n.keys("wp");
+    assert!(
+        n.rows().iter().any(|r| r.starts_with("<R> a.txt")),
+        "{:?}",
+        n.rows()
+    );
+    n.keys("`");
+    assert_eq!(n.message(), "` isn't bound to anything.");
+    // Leaving readonly goes back to control mode.
+    n.keys("xv`z`");
+    assert_eq!(n.text(), "azpple\nalpha\n");
+}
+
+/// A file restored in readonly mode shows `<R>` at once, and leaving it
+/// goes back to the map it came from, as saved.
+#[test]
+fn a_restored_readonly_file_shows_it_and_goes_back_where_it_came_from() {
+    let mut h = two_files();
+    h.keys("xv");
+    let session = h.editor.session().unwrap();
+    assert_eq!(session.buffers[0].previous_map.as_deref(), Some("control"));
+    let mut n = round_trip(&h, 40, 12);
+    assert!(
+        n.rows().iter().any(|r| r.starts_with("<R> a.txt")),
+        "{:?}",
+        n.rows()
+    );
+    n.keys("^M`z`");
+    assert_eq!(n.text(), "zapple\nalpha\n");
+}
+
+/// New: every window's mode line shows its buffer's map, not only the
+/// current window's.
+#[test]
+fn every_window_shows_its_buffer_s_map() {
+    let mut h = two_files();
+    h.keys("xvwvb.txt^M");
+    let rows = h.rows();
+    assert!(rows[5].starts_with("<R> a.txt "), "{rows:?}");
+    assert!(rows[10].starts_with("b.txt "), "{rows:?}");
+}

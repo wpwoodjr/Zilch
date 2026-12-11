@@ -116,10 +116,11 @@ command is running, the keys typed wait their turn, except those bound in
 macro couldn't be stopped. Only single keys work there, and when nothing
 is running `^C` is looked up in the current map like any other key.
 
-Help, previews and the buffer list start in `readonly` if the file has
-it, else in the first map; `exit_readonly_mode` can't leave it there.
-`enter_readonly_mode` puts a file in it, and `exit_readonly_mode` takes it
-back to the first map.
+Help, previews and the buffer list start in the first `nowrite` map
+(below) the file has keys for, `readonly` in both built-in sets, else in the first
+map; they can't leave it for a map that could change them.
+`enter_readonly_mode` puts a file in readonly, and `exit_readonly_mode`
+takes it back to the map it came from.
 
 Zilch enters prompts by itself, so every file needs keys for them (copy
 `default.md`'s if you don't want to change them). A file that binds
@@ -130,6 +131,33 @@ the calculator too.
 back to control mode. Prompts, query replace and the calculator are only
 entered by their own commands, so `mode_3`, `mode_4` and `mode_6` do
 nothing.
+
+### Defining maps
+
+A line `%define N NAME SETTINGS` says what map N is like:
+
+```
+%define 1 insert indicator=<I> insert=split exit=control
+%define 7 edit cursor=bar
+```
+
+| Setting | Means |
+|---|---|
+| `nowrite` (or `write`) | Commands can't change the text of a buffer in this map: they fail, saying so. Help and previews start in the first such map |
+| `indicator=<I>` | Shown before the buffer's name on the mode line of each window showing a buffer in this map (nothing after `=`: nothing shown) |
+| `insert=split` (or `nosplit`) | While inserting, the rest of the line shows on the next row, as the original's insert mode did |
+| `exit=previous` or `exit=NAME` | Where `exit_insert_mode`, `exit_overstrike_mode` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
+| `cursor=block`, `bar`, `underline` or `default` | The terminal's cursor in this map, where the terminal can change it (`default`: its own) |
+
+What a line doesn't say is the first of each: write, no indicator,
+`insert=nosplit`, `exit=previous`, `cursor=default`. A map
+the file doesn't define is as the original had it: insert and overstrike
+show `<I>` and `<O>` and go back to control mode;
+insert splits the line; readonly is `nowrite`. Maps 0 to 6 and 10 keep
+their names; 7 to 9 can be given one, which `%mode` and `exit=` then use,
+after the `%define`. Prompts, query replace, the calculator and `running`
+take no settings, as Zilch runs them itself. Both built-in sets define
+every map they use, at the top of the file.
 
 ### Keyboard macros
 

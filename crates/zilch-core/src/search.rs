@@ -34,6 +34,13 @@ pub struct ChangeState {
     return_mode: Mode,
 }
 
+impl ChangeState {
+    /// The map query replace returns to.
+    pub(crate) fn return_mode(&self) -> Mode {
+        self.return_mode
+    }
+}
+
 const CHANGE_HELP: &str =
     "' 'change '!'change all '.'change&stop 'n'no change '='return here '^G'stop";
 

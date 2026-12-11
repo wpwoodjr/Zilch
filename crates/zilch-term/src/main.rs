@@ -20,8 +20,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use zilch_core::{
-    Button, Editor, Frame, IoError, IoErrorKind, Kind, Mouse, MouseKind, Request, Response, Row,
-    Style,
+    Button, CursorShape, Editor, Frame, IoError, IoErrorKind, Kind, Mouse, MouseKind, Request,
+    Response, Row, Style,
 };
 
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
@@ -289,6 +289,7 @@ fn restore_terminal() {
         DisableBracketedPaste,
         event::DisableFocusChange,
         SetAttribute(Attribute::Reset),
+        cursor::SetCursorStyle::DefaultUserShape,
         cursor::Show,
         LeaveAlternateScreen
     );
@@ -718,6 +719,8 @@ fn look(style: Style) -> Option<ContentStyle> {
 struct Screen {
     rows: Vec<Row>,
     size: (u16, u16),
+    /// The cursor shape set, once one has been.
+    shape: Option<CursorShape>,
 }
 
 impl Screen {
@@ -764,6 +767,19 @@ impl Screen {
             if let Some(r) = self.rows.get_mut(y) {
                 *r = row.clone();
             }
+        }
+        if self.shape != Some(frame.cursor_shape) {
+            // Not until a map asks for one: the terminal's own till then.
+            if self.shape.is_some() || frame.cursor_shape != CursorShape::Default {
+                let style = match frame.cursor_shape {
+                    CursorShape::Default => cursor::SetCursorStyle::DefaultUserShape,
+                    CursorShape::Block => cursor::SetCursorStyle::SteadyBlock,
+                    CursorShape::Bar => cursor::SetCursorStyle::SteadyBar,
+                    CursorShape::Underline => cursor::SetCursorStyle::SteadyUnderScore,
+                };
+                queue!(out, style)?;
+            }
+            self.shape = Some(frame.cursor_shape);
         }
         queue!(
             out,

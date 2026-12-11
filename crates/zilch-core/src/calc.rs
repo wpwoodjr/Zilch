@@ -22,7 +22,7 @@ pub struct Calc {
     /// The number as typed so far.
     entry: String,
     error: bool,
-    return_mode: Mode,
+    pub(crate) return_mode: Mode,
 }
 
 impl Default for Calc {

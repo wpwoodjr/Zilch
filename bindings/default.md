@@ -1,3 +1,11 @@
+%define 0 control write indicator= insert=nosplit exit=previous cursor=default
+%define 1 insert write indicator=<I> insert=split exit=control cursor=default
+%define 2 overstrike write indicator=<O> insert=nosplit exit=control cursor=default
+%define 3 prompt
+%define 4 change
+%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default
+%define 6 calc
+%define 10 running
 %mode control
 
 # Zilch keys
@@ -57,8 +65,11 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
 | {{delete_white_space ^F}} | |
 | {{enter_overstrike_mode ~}} | |
-%mode control readonly
 | {{exit ^M}} | |
+| {{enter_readonly_mode xv}} | |
+%mode readonly
+| {{exit_readonly_mode ^M xv}} | |
+%mode control readonly
 | {{write_all_modified_files_and_exit ^Q}} | |
 
 ## Editing
@@ -240,7 +251,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it, and `Return` leaves them. It has control mode's keys, except those that change the text.
+For looking without changing: help, previews and the buffer list are in it, and `Return` leaves them. `xv` puts a file in it, and `xv` or `Return` takes it out again. It has control mode's keys, except those that change the text.
 
 ## Insert mode
 

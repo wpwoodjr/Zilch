@@ -75,6 +75,8 @@ pub struct Frame {
     pub rows: Vec<Row>,
     /// (column, row)
     pub cursor: (u16, u16),
+    /// The cursor's shape, as the current map says (`cursor=`).
+    pub cursor_shape: crate::bindings::CursorShape,
 }
 
 impl Frame {

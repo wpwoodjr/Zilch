@@ -305,8 +305,8 @@ fn buffers_start_in_the_first_mode_named() {
     assert!(e.contains("so it can't be running"), "{e}");
 }
 
-/// Map 5, readonly: views start in it when the bindings have it, and can't
-/// leave it; a file can be put in it and taken out again.
+/// Map 5, readonly: views start in it when the bindings have it, and
+/// leaving it closes them; a file can be put in it and taken out again.
 #[test]
 fn readonly_mode() {
     let default = zilch_core::md_bindings::built_in("default").expect("default");
@@ -325,27 +325,28 @@ fn readonly_mode() {
     assert_eq!(h.message(), "` isn't bound to anything.");
     h.paste("x");
     assert_eq!(h.message(), "Paste isn't bound to anything.");
-    h.keys("<F9>");
-    assert_eq!(h.message(), "Help can't be changed.");
-    // Return leaves it, back to control mode in the file.
-    h.keys("^M`a`");
+    // Leaving readonly closes it, back to control mode in the file.
+    h.keys("<F9>`a`");
     assert_eq!(h.text(), "aone\ntwo\n");
-    // The file in readonly mode, and out again.
+    // The file in readonly mode, and out again. Return there leaves
+    // readonly mode rather than exiting Zilch.
     h.keys("<F9>`");
     assert_eq!(h.message(), "` isn't bound to anything.");
-    h.keys("j<F9>`b`");
+    h.keys("j^M`b`");
     assert_eq!(h.text(), "aone\nbtwo\n");
+    assert!(!h.screen().contains("Save file"));
 }
 
-/// og-zilch has no map 5: views stay in control mode, as in the original.
+/// A file with no `nowrite` map: views are in the first map, and `exit`
+/// leaves them rather than exiting Zilch.
 #[test]
 fn without_a_readonly_map_views_are_in_the_first_map() {
-    let mut h = Harness::new(40, 12, "one\n");
-    h.keys("?j");
+    let mut h = with("small.md", SMALL, "one\n");
+    h.keys("?<Down>");
     assert_eq!(h.cursor().1, 1);
     // Control mode's keys: insert mode can be entered, though help can't be
     // changed.
-    h.keys("`");
+    h.keys("i");
     assert!(
         h.rows().iter().any(|r| r.starts_with("<I> ")),
         "{:?}",
@@ -353,7 +354,8 @@ fn without_a_readonly_map_views_are_in_the_first_map() {
     );
     h.keys("x");
     assert_eq!(h.message(), "Help can't be changed.");
-    h.keys("`^M");
+    h.keys("^[^M");
+    assert!(!h.exited);
     assert_eq!(h.text(), "one\n");
 }
 
@@ -415,4 +417,147 @@ fn readonly_has_controls_keys_that_dont_change_text() {
             format!("{k} isn't bound to anything.").replace("\\177", "Rubout")
         );
     }
+}
+
+/// `%define`: a map's name and settings, checked.
+#[test]
+fn define_lines_are_checked() {
+    let errors = |source: &str| {
+        let h = with("mine.md", source, "");
+        h.editor.binding_warnings().join("\n")
+    };
+    let e = errors(
+        "%define 1 typing\n%define 3 prompt nowrite\n%define 8 eight loud\n%define 7 edit\n\
+         %define 7 edit\n%define 8 control\n%define 9 mine exit=nowhere\n%define 11 big\n",
+    );
+    for want in [
+        "mine.md:1: map 1 is called insert, not typing",
+        "mine.md:2: prompt takes no settings",
+        "mine.md:3: %define: unknown setting loud",
+        "mine.md:5: map 7 is defined twice",
+        "mine.md:6: %define: control is another map's name",
+        "mine.md:7: %define: exit to an unknown map: nowhere",
+        "mine.md:8: %define: no map 11",
+    ] {
+        assert!(e.contains(want), "{want}\nnot in\n{e}");
+    }
+}
+
+/// A map of your own, named and set up by `%define`, as map 7 of the new
+/// default will be.
+#[test]
+fn a_defined_map_has_its_settings() {
+    let source = "\
+%define 7 edit indicator=<E> cursor=bar
+%mode edit
+{{in_self_insert \\40-~}} {{previous_character <Left>}} {{undo ^Z}} {{mode_0 ^[}}
+%mode control
+{{mode_7 i}}
+";
+    let mut h = with("mine.md", source, "\n");
+    assert!(
+        h.rows().iter().any(|r| r.starts_with("<E> test.txt")),
+        "{:?}",
+        h.rows()
+    );
+    assert_eq!(h.editor.cursor_shape(), zilch_core::CursorShape::Bar);
+    // A run of typing is one undo step; moving ends it.
+    h.keys("abc<Left>de");
+    assert_eq!(h.text(), "abdec\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "abc\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "\n");
+    // Map 0 isn't defined: the terminal's cursor, no indicator.
+    h.keys("^[");
+    assert_eq!(h.editor.cursor_shape(), zilch_core::CursorShape::Default);
+    assert!(
+        h.rows().iter().any(|r| r.starts_with("test.txt")),
+        "{:?}",
+        h.rows()
+    );
+}
+
+/// `nowrite`: commands can't change the text; help starts in the first
+/// such map.
+#[test]
+fn a_nowrite_map_refuses_edits() {
+    let source = "\
+%define 8 look nowrite
+%mode control
+{{in_self_insert a-z}} {{mode_8 ^L}} {{mode_0 ^K}} {{help ?}} {{exit ^M}}
+%mode look
+{{in_self_insert a-z}} {{mode_0 ^K}} {{exit ^M}}
+";
+    let mut h = with("mine.md", source, "one\n");
+    h.keys("x");
+    assert_eq!(h.text(), "xone\n");
+    h.keys("^Ly");
+    assert_eq!(h.text(), "xone\n");
+    assert_eq!(h.message(), "The text can't be changed in look mode.");
+    h.keys("^Kz");
+    assert_eq!(h.text(), "xzone\n", "the cursor stayed put");
+    // Help is in look mode, and can't leave it for control mode.
+    h.keys("?");
+    h.keys("q");
+    assert_eq!(h.message(), "Help can't be changed.");
+}
+
+/// `exit=previous`: back to the map the buffer came from; one that began in
+/// the map stays.
+#[test]
+fn exit_previous_goes_back_where_the_buffer_came_from() {
+    let source = "\
+%define 5 readonly nowrite indicator=<R> exit=previous
+%define 7 edit
+%mode readonly
+{{exit_readonly_mode ^Q}} {{mode_7 ^E}}
+%mode edit
+{{in_self_insert a-z}} {{enter_readonly_mode ^R}}
+";
+    let mut h = with("mine.md", source, "one\n");
+    assert!(
+        h.rows().iter().any(|r| r.starts_with("<R> test.txt")),
+        "{:?}",
+        h.rows()
+    );
+    h.keys("^Q");
+    assert_eq!(h.message(), "Nowhere to go back to.");
+    h.keys("^Ea^R^Qb");
+    assert_eq!(h.text(), "abone\n");
+}
+
+/// In `default`, Return in readonly mode leaves the buffer list and a
+/// preview, as `exit` did (`exit_readonly_mode`).
+#[test]
+fn return_in_default_s_readonly_mode_leaves_views() {
+    let default = zilch_core::md_bindings::built_in("default").expect("default");
+    let mut h = with("default", default, "one\n");
+    h.keys("wl");
+    assert!(h.screen().contains("test.txt"), "{}", h.screen());
+    assert_ne!(h.rows()[0], "one");
+    h.keys("^M");
+    assert_eq!(h.rows()[0], "one", "the list closed");
+    assert!(!h.screen().contains("Save file"));
+}
+
+/// `xv` puts a file in readonly mode and takes it out again; so does
+/// Return, which never exits Zilch there (back-ported to `og-zilch`).
+#[test]
+fn xv_views_a_file_in_readonly_mode() {
+    let mut h = Harness::new(40, 12, "one\n");
+    h.keys("xv");
+    assert!(
+        h.rows().iter().any(|r| r.starts_with("<R> test.txt")),
+        "{:?}",
+        h.rows()
+    );
+    h.keys("`");
+    assert_eq!(h.message(), "` isn't bound to anything.");
+    h.keys("xv`a`");
+    assert_eq!(h.text(), "aone\n");
+    h.keys("xv^M");
+    assert!(!h.exited);
+    h.keys("`b`");
+    assert_eq!(h.text(), "abone\n");
 }

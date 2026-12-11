@@ -1,3 +1,11 @@
+%define 0 control write indicator= insert=nosplit exit=previous cursor=default
+%define 1 insert write indicator=<I> insert=split exit=control cursor=default
+%define 2 overstrike write indicator=<O> insert=nosplit exit=control cursor=default
+%define 3 prompt
+%define 4 change
+%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default
+%define 6 calc
+%define 10 running
 %mode control
 
 # Zilch keys
@@ -10,6 +18,7 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 
 | | |
 |---|---|
+%mode control readonly
 | {{previous_character h <Left>}} | |
 | {{next_character l <Right>}} | |
 | {{previous_line k}} | |
@@ -46,6 +55,7 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 
 | | |
 |---|---|
+%mode control
 | {{enter_insert_mode ^[ ` <Insert>}} | Insert mode (and back to control mode). |
 | {{macro \40 = ^[\40}} | Insert mode, typing a space first. |
 | {{delete_and_enter_insert_mode \177}} | |
@@ -53,12 +63,17 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{delete_white_space ^F}} | |
 | {{enter_overstrike_mode ~}} | |
 | {{exit ^M}} | |
+| {{enter_readonly_mode xv}} | |
+%mode readonly
+| {{exit_readonly_mode ^M xv}} | |
+%mode control readonly
 | {{write_all_modified_files_and_exit ^Q}} | |
 
 ## Editing
 
 | | |
 |---|---|
+%mode control
 | {{undo ^Z}} | |
 | {{redo ^Y <C-S-z>}} | |
 | {{query_replace_string c}} | |
@@ -66,17 +81,23 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{add_kill_after_cursor ^R}} | |
 | {{macro <F3> = ^[<F3>}} | Delete the previous word, in insert mode. |
 | {{macro <F4> = ^[<F4>}} | Delete the next word, in insert mode. |
+%mode control readonly
 | {{set_mark1 < ,}} | |
 | {{set_mark2 > .}} | |
 | {{save_text s}} | |
+%mode control
 | {{extract_text ^E}} | |
 | {{delete_text ^D}} | |
 | {{add_text_after_cursor ^A}} | |
+%mode control readonly
 | {{write_text ^P}} | |
+%mode control
 | {{change_case x\^}} | |
 | {{toggle_buffer_case w\^}} | |
 | {{change_mappings wm}} | |
+%mode control readonly
 | {{preview xp}} | Open or close a preview of a Markdown file below its window. It follows the cursor; `Return` in it goes to the same place in the file. |
+%mode control
 | {{indent_line ^B}} | |
 | {{exdent_line ^V}} | |
 | {{get_current_indent ^I}} | Take the line's indentation as the indent for insert-mode `Tab`. |
@@ -87,11 +108,14 @@ A buffer holds a file, or other text.
 
 | | |
 |---|---|
+%mode control readonly
 | {{write_current_buffer ^T}} | |
 | {{write_all_modified_files wa}} | |
 | {{write_named_file ww}} | |
+%mode control
 | {{read_named_file wr}} | |
 | {{insert_named_file wi}} | |
+%mode control readonly
 | {{visit_file wv}} | |
 | {{change_file wc}} | |
 | {{visit_buffer wb}} | |
@@ -135,6 +159,7 @@ A buffer holds a file, or other text.
 
 | | |
 |---|---|
+%mode control readonly
 | {{execute_dcl_command x$ xdcl}} | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. Just `Return`: a shell whose output also goes to the Session log when you exit it. |
 | {{enter_dcl $ dcl}} | |
 
@@ -167,6 +192,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 
 | | |
 |---|---|
+%mode control insert overstrike readonly
 | {{select_previous_character <S-Left>}} | |
 | {{select_next_character <S-Right>}} | |
 | {{select_previous_line_and_hug_column <S-Up>}} | |
@@ -180,6 +206,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 | {{select_goto_beginning_of_file <C-S-Home>}} | |
 | {{select_goto_end_of_file <C-S-End>}} | |
 | {{copy ^C}} | |
+%mode control insert overstrike
 | {{cut ^X}} | |
 
 ## The mouse
@@ -188,6 +215,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 
 | | |
 |---|---|
+%mode control insert overstrike readonly
 | {{move_to_pointer <Click>}} | |
 | {{select_to_pointer <Drag> <S-Click> <S-Drag>}} | |
 | {{select_word <DoubleClick>}} | |
@@ -205,11 +233,16 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 
 | | |
 |---|---|
+%mode control readonly
 | {{repeat_count 0-9}} | |
 | {{redraw r}} | |
 | {{help ?}} | |
 %mode running
 | {{interrupt ^C}} | Stop a repeat count, keyboard macro or shell command. |
+
+## Readonly mode
+
+New: for looking without changing. Help, previews and the buffer list are in it, and `Return` leaves them. `xv` puts a file in it, and `xv` or `Return` takes it out again. It has control mode's keys, except those that change the text.
 
 ## Insert mode
 

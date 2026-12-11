@@ -1,6 +1,6 @@
 //! The editor: owns everything and reacts to events (plan sections 3.1, 3.3).
 
-use crate::bindings::{Action, Bindings, Lookup, Mode};
+use crate::bindings::{Action, Bindings, CursorShape, Exit, Lookup, Mode};
 use crate::buffer::{Buffer, BufferId, Change, LoadState};
 use crate::column;
 use crate::commands::{self, Command, CommandError, CommandResult, CountRule};
@@ -136,6 +136,12 @@ pub struct Editor {
     /// The Markdown bindings file loaded, if any: help is made from it.
     pub(crate) bindings_file: Option<crate::md_bindings::BindingsFile>,
     pub(crate) mode: Mode,
+    /// The map the current buffer was in before this one (`exit=previous`);
+    /// kept per buffer, as the mode is.
+    previous_mode: Option<Mode>,
+    /// What the last command was, for undo: a run of typing, or of
+    /// Backspace, is one step.
+    last_run: Option<Run>,
     pub(crate) input: VecDeque<Input>,
     /// Keys typed so far of a multi-key command.
     pub(crate) prefix: Vec<Key>,
@@ -260,6 +266,8 @@ impl Editor {
             bindings: Bindings::default(),
             bindings_file: None,
             mode: Mode::Control,
+            previous_mode: None,
+            last_run: None,
             input: VecDeque::new(),
             prefix: Vec::new(),
             count: None,
@@ -328,24 +336,71 @@ impl Editor {
         // Every buffer starts again in the new file's maps.
         for (_, b) in self.buffers.iter_mut() {
             b.mode = None;
+            b.previous_mode = None;
         }
         self.mode = Mode::Control;
+        self.previous_mode = None;
         self.focus = None;
         self.check_focus();
     }
 
     /// The map a buffer is in: the one it was left in, else the map buffers
-    /// start in, or readonly for a buffer Zilch made (help, previews, the
-    /// buffer list) if the bindings have it.
+    /// start in, or for a buffer Zilch made (help, previews, the buffer list)
+    /// the first `nowrite` map, if the bindings have one.
+    /// The map buffer `b` is in: the current one's, under any prompt, or
+    /// the one another was left in.
+    pub(crate) fn map_of(&self, b: BufferId) -> Mode {
+        if b == self.buffer_id() {
+            self.text_mode()
+        } else {
+            self.buffer_mode(b)
+        }
+    }
+
+    /// Whether buffer `b` is in a map that can't change it (readonly).
+    pub(crate) fn in_nowrite_map(&self, b: BufferId) -> bool {
+        self.bindings.settings(self.map_of(b)).nowrite
+    }
+
+    /// The map buffer `b` was in before its current one.
+    pub(crate) fn previous_map_of(&self, b: BufferId) -> Option<Mode> {
+        if b == self.buffer_id() {
+            self.previous_mode
+        } else {
+            self.buffers[b].previous_mode
+        }
+    }
+
+    /// Puts buffer `b` in `mode`, leaving it going back to `from`, else to
+    /// the map it was in (a session's readonly file).
+    pub(crate) fn put_in_map(&mut self, b: BufferId, mode: Mode, from: Option<Mode>) {
+        let was = self.map_of(b);
+        if was.is_fixed() {
+            return;
+        }
+        let previous = from.or((was != mode).then_some(was));
+        // Kept with the buffer too, for when it's first shown.
+        let buffer = &mut self.buffers[b];
+        buffer.previous_mode = previous;
+        buffer.mode = Some(mode);
+        // Shown at once if it's the current window's: directly if it has
+        // the focus, else by taking the focus as the next key would.
+        if b == self.buffer_id() {
+            if self.focus == Some((self.current, b)) {
+                self.mode = mode;
+                self.previous_mode = previous;
+            } else {
+                self.check_focus();
+            }
+        }
+    }
+
     fn buffer_mode(&self, b: BufferId) -> Mode {
         let buffer = &self.buffers[b];
-        buffer.mode.unwrap_or(
-            if buffer.read_only && self.bindings.has_mode(Mode::ReadOnly) {
-                Mode::ReadOnly
-            } else {
-                self.bindings.start
-            },
-        )
+        buffer.mode.unwrap_or(match self.bindings.nowrite_start() {
+            Some(m) if buffer.read_only => m,
+            _ => self.bindings.start,
+        })
     }
 
     /// New: each buffer has its own mode. After the current window, or the
@@ -363,6 +418,7 @@ impl Editor {
         let Some((ow, ob)) = self.focus else {
             self.focus = Some(now);
             self.mode = self.buffer_mode(now.1);
+            self.previous_mode = self.buffers[now.1].previous_mode;
             return;
         };
         if (ow, ob) == now {
@@ -380,8 +436,11 @@ impl Editor {
             && let Some(b) = self.buffers.get_mut(ob)
         {
             b.mode = Some(self.mode);
+            b.previous_mode = self.previous_mode;
         }
-        self.mode = self.buffer_mode(self.windows[self.current].buffer);
+        let nb = self.windows[self.current].buffer;
+        self.mode = self.buffer_mode(nb);
+        self.previous_mode = self.buffers[nb].previous_mode;
         self.fire(Named::EnterWindow);
         self.focus = Some((self.current, self.windows[self.current].buffer));
     }
@@ -391,23 +450,51 @@ impl Editor {
         if !self.bindings.has_mode(Mode::ReadOnly) {
             return Err(CommandError::msg("These bindings have no readonly mode."));
         }
-        self.mode = Mode::ReadOnly;
+        self.set_mode(Mode::ReadOnly);
         Ok(())
     }
 
-    /// `exit_readonly_mode`: back to the map buffers start in, except in a
-    /// buffer Zilch made (help, a preview, the buffer list).
+    /// `exit_readonly_mode`: closes help or the buffer list, or goes from a
+    /// preview to its file, as `exit` does; in a file, where its `exit=`
+    /// says, never exiting Zilch.
     pub(crate) fn exit_readonly(&mut self) -> CommandResult {
-        if self.mode != Mode::ReadOnly {
+        if self.mode == Mode::ReadOnly {
+            if self.leave_special() {
+                return Ok(());
+            }
+            if self.in_preview() {
+                return self.preview_to_source();
+            }
+        }
+        self.exit_map(Mode::ReadOnly)
+    }
+
+    /// Leaves `from`, if in it, for where its `exit=` says: a map, or the
+    /// one the buffer came from. A buffer that began in it stays; so does a
+    /// buffer Zilch made (help, a preview), in a map that can't change it.
+    pub(crate) fn exit_map(&mut self, from: Mode) -> CommandResult {
+        if self.mode != from {
             return Ok(());
         }
+        let to = match self.bindings.settings(from).exit {
+            Exit::To(m) => Some(m),
+            Exit::Previous => self.previous_mode,
+        };
         let b = self.buffer_id();
-        if self.buffers[b].read_only {
-            let name = self.buffers[b].name.clone();
-            return Err(CommandError::msg(format!("{name} can't be changed.")));
+        // Help and previews can't leave a map that can't change them for
+        // one that could.
+        let kept = self.buffers[b].read_only && self.bindings.settings(from).nowrite;
+        match to {
+            Some(m) if !kept || self.bindings.settings(m).nowrite => {
+                self.set_mode(m);
+                Ok(())
+            }
+            _ if kept => {
+                let name = self.buffers[b].name.clone();
+                Err(CommandError::msg(format!("{name} can't be changed.")))
+            }
+            _ => Err(CommandError::msg("Nowhere to go back to.")),
         }
-        self.mode = self.bindings.start;
-        Ok(())
     }
 
     /// Runs what an event key (`<LeaveWindow>`) is bound to in the current
@@ -726,10 +813,14 @@ impl Editor {
             self.message = format!("Repeat count: {n}");
             return;
         }
-        // Each command typed in control mode is one undo group. In insert
-        // and overstrike modes a group is a line (see `newline`).
-        if self.prefix_typed && matches!(self.mode, Mode::Control | Mode::ReadOnly | Mode::User(_))
-        {
+        // Each command typed is one undo step, except that a run of typing
+        // is one, back to the Return that began it, and so is a run of
+        // Backspace (plan section 3.5). Prompts, query replace and the
+        // calculator make theirs as they go.
+        let run = run_of(&action);
+        let continues = run.is_some() && run == self.last_run && !is_return(&action);
+        let seal = !self.mode.is_fixed() && !continues;
+        if self.prefix_typed && seal {
             self.seal_groups();
         }
         self.last_key = key;
@@ -745,6 +836,7 @@ impl Editor {
     /// After a key's or an event's command: the column `i` and `u` hug,
     /// and the selection, end unless it keeps them.
     fn after_action(&mut self, action: &Action) {
+        self.last_run = run_of(action);
         // Where redo puts the cursor: where it is after the last command
         // that edited, not where it has moved to by the time the step ends.
         let current = self.buffer_id();
@@ -1457,18 +1549,29 @@ impl Editor {
         self.window_shows_pos(self.current, self.dot())
     }
 
-    fn apply(&mut self, change: Change) {
+    /// Makes a change to the current buffer, unless it can't be changed:
+    /// whether it did.
+    fn apply(&mut self, change: Change) -> bool {
         let b = self.buffer_id();
         if self.buffers[b].read_only {
             let name = self.buffers[b].name.clone();
             self.fail(CommandError::msg(format!("{name} can't be changed.")));
-            return;
+            return false;
+        }
+        let map = self.bindings.settings(self.text_mode());
+        if map.nowrite {
+            self.fail(CommandError::msg(format!(
+                "The text can't be changed in {} mode.",
+                map.name
+            )));
+            return false;
         }
         let cursor = match self.group_start {
             Some((gb, c)) if gb == b => c,
             _ => self.dot(),
         };
         self.buffers[b].apply(&change, cursor);
+        true
     }
 
     /// Deletes `start..end` in the current buffer.
@@ -1480,11 +1583,13 @@ impl Editor {
     /// original's `insert_string`).
     pub(crate) fn insert_text(&mut self, text: &str) {
         let at = self.dot();
-        self.apply(Change::Insert {
+        let done = self.apply(Change::Insert {
             at,
             text: text.to_string(),
         });
-        self.set_dot(at + text.chars().count());
+        if done {
+            self.set_dot(at + text.chars().count());
+        }
     }
 
     /// Deletes `start..end` into the `kill` buffer, replacing what was there
@@ -1643,13 +1748,30 @@ impl Editor {
         ) {
             return Err(CommandError::msg(format!("Can't switch to mode {n}.")));
         }
-        self.mode = mode;
+        self.set_mode(mode);
         self.message = format!("Mode {n}");
         Ok(())
     }
 
+    /// Switches map; between maps a buffer is in (not prompts, query
+    /// replace or the calculator), remembering the one left for
+    /// `exit=previous`.
     pub(crate) fn set_mode(&mut self, mode: Mode) {
+        if mode != self.mode && !mode.is_fixed() && !self.mode.is_fixed() {
+            self.previous_mode = Some(self.mode);
+        }
         self.mode = mode;
+    }
+
+    /// The map of the buffer being edited: under a prompt, query replace or
+    /// the calculator, the one they return to.
+    fn text_mode(&self) -> Mode {
+        match self.mode {
+            Mode::Prompt => self.prompt.as_ref().map_or(self.mode, |p| p.return_mode),
+            Mode::Change => self.change.as_ref().map_or(self.mode, |c| c.return_mode()),
+            Mode::Calc => self.calc.return_mode,
+            m => m,
+        }
     }
 
     pub(crate) fn last_key(&self) -> Key {
@@ -1789,7 +1911,7 @@ impl Editor {
                 }
                 rows.push(row);
             }
-            rows.push(self.mode_line(buffer, width, w == self.current));
+            rows.push(self.mode_line(w, width));
         }
         while rows.len() + 1 < self.height as usize {
             rows.push(Row::default());
@@ -1824,6 +1946,7 @@ impl Editor {
             height: self.height,
             rows,
             cursor,
+            cursor_shape: self.cursor_shape(),
         }
     }
 
@@ -1841,7 +1964,7 @@ impl Editor {
         let dot = buffer.pos(win.dot);
         let dot_line = text.line_of(dot);
         let current = w == self.current;
-        let split = current && self.edit_mode() == Mode::Insert;
+        let split = current && self.bindings.settings(self.edit_mode()).split;
         let width = self.text_width(b);
         let top = buffer.pos(win.top);
         let seg = |start, end, indent, with_cursor, number| Segment {
@@ -1960,16 +2083,31 @@ impl Editor {
             .collect()
     }
 
+    /// The terminal's cursor: as the map says, except in a prompt, query
+    /// replace or the calculator.
+    pub fn cursor_shape(&self) -> CursorShape {
+        if self.mode.is_fixed() {
+            CursorShape::Default
+        } else {
+            self.bindings.settings(self.mode).cursor
+        }
+    }
+
     /// The mode for editing text: under a prompt, the mode it returns to.
     fn edit_mode(&self) -> Mode {
         self.prompt.as_ref().map_or(self.mode, |p| p.return_mode)
     }
 
-    fn mode_line(&self, buffer: &Buffer, width: usize, current: bool) -> Row {
-        let prefix = match self.edit_mode() {
-            Mode::Insert if current => "<I> ",
-            Mode::Overstrike if current => "<O> ",
-            _ => "",
+    /// A window's mode line. New: its buffer's map's indicator (`<R>`) is
+    /// shown in every window, as each buffer has its own map.
+    fn mode_line(&self, w: WindowId, width: usize) -> Row {
+        let b = self.windows[w].buffer;
+        let buffer = &self.buffers[b];
+        let indicator = self.bindings.settings(self.map_of(b)).indicator;
+        let prefix = if !indicator.is_empty() {
+            format!("{indicator} ")
+        } else {
+            String::new()
         };
         let modified = if buffer.is_modified() { " *" } else { "" };
         let left = format!("{prefix}{}{modified}", buffer.name);
@@ -2050,4 +2188,27 @@ fn kind_at(kinds: &[(Range<usize>, Kind)], next: &mut usize, pos: usize) -> Opti
         .get(*next)
         .filter(|(r, _)| r.start <= pos)
         .map(|&(_, k)| k)
+}
+
+/// Commands a run of which is one undo step.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Run {
+    /// Typing, from a Return (which begins a run) to the next.
+    Typing,
+    Backspace,
+}
+
+fn run_of(action: &Action) -> Option<Run> {
+    let Action::Command(name) = action else {
+        return None;
+    };
+    match name.as_str() {
+        "in_self_insert" | "overstrike" | "newline" => Some(Run::Typing),
+        "delete_previous_character" => Some(Run::Backspace),
+        _ => None,
+    }
+}
+
+fn is_return(action: &Action) -> bool {
+    matches!(action, Action::Command(name) if name == "newline")
 }

@@ -87,6 +87,91 @@ impl Mode {
     }
 }
 
+impl Mode {
+    /// Prompts, query replace, the calculator and `running`: Zilch enters
+    /// them by itself, and their roles are fixed.
+    pub fn is_fixed(self) -> bool {
+        matches!(
+            self,
+            Mode::Prompt | Mode::Change | Mode::Calc | Mode::Running
+        )
+    }
+}
+
+/// The terminal's cursor in a map (`cursor=`), where it can be changed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CursorShape {
+    /// Whatever the terminal's is.
+    #[default]
+    Default,
+    Block,
+    Bar,
+    Underline,
+}
+
+/// Where leaving a map goes (`exit=`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Exit {
+    /// The map the buffer came from; if it began in this one, nowhere.
+    #[default]
+    Previous,
+    To(Mode),
+}
+
+/// What a `%define` line says about a map (plan section 3.6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MapSettings {
+    pub name: String,
+    /// Commands can't change the text of a buffer in this map.
+    pub nowrite: bool,
+    /// Shown before the buffer's name on the mode line of every window
+    /// showing a buffer in this map.
+    pub indicator: String,
+    /// Inserting shows the rest of the line on the next row (`insert=split`,
+    /// the original's insert mode).
+    pub split: bool,
+    pub exit: Exit,
+    pub cursor: CursorShape,
+}
+
+impl MapSettings {
+    /// A map's settings with nothing said but its name.
+    pub fn plain(mode: Mode) -> MapSettings {
+        MapSettings {
+            name: mode.name(),
+            nowrite: false,
+            indicator: String::new(),
+            split: false,
+            exit: Exit::Previous,
+            cursor: CursorShape::Default,
+        }
+    }
+
+    /// A map's settings when its file has no `%define` for it: the
+    /// original's for its maps, and readonly's.
+    pub fn built_in(mode: Mode) -> MapSettings {
+        let plain = MapSettings::plain(mode);
+        match mode {
+            Mode::Insert => MapSettings {
+                indicator: "<I>".into(),
+                split: true,
+                exit: Exit::To(Mode::Control),
+                ..plain
+            },
+            Mode::Overstrike => MapSettings {
+                indicator: "<O>".into(),
+                exit: Exit::To(Mode::Control),
+                ..plain
+            },
+            Mode::ReadOnly => MapSettings {
+                nowrite: true,
+                ..plain
+            },
+            _ => plain,
+        }
+    }
+}
+
 /// What a key sequence is bound to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -165,6 +250,8 @@ pub struct Bindings {
     /// Every binding made, in the order made (later ones may have replaced
     /// earlier ones): for help, which lists keys as the files do.
     pub log: Vec<(Mode, Vec<Key>, Action)>,
+    /// The maps the file defines (`%define`), in its order.
+    pub defined: Vec<(Mode, MapSettings)>,
 }
 
 /// Says whether a command name is built in.
@@ -178,11 +265,42 @@ impl Default for Bindings {
             macros: BTreeMap::new(),
             warnings: Vec::new(),
             log: Vec::new(),
+            defined: Vec::new(),
         }
     }
 }
 
 impl Bindings {
+    /// A map's settings: as the file defines it, else built in.
+    pub fn settings(&self, mode: Mode) -> MapSettings {
+        self.defined
+            .iter()
+            .find(|(m, _)| *m == mode)
+            .map_or_else(|| MapSettings::built_in(mode), |(_, s)| s.clone())
+    }
+
+    /// A map by the name `%mode` and `exit=` know it by: one the file
+    /// defined (7 to 9 can be named), else built in.
+    pub fn mode_named(&self, name: &str) -> Option<Mode> {
+        self.defined
+            .iter()
+            .find(|(_, s)| s.name.eq_ignore_ascii_case(name))
+            .map(|(m, _)| *m)
+            .or_else(|| Mode::from_name(name))
+    }
+
+    /// The map read-only buffers (help, previews) start in: the first
+    /// `nowrite` map with keys, those defined first.
+    pub fn nowrite_start(&self) -> Option<Mode> {
+        let defined = self.defined.iter().map(|(m, _)| *m);
+        let rest = (0..=10)
+            .filter_map(Mode::number)
+            .filter(|m| !self.defined.iter().any(|(d, _)| d == m));
+        defined
+            .chain(rest)
+            .find(|&m| !m.is_fixed() && self.has_mode(m) && self.settings(m).nowrite)
+    }
+
     /// Whether the file binds any keys in `mode`.
     pub fn has_mode(&self, mode: Mode) -> bool {
         self.modes.contains_key(&mode)
