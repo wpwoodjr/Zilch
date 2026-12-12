@@ -113,12 +113,13 @@ pub fn key_label(key: &Key) -> String {
         Key::Char('\x1b') => "Esc".into(),
         Key::Char('\r') => "Return".into(),
         Key::Char('\t') => "Tab".into(),
-        Key::Char('\x7f') => "Rubout".into(),
+        Key::Char('\x7f') => "Backspace".into(),
         Key::Char(c) if (c as u32) < 0x20 => format!("^{}", char::from(c as u8 + 0x40)),
         Key::Char(c) => c.to_string(),
         Key::Named(Named::PageUp) => "Page Up".into(),
         Key::Named(Named::PageDown) => "Page Down".into(),
         Key::Named(Named::BackTab) => "Shift+Tab".into(),
+        Key::Named(Named::PrintScreen) => "Print Screen".into(),
         Key::Named(Named::F(n)) => format!("F{n}"),
         Key::Named(Named::NonAscii) => "any other character".into(),
         Key::Named(Named::Paste) => "Paste".into(),
@@ -150,6 +151,7 @@ pub fn key_label(key: &Key) -> String {
         }
         Key::Named(n) => format!("{n:?}"),
         Key::Mod(m, base) => {
+            let (m, base) = crate::keys::as_typed(m, base);
             let mut s = String::new();
             for (bit, p) in [
                 (Mods::CTRL, "Ctrl+"),
@@ -194,6 +196,10 @@ mod tests {
     fn keys_are_written_as_help_writes_them() {
         let k = |s: &str| parse_notation(s);
         assert_eq!(keys_text(&[k("^["), k("`")]), "`Esc` or `` ` ``");
+        assert_eq!(
+            keys_text(&[k("\\177"), k("<Space>")]),
+            "`Backspace` or `Space`"
+        );
         assert_eq!(keys_text(&[k("wu")]), "`wu`");
         assert_eq!(keys_text(&[k("<PageUp>")]), "`Page Up`");
         assert_eq!(
@@ -203,6 +209,10 @@ mod tests {
         assert_eq!(
             keys_text(&[k("<S-Up>"), k("<C-S-PageDown>"), k("<A-x>"), k("<A-X>")]),
             "`Shift+Up` or `Ctrl+Shift+Page Down` or `Alt+X` or `Alt+Shift+X`"
+        );
+        assert_eq!(
+            keys_text(&[k("<A-Backspace>"), k("<C-;>"), k("<C-A-x>")]),
+            "`Alt+Backspace` or `Ctrl+;` or `Ctrl+Alt+X`"
         );
         let digits: Vec<Vec<Key>> = (b'0'..=b'9').map(|c| vec![Key::Char(c as char)]).collect();
         assert_eq!(keys_text(&digits), "`0`–`9`");

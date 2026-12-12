@@ -12,7 +12,7 @@ use crate::keys::Key;
 use crate::region;
 use crate::requests::Request;
 use crate::search;
-use crate::word::{continues, primary_class};
+use crate::word;
 use crate::{files, macros, mappings, pages, shell, windows};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -455,6 +455,7 @@ commands! {
         }
         Ok(())
     };
+    "pr_paste_copied", Ignore, region::pr_paste_copied;
     "exit_prompt_mode", Ignore, |e| e.finish_prompt(true);
     "pr_abort", Ignore, |e| e.finish_prompt(false);
     "pr_kill_to_beginning_of_line", Ignore, |e| {
@@ -463,6 +464,27 @@ commands! {
     };
     "pr_delete_previous_character", Ignore, |e| {
         e.prompt_mut()?.delete_previous();
+        Ok(())
+    };
+    // New: as in the text.
+    "pr_delete_next_character", Ignore, |e| {
+        e.prompt_mut()?.delete_next();
+        Ok(())
+    };
+    "pr_delete_previous_word", Ignore, |e| {
+        e.prompt_mut()?.delete_previous_word();
+        Ok(())
+    };
+    "pr_delete_next_word", Ignore, |e| {
+        e.prompt_mut()?.delete_next_word();
+        Ok(())
+    };
+    "pr_previous_word", Ignore, |e| {
+        e.prompt_mut()?.word_left();
+        Ok(())
+    };
+    "pr_next_word", Ignore, |e| {
+        e.prompt_mut()?.word_right();
         Ok(())
     };
     "pr_previous_line", Ignore, |e| e.prompt_recall(true);
@@ -931,18 +953,7 @@ fn hug_move(e: &mut Editor, down: bool) -> CommandResult {
 /// line end without cross-lines), then over the word (`WORD.RAT:7-17`).
 fn next_word(e: &mut Editor) -> CommandResult {
     let t = e.text();
-    let cross = e.cross_lines();
-    let mut p = e.dot();
-    while let Some(c) = t.char_at(p) {
-        if primary_class(c) != 0 || (c == '\n' && !cross) {
-            break;
-        }
-        p += 1;
-    }
-    let class = t.char_at(p).map_or(0, primary_class);
-    while t.char_at(p).is_some_and(|c| continues(c, class)) {
-        p += 1;
-    }
+    let p = word::next(|i| t.char_at(i), e.dot(), e.cross_lines());
     e.set_dot(p);
     Ok(())
 }
@@ -950,28 +961,7 @@ fn next_word(e: &mut Editor) -> CommandResult {
 /// Moves to the start of the previous word (`WORD.RAT:19-32`).
 fn previous_word(e: &mut Editor) -> CommandResult {
     let t = e.text();
-    let cross = e.cross_lines();
-    let dot = e.dot();
-    if dot == 0 {
-        return Ok(());
-    }
-    // `p` is one past the character being looked at.
-    let mut p = dot;
-    while p > 0 {
-        let c = t.char_at(p - 1).unwrap_or(' ');
-        if primary_class(c) != 0 || (c == '\n' && !cross) {
-            break;
-        }
-        p -= 1;
-    }
-    let class = if p > 0 {
-        t.char_at(p - 1).map_or(0, primary_class)
-    } else {
-        0
-    };
-    while p > 0 && t.char_at(p - 1).is_some_and(|c| continues(c, class)) {
-        p -= 1;
-    }
+    let p = word::previous(|i| t.char_at(i), e.dot(), e.cross_lines());
     e.set_dot(p);
     Ok(())
 }

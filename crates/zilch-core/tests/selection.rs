@@ -149,6 +149,40 @@ fn home_and_the_ctrl_keys() {
     assert_eq!(selected(&h), "two three");
 }
 
+/// In `default`, `^H`, which many terminals send for Ctrl+Backspace, deletes
+/// the previous word in every editing mode and at prompts.
+#[test]
+fn control_h_deletes_a_word() {
+    for before in ["", "`", "~"] {
+        let mut h = with_default("one two three\n");
+        h.keys("<C-Right><C-Right>");
+        h.keys(before);
+        h.keys("^H");
+        assert_eq!(h.text(), "one  three\n", "{before}");
+        h.keys("<C-Delete>");
+        assert_eq!(h.text(), "one \n", "{before}");
+    }
+    let mut h = with_default("one two\n");
+    h.keys("/one two^H");
+    let row = h.rows().last().cloned().unwrap_or_default();
+    assert!(row.ends_with("one"), "{row}");
+}
+
+/// At `default`'s prompts, Esc aborts and `^V` puts in what was copied, a
+/// copied line without its line break.
+#[test]
+fn prompts_abort_with_esc_and_paste() {
+    let mut h = with_default("two\none two\n");
+    h.keys("^C/^V");
+    let row = h.rows().last().cloned().unwrap_or_default();
+    assert!(row.ends_with("two"), "{row}");
+    h.keys("^[");
+    assert_eq!(h.message(), "Aborted.");
+    h.keys("<Down>/^V^M");
+    assert_eq!(selected(&h), "two");
+    assert_eq!(h.cursor(), (7, 1));
+}
+
 /// In `default`, dragging selects; the selection stays when the button is
 /// let go, and Shift with a movement key extends it.
 #[test]

@@ -12,7 +12,7 @@
 
 Type Return to leave this help. Move around it with the usual keys; `/` searches it.
 
-Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are Zilch's default keys (the `default` bindings): for now the original Zilch's (`og-zilch`), but with `^S` to write the file, in insert mode too, Home going to a line's text first, Ctrl with Left, Right, Home and End, and a readonly mode for help, previews and the buffer list. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are Zilch's default keys (the `default` bindings): for now the original Zilch's (`og-zilch`), but with `^V` to paste, `^H` to delete a word and `Esc` to abort a prompt. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## Moving the cursor
 
@@ -47,8 +47,8 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{beginning_of_window wt}} | |
 | {{search_forward /}} | |
 | {{search_reverse \\}} | |
-| {{macro <F2> = /^M}} | Search forward again. |
-| {{macro <F1> = \\^M}} | Search backward again. |
+| {{macro <F2> = /<Return>}} | Search forward again. |
+| {{macro <F1> = \\<Return>}} | Search backward again. |
 | {{save_location =}} | |
 | {{goto_save_location \^}} | |
 | {{exchange_dot_and_save_location *}} | |
@@ -59,16 +59,16 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | | |
 |---|---|
 %mode control
-| {{enter_insert_mode ^[ ` <Insert>}} | Insert mode (and back to control mode). |
-| {{macro \40 = ^[\40}} | Insert mode, typing a space first. |
-| {{delete_and_enter_insert_mode \177}} | |
+| {{enter_insert_mode <Esc> ` <Insert>}} | Insert mode (and back to control mode). |
+| {{macro <Space> = <Esc><Space>}} | Insert mode, typing a space first. |
+| {{delete_and_enter_insert_mode <Backspace>}} | |
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
 | {{delete_white_space ^F}} | |
 | {{enter_overstrike_mode ~}} | |
-| {{exit ^M}} | |
+| {{exit <Return>}} | |
 | {{enter_readonly_mode xv}} | |
 %mode readonly
-| {{exit_readonly_mode ^M xv}} | |
+| {{exit_readonly_mode <Return> xv}} | |
 %mode control readonly
 | {{write_all_modified_files_and_exit ^Q}} | |
 
@@ -82,8 +82,8 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{query_replace_string c}} | |
 | {{kill_through_end_of_line ^U}} | |
 | {{add_kill_after_cursor ^R}} | |
-| {{macro <F3> = ^[<F3>}} | Delete the previous word, in insert mode. |
-| {{macro <F4> = ^[<F4>}} | Delete the next word, in insert mode. |
+| {{macro <A-Backspace> <C-Backspace> ^H = <Esc><A-Backspace>}} | Delete the previous word, in insert mode. |
+| {{macro <A-Delete> <C-Delete> = <Esc><A-Delete>}} | Delete the next word, in insert mode. |
 %mode control readonly
 | {{set_mark1 < ,}} | |
 | {{set_mark2 > .}} | |
@@ -103,7 +103,7 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 %mode control
 | {{indent_line ^B}} | |
 | {{exdent_line <BackTab>}} | |
-| {{get_current_indent ^I}} | Take the line's indentation as the indent for insert-mode `Tab`. |
+| {{get_current_indent <Tab>}} | Take the line's indentation as the indent for insert-mode `Tab`. |
 
 ## Files, windows and buffers
 
@@ -154,7 +154,7 @@ A buffer holds a file, or other text.
 | {{write_macros xw}} | Write all the macros to a file (`Return` for `~/.config/zilch/macros.json`, read at start-up). |
 | {{read_macros xg}} | |
 %mode prompt
-| {{pr_read_from_user ^@}} | |
+| {{pr_read_from_user ^@ <C-S-2>}} | |
 
 ## Shell commands
 
@@ -173,7 +173,7 @@ A buffer holds a file, or other text.
 | {{enter_calc_mode xc}} | |
 %mode calc
 | {{calc_digit 0-9 .}} | |
-| {{calc_enter ^M}} | |
+| {{calc_enter <Return>}} | |
 | {{calc_plus +}} | |
 | {{calc_minus \-}} | |
 | {{calc_mult *}} | |
@@ -185,13 +185,13 @@ A buffer holds a file, or other text.
 | {{calc_switch w}} | |
 | {{calc_roll_down r}} | |
 | {{calc_clear c}} | |
-| {{calc_exit ^Q ` ^[}} | |
+| {{calc_exit ^Q ` <Esc>}} | |
 
 ## Selecting
 
 %mode control insert overstrike readonly
 
-Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Return` or a paste replaces it, and `Backspace`, `Delete`, `F3` and `F4` delete it; `^Z` brings it back selected. A search selects what it finds. `Tab` in insert mode, and `^B` and `Shift+Tab`, shift its lines, and `x^` changes its case, keeping it. A selection is marks 1 and 2 too, so the region keys act on it.
+Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Return` or a paste replaces it, and `Backspace` and `Delete`, alone or with Ctrl or Alt, delete it; `^Z` brings it back selected. A search selects what it finds. `Tab` in insert mode, and `^B` and `Shift+Tab`, shift its lines, and `x^` changes its case, keeping it. A selection is marks 1 and 2 too, so the region keys act on it.
 
 | | |
 |---|---|
@@ -262,19 +262,19 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{in_self_insert \40-~ <NonASCII>\|Any character}} | |
 | {{paste <Paste>}} | |
 | {{write_current_buffer ^S}} | |
-| {{exit_insert_mode ^[ `}} | Back to control mode (or on to a template's next part). |
+| {{exit_insert_mode <Esc> `}} | Back to control mode (or on to a template's next part). |
 | {{exit_insert_mode_without_popping_mappings ^Q}} | Back to control mode, keeping a template's next parts for the next `Esc`. |
 | {{exit_insert_mode_without_popping_mappings <LeaveWindow>\|Moving to another window}} | Back to control mode first, as the original had you do, keeping a template's next parts. |
-| {{macro <Insert> = ^[~}} | Overstrike mode. |
-| {{newline ^M}} | |
-| {{delete_previous_character \177}} | |
+| {{macro <Insert> = <Esc>~}} | Overstrike mode. |
+| {{newline <Return> <S-Return>}} | |
+| {{delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{delete_next_character <Delete>}} | |
 | {{kill_to_beginning_of_line ^U}} | |
 | {{add_kill_before_cursor ^R}} | |
 | {{add_text_before_cursor ^A}} | |
-| {{delete_previous_word <F3>}} | |
-| {{delete_next_word <F4>}} | |
-| {{previous_character ^H <Left>}} | |
+| {{delete_previous_word <A-Backspace> <C-Backspace> ^H}} | Delete the previous word. (Many terminals send `Ctrl+Backspace` as `^H`.) |
+| {{delete_next_word <A-Delete> <C-Delete>}} | |
+| {{previous_character <Left>}} | |
 | {{next_character ^L <Right>}} | |
 | {{previous_line ^K}} | |
 | {{next_line ^J}} | |
@@ -288,15 +288,15 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{goto_end_of_file <C-End>}} | |
 | {{page_up <PageUp>}} | |
 | {{page_down <PageDown>}} | |
-| {{macro <F1> = ^Q\\^M}} | Leave insert mode and search backward again. |
-| {{macro <F2> = ^Q/^M}} | Leave insert mode and search forward again. |
+| {{macro <F1> = ^Q\\<Return>}} | Leave insert mode and search backward again. |
+| {{macro <F2> = ^Q/<Return>}} | Leave insert mode and search forward again. |
 | {{in_delete_white_space ^F}} | |
-| {{tab_to_indent ^I}} | |
+| {{tab_to_indent <Tab>}} | |
 | {{in_decrease_indent ^W}} | |
 | {{exdent_line_in_place <BackTab>}} | |
 | {{in_increase_indent ^E}} | |
 | {{set_indent_at_current_column ^D}} | |
-| {{get_mapping \\}} | Then a key: the language's template for that key: type the first part, then `Esc` for each next part. With no template, the key as it is (`` \` `` types a backtick). `\[` is a block; `\{` a comment; `\` and `Rubout` takes out the template just inserted. |
+| {{get_mapping \\}} | Then a key: the language's template for that key: type the first part, then `Esc` for each next part. With no template, the key as it is (`` \` `` types a backtick). `\[` is a block; `\{` a comment; `\` and `Backspace` takes out the template just inserted. |
 | {{stop_remembering ^]}} | |
 | {{undo ^Z}} | |
 | {{redo ^Y <C-S-z>}} | |
@@ -309,16 +309,18 @@ For looking without changing: help, previews and the buffer list are in it, and 
 |---|---|
 | {{overstrike \40-~ <NonASCII> \\\0-\177 \\<NonASCII>\|Any character}} | Typed over the character at the cursor (after `\`, any key as it is). |
 | {{paste_over <Paste>}} | |
-| {{exit_overstrike_mode ^[ ` ^Q}} | Back to control mode. |
+| {{write_current_buffer ^S}} | |
+| {{exit_overstrike_mode <Esc> ` ^Q}} | Back to control mode. |
 | {{exit_overstrike_mode <LeaveWindow>\|Moving to another window}} | Back to control mode first, as the original had you do. |
-| {{macro <Insert> = ^[^[}} | Insert mode. |
-| {{newline ^M}} | |
-| {{overstrike_tab ^I}} | |
-| {{delete_previous_character \177}} | |
+| {{macro <Insert> = <Esc><Esc>}} | Insert mode. |
+| {{newline <Return> <S-Return>}} | |
+| {{overstrike_tab <Tab>}} | |
+| {{exdent_line_in_place <BackTab>}} | |
+| {{delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{delete_next_character <Delete>}} | |
-| {{delete_previous_word <F3>}} | |
-| {{delete_next_word <F4>}} | |
-| {{previous_character ^H <Left>}} | |
+| {{delete_previous_word <A-Backspace> <C-Backspace> ^H}} | Delete the previous word. (Many terminals send `Ctrl+Backspace` as `^H`.) |
+| {{delete_next_word <A-Delete> <C-Delete>}} | |
+| {{previous_character <Left>}} | |
 | {{next_character ^L <Right>}} | |
 | {{previous_line_and_hug_column ^K <Up>}} | |
 | {{next_line_and_hug_column ^J <Down>}} | |
@@ -330,8 +332,8 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{goto_end_of_file <C-End>}} | |
 | {{page_up <PageUp>}} | |
 | {{page_down <PageDown>}} | |
-| {{macro <F1> = ^Q\\^M}} | Leave overstrike mode and search backward again. |
-| {{macro <F2> = ^Q/^M}} | Leave overstrike mode and search forward again. |
+| {{macro <F1> = ^Q\\<Return>}} | Leave overstrike mode and search backward again. |
+| {{macro <F2> = ^Q/<Return>}} | Leave overstrike mode and search forward again. |
 | {{stop_remembering ^]}} | |
 | {{undo ^Z}} | |
 | {{redo ^Y <C-S-z>}} | |
@@ -344,17 +346,23 @@ For looking without changing: help, previews and the buffer list are in it, and 
 |---|---|
 | {{pr_self_insert \1-\177 <NonASCII>\|Any character}} | |
 | {{pr_paste <Paste>}} | |
-| {{exit_prompt_mode ^M}} | |
-| {{pr_abort ^G}} | |
+| {{exit_prompt_mode <Return> <S-Return>}} | |
+| {{pr_abort ^G <Esc>}} | |
 | {{pr_previous_character ^D <Left>}} | |
 | {{pr_next_character ^F <Right>}} | |
-| {{pr_beginning_of_line ^H <Home>}} | |
+| {{pr_previous_word <C-Left>}} | |
+| {{pr_next_word <C-Right>}} | |
+| {{pr_beginning_of_line <Home>}} | |
 | {{pr_end_of_line ^E <End>}} | |
 | {{pr_previous_line ^B <Up>}} | |
 | {{pr_next_line <Down>}} | |
-| {{pr_delete_previous_character \177}} | |
+| {{pr_delete_previous_character <Backspace> <S-Backspace>}} | |
+| {{pr_delete_next_character <Delete>}} | |
+| {{pr_delete_previous_word <A-Backspace> <C-Backspace> ^H}} | |
+| {{pr_delete_next_word <A-Delete> <C-Delete>}} | |
 | {{pr_kill_to_beginning_of_line ^U}} | |
 | {{pr_add_text_before_cursor ^A}} | |
+| {{pr_paste_copied ^V}} | |
 | {{pr_special_character \\}} | |
 
 ## Query replace
@@ -363,7 +371,7 @@ For looking without changing: help, previews and the buffer list are in it, and 
 
 | | |
 |---|---|
-| {{sr_replace \40 y}} | |
+| {{sr_replace <Space> y}} | |
 | {{sr_no_replace n}} | |
 | {{sr_replace_all !}} | |
 | {{sr_replace_and_stop .}} | |

@@ -157,6 +157,67 @@ fn prompt_control_a_inserts_save() {
     assert_eq!(h.files["out.txt"], b"out.txt");
 }
 
+/// New: a prompt has the keys the text has for moving and deleting by
+/// words, and Delete.
+#[test]
+fn prompts_move_and_delete_by_words() {
+    let mut h = ten_rows("text\n");
+    let mut answer = |keys: &str, shown: &str| {
+        h.keys("/one two.txt three");
+        h.keys(keys);
+        // `|` is where the cursor is.
+        h.keys("\\|");
+        let row = h.rows().last().cloned().unwrap_or_default();
+        assert!(row.ends_with(shown), "{keys}: {row}");
+        h.keys("^G");
+    };
+    answer("<C-Left>", "one two.txt |three");
+    answer("<C-Left><C-Left>", "one two.|txt three");
+    answer("<Home><C-Right>", "one| two.txt three");
+    answer("<A-Backspace>", "one two.txt |");
+    answer("<C-Backspace><C-Backspace>", "one two.|");
+    answer("<Home><C-Delete>", "| two.txt three");
+    answer("<Home><A-Delete>", "| two.txt three");
+    answer("<Home><Delete><Delete>", "|e two.txt three");
+    // At the ends there's nothing to delete.
+    answer("<Delete><C-Delete><C-Right>", "one two.txt three|");
+    answer("<Home><A-Backspace><C-Left>", "|one two.txt three");
+}
+
+/// New: deleting by words without function keys, in every editing mode.
+#[test]
+fn words_are_deleted_with_backspace_and_delete() {
+    for before in ["", "`", "~"] {
+        let mut h = ten_rows("one two three\n");
+        h.keys("<C-Right><C-Right>");
+        h.keys(before);
+        h.keys("<A-Backspace>");
+        assert_eq!(h.text(), "one  three\n", "{before}");
+        h.keys("<A-Delete>");
+        assert_eq!(h.text(), "one \n", "{before}");
+        h.keys("<C-Backspace>");
+        assert_eq!(h.text(), "\n", "{before}");
+    }
+}
+
+/// New: Shift+Return and Shift+Backspace are bound beside the plain keys
+/// where those edit text; elsewhere, and with Ctrl, they're keys of their own.
+#[test]
+fn shift_with_return_and_backspace_is_bound_where_they_edit() {
+    let mut h = ten_rows("");
+    h.keys("`ab<S-Backspace><S-Return>c<S-Esc>");
+    assert_eq!(h.message(), "Shift+Esc isn't bound to anything.");
+    h.keys("^[<S-Return>");
+    assert_eq!(h.message(), "Shift+Return isn't bound to anything.");
+    assert_eq!(h.text(), "a\nc");
+    h.keys("t/A<S-Return>");
+    assert_eq!(h.cursor(), (1, 0));
+    h.keys("`<C-Return>");
+    assert_eq!(h.message(), "Ctrl+Return isn't bound to anything.");
+    h.keys("<C-;>");
+    assert_eq!(h.text(), "a\nc");
+}
+
 #[test]
 fn undo_restores_a_cut() {
     let mut h = ten_rows("one two\n");
@@ -369,14 +430,38 @@ fn calling_macro_0_while_defining_it() {
 #[test]
 fn control_at_lets_the_user_answer_a_prompt_in_a_macro() {
     // WOOD/NEW.DOC Feb 27, 1987: Return ends the user's part; the macro's
-    // own Return ends the prompt.
+    // own Return ends the prompt. New: remembering it doesn't ask.
     let mut h = ten_rows("aa bb aa bb\n");
-    h.keys("[/^@^M^M]");
+    h.keys("/b^Mt[/^@^M]");
     assert_eq!(h.message(), "Keyboard macro defined.");
+    h.keys("t");
     h.keys("xmbb^M");
     assert_eq!(h.cursor(), (5, 0));
     h.keys("xmaa^M");
     assert_eq!(h.cursor(), (8, 0));
+}
+
+/// A macro remembered with `^@` is the one written by hand: what's typed
+/// after it is the macro's, put after the user's part of the answer.
+#[test]
+fn control_at_is_remembered_as_it_is_written() {
+    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
+    let written =
+        format!("{og}\n%mode control\n| {{{{macro <A-f> = t/x^@abc<Return>}}}} | Find. |\n");
+    for (remember, play) in [
+        ("", "<A-f>"),
+        ("[t/x^@abc^M]", "xm"),
+        ("[t/x<C-S-2>abc^M]", "xm"),
+    ] {
+        let mut h = ten_rows("xabc foo fooabc xfooabc\n");
+        h.editor.load_markdown_bindings("written", &written);
+        h.keys(remember);
+        h.keys(play);
+        assert!(h.rows().last().is_some_and(|r| r.ends_with(" x")), "{play}");
+        h.keys("foo^M");
+        assert_eq!(h.cursor(), (23, 0), "{remember}");
+        assert!(!h.exited);
+    }
 }
 
 #[test]

@@ -414,7 +414,7 @@ fn readonly_has_controls_keys_that_dont_change_text() {
         h.keys(k);
         assert_eq!(
             h.message(),
-            format!("{k} isn't bound to anything.").replace("\\177", "Rubout")
+            format!("{k} isn't bound to anything.").replace("\\177", "Backspace")
         );
     }
 }

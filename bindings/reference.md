@@ -59,7 +59,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `newline` | End the line and start a new one. |
 | `overstrike_tab` | Replace the text up to the next tab stop with a tab. |
 | `tab_to_indent` | To the indent if before it, else the next tab stop. With a selection, indent its lines. |
-| `get_mapping` | Then a key: the language's template for that key; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Rubout takes out the template just inserted. |
+| `get_mapping` | Then a key: the language's template for that key; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Backspace takes out the template just inserted. |
 
 ## Deleting and undoing
 
@@ -232,13 +232,19 @@ Zilch uses key map 3 while it asks a question; these commands work only there.
 | `pr_abort` | Abort. |
 | `pr_previous_character` | Back one character. |
 | `pr_next_character` | Forward one character. |
+| `pr_previous_word` | Back one word. |
+| `pr_next_word` | Forward one word. |
 | `pr_beginning_of_line` | Start of the answer. |
 | `pr_end_of_line` | End of the answer. |
 | `pr_previous_line` | Recall an earlier answer. |
 | `pr_next_line` | Recall a later answer. |
 | `pr_delete_previous_character` | Delete the previous character. |
+| `pr_delete_next_character` | Delete the next character. |
+| `pr_delete_previous_word` | Delete the previous word. |
+| `pr_delete_next_word` | Delete the next word. |
 | `pr_kill_to_beginning_of_line` | Delete back to the start. |
 | `pr_add_text_before_cursor` | Put in the saved text. |
+| `pr_paste_copied` | Put in the saved text without its line breaks. |
 | `pr_special_character` | Type the next key as it is. |
 | `pr_read_from_user` | In a keyboard macro: you type the answer. |
 

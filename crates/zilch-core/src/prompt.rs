@@ -4,6 +4,7 @@
 use crate::bindings::Mode;
 use crate::buffer::BufferId;
 use crate::editor::Then;
+use crate::word;
 
 /// Answers remembered for recall (`WOOD/NEW.DOC`, 17-Nov-1986).
 pub const RECALL_LINES: usize = 5;
@@ -102,6 +103,34 @@ impl Prompt {
             self.cursor -= 1;
             self.text.remove(self.cursor);
         }
+    }
+
+    pub fn delete_next(&mut self) {
+        if self.cursor < self.text.len() {
+            self.text.remove(self.cursor);
+        }
+    }
+
+    pub fn delete_previous_word(&mut self) {
+        let end = self.cursor;
+        self.word_left();
+        self.text.drain(self.cursor..end);
+    }
+
+    pub fn delete_next_word(&mut self) {
+        let start = self.cursor;
+        self.word_right();
+        self.text.drain(start..self.cursor);
+        self.cursor = start;
+    }
+
+    /// By words, as in the text.
+    pub fn word_left(&mut self) {
+        self.cursor = word::previous(|i| self.text.get(i).copied(), self.cursor, true);
+    }
+
+    pub fn word_right(&mut self) {
+        self.cursor = word::next(|i| self.text.get(i).copied(), self.cursor, true);
     }
 
     pub fn kill_to_beginning(&mut self) {

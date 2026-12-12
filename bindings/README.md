@@ -6,7 +6,7 @@ written in placeholders that help replaces with the keys themselves.
 
 Zilch has two built in: [`default.md`](default.md), its own keys, and
 [`og-zilch.md`](og-zilch.md), the original Zilch's. For now `default` is
-`og-zilch` with `^S` to write the file. Zilch uses, in order:
+`og-zilch` with a few keys changed. Zilch uses, in order:
 
 1. `zilch --bindings NAME`: the built-in set `NAME` (`default` or
    `og-zilch`), or else the file `NAME`;
@@ -60,15 +60,19 @@ buffers start in: `og-zilch` starts with `%mode control`.
 |---|---|
 | `a`, `7`, `/` | That key. A letter matches either case: `j` is also `J` |
 | `\a` | Only lower-case `a` (any character after `\` is taken as it is) |
-| `^X` | Ctrl+X: `^[` is Esc, `^M` Return, `^I` Tab, `^H` Backspace on some terminals |
-| `\177` | A character by its octal code: `\177` is Rubout (Backspace on most terminals), `\40` a space |
-| `\#`, `\^`, `\\`, `\-`, `\40` | `#`, `^`, `\`, `-` and space, which otherwise mean something else |
+| `^X` | Ctrl+X |
+| `\177` | A character by its octal code (this is Backspace), as in the range `\40-~`, from a space to `~` |
+| `\#`, `\^`, `\\`, `\-` | `#`, `^`, `\` and `-`, which otherwise mean something else |
 | `<Up>` `<Down>` `<Left>` `<Right>` | The arrow keys |
 | `<Home>` `<End>` `<PageUp>` `<PageDown>` | |
 | `<Insert>` `<Delete>` `<BackTab>` | `<BackTab>` is Shift+Tab |
+| `<Return>` `<Tab>` `<Esc>` `<Backspace>` `<Space>` | To a terminal these are `^M`, `^I`, `^[`, `\177` and `\40`, which a file can write instead: Ctrl+M is Return, and Ctrl+Space is `^@` |
+| `<Menu>` `<Pause>` `<PrintScreen>` | Where the terminal reports them |
 | `<F1>` to `<F24>` | Function keys (terminals don't all send the higher ones) |
 | `<S-Up>` `<C-Left>` `<C-S-End>` `<A-F5>` | A named key held with Shift (`S-`), Ctrl (`C-`) or Alt (`A-`), in any mix |
+| `<A-Backspace>` `<C-Return>` `<C-;>` | Ctrl or Shift with Backspace, Return, Tab or Esc, or Ctrl with a digit or symbol, only where the terminal can report it: many send Ctrl+Backspace as `^H` and Shift+Return as Return, and Ctrl+/ as `^_` |
 | `<A-x>` `<A-X>` | Alt with a character: Alt+X, and Alt+Shift+X (Ctrl with a letter is `^X`) |
+| `<C-A-x>` | Ctrl+Alt with a character; not on Windows, where that's how AltGr's characters arrive |
 | `<C-S-z>` | Ctrl+Shift with a letter, where the terminal can tell it from Ctrl+Z |
 | `<NonASCII>` | Any character beyond ASCII without a binding of its own |
 | `<Paste>` | Text pasted from the system (`paste`, `paste_over`, `pr_paste`); where it isn't bound, a paste does nothing |
@@ -164,7 +168,7 @@ every map they use, at the top of the file.
 A key can type other keys, as if you had typed them:
 
 ```
-| {{macro <F1> = ^Q\\^M}} | Leave insert mode and search backward again. |
+| {{macro <F1> = ^Q\\<Return>}} | Leave insert mode and search backward again. |
 ```
 
 The keys that run it come before `=`, and the keys it types after. Here, in

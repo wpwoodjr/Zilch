@@ -3,8 +3,8 @@
 //! Front ends convert their key events to this form before the core sees them:
 //! Tab is `^I`, Enter is `^M`, Esc is `^[`, Backspace is Rubout (`\177`), and
 //! Ctrl+letter is its control character. Other keys held with Ctrl, Alt or
-//! Shift are [`Key::Mod`]: Shift+Up, Ctrl+Left, Alt+x (new: Alt was turned
-//! into Esc followed by the key, as the original saw it).
+//! Shift are [`Key::Mod`]: Shift+Up, Ctrl+Left, Ctrl+Backspace, Alt+x (new:
+//! Alt was turned into Esc followed by the key, as the original saw it).
 
 use std::fmt;
 
@@ -15,8 +15,10 @@ pub enum Key {
     Named(Named),
     /// A key held with modifiers, only where the front end can report it:
     /// a named key with any of Ctrl, Alt and Shift (`<S-Up>`, `<C-A-Left>`),
-    /// a character with Alt (`<A-x>`, the case as typed), or a letter with
-    /// Ctrl+Shift (`<C-S-z>`, held in lower case).
+    /// and so Backspace, Return, Tab and Esc (`<C-Backspace>`, held as their
+    /// characters), a character with Alt (`<A-x>`, the case as typed), a
+    /// letter with Ctrl+Shift (`<C-S-z>`, held in lower case), or a digit or
+    /// symbol with Ctrl that has no control character (`<C-;>`).
     Mod(Mods, Base),
 }
 
@@ -54,6 +56,9 @@ pub enum Named {
     Insert,
     Delete,
     BackTab,
+    Menu,
+    Pause,
+    PrintScreen,
     F(u8),
     /// Not a real key: in bindings, `<NonASCII>` stands for any character
     /// beyond ASCII that has no binding of its own, so self-inserting
@@ -172,6 +177,19 @@ pub const RUBOUT: Key = Key::Char('\x7f');
 pub const RETURN: Key = Key::Char('\r');
 pub const TAB: Key = Key::Char('\t');
 
+/// Keys with names of their own that are held as characters.
+const CHAR_KEYS: [(char, &str); 4] = [
+    ('\x7f', "Backspace"),
+    ('\r', "Return"),
+    ('\t', "Tab"),
+    ('\x1b', "Esc"),
+];
+
+/// The name of a key held as a character: `Backspace` for `\177`.
+pub(crate) fn char_key_name(c: char) -> Option<&'static str> {
+    CHAR_KEYS.iter().find(|(k, _)| *k == c).map(|(_, n)| *n)
+}
+
 impl Key {
     /// The control character for `^c`, as in the original: `^A` is 1, `^[` is 27.
     pub fn ctrl(c: char) -> Key {
@@ -179,6 +197,17 @@ impl Key {
             '?' => RUBOUT,
             u @ '@'..='_' => Key::Char(char::from(u as u8 - 0x40)),
             other => Key::Char(other),
+        }
+    }
+
+    /// The control character Ctrl with a character is, if it has one:
+    /// Ctrl+X is `^X`, Ctrl+`]` is `^]` and Ctrl+Space is `^@`. Ctrl with a
+    /// digit or another symbol is a key of its own.
+    pub fn control_char(c: char) -> Option<Key> {
+        match c {
+            ' ' => Some(Key::Char('\0')),
+            '@'..='_' | 'a'..='z' => Some(Key::ctrl(c)),
+            _ => None,
         }
     }
 
@@ -192,9 +221,11 @@ impl Key {
     }
 
     /// A key held with modifiers, if the combination is one a front end
-    /// reports this way; with none, the plain key. A character takes Alt
-    /// (and Ctrl+Shift for a letter): Ctrl alone is its control character,
-    /// Shift alone its other case, and Ctrl+Alt is AltGr on Windows.
+    /// reports this way; with none, the plain key. Backspace, Return, Tab
+    /// and Esc take any, as named keys do (Shift+Tab is `BackTab`). Other
+    /// characters take Alt, or Ctrl where that isn't a control character
+    /// (Ctrl+Shift for a letter): Shift alone is the other case. Ctrl+Alt
+    /// with one is Alt with its control character, as terminals send it.
     pub fn with(mods: Mods, base: Base) -> Option<Key> {
         let (c, a, s) = (
             mods.has(Mods::CTRL),
@@ -207,16 +238,29 @@ impl Key {
                 Base::Named(n) => Key::Named(n),
             }),
             Base::Named(_) => Some(Key::Mod(mods, base)),
+            Base::Char('\t') if s => {
+                Key::with(Mods(mods.0 & !Mods::SHIFT), Base::Named(Named::BackTab))
+            }
+            Base::Char(ch) if char_key_name(ch).is_some() => Some(Key::Mod(mods, base)),
             Base::Char(ch) if c && s && !a && ch.is_ascii_alphabetic() => {
                 Some(Key::Mod(mods, Base::Char(ch.to_ascii_lowercase())))
             }
+            Base::Char(ch) if c && a => match Key::control_char(ch) {
+                _ if s && ch.is_ascii_alphabetic() => {
+                    Some(Key::Mod(mods, Base::Char(ch.to_ascii_lowercase())))
+                }
+                Some(Key::Char(k)) => Key::with(Mods(Mods::ALT), Base::Char(k)),
+                _ => Some(Key::Mod(mods, base)),
+            },
+            Base::Char(ch) if c && Key::control_char(ch).is_none() => Some(Key::Mod(mods, base)),
             Base::Char(_) if a && !c && !s => Some(Key::Mod(mods, base)),
             Base::Char(_) => None,
         }
     }
 
     /// Parses the name inside `<...>` in bindings files: `Up`, `F1`, or
-    /// with modifiers first, `S-Up`, `C-S-Left`, `A-x`, `C-S-z`.
+    /// with modifiers first, `S-Up`, `C-S-Left`, `C-Backspace`, `A-x`,
+    /// `C-S-z`.
     pub fn from_name(name: &str) -> Option<Key> {
         let mut mods = 0;
         let mut rest = name;
@@ -234,6 +278,7 @@ impl Key {
         }
         let base = match Self::plain_name(rest) {
             Some(Key::Named(n)) => Base::Named(n),
+            Some(Key::Char(c)) => Base::Char(c),
             _ => {
                 let mut chars = rest.chars();
                 match (chars.next(), chars.next(), chars.next()) {
@@ -249,11 +294,20 @@ impl Key {
         if matches!(base, Base::Named(n) if n.is_event()) {
             return None;
         }
+        if (mods, base) == (Mods::CTRL, Base::Char(' ')) {
+            return Key::control_char(' ');
+        }
         Key::with(Mods(mods), base)
     }
 
     fn plain_name(name: &str) -> Option<Key> {
         let lower = name.to_ascii_lowercase();
+        if let Some((c, _)) = CHAR_KEYS.iter().find(|(_, n)| n.eq_ignore_ascii_case(name)) {
+            return Some(Key::Char(*c));
+        }
+        if lower == "space" {
+            return Some(Key::Char(' '));
+        }
         let named = match lower.as_str() {
             "up" => Named::Up,
             "down" => Named::Down,
@@ -266,6 +320,9 @@ impl Key {
             "insert" => Named::Insert,
             "delete" => Named::Delete,
             "backtab" => Named::BackTab,
+            "menu" => Named::Menu,
+            "pause" => Named::Pause,
+            "printscreen" => Named::PrintScreen,
             "nonascii" => Named::NonAscii,
             "paste" => Named::Paste,
             "leavewindow" => Named::LeaveWindow,
@@ -283,6 +340,18 @@ impl Key {
     }
 }
 
+/// A key with modifiers as it's typed and written: Ctrl+Alt+X, held as Alt
+/// with `^X`.
+pub(crate) fn as_typed(m: Mods, base: Base) -> (Mods, Base) {
+    match base {
+        Base::Char(c) if (c as u32) < 0x20 && char_key_name(c).is_none() => (
+            Mods(m.0 | Mods::CTRL),
+            Base::Char(char::from(c as u8 + 0x40).to_ascii_lowercase()),
+        ),
+        _ => (m, base),
+    }
+}
+
 impl fmt::Display for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
@@ -292,6 +361,7 @@ impl fmt::Display for Key {
             Key::Char(c) => write!(f, "{c}"),
             Key::Named(n) => write!(f, "<{}>", n.name()),
             Key::Mod(m, base) => {
+                let (m, base) = as_typed(m, base);
                 f.write_str("<")?;
                 for (bit, p) in [(Mods::CTRL, "C-"), (Mods::ALT, "A-"), (Mods::SHIFT, "S-")] {
                     if m.has(bit) {
@@ -300,10 +370,11 @@ impl fmt::Display for Key {
                 }
                 match base {
                     Base::Named(n) => f.write_str(&n.name())?,
-                    Base::Char(c) if (c as u32) < 0x20 => {
-                        write!(f, "^{}", char::from(c as u8 + 0x40))?
-                    }
-                    Base::Char(c) => write!(f, "{c}")?,
+                    Base::Char(c) => match char_key_name(c) {
+                        Some(n) => f.write_str(n)?,
+                        None if c == ' ' => f.write_str("Space")?,
+                        None => write!(f, "{c}")?,
+                    },
                 }
                 f.write_str(">")
             }
@@ -343,10 +414,30 @@ mod tests {
         assert_eq!(Key::from_name("A-x"), m(Mods::ALT, Base::Char('x')));
         assert_eq!(Key::from_name("A-X"), m(Mods::ALT, Base::Char('X')));
         assert_eq!(Key::from_name("A-^M"), m(Mods::ALT, Base::Char('\r')));
-        // Ctrl+x is ^X, Shift+x is X, and Ctrl+Alt is AltGr.
+        // Backspace, Return, Tab and Esc are characters, with names.
+        assert_eq!(Key::from_name("Backspace"), Some(RUBOUT));
+        assert_eq!(Key::from_name("Space"), Some(Key::Char(' ')));
+        assert_eq!(Key::from_name("C-Space"), Some(Key::Char('\0')));
+        assert_eq!(
+            Key::from_name("C-Backspace"),
+            m(Mods::CTRL, Base::Char('\x7f'))
+        );
+        assert_eq!(Key::from_name("A-^?"), Key::from_name("A-Backspace"));
+        assert_eq!(Key::from_name("S-Tab"), Some(Key::Named(Named::BackTab)));
+        assert_eq!(Key::from_name("C-S-Tab"), Key::from_name("C-BackTab"));
+        // Ctrl with a symbol, unless it's a control character.
+        assert_eq!(Key::from_name("C-;"), m(Mods::CTRL, Base::Char(';')));
+        assert_eq!(Key::from_name("C-/"), m(Mods::CTRL, Base::Char('/')));
+        assert_eq!(Key::from_name("C-5"), m(Mods::CTRL, Base::Char('5')));
+        assert_eq!(Key::from_name("C-]"), None);
+        assert_eq!(Key::from_name("C-["), None);
+        // Ctrl+x is ^X, and Shift+x is X.
         assert_eq!(Key::from_name("C-x"), None);
         assert_eq!(Key::from_name("S-x"), None);
-        assert_eq!(Key::from_name("C-A-x"), None);
+        // Ctrl+Alt is Alt with the control character.
+        assert_eq!(Key::from_name("C-A-x"), m(Mods::ALT, Base::Char('\x18')));
+        assert_eq!(Key::from_name("A-^X"), Key::from_name("C-A-x"));
+        assert_eq!(Key::from_name("C-A-m"), Key::from_name("A-Return"));
         assert_eq!(Key::from_name("S-Paste"), None);
         assert_eq!(Key::from_name("nope"), None);
         // Written back as read.
@@ -356,7 +447,19 @@ mod tests {
             "<S-Up>",
             "<C-A-S-F5>",
             "<A-x>",
-            "<A-^M>",
+            "<A-Return>",
+            "<A-Space>",
+            "<C-A-h>",
+            "<C-A-S-x>",
+            "<C-A-;>",
+            "<C-Backspace>",
+            "<S-Return>",
+            "<C-Tab>",
+            "<C-;>",
+            "<C-->",
+            "<C-8>",
+            "<Menu>",
+            "<PrintScreen>",
             "<PageDown>",
             "<Click>",
             "<S-Click>",

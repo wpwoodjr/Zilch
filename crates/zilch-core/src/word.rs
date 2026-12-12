@@ -32,3 +32,40 @@ pub fn continues(c: char, class: u8) -> bool {
         _ => false,
     }
 }
+
+/// Where moving by a word forward from `p` goes: past the end of the next
+/// word (`WORD.RAT`), stopping at a line's end unless `cross`.
+pub fn next(char_at: impl Fn(usize) -> Option<char>, mut p: usize, cross: bool) -> usize {
+    while let Some(c) = char_at(p) {
+        if primary_class(c) != 0 || (c == '\n' && !cross) {
+            break;
+        }
+        p += 1;
+    }
+    let class = char_at(p).map_or(0, primary_class);
+    while char_at(p).is_some_and(|c| continues(c, class)) {
+        p += 1;
+    }
+    p
+}
+
+/// Where moving by a word back from `p` goes: the start of the previous
+/// word (`WORD.RAT:19-32`), stopping at a line's start unless `cross`.
+pub fn previous(char_at: impl Fn(usize) -> Option<char>, mut p: usize, cross: bool) -> usize {
+    // `p` is one past the character being looked at.
+    while p > 0 {
+        let c = char_at(p - 1).unwrap_or(' ');
+        if primary_class(c) != 0 || (c == '\n' && !cross) {
+            break;
+        }
+        p -= 1;
+    }
+    let class = match p {
+        0 => 0,
+        _ => char_at(p - 1).map_or(0, primary_class),
+    };
+    while p > 0 && char_at(p - 1).is_some_and(|c| continues(c, class)) {
+        p -= 1;
+    }
+    p
+}

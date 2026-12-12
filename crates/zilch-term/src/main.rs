@@ -463,7 +463,14 @@ fn file_groups(words: &[String], is_folder: impl Fn(&str) -> bool) -> (Vec<Vec<S
 fn handle_event(editor: &mut Editor, screen: &mut Screen, event: Event) {
     match event {
         Event::Key(k) => {
-            for key in input::convert(k) {
+            let reports = if cfg!(windows) {
+                input::Reports::Console
+            } else if KITTY.load(std::sync::atomic::Ordering::Relaxed) {
+                input::Reports::Keys
+            } else {
+                input::Reports::Bytes
+            };
+            for key in input::convert(k, reports) {
                 editor.handle_key(key);
             }
         }

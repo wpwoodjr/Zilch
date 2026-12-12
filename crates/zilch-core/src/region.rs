@@ -191,6 +191,16 @@ pub fn toggle_buffer_case(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
+/// New, `default`'s `^V` at a prompt: `Save` without its line breaks, as
+/// `pr_paste` does (copying with nothing selected copies a whole line).
+pub fn pr_paste_copied(e: &mut Editor) -> CommandResult {
+    let text = e.named_buffer("Save")?;
+    for c in text.chars().filter(|&c| c != '\n') {
+        e.prompt_insert(c)?;
+    }
+    Ok(())
+}
+
 /// Prompt `^A`: inserts `Save` into the answer.
 pub fn pr_add_text_before_cursor(e: &mut Editor) -> CommandResult {
     let text = e.named_buffer("Save")?;

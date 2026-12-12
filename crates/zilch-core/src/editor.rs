@@ -1045,10 +1045,14 @@ impl Editor {
         Ok(())
     }
 
-    /// Prompt `^@`: the user types the rest of the answer, up to Return, even
-    /// in the middle of a macro.
+    /// Prompt `^@`, in a macro: the user types, up to Return, and then the
+    /// macro carries on. New: typed, it does nothing but be remembered, so a
+    /// macro remembered is what would be written by hand (the original asked
+    /// then too, and remembered the answer and its Return).
     pub(crate) fn prompt_from_user(&mut self) -> CommandResult {
-        self.prompt_mut()?.from_user = true;
+        let typed = self.prefix_typed;
+        let p = self.prompt_mut()?;
+        p.from_user = !typed;
         Ok(())
     }
 

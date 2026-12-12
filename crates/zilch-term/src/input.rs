@@ -1,75 +1,92 @@
 //! Converts crossterm key events to the core's canonical keys (plan 3.7).
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use zilch_core::keys::{ESC, RETURN, RUBOUT, TAB};
 use zilch_core::{Base, Key, Mods, Named};
 
+/// What the terminal says about a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reports {
+    /// Bytes, as terminals always have: Ctrl with a key is a control
+    /// character, or nothing to tell it from the key.
+    Bytes,
+    /// The key and what's held with it (the kitty protocol).
+    Keys,
+    /// Windows' console: the same, but AltGr arrives as Ctrl+Alt.
+    Console,
+}
+
 /// The canonical keys for one key event: one, or none for key releases and
-/// keys Zilch doesn't use.
-pub fn convert(ev: KeyEvent) -> Vec<Key> {
-    if ev.kind == KeyEventKind::Release {
+/// keys Zilch doesn't use. They're the keys that arrived: what Shift+Return
+/// does, say, is for the bindings. `reports` says what the terminal tells us.
+pub fn convert(ev: KeyEvent, reports: Reports) -> Vec<Key> {
+    let m = ev.modifiers;
+    // Cmd or the Windows key, if the system passes it on, makes a shortcut
+    // Zilch has no use for, not the plain key.
+    let system = KeyModifiers::SUPER | KeyModifiers::HYPER | KeyModifiers::META;
+    if ev.kind == KeyEventKind::Release || m.intersects(system) {
         return Vec::new();
     }
-    let m = ev.modifiers;
+    let base = match ev.code {
+        KeyCode::Char(c) => return character(c, m, reports).into_iter().collect(),
+        KeyCode::Enter => Base::Char('\r'),
+        KeyCode::Tab => Base::Char('\t'),
+        KeyCode::Backspace => Base::Char('\x7f'),
+        KeyCode::Esc => Base::Char('\x1b'),
+        KeyCode::BackTab => Base::Named(Named::BackTab),
+        KeyCode::Up => Base::Named(Named::Up),
+        KeyCode::Down => Base::Named(Named::Down),
+        KeyCode::Left => Base::Named(Named::Left),
+        KeyCode::Right => Base::Named(Named::Right),
+        KeyCode::Home => Base::Named(Named::Home),
+        KeyCode::End => Base::Named(Named::End),
+        KeyCode::PageUp => Base::Named(Named::PageUp),
+        KeyCode::PageDown => Base::Named(Named::PageDown),
+        KeyCode::Insert => Base::Named(Named::Insert),
+        KeyCode::Delete => Base::Named(Named::Delete),
+        KeyCode::F(n) => Base::Named(Named::F(n)),
+        KeyCode::Menu => Base::Named(Named::Menu),
+        KeyCode::Pause => Base::Named(Named::Pause),
+        KeyCode::PrintScreen => Base::Named(Named::PrintScreen),
+        _ => return Vec::new(),
+    };
+    let held = match ev.code {
+        // It's Shift+Tab, with no more Shift to add.
+        KeyCode::BackTab => m & !KeyModifiers::SHIFT,
+        _ => m,
+    };
+    Key::with(mods(held), base).into_iter().collect()
+}
+
+/// A character key. Shift is in the character, except for a letter with
+/// Ctrl+Shift.
+fn character(c: char, m: KeyModifiers, reports: Reports) -> Option<Key> {
     let ctrl = m.contains(KeyModifiers::CONTROL);
     let alt = m.contains(KeyModifiers::ALT);
     let shift = m.contains(KeyModifiers::SHIFT);
-    let key = match ev.code {
-        KeyCode::Char(c) if ctrl && alt => {
-            // On Windows, AltGr characters (such as `@` on a German keyboard)
-            // arrive as Ctrl+Alt: they're ordinary characters.
-            return vec![Key::Char(c)];
+    // crossterm's names for the control characters after `^[`, which older
+    // terminals send for Ctrl+`]` and the like: back to what arrived.
+    let c = match c {
+        '4'..='7' if ctrl && reports == Reports::Bytes => {
+            ['\\', ']', '^', '_'][c as usize - '4' as usize]
         }
-        KeyCode::Char(c) if ctrl && shift && c.is_ascii_alphabetic() => {
-            return Key::with(Mods(Mods::CTRL | Mods::SHIFT), Base::Char(c))
-                .into_iter()
-                .collect();
-        }
-        KeyCode::Char(c) if ctrl => match c {
-            ' ' | '2' => Key::Char('\0'),
-            '3' => ESC,
-            '4' => Key::ctrl('\\'),
-            '5' => Key::ctrl(']'),
-            '6' => Key::ctrl('^'),
-            '7' | '/' | '-' => Key::ctrl('_'),
-            '8' => RUBOUT,
-            c => Key::ctrl(c),
-        },
-        KeyCode::Char(c) => Key::Char(c),
-        KeyCode::Enter => RETURN,
-        KeyCode::Tab => TAB,
-        KeyCode::Backspace => RUBOUT,
-        KeyCode::Esc => ESC,
-        // Shift+Tab, with no more Shift to add.
-        KeyCode::BackTab => return modified(m & !KeyModifiers::SHIFT, Named::BackTab),
-        KeyCode::Up => return modified(m, Named::Up),
-        KeyCode::Down => return modified(m, Named::Down),
-        KeyCode::Left => return modified(m, Named::Left),
-        KeyCode::Right => return modified(m, Named::Right),
-        KeyCode::Home => return modified(m, Named::Home),
-        KeyCode::End => return modified(m, Named::End),
-        KeyCode::PageUp => return modified(m, Named::PageUp),
-        KeyCode::PageDown => return modified(m, Named::PageDown),
-        KeyCode::Insert => return modified(m, Named::Insert),
-        KeyCode::Delete => return modified(m, Named::Delete),
-        KeyCode::F(n) => return modified(m, Named::F(n)),
-        _ => return Vec::new(),
+        c => c,
     };
-    if alt {
-        // New: Alt+key is a key of its own (`<A-x>`); it was Esc followed
-        // by the key, as the original saw it.
-        let base = match key {
-            Key::Char(c) => Base::Char(c),
-            _ => return vec![key],
-        };
-        return Key::with(Mods(Mods::ALT), base).into_iter().collect();
+    if ctrl && alt && reports == Reports::Console {
+        // On Windows, AltGr characters (such as `@` on a German keyboard)
+        // arrive as Ctrl+Alt: they're ordinary characters.
+        Some(Key::Char(c))
+    } else if ctrl && (alt || shift && c.is_ascii_alphabetic()) {
+        Key::with(mods(m), Base::Char(c))
+    } else if ctrl {
+        // `^X`, or for a symbol with no control character, `<C-;>`.
+        Key::control_char(c).or_else(|| Key::with(mods(m), Base::Char(c)))
+    } else if alt {
+        // New: a key of its own (`<A-x>`); it was Esc followed by the key,
+        // as the original saw it.
+        Key::with(Mods(Mods::ALT), Base::Char(c))
+    } else {
+        Some(Key::Char(c))
     }
-    vec![key]
-}
-
-/// A named key with the modifiers held.
-fn modified(m: KeyModifiers, named: Named) -> Vec<Key> {
-    Key::with(mods(m), Base::Named(named)).into_iter().collect()
 }
 
 /// Ctrl, Alt and Shift, for keys and the mouse.
@@ -90,9 +107,10 @@ pub fn mods(m: KeyModifiers) -> Mods {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zilch_core::keys::{RETURN, RUBOUT};
 
     fn key(code: KeyCode, m: KeyModifiers) -> Vec<Key> {
-        convert(KeyEvent::new(code, m))
+        convert(KeyEvent::new(code, m), Reports::Keys)
     }
 
     #[test]
@@ -132,16 +150,82 @@ mod tests {
             key(KeyCode::BackTab, KeyModifiers::SHIFT),
             vec![Key::Named(Named::BackTab)]
         );
+        // Ctrl+Alt is AltGr on Windows, and a key of its own elsewhere.
+        let ctrl_alt = ctrl | KeyModifiers::ALT;
         assert_eq!(
-            key(KeyCode::Char('@'), ctrl | KeyModifiers::ALT),
-            vec![Key::Char('@')]
+            character('@', ctrl_alt, Reports::Console),
+            Some(Key::Char('@'))
         );
+        assert_eq!(
+            character('x', ctrl_alt, Reports::Bytes),
+            Key::from_name("C-A-x")
+        );
+    }
+
+    /// Every key keeps its modifiers, unless it's a control character.
+    #[test]
+    fn modifiers_are_kept() {
+        let (ctrl, alt, shift) = (
+            KeyModifiers::CONTROL,
+            KeyModifiers::ALT,
+            KeyModifiers::SHIFT,
+        );
+        for (code, m, name) in [
+            (KeyCode::Backspace, ctrl, "C-Backspace"),
+            (KeyCode::Backspace, alt, "A-Backspace"),
+            (KeyCode::Backspace, shift, "S-Backspace"),
+            (KeyCode::Backspace, ctrl | alt, "C-A-Backspace"),
+            (KeyCode::Enter, ctrl, "C-Return"),
+            (KeyCode::Enter, shift, "S-Return"),
+            (KeyCode::Esc, ctrl, "C-Esc"),
+            (KeyCode::Tab, ctrl, "C-Tab"),
+            (KeyCode::BackTab, ctrl | shift, "C-BackTab"),
+            (KeyCode::Delete, ctrl, "C-Delete"),
+            (KeyCode::Char(';'), ctrl, "C-;"),
+            (KeyCode::Char('1'), ctrl, "C-1"),
+            (KeyCode::Char('3'), ctrl, "C-3"),
+            (KeyCode::Char('5'), ctrl, "C-5"),
+            (KeyCode::Char('8'), ctrl, "C-8"),
+            (KeyCode::Char('/'), ctrl, "C-/"),
+            (KeyCode::Char('-'), ctrl, "C--"),
+            (KeyCode::Char('?'), ctrl, "C-?"),
+            (KeyCode::Menu, shift, "S-Menu"),
+            (KeyCode::Pause, KeyModifiers::NONE, "Pause"),
+            (KeyCode::Char(';'), alt, "A-;"),
+        ] {
+            let named = Key::from_name(name).expect(name);
+            assert_eq!(key(code, m), vec![named], "{name}");
+        }
+        for (c, k) in [(' ', '\0'), ('[', '\x1b'), (']', '\x1d'), ('i', '\t')] {
+            assert_eq!(key(KeyCode::Char(c), ctrl), vec![Key::Char(k)], "{c}");
+        }
+    }
+
+    /// An older terminal's `^]` is Ctrl+5 to crossterm; a newer one's
+    /// Ctrl+5 is that key.
+    #[test]
+    fn control_characters_are_as_sent() {
+        let ctrl = KeyModifiers::CONTROL;
+        for (c, sent) in [('4', '\x1c'), ('5', '\x1d'), ('6', '\x1e'), ('7', '\x1f')] {
+            assert_eq!(character(c, ctrl, Reports::Bytes), Some(Key::Char(sent)));
+            let own = Some(Key::Mod(Mods(Mods::CTRL), Base::Char(c)));
+            assert_eq!(character(c, ctrl, Reports::Keys), own);
+            assert_eq!(character(c, ctrl, Reports::Console), own);
+        }
+        let plain = KeyModifiers::NONE;
+        assert_eq!(character('5', plain, Reports::Bytes), Some(Key::Char('5')));
+    }
+
+    #[test]
+    fn system_shortcuts_are_ignored() {
+        assert!(key(KeyCode::Char('c'), KeyModifiers::SUPER).is_empty());
+        assert!(key(KeyCode::Left, KeyModifiers::SUPER).is_empty());
     }
 
     #[test]
     fn releases_are_dropped() {
         let mut ev = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE);
         ev.kind = KeyEventKind::Release;
-        assert!(convert(ev).is_empty());
+        assert!(convert(ev, Reports::Keys).is_empty());
     }
 }
