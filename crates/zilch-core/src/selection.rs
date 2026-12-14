@@ -19,6 +19,10 @@ fn count(n: usize, what: &str) -> String {
     format!("{what} {n} character{s}.")
 }
 
+/// The most a paste with a count puts in, in bytes: a mistyped count
+/// shouldn't fill the memory.
+const MOST_PASTED: usize = 1 << 28;
+
 /// Commands that leave the selection as it is: scrolling, windows, modes,
 /// writing files, the help, prompts and the calculator.
 const KEEPS_SELECTION: &[&str] = &[
@@ -40,6 +44,11 @@ const KEEPS_SELECTION: &[&str] = &[
     "exit_overstrike_mode",
     "enter_readonly_mode",
     "exit_readonly_mode",
+    "close_view",
+    "leave_view",
+    "say_readonly",
+    // It ends it itself, or closes what's shown over it.
+    "end_selection_or_close",
     "split_window",
     "delete_window",
     "delete_other_windows",
@@ -345,7 +354,7 @@ impl Editor {
 
     /// Text copied or cut: to `Save`, which `og-zilch`'s `^A` puts in too,
     /// and the system clipboard. `line`: a whole line, with nothing
-    /// selected.
+    /// selected, or several.
     pub(crate) fn save_copy(&mut self, text: String, line: bool) {
         self.set_named_buffer("Save", &text);
         self.set_clipboard(text);
@@ -354,51 +363,74 @@ impl Editor {
     }
 
     /// What copy and cut take: the selection, else the cursor's line with
-    /// its line break. Whether it's a whole line.
-    fn copy_range(&self) -> (usize, usize, bool) {
+    /// its line break, or with a count that many lines from it, as far as
+    /// the file goes. How many lines, or none for a selection.
+    fn copy_range(&self) -> (usize, usize, usize) {
         match self.selection(self.current) {
-            Some((a, b)) if a < b => (a, b, false),
+            Some((a, b)) if a < b => (a, b, 0),
             _ => {
-                let t = self.text();
-                let dot = self.dot();
-                (t.bol(dot), (t.eol(dot) + 1).min(t.len()), true)
+                let start = self.text().bol(self.dot());
+                let (end, lines) = crate::lines::end_of_lines(self, start, self.count_arg());
+                (start, end, lines)
             }
         }
     }
 
+    /// "Cut the line.", "Cut 2 lines." or "Cut 5 characters."
+    fn say_copied(&mut self, what: &str, characters: usize, lines: usize) {
+        self.set_message(&match lines {
+            0 => count(characters, what),
+            1 => format!("{what} the line."),
+            n => format!("{what} {n} lines."),
+        });
+    }
+
     /// `copy`: the selection, or the line, to `Save` and the clipboard.
     pub(crate) fn copy_command(&mut self) -> CommandResult {
-        let (start, end, line) = self.copy_range();
-        let text = self.text().slice_string(start..end);
-        self.save_copy(text, line);
-        if line {
-            self.set_message("Copied the line.");
-        } else {
-            self.set_message(&count(end - start, "Copied"));
+        if self.count_arg() == 0 {
+            return Ok(());
         }
+        let (start, end, lines) = self.copy_range();
+        if start == end {
+            // After the last line break: what was copied before stays.
+            return Err(CommandError::msg("There's no line here to copy."));
+        }
+        let text = self.text().slice_string(start..end);
+        self.save_copy(text, lines > 0);
+        self.say_copied("Copied", end - start, lines);
         Ok(())
     }
 
-    /// `cut`: as `copy`, then deleted, in one undo step.
+    /// `cut`: as `copy`, then deleted, in one undo step. Lines cut straight
+    /// after others are added to them (as `^K` in nano), so they can be put
+    /// back together.
     pub(crate) fn cut_command(&mut self) -> CommandResult {
         self.check_changeable()?;
-        let (start, end, line) = self.copy_range();
-        let text = self.text().slice_string(start..end);
-        self.save_copy(text, line);
+        if self.count_arg() == 0 {
+            return Ok(());
+        }
+        let (start, end, lines) = self.copy_range();
+        if start == end {
+            return Err(CommandError::msg("There's no line here to cut."));
+        }
+        let mut text = self.text().slice_string(start..end);
+        let before = if lines > 0 { self.cut_lines } else { 0 };
+        if before > 0 {
+            text = self.named_buffer("Save").unwrap_or_default() + &text;
+        }
+        self.save_copy(text, lines > 0);
         self.seal_groups();
         self.delete_region_text(start, end);
         self.seal_groups();
-        if line {
-            self.set_message("Cut the line.");
-        } else {
-            self.set_message(&count(end - start, "Cut"));
-        }
+        self.cut_lines = if lines > 0 { before + lines } else { 0 };
+        self.say_copied("Cut", end - start, self.cut_lines);
         Ok(())
     }
 
     /// `paste_copied`: what Zilch last copied (`Save`), at the cursor, or a
     /// copied line above the cursor's line. Unless the system clipboard may
-    /// hold something newer, which only the terminal's paste can bring.
+    /// hold something newer, which only the terminal's paste can bring. With
+    /// a count, that many times, as one undo step.
     pub(crate) fn paste_copied(&mut self) -> CommandResult {
         if self.clipboard_stale {
             return Err(CommandError::msg(
@@ -409,12 +441,27 @@ impl Editor {
         if text.is_empty() {
             return Err(CommandError::msg("Nothing has been copied."));
         }
+        let count = self.count_arg();
+        if count == 0 {
+            return Ok(());
+        }
+        // A last line, with no line break, gets one to go above another or
+        // between its copies.
+        let selected = self.selection(self.current).is_some_and(|(a, b)| a < b);
+        if self.save_is_line && !text.ends_with('\n') && (!selected || count > 1) {
+            text.push('\n');
+        }
+        if text
+            .len()
+            .checked_mul(count)
+            .is_none_or(|n| n > MOST_PASTED)
+        {
+            return Err(CommandError::msg("That's too much to paste."));
+        }
+        let text = text.repeat(count);
         self.seal_groups();
         // Over a selection, a copied line replaces it as it is.
         if !self.delete_selection() && self.save_is_line {
-            if !text.ends_with('\n') {
-                text.push('\n');
-            }
             let dot = self.dot();
             let bol = self.text().bol(dot);
             self.set_dot(bol);
@@ -437,6 +484,17 @@ impl Editor {
     /// `end_selection`.
     pub(crate) fn end_selection_command(&mut self) -> CommandResult {
         self.end_selection(self.current);
+        Ok(())
+    }
+
+    /// `end_selection_or_close`: Esc where nothing can be typed. With
+    /// nothing selected it closes help, the buffer list or a preview; a
+    /// file stays in readonly mode.
+    pub(crate) fn end_selection_or_close(&mut self) -> CommandResult {
+        if self.selection(self.current).is_some_and(|(a, b)| a < b) {
+            return self.end_selection_command();
+        }
+        self.close_shown()?;
         Ok(())
     }
 }

@@ -1,0 +1,353 @@
+//! The editing map (map 7) and the `new` bindings, which are to be the next
+//! default: typing goes in the text, commands are on Ctrl, Alt and the rest.
+
+mod harness;
+
+use harness::{Harness, numbered_lines};
+use zilch_core::{CursorShape, Style};
+
+fn open(path: &str, text: &str) -> Harness {
+    let mut h = Harness::empty(60, 12);
+    let source = zilch_core::md_bindings::built_in("new").expect("new");
+    h.editor.load_markdown_bindings("new", source);
+    assert_eq!(h.editor.binding_warnings(), [] as [&str; 0]);
+    h.files.insert(path.into(), text.as_bytes().to_vec());
+    h.open(path);
+    h
+}
+
+fn selected(h: &Harness) -> String {
+    let frame = h.editor.render();
+    let spans = frame.rows.iter().flat_map(|r| &r.spans);
+    spans
+        .filter(|s| s.style == Style::Selected)
+        .map(|s| s.text.as_str())
+        .collect()
+}
+
+#[test]
+fn typing_goes_in_the_text_from_the_start() {
+    let mut h = open("a.txt", "one\ntwo\n");
+    assert_eq!(h.editor.cursor_shape(), CursorShape::Bar);
+    h.keys("wv 5\\\\/`~é^M");
+    assert_eq!(h.text(), "wv 5\\/`~é\none\ntwo\n");
+    // No indicator, and the rest of the line stays where it is.
+    assert!(!h.screen().contains("<I>"), "{}", h.screen());
+    h.keys("X");
+    assert_eq!(h.rows()[1].trim_end(), "Xone");
+    // A run of typing, from the Return that began it, is one undo step.
+    h.keys("^Z^Z");
+    assert_eq!(h.text(), "one\ntwo\n");
+    h.keys("^Y");
+    assert_eq!(h.text(), "wv 5\\/`~éone\ntwo\n");
+}
+
+#[test]
+fn keys_other_editors_have() {
+    let mut h = open("a.txt", "one two\nthree\n");
+    h.keys("<C-S-Right>");
+    assert_eq!(selected(&h), "one");
+    h.keys("^C<Esc>");
+    assert_eq!(selected(&h), "");
+    h.keys("<End>^V");
+    assert_eq!(h.text(), "one twoone\nthree\n");
+    h.keys("^A");
+    assert_eq!(selected(&h), "one twoonethree");
+    h.keys("q");
+    assert_eq!(h.text(), "q");
+    h.keys("^Z^X");
+    assert_eq!(h.text(), "", "undo selects it again");
+    h.keys("^Z^G2^M");
+    assert_eq!(h.cursor().1, 1);
+    // Find, and find again; what's typed replaces the match.
+    h.keys("^Fth^M");
+    assert_eq!(selected(&h), "th");
+    h.keys("q^C^Fe^M<F3>");
+    assert_eq!(
+        (h.text().lines().nth(1), selected(&h).as_str()),
+        (Some("qree"), "e")
+    );
+    assert_eq!(h.editor.cursor_position(), 15);
+    h.keys("<F3>");
+    assert_eq!(h.message(), "Can't find it!");
+}
+
+/// `^K` then a key is Alt with it, and either case will do.
+#[test]
+fn control_k_stands_for_alt() {
+    for keys in ["<A-w>h", "<A-W>h", "<A-w>H", "^Kwh", "^KWH"] {
+        let mut h = open("a.txt", "one\n");
+        h.keys(keys);
+        let windows = h.rows().iter().filter(|r| r.contains("a.txt")).count();
+        assert_eq!(windows, 2, "{keys}: {}", h.screen());
+        assert_eq!(h.text(), "one\n", "{keys}");
+    }
+    for keys in ["<A-z>", "^Kz"] {
+        let mut h = open("a.rs", "one\n");
+        h.keys(keys);
+        assert_ne!(h.message(), "", "{keys}");
+    }
+    // On its own it waits; what isn't bound is named as typed.
+    let mut h = open("a.txt", "one\n");
+    h.keys("^K");
+    assert_eq!(h.message(), "");
+    h.keys("q");
+    assert_eq!(h.message(), "^K q isn't bound to anything.");
+    assert_eq!(h.text(), "one\n");
+}
+
+#[test]
+fn counts_are_digits_with_alt() {
+    let mut h = open("a.txt", &numbered_lines(40));
+    h.keys("<A-1><A-2><Down>");
+    assert_eq!(h.message(), "");
+    h.keys("^Kw^K");
+    h.keys("^C^X");
+    assert_eq!(h.message(), "Cut the line.");
+    assert!(
+        !h.text()
+            .contains(numbered_lines(40).lines().nth(12).unwrap())
+    );
+    let mut h = open("a.txt", "");
+    h.keys("<A-3>x^K2y7");
+    assert_eq!(h.text(), "xxxyy7");
+}
+
+/// A remembered macro leaves out the keys that stop it, however they're
+/// typed.
+#[test]
+fn macros_are_remembered_with_either_prefix() {
+    for (start, stop) in [("<A-x>[", "<A-x>]"), ("^Kx[", "^Kx]")] {
+        let mut h = open("a.txt", "");
+        h.keys(&format!("{start}ab{stop}"));
+        assert_eq!(h.message(), "Keyboard macro defined.");
+        h.keys("<A-2><A-x>m");
+        assert_eq!(h.text(), "ababab", "{start}");
+    }
+}
+
+#[test]
+fn readonly_and_help() {
+    let mut h = open("a.txt", "one\ntwo\n");
+    h.keys("<A-x>v");
+    assert!(h.screen().contains("<R>"), "{}", h.screen());
+    // Only the key for it takes a file out of readonly mode; the typing and
+    // editing keys say which it is.
+    for key in [
+        "q",
+        "<Return>",
+        "z",
+        "Z",
+        "é",
+        "<Space>",
+        "<Tab>",
+        "<Backspace>",
+        "<Delete>",
+        "^Z",
+        "^V",
+        "^X",
+        "^D",
+        "^K/",
+    ] {
+        h.keys(key);
+        assert_eq!(h.message(), "a.txt is in readonly mode; Alt+X v leaves it.");
+        assert!(h.screen().contains("<R>"), "{}", h.screen());
+    }
+    h.paste("x");
+    assert_eq!(h.message(), "a.txt is in readonly mode; Alt+X v leaves it.");
+    h.keys("^Kxvq");
+    assert_eq!(h.text(), "qone\ntwo\n");
+    for key in ["<F1>", "<A-?>", "^K?"] {
+        h.keys(key);
+        assert!(h.screen().contains("Zilch keys"), "{key}: {}", h.screen());
+        // Typing there doesn't close it.
+        h.keys("z");
+        assert_eq!(h.message(), "q, Esc or Return closes help; ^F searches it.");
+        assert!(h.screen().contains("Zilch keys"), "{key}: {}", h.screen());
+        h.keys("<Return>");
+        assert!(h.screen().contains("qone"), "{key}: {}", h.screen());
+    }
+    // Leaving asks about what isn't saved.
+    h.keys("^Q");
+    assert!(h.screen().contains("Save file [y]?"), "{}", h.screen());
+}
+
+/// `<A-x>` is either case and `<A-X>` the capital, so a file can have both.
+#[test]
+fn a_file_can_tell_alt_from_alt_shift() {
+    let mut h = open("a.txt", "one\n");
+    let prompt = "%mode prompt\n{{exit_prompt_mode <Return>}}\n%mode running\n{{interrupt ^C}}\n";
+    let source = format!(
+        "%mode control\n{{{{goto_end_of_file <A-e>}}}} {{{{end_of_line <A-E>}}}}\n{prompt}"
+    );
+    h.editor.load_markdown_bindings("test", &source);
+    assert_eq!(h.editor.binding_warnings(), [] as [&str; 0]);
+    h.editor.load_markdown_bindings(
+        "test",
+        &format!("%define 0 control alt=^K\n%mode control\n{{{{redraw ^K}}}}\n{prompt}"),
+    );
+    assert_eq!(
+        h.editor.binding_warnings(),
+        ["test: ^K is bound to redraw in control, so it can't stand for Alt"]
+    );
+}
+
+/// Return starts the new line under the one it leaves.
+#[test]
+fn return_keeps_the_indentation() {
+    let mut h = open("a.txt", "    one\n\ttwo\n");
+    h.keys("<End><Return>x");
+    assert_eq!(h.text(), "    one\n    x\n\ttwo\n");
+    // With a tab, as the line has it; from the middle of a line too.
+    h.keys("<Down><End><Left><Return>");
+    assert_eq!(h.text(), "    one\n    x\n\ttw\n\to\n");
+    // Before the text, only the blanks before the cursor; at the start of
+    // the line, none.
+    let mut h = open("a.txt", "    one\n");
+    h.keys("<Right><Right><Return>");
+    assert_eq!(h.text(), "  \n    one\n");
+    let mut h = open("a.txt", "    one\n");
+    h.keys("<Return>");
+    assert_eq!(h.text(), "\n    one\n");
+    // A line of only blanks is left empty, and the indentation carries on.
+    let mut h = open("a.txt", "  one");
+    h.keys("<End><A-3><Return>x");
+    assert_eq!(h.text(), "  one\n\n\n  x");
+    // It and what's typed after it are one undo step.
+    h.keys("^Z^Z^Z");
+    assert_eq!(h.text(), "  one");
+    // It replaces a selection.
+    h.keys("<End><S-Left><Return>x");
+    assert_eq!(h.text(), "  on\n  x");
+}
+
+#[test]
+fn esc_closes_help_lists_and_previews() {
+    let mut h = open("a.md", "# one\n");
+    h.keys("<S-Right>");
+    for key in ["<F1>", "<A-w>l"] {
+        h.keys(key);
+        assert!(!h.screen().contains("# one"), "{key}: {}", h.screen());
+        // With something selected, Esc ends that first.
+        h.keys("<S-Right><Esc>");
+        assert!(!h.screen().contains("# one"), "{key}: {}", h.screen());
+        assert_eq!(selected(&h), "");
+        h.keys("<Esc>");
+        assert!(h.screen().contains("# one"), "{key}: {}", h.screen());
+        assert_eq!(selected(&h), "#", "the file's selection is kept");
+    }
+    h.keys("<A-w>lz");
+    assert_eq!(
+        h.message(),
+        "q, Esc or Return closes the buffer list; ^F searches it."
+    );
+    h.keys("<Esc>");
+    let rows = h.rows();
+    h.keys("<A-x>pz");
+    assert_eq!(
+        h.message(),
+        "Return goes to this place in the file; q or Esc closes the preview."
+    );
+    h.keys("<Esc>");
+    assert_eq!(h.rows()[..10], rows[..10]);
+    // A file stays in readonly mode.
+    h.keys("<Esc><A-x>v<Esc>z");
+    assert_eq!(h.message(), "a.md is in readonly mode; Alt+X v leaves it.");
+    assert_eq!(h.text(), "# one\n");
+}
+
+#[test]
+fn help_text_is_for_the_bindings_loaded() {
+    let h = open("a.txt", "");
+    assert!(h.editor.help_text(80).contains("Alt+X"));
+    let plain = zilch_core::Editor::new(80, 24);
+    assert_ne!(h.editor.help_text(80), plain.help_text(80));
+}
+
+/// A session saved with one set's keys, opened with another's: a readonly
+/// file goes back to a map the set in use has keys for, or no key at all
+/// would do anything, not even exit.
+#[test]
+fn leaving_readonly_after_changing_bindings() {
+    for (saved, opened, enter, typed) in [
+        ("default", "new", "xv", "<A-x>vq"),
+        ("new", "default", "<A-x>v", "xv`q`"),
+    ] {
+        let mut h = Harness::empty(60, 12);
+        let load = |h: &mut Harness, name| {
+            let source = zilch_core::md_bindings::built_in(name).expect(name);
+            h.editor.load_markdown_bindings(name, source);
+        };
+        load(&mut h, saved);
+        h.files.insert("a.txt".into(), b"one\n".to_vec());
+        h.open("a.txt");
+        h.keys(enter);
+        let session = h.editor.session().expect("session");
+        let mut n = Harness::empty(60, 12);
+        load(&mut n, opened);
+        n.files = h.files.clone();
+        n.editor.restore_session(&session, false);
+        n.service();
+        assert!(n.screen().contains("<R>"), "{opened}: {}", n.screen());
+        n.keys(typed);
+        assert_eq!(n.text(), "qone\n", "{saved} to {opened}: {}", n.message());
+    }
+}
+
+/// `q` closes what Zilch shows, as in `less`, in both sets: at once, even
+/// with a search's match selected. Return in a preview goes to the file.
+#[test]
+fn q_closes_help_lists_and_previews() {
+    for (set, help, list, find, preview, next, exit) in [
+        ("new", "<A-?>", "<A-w>l", "^F", "<A-x>p", "<A-w>n", "<A-x>v"),
+        ("og-zilch", "?", "wl", "/", "xp", "wn", "xv"),
+    ] {
+        let mut h = open("a.md", "# one\n");
+        let source = zilch_core::md_bindings::built_in(set).expect(set);
+        h.editor.load_markdown_bindings(set, source);
+        assert_eq!(h.editor.binding_warnings(), [] as [&str; 0]);
+        let before = h.rows();
+        for (show, text) in [(help, "keys"), (list, "a.md")] {
+            h.keys(show);
+            h.keys(&format!("{find}{text}<Return>"));
+            assert_eq!(selected(&h), text, "{set}");
+            h.keys("q");
+            assert!(h.screen().contains("# one"), "{set}: {}", h.screen());
+        }
+        h.keys(preview);
+        assert_ne!(h.rows()[..10], before[..10], "{set}");
+        h.keys("q");
+        assert_eq!(h.rows()[..10], before[..10], "{set}");
+        h.keys(&format!("{preview}<Return>"));
+        assert_eq!(h.text(), "# one\n", "{set}: the file's window");
+        assert_ne!(h.rows()[..10], before[..10], "{set}: still open");
+        // The key for leaving readonly mode is only for files.
+        h.keys(&format!("{next}{exit}"));
+        assert!(h.message().contains(" the preview."), "{set}");
+        assert_ne!(h.rows()[..10], before[..10], "{set}: still open");
+        h.keys(&format!("q{help}{exit}"));
+        assert!(h.message().contains(" closes help; "), "{set}");
+        assert!(!h.screen().contains("# one"), "{set}: still open");
+    }
+}
+
+#[test]
+fn deleting_a_line_leaves_what_was_copied() {
+    for key in ["^D", "<C-S-k>"] {
+        let mut h = open("a.txt", "one\ntwo\nthree\nfour\nfive\n");
+        h.keys(&format!("^C<Down><Right>{key}"));
+        assert_eq!(h.text(), "one\nthree\nfour\nfive\n");
+        assert_eq!(h.clipboard.as_deref(), Some("one\n"));
+        h.keys(&format!("^V<A-2>{key}"));
+        assert_eq!(h.text(), "one\none\nfive\n");
+        h.keys("^Z^Z");
+        assert_eq!(h.text(), "one\nthree\nfour\nfive\n", "one step each");
+        // Every line a selection touches.
+        h.keys(&format!("<C-Home><Right><S-Down>{key}"));
+        assert_eq!(h.text(), "four\nfive\n");
+        h.keys("^Z");
+        assert_eq!(selected(&h), "net", "undo selects it again");
+        h.keys(&format!("<C-End>{key}"));
+        assert_eq!(h.message(), "There's no line here to delete.");
+    }
+}

@@ -1,0 +1,274 @@
+%define 3 prompt
+%define 4 change
+%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=^K
+%define 6 calc
+%define 7 edit write indicator= insert=nosplit exit=previous cursor=bar alt=^K
+%define 10 running
+%mode edit
+
+# Zilch keys
+
+Type `q`, Esc or Return to leave this help. Move around it with the usual keys; `^F` searches it.
+
+What you type goes into the text; commands are on Ctrl, Alt and the other keys. Where Alt doesn't work, or your system keeps a key for itself, `^K` then the key is the same: `^K` `w` `v` is `Alt+W` `v`. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+
+## Typing
+
+| | |
+|---|---|
+| {{in_self_insert \40-~ <NonASCII>\|Any character}} | |
+| {{newline_and_indent <Return> <S-Return>}} | |
+| {{tab_to_indent <Tab>}} | |
+| {{exdent_line_in_place <S-Tab>}} | |
+| {{delete_previous_character <Backspace> <S-Backspace>}} | |
+| {{delete_next_character <Delete>}} | |
+| {{delete_previous_word <C-Backspace> <A-Backspace> ^H}} | Delete the previous word. (Many terminals send `Ctrl+Backspace` as `^H`.) |
+| {{delete_next_word <C-Delete> <A-Delete>}} | |
+| {{delete_line ^D <C-S-k>}} | |
+| {{undo ^Z}} | |
+| {{redo ^Y <C-S-z>}} | |
+| {{toggle_comment <C-/> ^_ <A-/>}} | |
+| {{move_lines_up <A-Up>}} | |
+| {{move_lines_down <A-Down>}} | |
+
+## Moving the cursor
+
+%mode edit readonly
+
+| | |
+|---|---|
+| {{previous_character <Left>}} | |
+| {{next_character <Right>}} | |
+| {{previous_line_and_hug_column <Up>}} | |
+| {{next_line_and_hug_column <Down>}} | |
+| {{previous_word <C-Left>}} | |
+| {{next_word <C-Right>}} | |
+| {{beginning_of_text_or_line <Home>}} | |
+| {{end_of_line <End>}} | |
+| {{page_up <PageUp>}} | |
+| {{page_down <PageDown>}} | |
+| {{goto_beginning_of_file <C-Home>}} | |
+| {{goto_end_of_file <C-End>}} | |
+| {{goto_line ^G}} | |
+| {{scroll_one_line_down <C-Up>}} | |
+| {{scroll_one_line_up <C-Down>}} | |
+| {{previous_section <A-f>}} | |
+| {{next_section <A-v>}} | |
+| {{beginning_of_window <A-w>t}} | |
+| {{save_location <A-=>}} | |
+| {{goto_save_location <A-^>}} | |
+| {{exchange_dot_and_save_location <A-*>}} | |
+
+## Selecting
+
+Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Return` or a paste replaces it, and `Backspace` and `Delete`, alone or with Ctrl or Alt, delete it; `^Z` brings it back selected. A search selects what it finds. `Tab` and `Shift+Tab` shift its lines, keeping it.
+
+| | |
+|---|---|
+| {{select_previous_character <S-Left>}} | |
+| {{select_next_character <S-Right>}} | |
+| {{select_previous_line_and_hug_column <S-Up>}} | |
+| {{select_next_line_and_hug_column <S-Down>}} | |
+| {{select_previous_word <C-S-Left>}} | |
+| {{select_next_word <C-S-Right>}} | |
+| {{select_beginning_of_text_or_line <S-Home>}} | |
+| {{select_end_of_line <S-End>}} | |
+| {{select_page_up <S-PageUp>}} | |
+| {{select_page_down <S-PageDown>}} | |
+| {{select_goto_beginning_of_file <C-S-Home>}} | |
+| {{select_goto_end_of_file <C-S-End>}} | |
+| {{select_all ^A}} | |
+| {{end_selection_or_close <Esc>}} | |
+
+`^C` copies the selection, or with nothing selected the line, to the system clipboard as well as for `^V`; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste.
+
+| | |
+|---|---|
+| {{copy ^C}} | |
+| {{write_text <A-x>s}} | Write the selection to a file. |
+%mode edit
+| {{cut ^X}} | |
+| {{paste_copied ^V}} | Put in what was copied: at the cursor, or a copied line above the cursor's line. |
+| {{paste <Paste>\|The terminal's paste}} | |
+| {{change_case <A-x>\^}} | Change the selection to the buffer's case. |
+%mode edit readonly prompt change calc
+| {{clipboard_may_be_stale <FocusLost>\|The terminal losing focus}} | So `^V` won't put in an old copy. |
+
+## Finding and replacing
+
+%mode edit readonly
+
+| | |
+|---|---|
+| {{search_forward ^F}} | |
+| {{search_reverse <A-\>}} | |
+| {{macro <F3> = ^F<Return>}} | Search forward again, as `^F` `Return` does. |
+%mode edit
+| {{query_replace_string ^R}} | |
+
+## Files, windows and buffers
+
+A buffer holds a file, or other text.
+
+%mode edit readonly
+
+| | |
+|---|---|
+| {{write_current_buffer ^S}} | |
+| {{write_all_modified_files <A-w>a}} | |
+| {{write_named_file <A-w>w}} | |
+| {{change_file ^O <A-w>c}} | |
+| {{visit_file <A-w>v}} | |
+| {{change_buffer ^P <A-w>x}} | |
+| {{visit_buffer <A-w>b}} | |
+| {{list_buffers <A-w>l}} | |
+| {{split_window <A-w>h}} | |
+| {{delete_window <A-w>d}} | |
+| {{delete_other_windows <A-w>o}} | |
+| {{previous_window <A-w>p}} | |
+| {{next_window <A-w>n}} | |
+| {{enlarge_window <A-w>e}} | |
+| {{shrink_window <A-w>s}} | |
+| {{fill_window <A-w>f}} | |
+| {{equalize_windows <A-w>q}} | |
+| {{set_minimum_pushed_size_of_window <A-w>\#}} | |
+| {{next_page <A-+>}} | |
+| {{previous_page <A-->}} | |
+| {{switch_to_page <A-#>}} | |
+| {{toggle_wrap <A-z> <A-w>u}} | |
+| {{toggle_line_numbers <A-w>k}} | |
+| {{preview <A-x>p}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
+| {{display_window_status <A-%>}} | |
+| {{checkpoint_modified_files <A-!>}} | |
+| {{exit ^Q}} | Exit Zilch, asking about files that haven't been saved. In help, the buffer list or a preview, leave it. |
+%mode edit
+| {{read_named_file <A-w>r}} | |
+| {{insert_named_file <A-w>i}} | |
+| {{toggle_buffer_case <A-w>\^}} | |
+| {{change_mappings <A-w>m}} | |
+
+## Readonly mode
+
+For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Return` closes them, except that in a preview `Return` goes to that place in the file. It has the keys above and below that don't change the text.
+
+%mode edit
+
+| | |
+|---|---|
+| {{enter_readonly_mode <A-x>v}} | |
+%mode readonly
+| {{say_readonly \40-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> ^D <C-S-k> ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+| {{exit_readonly_mode <A-x>v}} | Back to typing. |
+| {{close_view q}} | |
+| {{leave_view <Return> <S-Return>}} | |
+
+## Keyboard macros
+
+%mode edit readonly
+
+| | |
+|---|---|
+| {{start_remembering <A-x>[}} | |
+| {{stop_remembering <A-x>]}} | |
+| {{udk_0 <A-x>m <A-x>0}} | |
+| {{udk_replace_1 <A-x>r1}} {{udk_replace_2 <A-x>r2}} {{udk_replace_3 <A-x>r3}} {{udk_replace_4 <A-x>r4}} {{udk_replace_5 <A-x>r5}} {{udk_replace_6 <A-x>r6}} {{udk_replace_7 <A-x>r7}} {{udk_replace_8 <A-x>r8}} {{udk_replace_9 <A-x>r9}} | |
+| {{udk_1 <A-x>1}} {{udk_2 <A-x>2}} {{udk_3 <A-x>3}} {{udk_4 <A-x>4}} {{udk_5 <A-x>5}} {{udk_6 <A-x>6}} {{udk_7 <A-x>7}} {{udk_8 <A-x>8}} {{udk_9 <A-x>9}} | |
+| {{write_macros <A-x>w}} | Write all the macros to a file (`Return` for `~/.config/zilch/macros.json`, read at start-up). |
+| {{read_macros <A-x>g}} | |
+%mode prompt
+| {{pr_read_from_user ^@ <C-S-2>}} | |
+
+## The mouse
+
+%mode edit readonly
+
+| | |
+|---|---|
+| {{move_to_pointer <Click>}} | |
+| {{select_to_pointer <Drag> <S-Click> <S-Drag>}} | |
+| {{select_word <DoubleClick>}} | |
+| {{select_line <TripleClick>}} | |
+| {{switch_to_window_at_pointer <ModeLineClick>}} | |
+| {{move_mode_line <ModeLineDrag>}} | |
+| {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
+| {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
+
+`zilch --no-mouse` leaves the mouse to the terminal. Most terminals keep Shift with the mouse for selecting text their own way, so Shift+click may not reach Zilch.
+
+## Miscellaneous
+
+%mode edit readonly
+
+| | |
+|---|---|
+| {{repeat_count <A-0>-<A-9>}} | |
+| {{execute_dcl_command <A-x>$}} | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. Just `Return`: a shell whose output also goes to the Session log when you exit it. |
+| {{enter_dcl <A-$>}} | |
+| {{enter_calc_mode <A-x>c}} | |
+| {{redraw ^L <A-r>}} | |
+| {{help <F1> <A-?>}} | |
+%mode running
+| {{interrupt ^C}} | Stop a repeat count, keyboard macro or shell command. |
+
+## Prompts
+
+%mode prompt
+
+| | |
+|---|---|
+| {{pr_self_insert \1-\177 <NonASCII>\|Any character}} | |
+| {{pr_paste <Paste>}} | |
+| {{exit_prompt_mode <Return> <S-Return>}} | |
+| {{pr_abort ^G <Esc>}} | |
+| {{pr_previous_character ^D <Left>}} | |
+| {{pr_next_character ^F <Right>}} | |
+| {{pr_previous_word <C-Left>}} | |
+| {{pr_next_word <C-Right>}} | |
+| {{pr_beginning_of_line <Home>}} | |
+| {{pr_end_of_line ^E <End>}} | |
+| {{pr_previous_line ^B <Up>}} | |
+| {{pr_next_line <Down>}} | |
+| {{pr_delete_previous_character <Backspace> <S-Backspace>}} | |
+| {{pr_delete_next_character <Delete>}} | |
+| {{pr_delete_previous_word <A-Backspace> <C-Backspace> ^H}} | |
+| {{pr_delete_next_word <A-Delete> <C-Delete>}} | |
+| {{pr_kill_to_beginning_of_line ^U}} | |
+| {{pr_add_text_before_cursor ^A}} | |
+| {{pr_paste_copied ^V}} | |
+| {{pr_special_character \\}} | |
+
+## Query replace
+
+%mode change
+
+| | |
+|---|---|
+| {{sr_replace <Space> y}} | |
+| {{sr_no_replace n}} | |
+| {{sr_replace_all !}} | |
+| {{sr_replace_and_stop .}} | |
+| {{sr_return_here =}} | |
+| {{sr_scroll_one_line_down ^K <C-Up>}} | |
+| {{sr_scroll_one_line_up ^J <C-Down>}} | |
+| Anything else | Stop. |
+
+## The calculator
+
+%mode calc
+
+| | |
+|---|---|
+| {{calc_digit 0-9 .}} | |
+| {{calc_enter <Return>}} | |
+| {{calc_plus +}} | |
+| {{calc_minus \-}} | |
+| {{calc_mult *}} | |
+| {{calc_divide /}} | |
+| {{calc_chs ~}} | |
+| {{calc_invert i}} | |
+| {{calc_store s}} | |
+| {{calc_recall m}} | |
+| {{calc_switch w}} | |
+| {{calc_roll_down r}} | |
+| {{calc_clear c}} | |
+| {{calc_exit ^Q ` <Esc>}} | |

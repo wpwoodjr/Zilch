@@ -5,7 +5,7 @@ use crate::buffer::{Buffer, BufferId, Change, LoadState};
 use crate::column;
 use crate::commands::{self, Command, CommandError, CommandResult, CountRule};
 use crate::encoding;
-use crate::keys::{Key, Named};
+use crate::keys::{Base, Key, Named};
 use crate::prompt::{Prompt, Purpose, Recall, is_yes};
 use crate::requests::{IoError, IoErrorKind, Request, RequestId, Response};
 use crate::screen::{Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row};
@@ -193,6 +193,9 @@ pub struct Editor {
     /// What `Save` holds was a whole line, copied or cut with nothing
     /// selected: `paste_copied` puts it in as a line.
     pub(crate) save_is_line: bool,
+    /// The lines collected in `Save` by cuts in a row: 0 if the last
+    /// command wasn't a cut of lines.
+    pub(crate) cut_lines: usize,
     /// Something else may be on the system clipboard since Zilch last put
     /// text there (`clipboard_may_be_stale`).
     pub(crate) clipboard_stale: bool,
@@ -295,6 +298,7 @@ impl Editor {
             drag_cell: None,
             drag_mods: crate::keys::Mods(0),
             save_is_line: false,
+            cut_lines: 0,
             clipboard_stale: false,
             drag_repeat: None,
             drag_scrolled: None,
@@ -454,19 +458,127 @@ impl Editor {
         Ok(())
     }
 
-    /// `exit_readonly_mode`: closes help or the buffer list, or goes from a
-    /// preview to its file, as `exit` does; in a file, where its `exit=`
-    /// says, never exiting Zilch.
+    /// `exit_readonly_mode`: a file goes where the map's `exit=` says. Help,
+    /// the buffer list and previews stay, saying what closes them.
     pub(crate) fn exit_readonly(&mut self) -> CommandResult {
-        if self.mode == Mode::ReadOnly {
-            if self.leave_special() {
-                return Ok(());
-            }
-            if self.in_preview() {
-                return self.preview_to_source();
-            }
+        if self.mode == Mode::ReadOnly && self.current_buffer_ref().preview.is_some() {
+            return Err(self.readonly_message());
         }
         self.exit_map(Mode::ReadOnly)
+    }
+
+    /// Closes help, the buffer list or the preview the cursor is in. Whether
+    /// it was in one.
+    pub(crate) fn close_shown(&mut self) -> Result<bool, CommandError> {
+        if self.leave_special() {
+            return Ok(true);
+        }
+        if self.in_preview() {
+            crate::preview::preview_command(self)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// `close_view`: as `q` in `less`, but only for what Zilch shows; a file
+    /// stays in readonly mode.
+    pub(crate) fn close_view(&mut self) -> CommandResult {
+        if self.close_shown()? {
+            Ok(())
+        } else {
+            Err(self.not_a_view())
+        }
+    }
+
+    /// `leave_view`: as `close_view`, but from a preview to the same place
+    /// in its file.
+    pub(crate) fn leave_view(&mut self) -> CommandResult {
+        if self.leave_special() {
+            Ok(())
+        } else if self.in_preview() {
+            self.preview_to_source()
+        } else {
+            Err(self.not_a_view())
+        }
+    }
+
+    /// `say_readonly`: for the keys that would change the text, in a map
+    /// that can't.
+    pub(crate) fn say_readonly(&mut self) -> CommandResult {
+        Err(self.readonly_message())
+    }
+
+    fn not_a_view(&self) -> CommandError {
+        if self.in_nowrite_map(self.buffer_id()) {
+            self.readonly_message()
+        } else {
+            CommandError::msg("Nothing to close.")
+        }
+    }
+
+    /// What to do instead of typing: in a file, the key that takes it out
+    /// of readonly mode; in a preview, help or the buffer list, theirs.
+    fn readonly_message(&self) -> CommandError {
+        let b = self.buffer_id();
+        if let Some(message) = self.view_message(b) {
+            return CommandError::msg(message);
+        }
+        let name = &self.buffers[b].name;
+        if self.buffers[b].preview.is_some() {
+            return CommandError::msg(format!("{name} can't be changed."));
+        }
+        CommandError::msg(match self.key_text(self.mode, "exit_readonly_mode") {
+            Some(key) => format!("{name} is in readonly mode; {key} leaves it."),
+            None => format!("{name} is in readonly mode."),
+        })
+    }
+
+    /// The first key bound to a command in `mode`, as help writes it.
+    fn key_text(&self, mode: Mode, command: &str) -> Option<String> {
+        let keys = self.bindings.keys_for(mode, command)?;
+        Some(crate::help::sequence(keys))
+    }
+
+    /// The keys that matter in `b`, if it's a preview, help or the buffer
+    /// list: "Return goes to this place in the file; q closes the preview."
+    pub(crate) fn view_message(&self, b: BufferId) -> Option<String> {
+        let mode = self.map_of(b);
+        let key = |command| self.key_text(mode, command);
+        let buffer = &self.buffers[b];
+        let of_buffer = buffer.preview.as_ref()?.source_buffer().is_some();
+        // Return: from a preview to the file, and closing the others. Some
+        // sets have `exit` on it, which does the same in these.
+        let leaves = key("leave_view").or_else(|| key("exit"));
+        // Each way to close it, by the first key for it.
+        let mut ways: Vec<String> = [key("close_view"), key("end_selection_or_close")]
+            .into_iter()
+            .chain([leaves.clone().filter(|_| !of_buffer)])
+            .flatten()
+            .collect();
+        let closes = ways.pop().map(|last| {
+            if ways.is_empty() {
+                last
+            } else {
+                format!("{} or {last}", ways.join(", "))
+            }
+        });
+        let parts = if of_buffer {
+            [
+                leaves.map(|k| format!("{k} goes to this place in the file")),
+                closes.map(|k| format!("{k} closes the preview")),
+            ]
+        } else {
+            let what = match buffer.name.as_str() {
+                crate::windows::BUFFER_LIST => "the buffer list",
+                _ => "help",
+            };
+            [
+                closes.map(|k| format!("{k} closes {what}")),
+                key("search_forward").map(|k| format!("{k} searches it")),
+            ]
+        };
+        let parts: Vec<String> = parts.into_iter().flatten().collect();
+        (!parts.is_empty()).then(|| format!("{}.", parts.join("; ")))
     }
 
     /// Leaves `from`, if in it, for where its `exit=` says: a map, or the
@@ -801,7 +913,7 @@ impl Editor {
         self.keys_len = keys.len();
         if let Action::Command(name) = &action
             && name == "repeat_count"
-            && let Some(Key::Char(c)) = keys.last()
+            && let Some(Key::Char(c) | Key::Mod(_, Base::Char(c))) = keys.last()
             && let Some(d) = c.to_digit(10)
         {
             let n = self
@@ -837,6 +949,10 @@ impl Editor {
     /// and the selection, end unless it keeps them.
     fn after_action(&mut self, action: &Action) {
         self.last_run = run_of(action);
+        // Only a cut straight after another adds to it.
+        if !matches!(action, Action::Command(name) if name == "cut") {
+            self.cut_lines = 0;
+        }
         // Where redo puts the cursor: where it is after the last command
         // that edited, not where it has moved to by the time the step ends.
         let current = self.buffer_id();
@@ -2219,12 +2335,12 @@ fn run_of(action: &Action) -> Option<Run> {
         return None;
     };
     match name.as_str() {
-        "in_self_insert" | "overstrike" | "newline" => Some(Run::Typing),
+        "in_self_insert" | "overstrike" | "newline" | "newline_and_indent" => Some(Run::Typing),
         "delete_previous_character" => Some(Run::Backspace),
         _ => None,
     }
 }
 
 fn is_return(action: &Action) -> bool {
-    matches!(action, Action::Command(name) if name == "newline")
+    matches!(action, Action::Command(name) if name == "newline" || name == "newline_and_indent")
 }

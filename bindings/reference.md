@@ -2,7 +2,7 @@
 
 Every command a bindings file can bind, and what it does. A row in a bindings file whose description is left empty takes its description from here, and help ends with the commands a bindings file doesn't bind, listed from here.
 
-These descriptions appear in the help of every bindings file that leaves a description empty, the built-in ones included, so a change here changes how their help reads: reread it there (`zilch --help` shows the `default` set's).
+These descriptions appear in the help of every bindings file that leaves a description empty, the built-in ones included, so a change here changes how their help reads: reread it there (`zilch --bindings NAME --help`).
 
 Any command can be bound in any key map. Descriptions never name keys, since every bindings file has its own. Names that share a row are described together.
 
@@ -58,6 +58,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `overstrike` | Type the key over the character at the cursor. |
 | `paste_over` | Type text pasted from the system over the text at the cursor; a line break in it ends the line and starts a new one. |
 | `newline` | End the line and start a new one. |
+| `newline_and_indent` | End the line and start a new one with the same indentation. |
 | `overstrike_tab` | Replace the text up to the next tab stop with a tab. |
 | `tab_to_indent` | To the indent if before it, else the next tab stop. With a selection, indent its lines. |
 | `get_mapping` | Then a key: the language's template for that key; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Backspace takes out the template just inserted. |
@@ -76,6 +77,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `kill_to_end_of_line` | Delete to the end of the line, leaving the line break. |
 | `add_kill_after_cursor` | Put back what was deleted to a line's end, after the cursor. |
 | `add_kill_before_cursor` | Put back what was deleted to a line's end, before the cursor. |
+| `delete_line` | Delete the line (with a count, that many lines), or the selection's lines, leaving what was copied alone. |
 | `move_lines_up` | Move the line, or the selection's lines, above the line before. |
 | `move_lines_down` | Move the line, or the selection's lines, below the line after. |
 | `toggle_comment` | Make the line, or the selection's lines, comments; or if they all are, take that away. |
@@ -91,9 +93,10 @@ A selection runs from where it began to where it was last extended, highlighted.
 | `select_` | Before a command that moves the cursor (one under *Moving the cursor*: `select_next_line`, `select_next_word`), extend the selection as it moves, starting one at the cursor if there's none. |
 | `select_all` | Select the whole file, the cursor staying where it is. |
 | `end_selection` | End the selection, leaving the cursor where it is. |
-| `copy` | Copy the selection, or with nothing selected the cursor's line, to `Save` and the system clipboard. |
-| `cut` | Copy the selection, or the line, then delete it. |
-| `paste_copied` | Put in what was last copied (`Save`) at the cursor, or a copied line above the cursor's line; after `clipboard_may_be_stale`, say to use the terminal's paste instead. |
+| `end_selection_or_close` | End the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
+| `copy` | Copy the selection, or with nothing selected the cursor's line (with a count, that many lines), to `Save` and the system clipboard. |
+| `cut` | Copy the selection, or the line (with a count, that many lines), then delete it. Lines cut one straight after another are collected, to put back together. |
+| `paste_copied` | Put in what was last copied (`Save`) at the cursor, or a copied line above the cursor's line, as many times as the count; after `clipboard_may_be_stale`, say to use the terminal's paste instead. |
 | `clipboard_may_be_stale` | Note that something else may be on the system clipboard (for `<FocusLost>`), until Zilch copies again. |
 
 ## Regions
@@ -138,7 +141,10 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `enter_overstrike_mode` | Overstrike mode. |
 | `exit_overstrike_mode` | Leave overstrike mode, for where its `exit=` says: map 0 in both built-in sets. |
 | `enter_readonly_mode` | Readonly mode, for looking without changing. |
-| `exit_readonly_mode` | Close help or the buffer list, or go from a preview to its file; in a file, back to the map it was in before, as `default`'s `exit=previous` says. |
+| `exit_readonly_mode` | Take a file out of readonly mode, back to the map it was in before, as `default`'s `exit=previous` says. |
+| `close_view` | Close help, the buffer list or a preview. A file stays in readonly mode. |
+| `leave_view` | Close help or the buffer list, or go from a preview to the same place in its file. A file stays in readonly mode. |
+| `say_readonly` | Say which key takes the file out of readonly mode; in help, the buffer list or a preview, which keys leave it. |
 | `mode_0` | Key map 0. |
 | `mode_1` | Key map 1, insert mode. |
 | `mode_2` | Key map 2, overstrike mode. |
@@ -174,7 +180,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
 | `list_buffers` | List the buffers and files. |
 | `change_mappings` | Change the buffer's language (from its file name or a `#!` first line: Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, or text). |
-| `preview` | Open or close a preview of a Markdown file below its window. It follows the cursor; leaving it goes to the same place in the file. |
+| `preview` | Open a preview of a Markdown file below its window and go to it, or close it. In the file, it follows the cursor. |
 | `toggle_wrap` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
 | `toggle_line_numbers` | Line numbers on or off. |
 | `next_page` | Next page (each page has its own windows). |

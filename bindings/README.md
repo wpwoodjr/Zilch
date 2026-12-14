@@ -6,10 +6,12 @@ written in placeholders that help replaces with the keys themselves.
 
 Zilch has two built in: [`default.md`](default.md), its own keys, and
 [`og-zilch.md`](og-zilch.md), the original Zilch's. For now `default` is
-`og-zilch` with a few keys changed. Zilch uses, in order:
+`og-zilch` with a few keys changed. [`new.md`](new.md) is the next `default`,
+still being written: no modes to type in, and keys like other editors'
+(`zilch --bindings new`). Zilch uses, in order:
 
-1. `zilch --bindings NAME`: the built-in set `NAME` (`default` or
-   `og-zilch`), or else the file `NAME`;
+1. `zilch --bindings NAME`: the built-in set `NAME` (`default`, `og-zilch`
+   or `new`), or else the file `NAME`;
 2. `~/.config/zilch/zilch.md`, if there is one;
 3. `default`.
 
@@ -17,7 +19,8 @@ A file is complete in itself: Zilch doesn't add its own keys to it. To make
 your own, copy `default.md` (or `og-zilch.md`) to `~/.config/zilch/zilch.md`
 and change it.
 
-Press `?` to see the result. Problems in the file (a misspelt command, a bad
+Press `?`, or run `zilch --help` (with `--bindings NAME` for that file's), to see
+the result. Problems in the file (a misspelt command, a bad
 key, a key bound twice) are listed under "Errors" at the top of help, and
 again when Zilch exits. Help ends with "Unbound commands": everything your
 file doesn't bind, by the name you'd use to bind it.
@@ -65,13 +68,14 @@ buffers start in: `og-zilch` starts with `%mode control`.
 | `\#`, `\^`, `\\`, `\-` | `#`, `^`, `\` and `-`, which otherwise mean something else |
 | `<Up>` `<Down>` `<Left>` `<Right>` | The arrow keys |
 | `<Home>` `<End>` `<PageUp>` `<PageDown>` | |
-| `<Insert>` `<Delete>` `<BackTab>` | `<BackTab>` is Shift+Tab |
+| `<Insert>` `<Delete>` | |
 | `<Return>` `<Tab>` `<Esc>` `<Backspace>` `<Space>` | To a terminal these are `^M`, `^I`, `^[`, `\177` and `\40`, which a file can write instead: Ctrl+M is Return, and Ctrl+Space is `^@` |
 | `<Menu>` `<Pause>` `<PrintScreen>` | Where the terminal reports them |
 | `<F1>` to `<F24>` | Function keys (terminals don't all send the higher ones) |
 | `<S-Up>` `<C-Left>` `<C-S-End>` `<A-F5>` | A named key held with Shift (`S-`), Ctrl (`C-`) or Alt (`A-`), in any mix |
+| `<S-Tab>` | Shift+Tab, which every terminal sends (as "back tab": `<BackTab>` is the same key) |
 | `<A-Backspace>` `<C-Return>` `<C-;>` | Ctrl or Shift with Backspace, Return, Tab or Esc, or Ctrl with a digit or symbol, only where the terminal can report it: many send Ctrl+Backspace as `^H` and Shift+Return as Return, and Ctrl+/ as `^_` |
-| `<A-x>` `<A-X>` | Alt with a character: Alt+X, and Alt+Shift+X (Ctrl with a letter is `^X`) |
+| `<A-x>` `<A-X>` | Alt with a character. As with a plain letter, `<A-x>` matches either case: Alt+X, and Alt+Shift+X unless `<A-X>` is bound too, which is only that (Ctrl with a letter is `^X`) |
 | `<C-A-x>` | Ctrl+Alt with a character; not on Windows, where that's how AltGr's characters arrive |
 | `<C-S-z>` | Ctrl+Shift with a letter, where the terminal can tell it from Ctrl+Z |
 | `<NonASCII>` | Any character beyond ASCII without a binding of its own |
@@ -79,7 +83,7 @@ buffers start in: `og-zilch` starts with `%mode control`.
 | `<LeaveWindow>` `<EnterWindow>` | Sent on moving to another window or buffer (see Modes) |
 | `<FocusGained>` `<FocusLost>` | The terminal's window gaining or losing focus, where the terminal reports it (`default` binds `<FocusLost>` to `clipboard_may_be_stale`) |
 | `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those; with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
-| `a-z` | A range: one binding for each key from `a` to `z` |
+| `a-z` | A range: one binding for each key from `a` to `z` (or `<A-0>-<A-9>`) |
 
 ### A key bound twice
 
@@ -124,7 +128,10 @@ Help, previews and the buffer list start in the first `nowrite` map
 (below) the file has keys for, `readonly` in both built-in sets, else in the first
 map; they can't leave it for a map that could change them.
 `enter_readonly_mode` puts a file in readonly, and `exit_readonly_mode`
-takes it back to the map it came from.
+takes it back to the map it came from. Help, previews
+and the buffer list are closed with `close_view` or `leave_view` instead, which
+leave a file in it, or `exit`, which exits Zilch from a file; bind one of them
+in readonly.
 
 Zilch enters prompts by itself, so every file needs keys for them (copy
 `default.md`'s if you don't want to change them). A file that binds
@@ -152,6 +159,7 @@ A line `%define N NAME SETTINGS` says what map N is like:
 | `insert=split` (or `nosplit`) | While inserting, the rest of the line shows on the next row, as the original's insert mode did |
 | `exit=previous` or `exit=NAME` | Where `exit_insert_mode`, `exit_overstrike_mode` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
 | `cursor=block`, `bar`, `underline` or `default` | The terminal's cursor in this map, where the terminal can change it (`default`: its own) |
+| `alt=^K` | `^K` then a key is that key with Alt, for where Alt doesn't reach Zilch: with `{{visit_file <A-w>v}}`, `^K` `w` `v` works too (none unless given). `^K` can't then run a command in this map |
 
 What a line doesn't say is the first of each: write, no indicator,
 `insert=nosplit`, `exit=previous`, `cursor=default`. A map

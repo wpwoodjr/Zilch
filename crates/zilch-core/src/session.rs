@@ -436,7 +436,9 @@ impl Editor {
                 .previous_map
                 .as_deref()
                 .and_then(|n| self.bindings.mode_named(n))
-                .filter(|m| !m.is_fixed());
+                // Saved with other bindings, it can be a map these have no
+                // keys for; then, the one buffers start in.
+                .filter(|&m| !m.is_fixed() && self.bindings.has_mode(m));
             self.put_in_map(b, m, from);
         }
     }

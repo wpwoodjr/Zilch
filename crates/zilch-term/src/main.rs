@@ -35,9 +35,9 @@ With no files, Zilch restores the session saved when it last exited in
 this folder (in .USERNAME.zil).
 
 Options:
-  --bindings NAME     Use the built-in key bindings NAME (default or
-                      og-zilch, the original's), or the bindings file NAME,
-                      instead of ~/.config/zilch/zilch.md or, without that,
+  --bindings NAME     Use the built-in key bindings NAME (default; og-zilch,
+                      the original's; or new, still being written), or the
+                      bindings file NAME, instead of ~/.config/zilch/zilch.md or, without that,
                       default (see bindings/README.md).
   --no-cross-lines    Deleting and word moves stop at line ends.
   --recover           Open files from their checkpoints (.~FILE), left by a
@@ -51,13 +51,16 @@ Options:
   --init FILE         Run the keys in FILE at start-up, written as in a
                       bindings file: ^M for Return, \\40 for a space,
                       # for comments.
-  -h, --help          Show this, and the keys (? in Zilch shows them too).
+  -h, --help          Show this, and the keys of the bindings Zilch would
+                      start with: with --bindings NAME, that set's.
   -V, --version       Show the version.
 
 Languages and their templates come from mapping files: built in, and any
 ~/.config/zilch/maps/*.map (see maps/README.md).";
 
 struct Options {
+    /// Show the help instead of starting.
+    help: bool,
     files: Vec<String>,
     bindings: Option<String>,
     cross_lines: bool,
@@ -81,15 +84,12 @@ fn parse_args() -> Result<Options, String> {
     let mut macros = config_dir().map(|d| d.join("macros.json"));
     let mut init = None;
     let mut mouse = true;
+    let mut help = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
-            "-h" | "--help" => {
-                // At the terminal's width, else 80 columns.
-                let width = crossterm::terminal::size().map_or(80, |(w, _)| w as usize);
-                println!("{USAGE}\n\n{}", zilch_core::help_text(width));
-                std::process::exit(0);
-            }
+            // Shown once the bindings are known, as --bindings can follow.
+            "-h" | "--help" => help = true,
             "-V" | "--version" => {
                 println!("zilch {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
@@ -113,6 +113,7 @@ fn parse_args() -> Result<Options, String> {
         }
     }
     Ok(Options {
+        help,
         files,
         bindings,
         cross_lines,
@@ -154,6 +155,10 @@ fn main() {
                 }
             },
         }
+    }
+    if options.help {
+        println!("{USAGE}\n\n{}", editor.help_text(width as usize));
+        return;
     }
     // The user's mapping files, which replace or add languages
     // (architecture-plan.md section 3.11).

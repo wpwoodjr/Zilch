@@ -10,7 +10,7 @@
 
 # Zilch keys
 
-Type Return to leave this help. Move around it with the usual keys; `/` searches it.
+Type `q` or Return to leave this help. Move around it with the usual keys; `/` searches it.
 
 Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are Zilch's default keys (the `default` bindings): for now the original Zilch's (`og-zilch`), but with `^V` to paste, `^H` to delete a word and `Esc` to abort a prompt. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
@@ -66,11 +66,12 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
 | {{delete_white_space ^F}} | |
 | {{enter_overstrike_mode ~}} | |
-| {{exit <Return>}} | |
 | {{enter_readonly_mode xv}} | |
 %mode readonly
-| {{exit_readonly_mode <Return> xv}} | |
+| {{exit_readonly_mode xv}} | |
+| {{close_view q}} | |
 %mode control readonly
+| {{exit <Return>}} | |
 | {{write_all_modified_files_and_exit ^Q}} | |
 
 ## Editing
@@ -101,10 +102,10 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{toggle_buffer_case w\^}} | |
 | {{change_mappings wm}} | |
 %mode control readonly
-| {{preview xp}} | Open or close a preview of a Markdown file below its window. It follows the cursor; `Return` in it goes to the same place in the file. |
+| {{preview xp}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` closes it; in the file, it follows the cursor. |
 %mode control
 | {{indent_line ^B}} | |
-| {{exdent_line <BackTab>}} | |
+| {{exdent_line <S-Tab>}} | |
 | {{toggle_comment <A-/> <C-/> ^_}} | |
 | {{move_lines_up <A-Up>}} | |
 | {{move_lines_down <A-Down>}} | |
@@ -213,7 +214,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_goto_beginning_of_file <C-S-Home>}} | |
 | {{select_goto_end_of_file <C-S-End>}} | |
 
-`^C` copies the selection, or with nothing selected the line, to the system clipboard and to Zilch's `Save` buffer; `^X` cuts it. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste.
+`^C` copies the selection, or with nothing selected the line, to the system clipboard and to Zilch's `Save` buffer; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste.
 
 | | |
 |---|---|
@@ -257,7 +258,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it, and `Return` leaves them. `xv` puts a file in it, and `xv` or `Return` takes it out again. It has control mode's keys, except those that change the text.
+For looking without changing: help, previews and the buffer list are in it, and `q` or `Return` leaves them. `xv` puts a file in it, and takes it out again; `Return` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text.
 
 ## Insert mode
 
@@ -302,7 +303,7 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{in_delete_white_space ^F}} | |
 | {{tab_to_indent <Tab>}} | |
 | {{in_decrease_indent ^W}} | |
-| {{exdent_line_in_place <BackTab>}} | |
+| {{exdent_line_in_place <S-Tab>}} | |
 | {{toggle_comment <A-/> <C-/> ^_}} | |
 | {{move_lines_up <A-Up>}} | |
 | {{move_lines_down <A-Down>}} | |
@@ -327,7 +328,7 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{macro <Insert> = <Esc><Esc>}} | Insert mode. |
 | {{newline <Return> <S-Return>}} | |
 | {{overstrike_tab <Tab>}} | |
-| {{exdent_line_in_place <BackTab>}} | |
+| {{exdent_line_in_place <S-Tab>}} | |
 | {{toggle_comment <A-/> <C-/> ^_}} | |
 | {{move_lines_up <A-Up>}} | |
 | {{move_lines_down <A-Down>}} | |

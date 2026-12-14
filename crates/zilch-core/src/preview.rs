@@ -239,8 +239,9 @@ impl Editor {
     }
 }
 
-/// `xp`: opens a preview of the current buffer below its window, or closes
-/// it; in a preview, closes that.
+/// `xp`: opens a preview of the current buffer below its window and goes to
+/// it, at the same place; or closes it if it's open; in a preview, closes
+/// that.
 pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
     let b = e.buffer_id();
     if e.in_preview() {
@@ -261,11 +262,15 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
         .map_err(|_| CommandError::msg("No room for a preview!"))?;
     e.show_buffer(w, p);
     e.current = source_window;
-    // Built now, and placed at the cursor.
+    // Built now, and placed at the cursor, while that's still in the source.
     if let Some(p) = &mut e.buffers[p].preview {
         p.followed = None;
     }
-    e.set_message("Return in the preview goes to the same place here.");
+    e.update_previews();
+    if let Some(message) = e.view_message(p) {
+        e.set_message(&message);
+    }
+    e.current = w;
     Ok(())
 }
 

@@ -252,6 +252,8 @@ commands! {
         e.insert_text("\n");
         Ok(())
     };
+    // New: as other editors' Return.
+    "newline_and_indent", Repeat, newline_and_indent;
     "overstrike_tab", Repeat, overstrike_tab;
     "delete_previous_character", Repeat, delete_previous_character;
     "exit_overstrike_mode", Ignore, |e| leave_mode(e, Mode::Overstrike);
@@ -265,16 +267,21 @@ commands! {
     "interrupt", Ignore, Editor::interrupt;
     // New: selection (selection.rs).
     "end_selection", Ignore, Editor::end_selection_command;
+    "end_selection_or_close", Ignore, Editor::end_selection_or_close;
     "select_to_pointer", Ignore, |e| e.select_to_pointer();
     "select_word", Ignore, |e| e.select_at_pointer(false);
     "select_line", Ignore, |e| e.select_at_pointer(true);
-    "copy", Ignore, Editor::copy_command;
-    "cut", Ignore, Editor::cut_command;
-    "paste_copied", Ignore, Editor::paste_copied;
+    "copy", Argument, Editor::copy_command;
+    "cut", Argument, Editor::cut_command;
+    "delete_line", Argument, crate::lines::delete_line;
+    "paste_copied", Argument, Editor::paste_copied;
     "clipboard_may_be_stale", Ignore, Editor::clipboard_may_be_stale;
     // New: map 5.
     "enter_readonly_mode", Ignore, |e| e.enter_readonly();
     "exit_readonly_mode", Ignore, |e| e.exit_readonly();
+    "close_view", Ignore, Editor::close_view;
+    "leave_view", Ignore, Editor::leave_view;
+    "say_readonly", Ignore, Editor::say_readonly;
 
     // Marks, regions, kill and Save (MARK.RAT, REGION.RAT).
     "set_mark1", Repeat, |e| region::set_mark(e, 0);
@@ -861,6 +868,24 @@ fn kill_to_beginning_of_line(e: &mut Editor) -> CommandResult {
     let dot = e.dot();
     let bol = e.text().bol(dot);
     e.kill(bol, dot);
+    Ok(())
+}
+
+/// New: Return, starting the new line under the one it leaves: with the
+/// blanks that line starts with, up to the cursor. A line of only blanks is
+/// left empty, so Return on an indented empty line leaves none behind.
+fn newline_and_indent(e: &mut Editor) -> CommandResult {
+    e.delete_selection();
+    let dot = e.dot();
+    let t = e.text();
+    let blank = |p: usize| matches!(t.char_at(p), Some(' ' | '\t'));
+    let (bol, eol) = (t.bol(dot), t.eol(dot));
+    let end = (bol..eol).find(|&p| !blank(p)).unwrap_or(eol);
+    let indent: String = (bol..end.min(dot)).filter_map(|p| t.char_at(p)).collect();
+    if bol < eol && end == eol && dot == eol {
+        e.delete(bol, eol);
+    }
+    e.insert_text(&format!("\n{indent}"));
     Ok(())
 }
 

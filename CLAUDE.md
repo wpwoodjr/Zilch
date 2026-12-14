@@ -66,7 +66,7 @@ three; nothing builds release binaries yet (backlog 18).
   (`h.editor.load_markdown_bindings`).
 - Changing a description in `bindings/reference.md` changes the help of
   every built-in set that leaves that description empty: check how it
-  reads there too (`zilch --help` shows the `default` set's).
+  reads there too (`zilch --bindings NAME --help`).
 - Big files for trying things by hand are in `testfiles/`.
 - Checking the real terminal through a pty: Zilch first asks for the
   terminal's attributes (`ESC [ c`) and waits; answer with `ESC [ ? 62 c`.

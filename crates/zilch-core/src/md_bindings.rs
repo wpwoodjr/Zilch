@@ -16,7 +16,7 @@ use crate::bindings::{
     Action, Bindings, CursorShape, Exit, KnownFn, Lookup, MapSettings, Mode, NUM_MACROS,
     parse_notation,
 };
-use crate::help::{drop_empty, keys_text};
+use crate::help::{drop_empty, keys_text, sequence};
 use crate::keys::{Base, Key, Named};
 use std::ops::Range;
 use std::sync::OnceLock;
@@ -26,6 +26,8 @@ use std::sync::OnceLock;
 pub const BUILT_IN: &[(&str, &str)] = &[
     ("default", include_str!("../../../bindings/default.md")),
     ("og-zilch", include_str!("../../../bindings/og-zilch.md")),
+    // The next `default`, being written (plan backlog 29).
+    ("new", include_str!("../../../bindings/new.md")),
 ];
 
 /// A built-in bindings file by name.
@@ -267,6 +269,19 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
             rows.push(row);
         }
     }
+    // A map's `alt=` key can't do anything of its own.
+    for (mode, settings) in &b.defined {
+        if let Some(k) = settings.alt
+            && let Lookup::Found(action) = b.lookup(*mode, &[k])
+        {
+            errors.push(format!(
+                "{file}: {} is bound to {} in {}, so it can't stand for Alt",
+                sequence(&[k]),
+                action.name(),
+                settings.name
+            ));
+        }
+    }
     // Commands that use an event's data are for that event's keys.
     for (r, _, _, action, seqs) in &bound {
         let Action::Command(name) = action else {
@@ -445,6 +460,10 @@ fn define(b: &Bindings, arg: &str) -> Result<(Mode, MapSettings), String> {
             ("cursor", "block") => s.cursor = CursorShape::Block,
             ("cursor", "bar") => s.cursor = CursorShape::Bar,
             ("cursor", "underline") => s.cursor = CursorShape::Underline,
+            ("alt", v) if !v.is_empty() => match parse_notation(v).as_slice() {
+                [k] if !matches!(k, Key::Char(c) if !c.is_control()) => s.alt = Some(*k),
+                _ => return Err(format!("%define: alt= needs a key such as ^K, not {v}")),
+            },
             ("exit", "previous") => s.exit = Exit::Previous,
             ("exit", to) if !to.is_empty() => {
                 let target = (to.eq_ignore_ascii_case(name))

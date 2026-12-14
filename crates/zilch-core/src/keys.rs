@@ -216,6 +216,9 @@ impl Key {
     pub fn folded(self) -> Key {
         match self {
             Key::Char(c) => Key::Char(c.to_ascii_lowercase()),
+            Key::Mod(Mods(Mods::ALT), Base::Char(c)) => {
+                Key::Mod(Mods(Mods::ALT), Base::Char(c.to_ascii_lowercase()))
+            }
             other => other,
         }
     }

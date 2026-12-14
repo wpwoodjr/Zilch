@@ -330,6 +330,84 @@ fn copy_and_cut_take_the_line_with_nothing_selected() {
     assert_eq!(h.text(), "two\none\ntwo");
 }
 
+/// A count takes that many lines, as far as the file goes; a selection is
+/// taken as it is.
+#[test]
+fn copy_and_cut_take_a_count_of_lines() {
+    let mut h = with_default("one\ntwo\nthree\nfour\n");
+    h.keys("<Down><Right>2^X");
+    assert_eq!(h.message(), "Cut 2 lines.");
+    assert_eq!(h.text(), "one\nfour\n");
+    assert_eq!(h.clipboard.as_deref(), Some("two\nthree\n"));
+    h.keys("^V");
+    assert_eq!(h.text(), "one\ntwo\nthree\nfour\n");
+    h.keys("^Z^Z");
+    assert_eq!(h.text(), "one\ntwo\nthree\nfour\n", "one undo step each");
+    h.keys("<C-Home>3^C");
+    assert_eq!(h.message(), "Copied 3 lines.");
+    assert_eq!(h.clipboard.as_deref(), Some("one\ntwo\nthree\n"));
+    h.keys("9^C");
+    assert_eq!(h.message(), "Copied 4 lines.");
+    h.keys("<S-Right>2^X");
+    assert_eq!(h.message(), "Cut 1 character.");
+    assert_eq!(h.text(), "ne\ntwo\nthree\nfour\n");
+}
+
+/// Lines cut one straight after another are collected; anything in between,
+/// or cutting a selection, starts afresh.
+#[test]
+fn cuts_in_a_row_collect_the_lines() {
+    let mut h = with_default("one\ntwo\nthree\nfour\nfive");
+    h.keys("^X^X");
+    assert_eq!(h.message(), "Cut 2 lines.");
+    assert_eq!(h.clipboard.as_deref(), Some("one\ntwo\n"));
+    // With a count too.
+    h.keys("2^X");
+    assert_eq!(h.message(), "Cut 4 lines.");
+    assert_eq!(h.text(), "five");
+    h.keys("^V");
+    assert_eq!(h.text(), "one\ntwo\nthree\nfour\nfive");
+    // Each cut is an undo step of its own.
+    h.keys("^Z^Z");
+    assert_eq!(h.text(), "three\nfour\nfive");
+    h.keys("^X");
+    assert_eq!(h.clipboard.as_deref(), Some("three\n"));
+    // Moving in between.
+    h.keys("<Right>^X");
+    assert_eq!(h.message(), "Cut the line.");
+    assert_eq!(h.clipboard.as_deref(), Some("four\n"));
+    // Past the last line, what was cut is kept, and goes in as lines.
+    h.keys("^X^X");
+    assert_eq!(h.message(), "There's no line here to cut.");
+    assert_eq!(h.text(), "");
+    h.keys("^V");
+    assert_eq!(h.text(), "four\nfive\n");
+    // A selection isn't added, nor added to.
+    h.keys("<C-Home>^X<S-Right>^X");
+    assert_eq!(h.clipboard.as_deref(), Some("f"));
+    h.keys("^X");
+    assert_eq!(h.clipboard.as_deref(), Some("ive\n"));
+}
+
+#[test]
+fn a_paste_takes_a_count() {
+    let mut h = with_default("one\ntwo");
+    h.keys("<Right>^C3^V");
+    assert_eq!(h.text(), "one\none\none\none\ntwo");
+    assert_eq!(h.cursor(), (1, 3));
+    h.keys("^Z");
+    assert_eq!(h.text(), "one\ntwo", "one undo step");
+    h.keys("<C-Home><S-End>^C<C-End>2^V");
+    assert_eq!(h.text(), "one\ntwooneone");
+    // A last line with no line break.
+    let mut h = with_default("one");
+    h.keys("^C2^V");
+    assert_eq!(h.text(), "one\none\none");
+    h.keys("999999999999^V");
+    assert_eq!(h.message(), "That's too much to paste.");
+    assert_eq!(h.text(), "one\none\none");
+}
+
 /// `<FocusLost>` (bound to `clipboard_may_be_stale`): something newer may
 /// be on the system clipboard, so `^V` says to use the terminal's paste,
 /// until Zilch copies again.

@@ -86,6 +86,45 @@ pub(crate) fn move_lines(e: &mut Editor, down: bool) -> CommandResult {
     Ok(())
 }
 
+/// `delete_line`: the lines, or with nothing selected and a count that many
+/// from the cursor's, as one undo step. Unlike a cut, it leaves what was
+/// copied alone.
+pub(crate) fn delete_line(e: &mut Editor) -> CommandResult {
+    e.check_changeable()?;
+    let (start, end) = range(e);
+    let starts = line_starts(e, start, end);
+    let count = if start < end {
+        starts.len()
+    } else {
+        e.count_arg()
+    };
+    if count == 0 {
+        return Ok(());
+    }
+    let (to, _) = end_of_lines(e, starts[0], count);
+    if starts[0] == to {
+        return Err(CommandError::msg("There's no line here to delete."));
+    }
+    e.seal_groups();
+    e.delete_region_text(starts[0], to);
+    e.seal_groups();
+    Ok(())
+}
+
+/// The end of `count` lines from the one starting at `start`, the last
+/// one's line break included, as far as the file goes; and how many that is.
+pub(crate) fn end_of_lines(e: &Editor, start: usize, count: usize) -> (usize, usize) {
+    let t = e.text();
+    let after = |p: usize| (t.eol(p) + 1).min(t.len());
+    let mut end = after(start);
+    let mut lines = 1;
+    while lines < count && end < t.len() {
+        end = after(end);
+        lines += 1;
+    }
+    (end, lines)
+}
+
 /// A line to comment or uncomment.
 struct Line {
     bol: usize,

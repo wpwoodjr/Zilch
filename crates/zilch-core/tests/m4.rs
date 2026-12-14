@@ -509,7 +509,7 @@ fn a_restored_readonly_file_shows_it_and_goes_back_where_it_came_from() {
         "{:?}",
         n.rows()
     );
-    n.keys("^M`z`");
+    n.keys("xv`z`");
     assert_eq!(n.text(), "zapple\nalpha\n");
 }
 

@@ -13,8 +13,9 @@
 //!   map N.
 //!
 //! New: named keys in angle brackets, such as `<Up>`, `<F1>` and `<C-S-z>`.
+//! `<A-x>` matches either case, as a letter does; `<A-X>` only the capital.
 
-use crate::keys::Key;
+use crate::keys::{Base, Key, Mods};
 use std::collections::{BTreeMap, HashMap};
 
 pub const NUM_MACROS: u8 = 100;
@@ -132,6 +133,9 @@ pub struct MapSettings {
     pub split: bool,
     pub exit: Exit,
     pub cursor: CursorShape,
+    /// A key after which the next is as if held with Alt (`alt=^K`), for
+    /// where Alt doesn't reach Zilch.
+    pub alt: Option<Key>,
 }
 
 impl MapSettings {
@@ -144,6 +148,7 @@ impl MapSettings {
             split: false,
             exit: Exit::Previous,
             cursor: CursorShape::Default,
+            alt: None,
         }
     }
 
@@ -306,7 +311,46 @@ impl Bindings {
         self.modes.contains_key(&mode)
     }
 
+    /// The first keys the file binds to a command in `mode`, if they still
+    /// are.
+    pub fn keys_for(&self, mode: Mode, command: &str) -> Option<&[Key]> {
+        let is = |a: &Action| matches!(a, Action::Command(name) if name == command);
+        self.log
+            .iter()
+            .filter(|(m, _, a)| *m == mode && is(a))
+            .map(|(_, keys, _)| keys.as_slice())
+            .find(|keys| matches!(self.lookup(mode, keys), Lookup::Found(a) if is(a)))
+    }
+
+    /// What the keys typed so far do in `mode`. Where nothing is bound to
+    /// them as they are, the map's `alt=` key and the next are that with Alt.
     pub fn lookup(&self, mode: Mode, keys: &[Key]) -> Lookup<'_> {
+        let found = self.lookup_exactly(mode, keys);
+        let [first, rest @ ..] = keys else {
+            return found;
+        };
+        let alt = self.defined.iter().find(|(m, _)| *m == mode);
+        if found != Lookup::Unbound || alt.and_then(|(_, s)| s.alt) != Some(*first) {
+            return found;
+        }
+        let Some((second, rest)) = rest.split_first() else {
+            return Lookup::Prefix;
+        };
+        let base = match *second {
+            Key::Char(c) => Base::Char(c),
+            Key::Named(n) if !n.is_event() => Base::Named(n),
+            _ => return Lookup::Unbound,
+        };
+        let Some(with_alt) = Key::with(Mods(Mods::ALT), base) else {
+            return Lookup::Unbound;
+        };
+        let keys: Vec<Key> = std::iter::once(with_alt)
+            .chain(rest.iter().copied())
+            .collect();
+        self.lookup_exactly(mode, &keys)
+    }
+
+    fn lookup_exactly(&self, mode: Mode, keys: &[Key]) -> Lookup<'_> {
         let Some(mut node) = self.modes.get(&mode) else {
             return Lookup::Unbound;
         };
@@ -427,12 +471,21 @@ pub fn parse_notation(s: &str) -> Vec<Key> {
         .collect()
 }
 
-/// Removes a `#` comment, respecting `\#`.
+/// Removes a `#` comment, respecting `\#` and key names (`<A-#>`).
 fn strip_comment(s: &str) -> &str {
     let mut escaped = false;
+    let mut name_end = 0;
     for (i, c) in s.char_indices() {
         match c {
+            _ if i < name_end => {}
             _ if escaped => escaped = false,
+            '<' => {
+                if let Some(len) = s[i + 1..].find('>')
+                    && Key::from_name(&s[i + 1..i + 1 + len]).is_some()
+                {
+                    name_end = i + len + 2;
+                }
+            }
             '\\' => escaped = true,
             '#' => return &s[..i],
             _ => {}
@@ -489,7 +542,10 @@ fn parse_keys(s: &str, ranges: bool) -> Vec<Token> {
                 });
                 match named {
                     Some((key, len)) => {
-                        push(&mut out, key, true);
+                        // `<A-x>` matches either case, as `x` does.
+                        let letter = matches!(key, Key::Mod(Mods(Mods::ALT), Base::Char(c))
+                            if c.is_ascii_lowercase());
+                        push(&mut out, key, !ranges || !letter);
                         i += len + 1;
                     }
                     None => push(&mut out, Key::Char('<'), !ranges),
@@ -521,16 +577,28 @@ fn expand_ranges(tokens: &[Token]) -> Vec<Vec<BindKey>> {
     let (Token::Key(low), Token::Key(high)) = (tokens[r - 1], tokens[r + 1]) else {
         return vec![keys_only(tokens)];
     };
-    let (Key::Char(lo), Key::Char(hi)) = (low.key, high.key) else {
+    // Both plain characters, or both with the same keys held.
+    let held = |k: Key| match k {
+        Key::Char(c) => Some((None, c)),
+        Key::Mod(m, Base::Char(c)) => Some((Some(m), c)),
+        _ => None,
+    };
+    let (Some((mods, lo)), Some((mods2, hi))) = (held(low.key), held(high.key)) else {
         return vec![keys_only(tokens)];
     };
+    if mods != mods2 {
+        return vec![keys_only(tokens)];
+    }
     let before = keys_only(&tokens[..r - 1]);
     let after = keys_only(&tokens[r + 2..]);
     (lo..=hi)
         .map(|c| {
             let mut keys = before.clone();
             keys.push(BindKey {
-                key: Key::Char(c),
+                key: match mods {
+                    Some(m) => Key::Mod(m, Base::Char(c)),
+                    None => Key::Char(c),
+                },
                 exact: low.exact && high.exact || !c.is_ascii_alphabetic(),
             });
             keys.extend_from_slice(&after);

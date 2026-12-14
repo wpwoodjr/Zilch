@@ -306,7 +306,7 @@ fn buffers_start_in_the_first_mode_named() {
 }
 
 /// Map 5, readonly: views start in it when the bindings have it, and
-/// leaving it closes them; a file can be put in it and taken out again.
+/// closing them leaves it; a file can be put in it and taken out again.
 #[test]
 fn readonly_mode() {
     let default = zilch_core::md_bindings::built_in("default").expect("default");
@@ -325,14 +325,16 @@ fn readonly_mode() {
     assert_eq!(h.message(), "` isn't bound to anything.");
     h.paste("x");
     assert_eq!(h.message(), "Paste isn't bound to anything.");
-    // Leaving readonly closes it, back to control mode in the file.
-    h.keys("<F9>`a`");
+    // Closing it is back to control mode in the file; the key for taking a
+    // file out of readonly mode doesn't.
+    h.keys("<F9>");
+    assert_eq!(h.message(), "q or Return closes help; / searches it.");
+    h.keys("q`a`");
     assert_eq!(h.text(), "aone\ntwo\n");
-    // The file in readonly mode, and out again. Return there leaves
-    // readonly mode rather than exiting Zilch.
+    // The file in readonly mode, and out again.
     h.keys("<F9>`");
     assert_eq!(h.message(), "` isn't bound to anything.");
-    h.keys("j^M`b`");
+    h.keys("j<F9>`b`");
     assert_eq!(h.text(), "aone\nbtwo\n");
     assert!(!h.screen().contains("Save file"));
 }
@@ -541,8 +543,9 @@ fn return_in_default_s_readonly_mode_leaves_views() {
     assert!(!h.screen().contains("Save file"));
 }
 
-/// `xv` puts a file in readonly mode and takes it out again; so does
-/// Return, which never exits Zilch there (back-ported to `og-zilch`).
+/// `xv` puts a file in readonly mode and takes it out again; `q`, which
+/// closes help, only says so there, and Return exits Zilch, as in control
+/// mode, asking about changes (back-ported to `og-zilch`).
 #[test]
 fn xv_views_a_file_in_readonly_mode() {
     let mut h = Harness::new(40, 12, "one\n");
@@ -556,8 +559,21 @@ fn xv_views_a_file_in_readonly_mode() {
     assert_eq!(h.message(), "` isn't bound to anything.");
     h.keys("xv`a`");
     assert_eq!(h.text(), "aone\n");
-    h.keys("xv^M");
-    assert!(!h.exited);
-    h.keys("`b`");
+    h.keys("xv");
+    h.keys("q");
+    assert_eq!(h.message(), "test.txt is in readonly mode; xv leaves it.");
+    h.keys("xv`b`");
     assert_eq!(h.text(), "abone\n");
+    for set in ["og-zilch", "default"] {
+        let source = zilch_core::md_bindings::built_in(set).expect(set);
+        let mut h = with(set, source, "one\n");
+        h.keys("`a`xv^M");
+        assert!(h.screen().contains("Save file [y]?"), "{}", h.screen());
+        let mut h = with(set, source, "one\n");
+        // In help it only closes that; in the file it exits.
+        h.keys("xv?^M");
+        assert!(!h.exited, "{set}");
+        h.keys("^M");
+        assert!(h.exited, "{set}");
+    }
 }

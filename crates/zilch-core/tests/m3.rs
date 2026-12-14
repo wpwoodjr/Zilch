@@ -158,7 +158,10 @@ fn buffer_list() {
         .map(|s| s.text.as_str())
         .collect();
     assert_eq!(bold, "notes");
-    assert_eq!(h.message(), "Type carriage-return to exit Buffer list.");
+    assert_eq!(
+        h.message(),
+        "q or Return closes the buffer list; / searches it."
+    );
     assert!(h.rows()[10].starts_with("<R> Buffer list"));
     h.keys("wl");
     assert_eq!(h.message(), "Can't enter Buffer list!");
@@ -175,7 +178,7 @@ fn help_keeps_its_place() {
     let mut h = two_files();
     h.keys("?");
     assert!(h.rows()[0].contains("Zilch keys"));
-    assert_eq!(h.message(), "Type carriage-return to exit Help.");
+    assert_eq!(h.message(), "q or Return closes help; / searches it.");
     h.keys("/Keyboard macros^M^M");
     assert_eq!(h.text(), "apple\nalpha\n");
     h.keys("?");

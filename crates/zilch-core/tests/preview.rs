@@ -70,23 +70,47 @@ fn xp_opens_a_preview_below() {
     let mut h = editing("r.md", DOC);
     h.keys("xp");
     let rows = h.rows();
-    // The source keeps rows 0-8 and stays current; the preview is below.
+    // The source keeps rows 0-8; the preview is below, and current.
     assert_eq!(rows[0], "# Title");
-    assert_eq!(h.cursor(), (0, 0));
+    assert_eq!(h.cursor(), (0, 10));
+    assert_eq!(
+        h.message(),
+        "Return goes to this place in the file; q closes the preview."
+    );
     assert!(rows[9].starts_with("r.md "), "{rows:?}");
     assert_eq!(&rows[10..15], ["Title", "═════", "", "Some bold text.", ""]);
     assert!(rows[19 - 1].starts_with("<R> r.md preview"), "{rows:?}");
     assert_eq!(styled(&h, 10, Kind::Heading), "Title");
     assert_eq!(styled(&h, 13, Kind::Strong), "bold");
-    // Again: it closes.
+    // Again: it closes, from either window, the cursor back in the source.
     h.keys("xp");
     assert!(!h.screen().contains("r.md preview"));
+    assert_eq!(h.cursor(), (0, 0));
+    h.keys("xpwpxp");
+    assert!(!h.screen().contains("r.md preview"));
+    assert_eq!(h.text(), DOC);
+}
+
+/// It opens at the cursor's place, wherever that is, and closing it leaves
+/// the source's cursor where it was.
+#[test]
+fn a_preview_opens_at_the_cursor() {
+    let long: String = (1..=30).map(|i| format!("Paragraph {i}.\n\n")).collect();
+    let mut h = editing("r.md", &long);
+    h.keys("/Paragraph 20^M");
+    let dot = h.editor.cursor_position();
+    h.keys("xp");
+    let (_, row) = h.cursor();
+    assert!((10..18).contains(&row), "{row}");
+    assert!(h.rows()[row as usize].starts_with("Paragraph 20."));
+    h.keys("jjxp");
+    assert_eq!(h.editor.cursor_position(), dot);
 }
 
 #[test]
 fn the_preview_changes_as_you_type() {
     let mut h = editing("r.md", DOC);
-    h.keys("xpjj`Very ^[");
+    h.keys("xpwpjj`Very ^[");
     assert!(
         h.rows().contains(&"Very Some bold text.".to_string()),
         "{:?}",
@@ -110,7 +134,7 @@ fn return_in_the_preview_goes_to_the_source() {
 #[test]
 fn a_preview_can_t_be_changed() {
     let mut h = editing("r.md", DOC);
-    h.keys("xpwn`x");
+    h.keys("xp`x");
     assert_eq!(h.message(), "` isn't bound to anything.");
     assert!(!h.screen().contains("xTitle"));
 }
@@ -126,7 +150,7 @@ fn only_languages_with_a_preview() {
 fn the_preview_follows_the_cursor() {
     let long: String = (1..=30).map(|i| format!("Paragraph {i}.\n\n")).collect();
     let mut h = editing("r.md", &long);
-    h.keys("xp");
+    h.keys("xpwp");
     assert!(h.rows()[10].starts_with("Paragraph 1."));
     h.keys("/Paragraph 30^M");
     let rows = h.rows();
@@ -143,7 +167,7 @@ fn several_previews() {
     h.files.insert("b.md".into(), b"# B\n".to_vec());
     h.open("a.md");
     h.keys("xp");
-    h.keys("wnwvb.md^Mxp");
+    h.keys("wvb.md^Mxpwp");
     let screen = h.screen();
     assert!(screen.contains("a.md preview"), "{screen}");
     assert!(screen.contains("b.md preview"), "{screen}");

@@ -46,4 +46,3 @@ pub use mouse::{Button, Mouse, MouseKind};
 pub use requests::{IoError, IoErrorKind, Request, RequestId, Response};
 pub use screen::{Frame, Kind, Row, Span, Style};
 pub use session::Session;
-pub use windows::help_text;

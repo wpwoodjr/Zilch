@@ -10,7 +10,7 @@
 
 # Zilch keys
 
-Type Return to leave this help. Move around it with the usual keys; `/` searches it.
+Type `q` or Return to leave this help. Move around it with the usual keys; `/` searches it.
 
 Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are the original Zilch's keys (the `og-zilch` bindings), with a few new ones on keys it left free. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
@@ -64,11 +64,12 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
 | {{delete_white_space ^F}} | |
 | {{enter_overstrike_mode ~}} | |
-| {{exit <Return>}} | |
 | {{enter_readonly_mode xv}} | |
 %mode readonly
-| {{exit_readonly_mode <Return> xv}} | |
+| {{exit_readonly_mode xv}} | |
+| {{close_view q}} | |
 %mode control readonly
+| {{exit <Return>}} | |
 | {{write_all_modified_files_and_exit ^Q}} | |
 
 ## Editing
@@ -99,10 +100,10 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{toggle_buffer_case w\^}} | |
 | {{change_mappings wm}} | |
 %mode control readonly
-| {{preview xp}} | Open or close a preview of a Markdown file below its window. It follows the cursor; `Return` in it goes to the same place in the file. |
+| {{preview xp}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` closes it; in the file, it follows the cursor. |
 %mode control
 | {{indent_line ^B}} | |
-| {{exdent_line ^V <BackTab>}} | |
+| {{exdent_line ^V <S-Tab>}} | |
 | {{toggle_comment <A-/> <C-/> ^_}} | |
 | {{move_lines_up <A-Up>}} | |
 | {{move_lines_down <A-Down>}} | |
@@ -249,7 +250,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 
 ## Readonly mode
 
-New: for looking without changing. Help, previews and the buffer list are in it, and `Return` leaves them. `xv` puts a file in it, and `xv` or `Return` takes it out again. It has control mode's keys, except those that change the text.
+New: for looking without changing. Help, previews and the buffer list are in it, and `q` or `Return` leaves them. `xv` puts a file in it, and takes it out again; `Return` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text.
 
 ## Insert mode
 
@@ -294,7 +295,7 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{in_delete_white_space ^F}} | |
 | {{tab_to_indent <Tab>}} | |
 | {{in_decrease_indent ^W}} | |
-| {{exdent_line_in_place <BackTab>}} | |
+| {{exdent_line_in_place <S-Tab>}} | |
 | {{toggle_comment <A-/> <C-/> ^_}} | |
 | {{move_lines_up <A-Up>}} | |
 | {{move_lines_down <A-Down>}} | |
@@ -319,7 +320,7 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{macro <Insert> = <Esc><Esc>}} | Insert mode. |
 | {{newline <Return> <S-Return>}} | |
 | {{overstrike_tab <Tab>}} | |
-| {{exdent_line_in_place <BackTab>}} | |
+| {{exdent_line_in_place <S-Tab>}} | |
 | {{toggle_comment <A-/> <C-/> ^_}} | |
 | {{move_lines_up <A-Up>}} | |
 | {{move_lines_down <A-Down>}} | |

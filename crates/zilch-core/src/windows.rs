@@ -11,15 +11,15 @@ use crate::prompt::Purpose;
 use crate::requests::Request;
 use crate::window::{Window, WindowId};
 
-/// The help shown by `?`, in Markdown.
-/// The help, with the default bindings' keys, laid out for reading in
-/// `width` columns (`zilch --help`).
-pub fn help_text(width: usize) -> String {
-    let help = Editor::new(80, 24).help_markdown();
-    crate::markdown::layout(&help, width).text
+impl Editor {
+    /// The help, with the keys of the bindings loaded, laid out for reading
+    /// in `width` columns (`zilch --help`).
+    pub fn help_text(&self, width: usize) -> String {
+        crate::markdown::layout(&self.help_markdown(), width).text
+    }
 }
 
-const BUFFER_LIST: &str = "Buffer list";
+pub(crate) const BUFFER_LIST: &str = "Buffer list";
 
 /// The fewest lines a window gets when the command line names several files.
 pub const MIN_START_LINES: usize = 4;
@@ -430,6 +430,7 @@ impl Editor {
         if self.special.is_some() {
             return Err(CommandError::msg(format!("Can't enter {what}!")));
         }
+        let message = self.view_message(b);
         let order = std::mem::take(&mut self.window_order);
         let w = self.full_window(b);
         self.special = Some(Special {
@@ -438,7 +439,7 @@ impl Editor {
         });
         self.window_order = vec![w];
         self.current = w;
-        self.message = format!("Type carriage-return to exit {what}.");
+        self.message = message.unwrap_or_default();
         Ok(())
     }
 

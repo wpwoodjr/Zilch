@@ -66,13 +66,14 @@ pub(crate) fn drop_empty(lines: Vec<String>) -> String {
 /// up (`0`–`9`, `x1`–`x9`) as a range.
 pub fn keys_text(keys: &[Vec<Key>]) -> String {
     let last = |k: &[Key]| match k.last() {
-        Some(Key::Char(c)) if !c.is_control() && *c != ' ' => Some(*c),
+        Some(Key::Char(c)) if !c.is_control() && *c != ' ' => Some((None, *c)),
+        Some(Key::Mod(m, Base::Char(c))) if !c.is_control() => Some((Some(*m), *c)),
         _ => None,
     };
     let follows = |a: &[Key], b: &[Key]| {
         a.len() == b.len()
             && a[..a.len() - 1] == b[..b.len() - 1]
-            && matches!((last(a), last(b)), (Some(x), Some(y)) if y as u32 == x as u32 + 1)
+            && matches!((last(a), last(b)), (Some((m, x)), Some((n, y))) if m == n && y as u32 == x as u32 + 1)
     };
     let mut parts = Vec::new();
     let mut i = 0;
