@@ -12,10 +12,10 @@ pub const RECALL_LINES: usize = 5;
 /// What to do with the answer. Holds only IDs, checked again on resuming.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
-    /// "Save file [y]?" while exiting.
+    /// "Save file [Y/n]?" while exiting.
     ExitSave(BufferId),
-    /// "Modified files exist; exit [n]?"
-    ExitConfirm,
+    /// "Save 3 files before exiting [y/n]?"
+    ExitAll,
     /// `^P`: the file to write the region of this buffer to.
     WriteRegion(BufferId),
     /// `/` and `\\`: the string to search for.
@@ -227,7 +227,7 @@ mod tests {
         r.add("a");
         r.add("b");
         r.add("b");
-        let mut p = Prompt::new("? ", Purpose::ExitConfirm, Mode::Control, &r);
+        let mut p = Prompt::new("? ", Purpose::ExitAll, Mode::Control, &r);
         p.recall_previous(&r);
         assert_eq!(p.answer(), "b");
         p.recall_previous(&r);

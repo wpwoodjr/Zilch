@@ -529,15 +529,18 @@ fn exit_previous_goes_back_where_the_buffer_came_from() {
     assert_eq!(h.text(), "abone\n");
 }
 
-/// In `default`, Return in readonly mode leaves the buffer list and a
-/// preview, as `exit` did (`exit_readonly_mode`).
+/// In `default`, Return in readonly mode leaves help, and opens the buffer
+/// on the buffer list's line.
 #[test]
 fn return_in_default_s_readonly_mode_leaves_views() {
     let default = zilch_core::md_bindings::built_in("default").expect("default");
     let mut h = with("default", default, "one\n");
+    h.keys("?");
+    assert_ne!(h.rows()[0], "one");
+    h.keys("^M");
+    assert_eq!(h.rows()[0], "one", "help closed");
     h.keys("wl");
     assert!(h.screen().contains("test.txt"), "{}", h.screen());
-    assert_ne!(h.rows()[0], "one");
     h.keys("^M");
     assert_eq!(h.rows()[0], "one", "the list closed");
     assert!(!h.screen().contains("Save file"));
@@ -568,7 +571,7 @@ fn xv_views_a_file_in_readonly_mode() {
         let source = zilch_core::md_bindings::built_in(set).expect(set);
         let mut h = with(set, source, "one\n");
         h.keys("`a`xv^M");
-        assert!(h.screen().contains("Save file [y]?"), "{}", h.screen());
+        assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
         let mut h = with(set, source, "one\n");
         // In help it only closes that; in the file it exits.
         h.keys("xv?^M");

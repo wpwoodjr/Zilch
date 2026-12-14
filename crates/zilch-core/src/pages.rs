@@ -74,6 +74,8 @@ impl Editor {
             min_height,
             restore,
             slide: 0,
+            placed: 0,
+            shrunk_from: None,
             selection: None,
         })
     }

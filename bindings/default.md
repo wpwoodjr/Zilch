@@ -66,12 +66,13 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
 | {{delete_white_space ^F}} | |
 | {{enter_overstrike_mode ~}} | |
+| {{exit <Return>}} | |
 | {{enter_readonly_mode xv}} | |
 %mode readonly
 | {{exit_readonly_mode xv}} | |
 | {{close_view q}} | |
+| {{leave_view_or_exit <Return>}} | |
 %mode control readonly
-| {{exit <Return>}} | |
 | {{write_all_modified_files_and_exit ^Q}} | |
 
 ## Editing
@@ -238,6 +239,9 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_word <DoubleClick>}} | |
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
+| {{toggle_fill_window <ModeLineDoubleClick>}} | |
+| {{equalize_windows <ModeLineTripleClick>}} | |
+| {{delete_window_at_pointer <ModeLineMiddleClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
@@ -258,7 +262,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it, and `q` or `Return` leaves them. `xv` puts a file in it, and takes it out again; `Return` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text.
+For looking without changing: help, previews and the buffer list are in it, and `q` or `Return` leaves them, except that in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. `xv` puts a file in it, and takes it out again; `Return` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text.
 
 ## Insert mode
 

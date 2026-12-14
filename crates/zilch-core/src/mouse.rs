@@ -184,9 +184,23 @@ impl Editor {
                 } else {
                     1
                 };
-                let area = self.hit(&mut pointer);
+                // The rest of a run of clicks on a mode line are on it too,
+                // wherever sizing its window moved it.
+                let started = self
+                    .clicked_mode_line
+                    .filter(|_| self.clicks > 1)
+                    .and_then(|w| self.window_order.iter().position(|&x| x == w));
+                let area = if let Some(i) = started {
+                    pointer.mode_line = Some(i);
+                    pointer.window = self.clicked_mode_line;
+                    Area::ModeLine
+                } else {
+                    self.hit(&mut pointer)
+                };
+                self.clicked_mode_line = pointer.window.filter(|_| area == Area::ModeLine);
                 if m.button == Button::Left {
                     self.drag = match (pointer.window, pointer.pos, pointer.mode_line) {
+                        _ if started.is_some() => None,
                         (Some(window), Some(_), _) => Some(Drag::Text { window }),
                         (_, _, Some(i)) if i + 1 < self.window_order.len() => {
                             Some(Drag::ModeLine(i))
@@ -263,7 +277,8 @@ impl Editor {
             self.drag_repeat = None;
         }
         self.check_focus();
-        self.adjust_windows();
+        self.update_shown();
+        self.place_windows();
     }
 
     /// `<Drag>` again, with the pointer where it is, while the button is
@@ -303,6 +318,14 @@ impl Editor {
 
     fn pointer(&self) -> Result<Pointer, CommandError> {
         self.pointer.ok_or_else(CommandError::bell)
+    }
+
+    /// `delete_window_at_pointer`: the window whose mode line (or text) the
+    /// pointer is on; its buffer stays.
+    pub(crate) fn delete_window_at_pointer(&mut self) -> CommandResult {
+        let w = self.pointer()?.window.ok_or_else(CommandError::bell)?;
+        self.seal_groups();
+        self.delete_window(w)
     }
 
     /// `move_to_pointer`: the window clicked in becomes current, with the
@@ -391,7 +414,8 @@ impl Editor {
         Ok(())
     }
 
-    /// `select_word` and `select_line`: the word or line at the pointer.
+    /// `select_word` and `select_line`: the word or line at the pointer. In
+    /// the buffer list, `select_word` opens the buffer there.
     pub(crate) fn select_at_pointer(&mut self, line: bool) -> CommandResult {
         let p = self.pointer()?;
         let (Some(w), Some(pos)) = (p.window, p.pos) else {
@@ -399,6 +423,9 @@ impl Editor {
         };
         self.seal_groups();
         self.current = w;
+        if !line && self.in_buffer_list() {
+            return self.open_listed(pos);
+        }
         let (start, end) = if line {
             let t = self.text();
             (t.bol(pos), (t.eol(pos) + 1).min(t.len()))

@@ -34,6 +34,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "scroll_down_at_pointer",
     "move_mode_line",
     "switch_to_window_at_pointer",
+    "delete_window_at_pointer",
     "write_current_buffer",
     "write_all_modified_files",
     "checkpoint_modified_files",
@@ -46,6 +47,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "exit_readonly_mode",
     "close_view",
     "leave_view",
+    "leave_view_or_exit",
     "say_readonly",
     // It ends it itself, or closes what's shown over it.
     "end_selection_or_close",
@@ -57,6 +59,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "enlarge_window",
     "shrink_window",
     "fill_window",
+    "toggle_fill_window",
     "equalize_windows",
     "set_minimum_pushed_size_of_window",
     "toggle_wrap",

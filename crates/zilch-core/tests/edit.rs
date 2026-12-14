@@ -169,7 +169,7 @@ fn readonly_and_help() {
     }
     // Leaving asks about what isn't saved.
     h.keys("^Q");
-    assert!(h.screen().contains("Save file [y]?"), "{}", h.screen());
+    assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
 }
 
 /// `<A-x>` is either case and `<A-X>` the capital, so a file can have both.
@@ -239,7 +239,7 @@ fn esc_closes_help_lists_and_previews() {
     h.keys("<A-w>lz");
     assert_eq!(
         h.message(),
-        "q, Esc or Return closes the buffer list; ^F searches it."
+        "Return goes to that buffer; q or Esc closes the list; ^F searches it."
     );
     h.keys("<Esc>");
     let rows = h.rows();

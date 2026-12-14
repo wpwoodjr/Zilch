@@ -260,6 +260,7 @@ commands! {
     // New: the mouse's events (mouse.rs).
     "move_to_pointer", Ignore, |e| e.move_to_pointer();
     "move_mode_line", Ignore, |e| e.move_mode_line_to_pointer();
+    "delete_window_at_pointer", Ignore, |e| e.delete_window_at_pointer();
     "switch_to_window_at_pointer", Ignore, |e| e.switch_to_window_at_pointer();
     "scroll_up_at_pointer", Ignore, |e| e.scroll_at_pointer(false);
     "scroll_down_at_pointer", Ignore, |e| e.scroll_at_pointer(true);
@@ -281,6 +282,7 @@ commands! {
     "exit_readonly_mode", Ignore, |e| e.exit_readonly();
     "close_view", Ignore, Editor::close_view;
     "leave_view", Ignore, Editor::leave_view;
+    "leave_view_or_exit", Ignore, Editor::leave_view_or_exit;
     "say_readonly", Ignore, Editor::say_readonly;
 
     // Marks, regions, kill and Save (MARK.RAT, REGION.RAT).
@@ -424,6 +426,7 @@ commands! {
     "enlarge_window", Repeat, windows::enlarge_window;
     "shrink_window", Repeat, windows::shrink_window;
     "fill_window", Ignore, windows::fill_window;
+    "toggle_fill_window", Ignore, windows::toggle_fill_window;
     "equalize_windows", Ignore, windows::equalize_windows;
     "set_minimum_pushed_size_of_window", Ignore, windows::set_minimum_size_of_window;
     "visit_file", Ignore, windows::visit_file;

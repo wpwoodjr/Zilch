@@ -96,8 +96,8 @@ pub(crate) enum Pending {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Then {
     Nothing,
-    /// Carry on exiting: check the other modified files.
-    ExitCheckOthers,
+    /// Carry on exiting, unless something else has been modified.
+    ExitCheckAll,
     /// Write the next modified file, then exit if `exit`.
     WriteAll {
         exit: bool,
@@ -188,11 +188,21 @@ pub struct Editor {
     pub(crate) last_press: Option<(u64, u16, u16)>,
     /// Presses in a row in the same place (a double-click is 2).
     pub(crate) clicks: u8,
+    /// The window whose mode line a run of clicks started on, as it may
+    /// have moved from under the pointer since.
+    pub(crate) clicked_mode_line: Option<WindowId>,
+    /// What `toggle_fill_window` did, to undo it.
+    pub(crate) filled: Option<crate::windows::Filled>,
     /// The cell of the last press or drag, while the button is down.
     pub(crate) drag_cell: Option<(u16, u16)>,
     /// What `Save` holds was a whole line, copied or cut with nothing
     /// selected: `paste_copied` puts it in as a line.
     pub(crate) save_is_line: bool,
+    /// The buffers the buffer list shows, a row each.
+    pub(crate) listed: Vec<BufferId>,
+    /// The buffer being edited, and the one before it: not help or the
+    /// buffer list.
+    pub(crate) recent: (Option<BufferId>, Option<BufferId>),
     /// The lines collected in `Save` by cuts in a row: 0 if the last
     /// command wasn't a cut of lines.
     pub(crate) cut_lines: usize,
@@ -254,6 +264,8 @@ impl Editor {
             min_height: 1,
             restore: None,
             slide: 0,
+            placed: 0,
+            shrunk_from: None,
             selection: None,
         });
         let mut e = Editor {
@@ -295,9 +307,13 @@ impl Editor {
             row_cache: Default::default(),
             last_press: None,
             clicks: 0,
+            clicked_mode_line: None,
+            filled: None,
             drag_cell: None,
             drag_mods: crate::keys::Mods(0),
             save_is_line: false,
+            listed: Vec::new(),
+            recent: (None, None),
             cut_lines: 0,
             clipboard_stale: false,
             drag_repeat: None,
@@ -419,6 +435,9 @@ impl Editor {
             return;
         }
         let now = (self.current, self.windows[self.current].buffer);
+        if self.special.is_none() && self.recent.0 != Some(now.1) {
+            self.recent = (Some(now.1), self.recent.0);
+        }
         let Some((ow, ob)) = self.focus else {
             self.focus = Some(now);
             self.mode = self.buffer_mode(now.1);
@@ -491,14 +510,25 @@ impl Editor {
     }
 
     /// `leave_view`: as `close_view`, but from a preview to the same place
-    /// in its file.
+    /// in its file, and from the buffer list to the buffer on its line.
     pub(crate) fn leave_view(&mut self) -> CommandResult {
-        if self.leave_special() {
+        if self.in_buffer_list() {
+            self.open_listed(self.dot())
+        } else if self.leave_special() {
             Ok(())
         } else if self.in_preview() {
             self.preview_to_source()
         } else {
             Err(self.not_a_view())
+        }
+    }
+
+    /// `leave_view_or_exit`: `leave_view`, or in a file, `exit`.
+    pub(crate) fn leave_view_or_exit(&mut self) -> CommandResult {
+        if self.in_buffer_list() {
+            self.leave_view()
+        } else {
+            self.exit_command()
         }
     }
 
@@ -546,13 +576,17 @@ impl Editor {
         let key = |command| self.key_text(mode, command);
         let buffer = &self.buffers[b];
         let of_buffer = buffer.preview.as_ref()?.source_buffer().is_some();
-        // Return: from a preview to the file, and closing the others. Some
-        // sets have `exit` on it, which does the same in these.
-        let leaves = key("leave_view").or_else(|| key("exit"));
+        let list = buffer.name == crate::windows::BUFFER_LIST;
+        // Return: from a preview to the file, from the buffer list to a
+        // buffer, and closing help. Some sets have `exit` on it, which only
+        // closes the list.
+        let opens = key("leave_view").or_else(|| key("leave_view_or_exit"));
+        let leaves = opens.clone().or_else(|| key("exit"));
+        let opens = opens.filter(|_| list);
         // Each way to close it, by the first key for it.
         let mut ways: Vec<String> = [key("close_view"), key("end_selection_or_close")]
             .into_iter()
-            .chain([leaves.clone().filter(|_| !of_buffer)])
+            .chain([leaves.clone().filter(|_| !of_buffer && opens.is_none())])
             .flatten()
             .collect();
         let closes = ways.pop().map(|last| {
@@ -566,13 +600,12 @@ impl Editor {
             [
                 leaves.map(|k| format!("{k} goes to this place in the file")),
                 closes.map(|k| format!("{k} closes the preview")),
+                None,
             ]
         } else {
-            let what = match buffer.name.as_str() {
-                crate::windows::BUFFER_LIST => "the buffer list",
-                _ => "help",
-            };
+            let what = if list { "the list" } else { "help" };
             [
+                opens.map(|k| format!("{k} goes to that buffer")),
                 closes.map(|k| format!("{k} closes {what}")),
                 key("search_forward").map(|k| format!("{k} searches it")),
             ]
@@ -715,7 +748,7 @@ impl Editor {
         self.width = width;
         self.height = height;
         self.fit_windows();
-        self.adjust_windows();
+        self.update_shown();
     }
 
     pub fn handle_response(&mut self, response: Response) {
@@ -724,12 +757,12 @@ impl Editor {
             Response::FileWritten { id, result } => (id, Outcome::Written(result)),
             Response::CommandOutput { id, text } => {
                 self.command_output(id, &text);
-                self.adjust_windows();
+                self.update_shown();
                 return;
             }
             Response::CommandFinished { id, result } => {
                 self.command_finished(id, result);
-                self.adjust_windows();
+                self.update_shown();
                 return;
             }
         };
@@ -847,7 +880,7 @@ impl Editor {
             }
             self.check_focus();
         }
-        self.adjust_windows();
+        self.update_shown();
         self.arm_checkpoints();
     }
 
@@ -1266,7 +1299,7 @@ impl Editor {
                         self.message = format!("Wrote {path}");
                         let next = match then {
                             Then::Nothing => Ok(()),
-                            Then::ExitCheckOthers => self.exit_check_others(),
+                            Then::ExitCheckAll => self.exit_check_all(),
                             Then::WriteAll { exit } => {
                                 self.written += 1;
                                 self.write_next_modified(exit)
@@ -1351,8 +1384,9 @@ impl Editor {
         match self.buffers[b].path.clone() {
             Some(path) => self.write_buffer_to(b, path, false, then),
             None => {
-                // The original asked for a name (`EDIT.RAT:187-205`).
-                self.ask("Write to file: ", Purpose::WriteAs { buffer: b, then });
+                // As the original (`FILEIO.RAT:107-127`); new: which buffer.
+                let label = format!("Write buffer {} to file: ", self.buffers[b].name);
+                self.ask(&label, Purpose::WriteAs { buffer: b, then });
                 Ok(())
             }
         }
@@ -1430,9 +1464,10 @@ impl Editor {
         }
     }
 
-    /// Exit (`^M`): offers to save the current file, then asks before
-    /// abandoning other modified files (`EDIT.RAT:187-205`). Buffers without
-    /// a file name only count when they're the current one.
+    /// Exit (`^M`): if only the current file is modified, offers to save it;
+    /// if others are, asks whether to save them all (new: `EDIT.RAT:187-205`
+    /// asked about the current one, then whether to abandon the others).
+    /// Buffers without a file name only count when they're the current one.
     pub(crate) fn exit_command(&mut self) -> CommandResult {
         if self.leave_special() {
             return Ok(());
@@ -1441,26 +1476,52 @@ impl Editor {
             return self.preview_to_source();
         }
         let b = self.buffer_id();
-        if self.buffers[b].is_modified() {
-            self.ask("Save file [y]? ", Purpose::ExitSave(b));
+        if self.modified_for_exit() == [b] {
+            self.ask("Save file [Y/n]? ", Purpose::ExitSave(b));
             Ok(())
         } else {
-            self.exit_check_others()
+            self.exit_check_all()
         }
     }
 
-    fn exit_check_others(&mut self) -> CommandResult {
+    /// The modified buffers exiting asks about.
+    fn modified_for_exit(&self) -> Vec<BufferId> {
         let current = self.buffer_id();
-        let others = self
-            .buffers
+        self.buffers
             .iter()
-            .any(|(id, b)| id != current && b.path.is_some() && b.is_modified());
-        if others {
-            self.ask("Modified files exist; exit [n]? ", Purpose::ExitConfirm);
-        } else {
-            self.finish_exit();
-        }
+            .filter(|(id, b)| b.is_modified() && (b.path.is_some() || *id == current))
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// Exits, or asks whether to save what's modified first. There's no
+    /// answer by default, as either could be the wrong one.
+    fn exit_check_all(&mut self) -> CommandResult {
+        let what = match self.modified_for_exit()[..] {
+            [] => {
+                self.finish_exit();
+                return Ok(());
+            }
+            [b] => self.buffers[b].name.clone(),
+            ref all => format!("{} files", all.len()),
+        };
+        self.ask(
+            &format!("Save {what} before exiting [y/n]? "),
+            Purpose::ExitAll,
+        );
         Ok(())
+    }
+
+    /// Writes everything modified, then exits. The current buffer first, as
+    /// it may need a name.
+    fn save_all_and_exit(&mut self) -> CommandResult {
+        self.written = 0;
+        let b = self.buffer_id();
+        if self.buffers[b].is_modified() {
+            self.write_buffer(b, Then::WriteAll { exit: true })
+        } else {
+            self.write_next_modified(true)
+        }
     }
 
     fn finish_exit(&mut self) {
@@ -1534,19 +1595,23 @@ impl Editor {
         match purpose {
             Purpose::ExitSave(b) => {
                 if !is_yes(&answer, true) {
-                    self.exit_check_others()
+                    self.finish_exit();
+                    Ok(())
                 } else if self.buffers.contains_key(b) {
-                    self.write_buffer(b, Then::ExitCheckOthers)
+                    self.write_buffer(b, Then::ExitCheckAll)
                 } else {
                     Err(CommandError::bell())
                 }
             }
-            Purpose::ExitConfirm => {
-                if is_yes(&answer, false) {
+            Purpose::ExitAll => match answer.trim_start().chars().next() {
+                Some('y' | 'Y') => self.save_all_and_exit(),
+                Some('n' | 'N') => {
                     self.finish_exit();
+                    Ok(())
                 }
-                Ok(())
-            }
+                // Asked again, until it's one or the other, or aborted.
+                _ => self.exit_check_all(),
+            },
             Purpose::Search { forward, count } => {
                 self.set_search(&answer)?;
                 self.search_repeatedly(forward, count)?;
@@ -1941,12 +2006,28 @@ impl Editor {
 
     // ---- Layout and drawing ------------------------------------------------
 
-    /// After each event: keep every window's top at a line start, and recentre
-    /// any window whose cursor has left it, placing the cursor line
-    /// `(height-1)/2` rows from the top (`SCREEN.RAT:128-137`).
-    pub(crate) fn adjust_windows(&mut self) {
+    /// After each event: files shown for the first time are read, and
+    /// previews follow their buffers.
+    pub(crate) fn update_shown(&mut self) {
         self.read_shown_files();
         self.update_previews();
+    }
+
+    /// Scrolls the windows to show their cursors: every window's top kept at
+    /// a row's start, and any whose cursor has left it recentred, the cursor
+    /// `(height-1)/2` rows from the top (`SCREEN.RAT:128-137`).
+    ///
+    /// The front end calls this before [`Editor::render`], once everything
+    /// waiting has been handled: as in the original (`sc_update`,
+    /// `UPDATE.RAT:120`), windows don't scroll between keys typed ahead, nor
+    /// (it does nothing then) in the middle of a macro or repeat, so commands
+    /// don't see windows scrolled or not by how fast one types or where a
+    /// macro happens to pause. The mouse is different: it points at what's
+    /// shown, so each of its events does this.
+    pub fn place_windows(&mut self) {
+        if self.next_input_index().is_some() {
+            return;
+        }
         for w in self.window_order.clone() {
             self.place_window(w);
         }

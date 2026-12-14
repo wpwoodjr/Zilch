@@ -160,13 +160,13 @@ fn buffer_list() {
     assert_eq!(bold, "notes");
     assert_eq!(
         h.message(),
-        "q or Return closes the buffer list; / searches it."
+        "Return goes to that buffer; q closes the list; / searches it."
     );
     assert!(h.rows()[10].starts_with("<R> Buffer list"));
     h.keys("wl");
     assert_eq!(h.message(), "Can't enter Buffer list!");
-    // Return goes back to the windows as they were.
-    h.keys("^M");
+    // q goes back to the windows as they were (Return, in the original).
+    h.keys("q");
     assert!(!h.exited);
     assert_eq!(h.rows()[0], "apple");
     assert_eq!(h.text(), "");
@@ -288,7 +288,7 @@ fn files_without_windows_are_read_when_shown() {
         "{:?}",
         h.rows()
     );
-    h.keys("^M+");
+    h.keys("q+");
     assert_eq!(h.text(), "newer\n");
 }
 
@@ -304,7 +304,7 @@ fn a_folder_is_not_a_file() {
     assert_eq!(mode_lines(&h), [(10, "a.txt".into())]);
     h.keys("wl");
     assert!(!h.screen().contains("dir"));
-    h.keys("^Mwrdir^M");
+    h.keys("qwrdir^M");
     assert_eq!(h.message(), "dir is a folder, not a file.");
     h.keys("widir^M");
     assert_eq!(h.message(), "dir is a folder, not a file.");
@@ -347,20 +347,63 @@ fn a_smaller_screen_drops_windows_that_dont_fit() {
     assert_eq!(mode_lines(&h).last().unwrap().0, 10);
 }
 
+/// New: one question for all of them, with no answer by default (the
+/// original asked about the current one, then whether to abandon the rest:
+/// EDIT.RAT:187-217).
 #[test]
-fn exit_asks_about_other_modified_files() {
-    // EDIT.RAT:187-217.
-    let mut h = two_files();
-    h.keys("`x`wvb.txt^M`y`");
+fn exit_asks_about_all_the_modified_files() {
+    let both = || {
+        let mut h = two_files();
+        h.keys("`x`wvb.txt^M`y`^M");
+        assert_eq!(h.rows()[11], "Save 2 files before exiting [y/n]?");
+        h
+    };
+    let mut h = both();
+    // Return, or anything but yes or no, asks again; ^G or Esc stays.
     h.keys("^M");
-    assert_eq!(h.rows()[11], "Save file [y]?");
-    h.keys("^M");
-    assert_eq!(h.files["b.txt"], b"ybanana\nbeta\n");
-    assert_eq!(h.rows()[11], "Modified files exist; exit [n]?");
-    h.keys("^M");
+    assert_eq!(h.rows()[11], "Save 2 files before exiting [y/n]?");
+    h.keys("what^M");
+    assert_eq!(h.rows()[11], "Save 2 files before exiting [y/n]?");
+    h.keys("y^G");
     assert!(!h.exited);
-    h.keys("^Q");
+    assert_eq!(h.files["a.txt"], b"apple\nalpha\n");
+    h.keys("^My^M");
     assert!(h.exited);
+    assert_eq!(h.files["a.txt"], b"xapple\nalpha\n");
+    assert_eq!(h.files["b.txt"], b"ybanana\nbeta\n");
+    let mut h = both();
+    h.keys("No^M");
+    assert!(h.exited);
+    assert_eq!(h.files["a.txt"], b"apple\nalpha\n");
+    assert_eq!(h.files["b.txt"], b"banana\nbeta\n");
+}
+
+/// The current file isn't modified but another is: the same question, by
+/// its name.
+#[test]
+fn exit_asks_about_another_modified_file() {
+    let mut h = two_files();
+    h.keys("`x`wvb.txt^M^M");
+    assert_eq!(h.rows()[11], "Save a.txt before exiting [y/n]?");
+    h.keys("y^M");
+    assert!(h.exited);
+    assert_eq!(h.files["a.txt"], b"xapple\nalpha\n");
+}
+
+/// The current buffer, with no file, is asked its name before the rest are
+/// saved; aborting that stays in Zilch with nothing lost.
+#[test]
+fn exit_saves_a_buffer_with_no_file_too() {
+    let mut h = two_files();
+    h.keys("`x`wbnotes^M`z`^M");
+    assert_eq!(h.rows()[11], "Save 2 files before exiting [y/n]?");
+    h.keys("y^M");
+    assert_eq!(h.rows()[11], "Write buffer notes to file:");
+    h.keys("^G");
+    assert!(!h.exited);
+    h.keys("^My^Mn.txt^M");
+    assert!(h.exited);
+    assert_eq!(h.files["n.txt"], b"z");
     assert_eq!(h.files["a.txt"], b"xapple\nalpha\n");
 }
 
@@ -380,4 +423,87 @@ fn the_buffer_list_shows_every_page() {
         "{rows:?}"
     );
     assert!(rows.join(" ").contains("This is page 2."), "{rows:?}");
+}
+
+/// New: Return in the buffer list goes to the window showing the buffer on
+/// its line, or opens it in a new one below, as `wb` does (the original only
+/// closed the list). The cursor starts on the buffer edited before this one.
+#[test]
+fn return_in_the_buffer_list_opens_a_buffer() {
+    let keys = [
+        ("og-zilch", "wl", "wc", "wo"),
+        ("default", "wl", "wc", "wo"),
+    ];
+    let new = [
+        ("new", "^P", "<A-w>c", "<A-w>o"),
+        ("new", "<A-w>l", "<A-w>c", "<A-w>o"),
+    ];
+    for (set, list, change, only) in keys.into_iter().chain(new) {
+        let mut h = Harness::empty(80, 14);
+        let b = zilch_core::md_bindings::built_in(set).expect(set);
+        h.editor.load_markdown_bindings(set, b);
+        for (name, text) in [("a.txt", "apple\n"), ("b.txt", "banana\n"), ("c.txt", "")] {
+            h.files.insert(name.into(), text.as_bytes().to_vec());
+        }
+        h.open("a.txt");
+        h.keys(&format!("{change}b.txt^M{change}c.txt^M{list}"));
+        assert_eq!(h.cursor().1, 3, "{set}: on b.txt, the one before");
+        h.keys("^M");
+        assert!(!h.exited);
+        let names: Vec<_> = mode_lines(&h).into_iter().map(|m| m.1).collect();
+        assert_eq!(names, ["c.txt", "b.txt"], "{set}: below, and current");
+        assert_eq!(h.text(), "banana\n");
+        // Showing already: to its window, and back, with no new one.
+        for text in ["", "banana\n"] {
+            h.keys(&format!("{list}^M"));
+            assert_eq!(h.text(), text, "{set}");
+            assert_eq!(mode_lines(&h).len(), 2, "{set}");
+        }
+        // Another line: a.txt isn't showing.
+        h.keys(&format!("{list}<Up><Up>^M"));
+        assert_eq!(h.text(), "apple\n", "{set}");
+        assert_eq!(mode_lines(&h).len(), 3, "{set}");
+        // Off the buffers, it says so; q changes nothing.
+        h.keys(&format!("{only}{list}<Up><Up><Up>^M"));
+        assert_eq!(h.message(), "There's no buffer on this line.", "{set}");
+        h.keys("q");
+        assert_eq!(mode_lines(&h).len(), 1);
+    }
+}
+
+/// A buffer showing on another page: Return in the list goes to that page
+/// and its window; on this page as well, to the one here.
+#[test]
+fn the_buffer_list_goes_to_a_buffer_s_page() {
+    let mut h = two_files();
+    h.files.insert("c.txt".into(), b"cherry\n".to_vec());
+    // Page 2 has b.txt and c.txt, c.txt current; page 0 only a.txt.
+    h.keys("#2^Mwcb.txt^Mwvc.txt^M#0^M");
+    assert_eq!(mode_lines(&h).len(), 1);
+    h.keys("wl<Up>^M");
+    assert_eq!(h.message(), "Page 2");
+    assert_eq!(h.text(), "banana\nbeta\n");
+    let names: Vec<_> = mode_lines(&h).into_iter().map(|m| m.1).collect();
+    assert_eq!(names, ["b.txt", "c.txt"], "no new window");
+    // On page 0 too now: the window here, with the page as it was.
+    h.keys("#0^Mwvb.txt^Mwpwl^M");
+    assert_eq!(h.text(), "banana\nbeta\n");
+    h.keys("%");
+    assert!(h.message().ends_with("Page: 0"), "{}", h.message());
+    assert_eq!(mode_lines(&h).len(), 2);
+}
+
+/// A name cut off by the screen's width, or with Markdown's characters in
+/// it, opens the right buffer.
+#[test]
+fn the_buffer_list_opens_odd_names() {
+    let mut h = Harness::empty(24, 14);
+    for name in ["a|b*.txt", "│ - x.txt"] {
+        h.files.insert(name.into(), name.as_bytes().to_vec());
+    }
+    h.open("a|b*.txt");
+    h.keys("wc│ - x.txt^Mwl^M");
+    assert_eq!(h.text(), "a|b*.txt");
+    h.keys("wowl^M");
+    assert_eq!(h.text(), "│ - x.txt");
 }

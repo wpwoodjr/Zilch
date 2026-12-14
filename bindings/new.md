@@ -117,11 +117,11 @@ A buffer holds a file, or other text.
 | {{write_current_buffer ^S}} | |
 | {{write_all_modified_files <A-w>a}} | |
 | {{write_named_file <A-w>w}} | |
-| {{change_file ^O <A-w>c}} | |
-| {{visit_file <A-w>v}} | |
-| {{change_buffer ^P <A-w>x}} | |
+| {{visit_file ^O <A-w>v}} | |
+| {{change_file <A-w>c}} | |
+| {{change_buffer <A-w>x}} | |
 | {{visit_buffer <A-w>b}} | |
-| {{list_buffers <A-w>l}} | |
+| {{list_buffers ^P <A-w>l}} | |
 | {{split_window <A-w>h}} | |
 | {{delete_window <A-w>d}} | |
 | {{delete_other_windows <A-w>o}} | |
@@ -140,7 +140,7 @@ A buffer holds a file, or other text.
 | {{preview <A-x>p}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
 | {{display_window_status <A-%>}} | |
 | {{checkpoint_modified_files <A-!>}} | |
-| {{exit ^Q}} | Exit Zilch, asking about files that haven't been saved. In help, the buffer list or a preview, leave it. |
+| {{exit ^Q}} | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all. In help, the buffer list or a preview, leave it. |
 %mode edit
 | {{read_named_file <A-w>r}} | |
 | {{insert_named_file <A-w>i}} | |
@@ -149,7 +149,7 @@ A buffer holds a file, or other text.
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Return` closes them, except that in a preview `Return` goes to that place in the file. It has the keys above and below that don't change the text.
+For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Return` closes them, except that in a preview `Return` goes to that place in the file, and in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text.
 
 %mode edit
 
@@ -189,6 +189,9 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{select_word <DoubleClick>}} | |
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
+| {{toggle_fill_window <ModeLineDoubleClick>}} | |
+| {{equalize_windows <ModeLineTripleClick>}} | |
+| {{delete_window_at_pointer <ModeLineMiddleClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |

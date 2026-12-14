@@ -28,6 +28,11 @@ pub struct Window {
     /// Columns the cursor's line is slid left, in a buffer that doesn't
     /// wrap. It changes only when the cursor leaves what's shown.
     pub slide: usize,
+    /// Its height when it was last placed (`Editor::place_window`), or 0.
+    pub placed: usize,
+    /// Its top before shrinking made it scroll to keep its cursor in view,
+    /// and its top after, until it's scrolled some other way.
+    pub shrunk_from: Option<(PosId, PosId)>,
     /// The selection's anchor and head (selection.rs).
     pub selection: Option<(PosId, PosId)>,
 }

@@ -143,7 +143,8 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `enter_readonly_mode` | Readonly mode, for looking without changing. |
 | `exit_readonly_mode` | Take a file out of readonly mode, back to the map it was in before, as `default`'s `exit=previous` says. |
 | `close_view` | Close help, the buffer list or a preview. A file stays in readonly mode. |
-| `leave_view` | Close help or the buffer list, or go from a preview to the same place in its file. A file stays in readonly mode. |
+| `leave_view` | Close help, go from a preview to the same place in its file, or from the buffer list to the buffer on its line (in the window showing it, or a new one). A file stays in readonly mode. |
+| `leave_view_or_exit` | Close help, go from a preview to the same place in its file, or from the buffer list to the buffer on its line (in the window showing it, or a new one); in a file, exit Zilch, as `exit` does. |
 | `say_readonly` | Say which key takes the file out of readonly mode; in help, the buffer list or a preview, which keys leave it. |
 | `mode_0` | Key map 0. |
 | `mode_1` | Key map 1, insert mode. |
@@ -176,9 +177,10 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `enlarge_window` | Enlarge the window by one line. |
 | `shrink_window` | Shrink the window by one line. |
 | `fill_window` | Fit the window to the end of the file. |
+| `toggle_fill_window` | Fit the window to the end of the file, or put the sizes back. |
 | `equalize_windows` | Make all windows the same size. |
 | `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
-| `list_buffers` | List the buffers and files. |
+| `list_buffers` | List the buffers and files, to go to one. |
 | `change_mappings` | Change the buffer's language (from its file name or a `#!` first line: Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, or text). |
 | `preview` | Open a preview of a Markdown file below its window and go to it, or close it. In the file, it follows the cursor. |
 | `toggle_wrap` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
@@ -188,7 +190,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `switch_to_page` | Go to a page by number; a new page starts as a copy of this one. |
 | `display_window_status` | Where the cursor is, and the buffer's state. |
 | `checkpoint_modified_files` | Write checkpoints (`.~FILE`) of changed files now; after a number *n*, write them *n* seconds after a change (normally 30). `zilch --recover FILE` reads one. |
-| `exit` | Exit; offers to save the file, and asks before leaving other changed files unsaved. |
+| `exit` | Exit, asking whether to save the file if it's changed; or if others are, whether to save them all. |
 | `write_all_modified_files_and_exit` | Write all changed files and exit. |
 
 ## Keyboard macros
@@ -212,9 +214,10 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 |---|---|
 | `move_to_pointer` | Make the window clicked in current, with the cursor where the pointer is. |
 | `select_to_pointer` | Extend the selection to the pointer, starting one at the cursor if there's none (for `<Drag>` after a click, and `<S-Click>`); beyond the window's top or bottom, scroll it a line at a time. |
-| `select_word` | Select the word at the pointer, as moving by words sees words; or a run of spaces, or one other character. |
+| `select_word` | Select the word at the pointer, as moving by words sees words; or a run of spaces, or one other character. In the buffer list, go to the buffer there (in the window showing it, or a new one). |
 | `select_line` | Select the line at the pointer, with its line break. |
 | `switch_to_window_at_pointer` | Make the window whose mode line was clicked current, leaving its cursor and any selection as they were. |
+| `delete_window_at_pointer` | Close the window whose mode line was clicked. Its buffer stays. |
 | `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. |
 | `scroll_up_at_pointer` | Scroll the window under the pointer back a few lines. |
 | `scroll_down_at_pointer` | Scroll the window under the pointer on a few lines. |

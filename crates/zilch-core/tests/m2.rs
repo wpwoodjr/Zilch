@@ -598,3 +598,80 @@ fn recover_without_a_checkpoint_reads_the_file() {
     h.service();
     assert_eq!(h.text(), "old\n");
 }
+
+/// Windows scroll to their cursors when a macro ends or waits for the user,
+/// not wherever it pauses (after a slice, or for a file). As the original,
+/// which didn't update the screen while input waited (`UPDATE.RAT:120`).
+#[test]
+fn windows_stay_put_until_a_macro_ends() {
+    let text: String = (1..=10_000).map(|i| format!("line {i}\n")).collect();
+    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
+    let with_macro = |keys: &str| {
+        let mut h = ten_rows(&text);
+        let row = format!("| {{{{macro <F8> = {keys}}}}} | Test. |");
+        let file = format!("{og}\n%mode control\n\n{row}\n");
+        h.editor.load_markdown_bindings("test", &file);
+        assert!(h.editor.binding_warnings().is_empty());
+        // The window's bottom row, some way down the file, is marked.
+        h.keys("20j`x`");
+        assert!(h.rows()[7].contains("xline 21"), "{}", h.screen());
+        h
+    };
+    let shows = |h: &Harness, line: &str| h.rows().iter().any(|r| r == line);
+    // Searching, which leaves scrolling to the end of the event: far down
+    // the file, a pause there, and back.
+    for pause in ["", "2500h2500l", "^S"] {
+        let mut h = with_macro(&format!("/9999^M{pause}\\\\xline^M"));
+        let before = h.rows()[..8].to_vec();
+        h.keys("<F8>");
+        assert_eq!(h.message(), "", "both searches found something");
+        let written = h.files["test.txt"].windows(5).any(|w| w == b"xline");
+        assert_eq!(written, pause == "^S");
+        let after = h.rows()[..8].to_vec();
+        assert_eq!(after, before, "{pause}");
+        assert_eq!(h.slices > 0, pause.starts_with('2'));
+    }
+    // Waiting for an answer, it shows where the cursor is.
+    let mut h = with_macro("<C-End>/^@");
+    h.keys("<F8>");
+    assert!(shows(&h, "line 10000"), "{}", h.screen());
+    // And when it's stopped.
+    let mut h = with_macro("<C-End>9000h");
+    h.key_now("<F8>");
+    assert!(h.editor.is_busy());
+    h.key_now("^C");
+    assert_eq!(h.message(), "Interrupted.");
+    assert!(!shows(&h, "xline 21"), "{}", h.screen());
+    assert!(h.cursor().1 > 0);
+}
+
+/// Nor between keys typed ahead: typed before the screen is drawn, they
+/// leave the window where it was, if its cursor ends up in view there. A
+/// file opened on the way is still read before the next key.
+#[test]
+fn windows_stay_put_between_keys_typed_ahead() {
+    let text: String = (1..=200).map(|i| format!("line {i}\n")).collect();
+    let start = || {
+        let mut h = ten_rows(&text);
+        h.keys("20j`x`");
+        assert!(h.rows()[7].contains("xline 21"), "{}", h.screen());
+        h
+    };
+    let keys = "/150^M\\\\xline^M";
+    let mut h = start();
+    let before = h.rows()[..8].to_vec();
+    h.keys_ahead(keys);
+    assert_eq!(h.rows()[..8], before);
+    // Typed slowly, the window went to line 150 and came back.
+    let mut slow = start();
+    slow.keys(keys);
+    assert_ne!(slow.rows()[..8], before);
+    assert_eq!(slow.editor.cursor_position(), h.editor.cursor_position());
+    // It does scroll once the keys stop, if it must.
+    h.keys_ahead("/150^M");
+    assert!(h.rows().iter().any(|r| r == "line 150"), "{}", h.screen());
+
+    h.files.insert("b.txt".into(), b"one\ntwo\n".to_vec());
+    h.keys_ahead("wvb.txt^Mj`x`");
+    assert_eq!(h.text(), "one\nxtwo\n");
+}

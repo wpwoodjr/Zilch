@@ -83,7 +83,7 @@ fn the_buffer_list_returns_to_the_page() {
     let mut h = two_files();
     h.keys("#2^Mwcb.txt^Mwl");
     assert!(h.screen().contains("b.txt"));
-    h.keys("^M");
+    h.keys("q");
     assert_eq!(mode_lines(&h), [(10, "b.txt".into())]);
     h.keys("%");
     assert!(h.message().ends_with("Page: 2"));
@@ -386,7 +386,7 @@ fn a_command_s_output_goes_to_the_session_log() {
     // The log is unmodified, and the window is reused.
     h.keys("wl");
     assert!(h.screen().contains("Session log │"));
-    h.keys("^M");
+    h.keys("q");
     assert_eq!(mode_lines(&h).len(), 2);
 }
 
@@ -470,17 +470,17 @@ fn readonly_files_are_listed_and_restored() {
     assert!(rows.iter().any(|r| r.starts_with("   │ b.txt")), "{rows:?}");
     assert!(h.screen().contains("R: in readonly mode."));
     // M always first and R second: alone, R stays in the second place.
-    h.keys("^Mwpxvwl");
+    h.keys("qwpxvwl");
     let rows = h.rows();
     assert!(rows.iter().any(|r| r.starts_with("M  │ a.txt")), "{rows:?}");
-    h.keys("^Mwnxvwl");
+    h.keys("qwnxvwl");
     let rows = h.rows();
     assert!(
         rows.iter().any(|r| r.starts_with("\u{a0}R │ b.txt")),
         "{rows:?}"
     );
     // a.txt back in readonly mode, b.txt out of it, for the session.
-    h.keys("^Mxvwpxvwn");
+    h.keys("qxvwpxvwn");
     let mut n = round_trip(&h, 40, 12);
     n.keys("wp");
     assert!(

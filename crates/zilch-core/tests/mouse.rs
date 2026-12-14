@@ -155,22 +155,28 @@ fn dragging_a_mode_line_resizes_windows() {
     assert_eq!(modes, [8, 10]);
 }
 
+/// New: a double-click on a buffer in the buffer list opens it, as Return
+/// does.
 #[test]
-fn a_double_click_does_nothing_in_the_buffer_list_for_now() {
+fn a_double_click_opens_a_buffer_from_the_list() {
     let mut h = Harness::empty(80, 12);
     h.files.insert("a.txt".into(), b"apple\n".to_vec());
     h.files.insert("b.txt".into(), b"banana\n".to_vec());
     h.open("a.txt");
-    h.keys("wib.txt^M^Zwvb.txt^Mwo");
+    h.keys("wcb.txt^Mwl");
+    let row = h.rows().iter().position(|r| r.contains("a.txt")).unwrap() as u16;
+    h.click(row, 3);
+    assert!(h.screen().contains("Buffer list"), "a click only moves");
+    h.click(row, 3);
+    assert!(!h.screen().contains("Buffer list"));
+    assert_eq!(h.text(), "apple\n");
+    assert_eq!(h.rows()[0], "banana", "in a new window below");
+    // Not on a buffer: said, and the list stays.
     h.keys("wl");
-    let row = h.rows().iter().position(|r| r.contains("b.txt")).unwrap() as u16;
-    h.click(row, 3);
-    h.click(row, 3);
-    // It was Return there, before the mouse's events were bindings; what
-    // it does in the buffer list is to be decided.
+    h.click(0, 3);
+    h.click(0, 3);
+    assert_eq!(h.message(), "There's no buffer on this line.");
     assert!(h.screen().contains("Buffer list"));
-    h.keys("^M");
-    assert!(h.text().starts_with("banana"), "{}", h.text());
 }
 
 #[test]
@@ -438,4 +444,218 @@ fn clicking_a_mode_line_switches_to_its_window() {
     h.keys("<S-Right>");
     h.keys("s");
     assert_eq!(h.message(), "Saved 3 characters.");
+}
+
+/// New: on a mode line, a double-click fits its window to the file, as `wf`
+/// does, or puts the sizes back, a triple-click makes them all the same size, and the middle button
+/// closes the window. A run of clicks stays with the mode line it started
+/// on, though fitting the window moves it.
+#[test]
+fn clicks_on_the_mode_line_size_windows() {
+    let mode_rows = |h: &Harness| -> Vec<usize> {
+        let rows = h.editor.render().rows;
+        let is_mode = |r: &zilch_core::Row| r.spans.iter().any(|s| s.style == Style::ModeLine);
+        (0..rows.len()).filter(|&i| is_mode(&rows[i])).collect()
+    };
+    for set in ["og-zilch", "default", "new"] {
+        let mut h = Harness::empty(40, 22);
+        let b = zilch_core::md_bindings::built_in(set).expect(set);
+        h.editor.load_markdown_bindings(set, b);
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            h.files.insert(name.into(), b"one\ntwo\n".to_vec());
+        }
+        let group = ["a.txt", "b.txt", "c.txt"].map(String::from).to_vec();
+        h.editor.open_file_groups(&[group], false);
+        h.service();
+        let start = mode_rows(&h);
+        assert_eq!(start, [6, 13, 20], "{set}");
+        // Two lines and the empty last one; the rest to the window below.
+        h.click(6, 5);
+        h.click(6, 5);
+        assert_eq!(mode_rows(&h), [3, 13, 20], "{set}");
+        // A third click, where the mode line was: the same size again, with
+        // nothing selected.
+        h.click(6, 5);
+        assert_eq!(mode_rows(&h), start, "{set}");
+        let selected = |s: &zilch_core::Span| s.style == Style::Selected;
+        let rows = h.editor.render().rows;
+        assert!(!rows.iter().any(|r| r.spans.iter().any(selected)), "{set}");
+        // A window that isn't current.
+        h.tick(1000);
+        h.click(13, 5);
+        h.click(13, 5);
+        assert_eq!(mode_rows(&h), [6, 10, 20], "{set}");
+        // Again: the sizes from before. And again: it fits once more.
+        for (time, row, sizes) in [(2000, 10, [6, 13, 20]), (3000, 13, [6, 10, 20])] {
+            h.tick(time);
+            h.click(row, 5);
+            h.click(row, 5);
+            assert_eq!(mode_rows(&h), sizes, "{set}");
+        }
+        // Sizes changed since (a drag): it fits the window, from those.
+        h.tick(4000);
+        h.mouse(Press, 10, 5);
+        h.mouse(Drag, 15, 5);
+        h.mouse(Release, 15, 5);
+        assert_eq!(mode_rows(&h), [6, 15, 20], "{set}");
+        for (time, row, sizes) in [(5000, 15, [6, 10, 20]), (6000, 10, [6, 15, 20])] {
+            h.tick(time);
+            h.click(row, 5);
+            h.click(row, 5);
+            assert_eq!(mode_rows(&h), sizes, "{set}");
+        }
+        // The middle button closes the window clicked, not the current one.
+        h.tick(7000);
+        h.mouse_event(zilch_core::Mouse {
+            button: zilch_core::Button::Middle,
+            ..zilch_core::Mouse::left(Press, 6, 5)
+        });
+        assert_eq!(mode_rows(&h), [15, 20], "{set}");
+        assert!(h.rows()[15].contains("b.txt"), "{set}");
+    }
+}
+
+/// Two windows of 10 rows, onto a.txt and `second`, which may be a.txt too,
+/// 60 lines each. The top one, current, shows lines 10 to 19, its cursor on
+/// line `cursor`. Its mode line is row 10, the other's row 21.
+fn scrolled(second: &str, cursor: usize) -> Harness {
+    let mut h = Harness::empty(40, 23);
+    for name in ["a.txt", "b.txt"] {
+        h.files.insert(name.into(), numbered_lines(60).into_bytes());
+    }
+    let group = ["a.txt", second].map(String::from).to_vec();
+    h.editor.open_file_groups(&[group], false);
+    h.service();
+    for _ in 0..3 {
+        h.mouse(ScrollDown, 0, 0);
+    }
+    h.keys(&"j".repeat(cursor - 10));
+    assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
+    assert_eq!(h.cursor(), (0, cursor as u16 - 10));
+    h
+}
+
+/// The first row of the screen, and the row of the first mode line.
+fn top_and_bar(h: &Harness) -> (String, usize) {
+    let rows = h.rows();
+    let bar = rows.iter().position(|r| r.contains("UTF-8")).unwrap();
+    (rows[0].clone(), bar)
+}
+
+/// The top window's mode line, dragged from row to row.
+fn drag_bar(h: &mut Harness, from: u16, to: u16) {
+    h.mouse(Press, from, 5);
+    let (mut row, down) = (from, to > from);
+    while row != to {
+        row = if down { row + 1 } else { row - 1 };
+        h.mouse(Drag, row, 5);
+    }
+    h.mouse(Release, to, 5);
+}
+
+/// New: a window that had to scroll because it shrank shows what it did
+/// again as soon as it has grown enough to, however its size changes.
+#[test]
+fn a_window_that_shrank_and_grew_shows_what_it_did() {
+    // Dragged up and down. The cursor's on line 15, the sixth row.
+    let mut h = scrolled("b.txt", 15);
+    drag_bar(&mut h, 10, 6);
+    assert_eq!(top_and_bar(&h).0, "line 10", "still in view");
+    drag_bar(&mut h, 6, 2);
+    assert_eq!(top_and_bar(&h), ("line 15".into(), 2));
+    drag_bar(&mut h, 2, 5);
+    assert_ne!(top_and_bar(&h).0, "line 10", "not big enough yet");
+    drag_bar(&mut h, 5, 6);
+    assert_eq!(top_and_bar(&h), ("line 10".into(), 6));
+    assert_eq!(h.cursor(), (0, 5));
+
+    // A double-click on the other window's, and another.
+    let mut h = scrolled("b.txt", 19);
+    let double = |h: &mut Harness, time| {
+        h.tick(time);
+        h.click(21, 5);
+        h.click(21, 5);
+    };
+    double(&mut h, 1000);
+    assert_eq!(top_and_bar(&h), ("line 19".into(), 1));
+    double(&mut h, 2000);
+    assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
+
+    // A window opened below, and closed.
+    let mut h = scrolled("b.txt", 19);
+    h.keys("wbnotes^M");
+    assert_ne!(top_and_bar(&h).0, "line 10");
+    h.keys("wd");
+    assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
+    assert_eq!(h.cursor(), (0, 9));
+
+    // Split, and the top half closed: the bottom one takes its place.
+    h.keys("whwpwd");
+    assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
+}
+
+/// It stays where it is if it has been scrolled since, or the cursor has
+/// gone from what it showed; editing above it isn't scrolling.
+#[test]
+fn a_window_scrolled_since_it_shrank_stays_there() {
+    // Scrolled with the wheel, the cursor still in the old view.
+    let mut h = scrolled("b.txt", 19);
+    drag_bar(&mut h, 10, 4);
+    let (top, _) = top_and_bar(&h);
+    h.mouse(ScrollUp, 0, 0);
+    let (now, _) = top_and_bar(&h);
+    assert!(now != top && now != "line 10", "{now}");
+    drag_bar(&mut h, 4, 10);
+    assert_eq!(top_and_bar(&h), (now, 10));
+
+    // The cursor moved, but nothing scrolled: the old view.
+    let mut h = scrolled("b.txt", 19);
+    drag_bar(&mut h, 10, 4);
+    h.keys("k");
+    drag_bar(&mut h, 4, 10);
+    assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
+    assert_eq!(h.cursor(), (0, 8));
+
+    // A cursor that went out of view by itself leaves nothing to go back
+    // to: growing the window shows more below.
+    let mut h = scrolled("b.txt", 19);
+    h.keys("9j");
+    let (top, _) = top_and_bar(&h);
+    assert_ne!(top, "line 10");
+    drag_bar(&mut h, 10, 12);
+    assert_eq!(top_and_bar(&h), (top, 12));
+
+    // Two lines put in above, from the other window, onto the same file.
+    let mut h = scrolled("a.txt", 19);
+    drag_bar(&mut h, 10, 4);
+    h.keys("wn`new^Mnew^M`");
+    drag_bar(&mut h, 4, 10);
+    assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
+}
+
+/// On a key, the command that fits a window only sees to sizes, so it works
+/// in a macro, where windows scroll once at the end.
+#[test]
+fn fitting_a_window_works_in_a_macro() {
+    let file = zilch_core::md_bindings::built_in("og-zilch").unwrap();
+    // The keys typed, then run as a macro: the windows end up the same.
+    for (keys, back) in [
+        ("wn<F7>wp", false),
+        ("wn<F7><F7>wp", true),
+        ("wn<F7>wpwnwpwn<F7>wp", true),
+    ] {
+        let file = format!(
+            "{file}\n%mode control\n\n| {{{{toggle_fill_window <F7>}}}} | |\n\
+             | {{{{macro <F8> = {keys}}}}} | Test. |\n"
+        );
+        let run = |keys: &str| {
+            let mut h = scrolled("b.txt", 19);
+            h.editor.load_markdown_bindings("test", &file);
+            h.keys(keys);
+            (h.rows()[..22].to_vec(), h.cursor())
+        };
+        let typed = run(keys);
+        assert_eq!(typed == run("wnwp"), back, "{keys}");
+        assert_eq!(run("<F8>"), typed, "{keys}");
+    }
 }

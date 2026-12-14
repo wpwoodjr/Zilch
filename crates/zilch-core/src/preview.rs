@@ -74,6 +74,34 @@ impl Editor {
         self.new_preview(name, Source::Buffer(source))
     }
 
+    /// The line of the text a preview of text was made from, from 0, that
+    /// the line at `pos` came from: by its first character that isn't a
+    /// table's spacing or rules, which come from nowhere in particular.
+    pub(crate) fn preview_source_line(&self, pos: usize) -> Option<usize> {
+        let buffer = self.current_buffer_ref();
+        let p = buffer.preview.as_ref()?;
+        let Source::Text(source) = &p.source else {
+            return None;
+        };
+        let t = &buffer.text;
+        let first = (t.bol(pos)..t.eol(pos)).find(|&i| {
+            t.char_at(i)
+                .is_some_and(|c| !c.is_whitespace() && !"│─┼".contains(c))
+        })?;
+        let before = source.chars().take(p.source_pos(first));
+        Some(before.filter(|&c| c == '\n').count())
+    }
+
+    /// The start of the first line that came from line `line` of the text a
+    /// preview of text was made from, or the top.
+    pub(crate) fn preview_line_pos(&self, line: usize) -> usize {
+        let t = self.text();
+        (0..t.line_count())
+            .map(|l| t.line_start(l))
+            .find(|&start| self.preview_source_line(start) == Some(line))
+            .unwrap_or(0)
+    }
+
     /// A new preview buffer named `name` (the name isn't checked).
     pub(crate) fn new_preview(&mut self, name: String, source: Source) -> BufferId {
         let mut buffer = Buffer::new(name, None);

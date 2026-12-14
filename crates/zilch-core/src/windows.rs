@@ -34,6 +34,14 @@ pub struct Special {
     current: WindowId,
 }
 
+/// What `toggle_fill_window` did: each window's height before and after.
+#[derive(Debug)]
+pub struct Filled {
+    window: WindowId,
+    before: Vec<(WindowId, usize)>,
+    after: Vec<(WindowId, usize)>,
+}
+
 /// The buffer name for a file: the last part of its path.
 pub fn name_for_path(path: &str) -> &str {
     path.rsplit(['/', '\\'])
@@ -232,6 +240,8 @@ impl Editor {
             min_height: 1,
             restore: None,
             slide: 0,
+            placed: 0,
+            shrunk_from: None,
             selection: None,
         })
     }
@@ -240,6 +250,7 @@ impl Editor {
     /// screen shows it, the buffer remembers the window's cursor and top.
     fn detach(&mut self, w: WindowId) {
         self.end_selection(w);
+        self.set_shrunk_from(w, None);
         let win = &self.windows[w];
         let b = win.buffer;
         let shown_elsewhere = self
@@ -270,6 +281,7 @@ impl Editor {
         let (dot, top) = (buffer.new_position(dot), buffer.new_position(top));
         let win = &mut self.windows[w];
         (win.buffer, win.dot, win.top) = (b, dot, top);
+        win.placed = 0;
     }
 
     pub(crate) fn remove_window(&mut self, w: WindowId) {
@@ -289,6 +301,8 @@ impl Editor {
         self.windows[cur].height = s / 2;
         let b = self.windows[cur].buffer;
         let w = self.new_window(b, (s - 1) / 2);
+        // What it shows is what a window this high did.
+        self.windows[w].placed = s;
         let i = self.index_of(cur);
         self.window_order.insert(i + 1, w);
         self.current = w;
@@ -467,8 +481,8 @@ impl Editor {
     /// every page showing it. As in the original, `M` marks a changed buffer
     /// (new: `R` one in readonly mode), and `*`
     /// after this page's number the current window's buffer, whose name is
-    /// also in bold.
-    fn buffer_list_markdown(&self) -> String {
+    /// also in bold. And the buffers, in the order of its rows.
+    fn buffer_list_markdown(&self) -> (String, Vec<BufferId>) {
         let mut ids: Vec<_> = self
             .buffers
             .iter()
@@ -483,7 +497,7 @@ impl Editor {
         let mut s = String::from(
             "| MR | Name | Language | Size | Pages | File |\n|---|---|---|--:|---|---|\n",
         );
-        for (_, _, id) in ids {
+        for &(_, _, id) in &ids {
             let b = &self.buffers[id];
             // M first and R second, always: a lone R after a no-break
             // space, which the table doesn't trim.
@@ -525,7 +539,51 @@ impl Editor {
             "\nM: changed since it was read or written. R: in readonly mode. \\* after a page, and in bold: the buffer in the current window. This is page {}.\n",
             self.page
         ));
-        s
+        (s, ids.into_iter().map(|(_, _, id)| id).collect())
+    }
+
+    /// Whether the buffer list is showing.
+    pub(crate) fn in_buffer_list(&self) -> bool {
+        self.special.is_some() && self.current_buffer_ref().name == BUFFER_LIST
+    }
+
+    /// Goes to the buffer on the buffer list's line at `pos`: to a window
+    /// showing it, on this page if one is, else on another; or in a new
+    /// window below the current one, as `visit_buffer` does.
+    pub(crate) fn open_listed(&mut self, pos: usize) -> CommandResult {
+        // After the table's header and the line under it.
+        let row = self
+            .preview_source_line(pos)
+            .and_then(|line| line.checked_sub(2));
+        let b = row
+            .and_then(|r| self.listed.get(r).copied())
+            .filter(|&b| self.buffers.contains_key(b))
+            .ok_or_else(|| CommandError::msg("There's no buffer on this line."))?;
+        self.leave_special();
+        if self.buffers[b].name == HELP_NAME {
+            return help(self);
+        }
+        // The current window if it shows it, then the top one that does.
+        let showing = |e: &Editor| {
+            let order = e.window_order.iter().copied();
+            std::iter::once(e.current)
+                .chain(order)
+                .find(|&w| e.windows[w].buffer == b)
+        };
+        let pages = self.pages_showing(b).into_iter();
+        let here = self.page;
+        if let Some(page) = pages.min_by_key(|&n| (n != here, n < 0, n)) {
+            if page != here {
+                self.switch_to_page(page);
+            }
+            if let Some(w) = showing(self) {
+                self.current = w;
+                return Ok(());
+            }
+        }
+        let w = self.pop_up_window()?;
+        self.show_buffer(w, b);
+        Ok(())
     }
 
     // ---- Start-up --------------------------------------------------------------
@@ -682,6 +740,34 @@ pub fn fill_window(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
+/// New: `fill_window`, or if the last one was for this window and the sizes
+/// haven't changed since, the sizes from before it. (`place_window` sees to
+/// where the windows are scrolled to.)
+pub fn toggle_fill_window(e: &mut Editor) -> CommandResult {
+    let heights = |e: &Editor| -> Vec<(WindowId, usize)> {
+        let order = e.window_order.iter();
+        order.map(|&w| (w, e.windows[w].height)).collect()
+    };
+    let before = heights(e);
+    let undo = |f: &mut Filled| f.window == e.current && f.after == before;
+    if let Some(f) = e.filled.take_if(undo) {
+        for (w, height) in f.before {
+            e.windows[w].height = height;
+        }
+        return Ok(());
+    }
+    fill_window(e)?;
+    let after = heights(e);
+    if after != before {
+        e.filled = Some(Filled {
+            window: e.current,
+            before,
+            after,
+        });
+    }
+    Ok(())
+}
+
 /// `wq`
 pub fn equalize_windows(e: &mut Editor) -> CommandResult {
     e.equalize_windows();
@@ -762,12 +848,14 @@ impl Editor {
     }
 }
 
-/// `wl`: the buffer list, alone on the screen until Return.
+/// `wl`: the buffer list, alone on the screen until it's left. The cursor
+/// starts on the buffer edited before this one, if there is one.
 pub fn list_buffers(e: &mut Editor) -> CommandResult {
     if e.special.is_some() {
         return Err(CommandError::msg("Can't enter Buffer list!"));
     }
-    let text = e.buffer_list_markdown();
+    let (text, listed) = e.buffer_list_markdown();
+    e.listed = listed;
     let b = match e.buffer_named(BUFFER_LIST) {
         Some(b) => {
             e.set_preview_text(b, &text);
@@ -778,11 +866,17 @@ pub fn list_buffers(e: &mut Editor) -> CommandResult {
             crate::preview::Source::Text(text.as_str().into()),
         ),
     };
-    let r = e.enter_special(b, BUFFER_LIST);
-    // The list starts at the top each time.
+    e.enter_special(b, BUFFER_LIST)?;
     e.set_dot(0);
     e.set_top(0);
-    r
+    e.update_previews();
+    // The one before may be gone: Zilch's first, once a file is opened.
+    let row_of = |b: Option<BufferId>| e.listed.iter().position(|&l| Some(l) == b);
+    if let Some(row) = row_of(e.recent.1).or_else(|| row_of(e.recent.0)) {
+        let pos = e.preview_line_pos(row + 2);
+        e.set_dot(pos);
+    }
+    Ok(())
 }
 
 /// `?`: the help text, alone on the screen until Return.

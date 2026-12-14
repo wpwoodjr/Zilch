@@ -397,8 +397,8 @@ fn exit_asks_to_save_the_current_file() {
     let mut h = ten_rows("abc\n");
     h.keys("`x`^M");
     assert!(!h.exited);
-    assert_eq!(bottom(&h), "Save file [y]?");
-    assert_eq!(h.cursor(), (15, 9));
+    assert_eq!(bottom(&h), "Save file [Y/n]?");
+    assert_eq!(h.cursor(), (17, 9));
     h.keys("^M");
     assert_eq!(h.files["test.txt"], b"xabc\n");
     assert!(h.exited);
@@ -437,13 +437,13 @@ fn prompt_line_editing() {
     // PROMPT.BND: ^D ^F back and forward, ^H start, ^E end, Rubout, ^U.
     let mut h = ten_rows("abc\n");
     h.keys("`x`^Mabc^D\\177");
-    assert_eq!(bottom(&h), "Save file [y]? ac");
-    assert_eq!(h.cursor(), (16, 9));
+    assert_eq!(bottom(&h), "Save file [Y/n]? ac");
+    assert_eq!(h.cursor(), (18, 9));
     h.keys("^Hn^Ez^D^D^F^U");
-    assert_eq!(bottom(&h), "Save file [y]? z");
+    assert_eq!(bottom(&h), "Save file [Y/n]? z");
     h.keys("^Hn<End>q<Home>");
-    assert_eq!(bottom(&h), "Save file [y]? nzq");
-    assert_eq!(h.cursor(), (15, 9));
+    assert_eq!(bottom(&h), "Save file [Y/n]? nzq");
+    assert_eq!(h.cursor(), (17, 9));
     h.keys("^M");
     assert!(h.exited);
     assert_eq!(h.files["test.txt"], b"abc\n");
@@ -454,7 +454,7 @@ fn prompt_quoting() {
     // PROMPT.BND pr_special_character: \c literally, \@ for NUL, \ooo octal.
     let mut h = ten_rows("abc\n");
     h.keys("`x`^M\\\\101\\\\^Gb");
-    assert_eq!(bottom(&h), "Save file [y]? A?b");
+    assert_eq!(bottom(&h), "Save file [Y/n]? A?b");
 }
 
 #[test]
@@ -462,13 +462,13 @@ fn prompt_recall() {
     // PROMPT.BND pr_previous_line (^B); recall starts with the file names.
     let mut h = ten_rows("abc\n");
     h.keys("`x`^M^B");
-    assert_eq!(bottom(&h), "Save file [y]? test.txt");
+    assert_eq!(bottom(&h), "Save file [Y/n]? test.txt");
     h.keys("^B");
-    assert_eq!(bottom(&h), "Save file [y]?");
+    assert_eq!(bottom(&h), "Save file [Y/n]?");
     h.keys("<Down>^Unope^G");
     h.keys("^M^B");
     // An aborted answer isn't remembered.
-    assert_eq!(bottom(&h), "Save file [y]? test.txt");
+    assert_eq!(bottom(&h), "Save file [Y/n]? test.txt");
 }
 
 #[test]
@@ -497,7 +497,7 @@ fn a_scratch_buffer_is_offered_for_saving_when_current() {
     let mut h = Harness::empty(40, 10);
     h.keys("`x`^M^M");
     assert!(!h.exited);
-    assert_eq!(h.rows()[9], "Write to file:");
+    assert_eq!(h.rows()[9], "Write buffer main to file:");
     h.keys("new.txt^M");
     assert!(h.exited);
     assert_eq!(h.files["new.txt"], b"x");

@@ -375,9 +375,24 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
         for r in shell::poll() {
             editor.handle_response(r);
         }
-        if !service(editor, &mut screen, &mut out)? {
-            return Ok(());
+        // Long repeats and macros run in slices; between them, keys are
+        // read so the interrupt key (^C) can stop them. Nothing is drawn
+        // until they're done, whatever started them: an event, or a file
+        // they waited for.
+        loop {
+            if !service(editor, &mut screen, &mut out)? {
+                return Ok(());
+            }
+            if !editor.is_busy() {
+                break;
+            }
+            while event::poll(Duration::ZERO)? {
+                let e = event::read()?;
+                handle_event(editor, &mut screen, e);
+            }
+            editor.resume();
         }
+        editor.place_windows();
         screen.draw(&mut out, &editor.render())?;
         let mut timeout = editor
             .next_wakeup()
@@ -418,18 +433,6 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
             let e = event::read()?;
             editor.handle_tick(now());
             handle_event(editor, &mut screen, e);
-        }
-        // Long repeats and macros run in slices; between them, keys are
-        // read so the interrupt key (^C) can stop them.
-        while editor.is_busy() {
-            if !service(editor, &mut screen, &mut out)? {
-                return Ok(());
-            }
-            while event::poll(Duration::ZERO)? {
-                let e = event::read()?;
-                handle_event(editor, &mut screen, e);
-            }
-            editor.resume();
         }
     }
 }

@@ -90,6 +90,20 @@ impl Harness {
         }
     }
 
+    /// Types keys faster than the screen is drawn, as in [`Self::keys`] but
+    /// with the windows scrolled only after the last.
+    pub fn keys_ahead(&mut self, notation: &str) {
+        for key in parse(notation) {
+            self.editor.handle_key(key);
+            self.carry_out();
+            while self.editor.is_busy() {
+                self.editor.resume();
+                self.carry_out();
+            }
+        }
+        self.service();
+    }
+
     /// Types one key without running the work it leaves waiting, as when a
     /// key arrives in the middle of a long repeat.
     pub fn key_now(&mut self, notation: &str) {
@@ -140,8 +154,13 @@ impl Harness {
     }
 
     /// Carries out the editor's requests, answering file requests now or
-    /// later.
+    /// later, and scrolls the windows, as a front end does before drawing.
     pub fn service(&mut self) {
+        self.carry_out();
+        self.editor.place_windows();
+    }
+
+    fn carry_out(&mut self) {
         loop {
             let requests = self.editor.take_requests();
             if requests.is_empty() {

@@ -357,15 +357,36 @@ impl Editor {
 
     /// The window's top moved to the start of its row, and the window
     /// recentred on its cursor if it doesn't show it, the cursor's row
-    /// `(height-1)/2` rows from the top (`SCREEN.RAT:128-137`).
+    /// `(height-1)/2` rows from the top (`SCREEN.RAT:128-137`). New: if
+    /// that was only because the window shrank, its old top comes back as
+    /// soon as it has grown enough to show the cursor from there, unless
+    /// it's been scrolled since. Every change of size comes through here
+    /// once the commands waiting have run, so none of them sees to it.
     pub(crate) fn place_window(&mut self, w: WindowId) {
         let win = &self.windows[w];
-        let (b, height) = (win.buffer, win.height);
+        let (b, height, placed) = (win.buffer, win.height, win.placed);
         let buffer = &self.buffers[b];
-        let (top, dot) = (buffer.pos(win.top), buffer.pos(win.dot));
-        let mut top = self.row_at(b, top).start;
-        if self.rows_down(b, top, dot, height).is_none() {
-            top = self.row_at(b, dot).start;
+        let (old, dot) = (buffer.pos(win.top), buffer.pos(win.dot));
+        let start = |pos| self.row_at(b, pos).start;
+        let shows = |top, height| self.rows_down(b, top, dot, height).is_some();
+        let mut top = start(old);
+        // The top before it shrank, while it's where shrinking put it.
+        let mut before = win
+            .shrunk_from
+            .map(|(before, after)| (start(buffer.pos(before)), start(buffer.pos(after))))
+            .filter(|&(_, after)| after == top)
+            .map(|(before, _)| before);
+        if height > placed
+            && let Some(back) = before
+            && shows(back, height)
+        {
+            top = back;
+            before = None;
+        }
+        if !shows(top, height) {
+            let shrank = height < placed && shows(top, placed);
+            before = shrank.then(|| before.unwrap_or(top));
+            top = start(dot);
             for _ in 0..height.saturating_sub(1) / 2 {
                 match self.previous_row(b, top) {
                     Some(p) => top = p,
@@ -373,9 +394,10 @@ impl Editor {
                 }
             }
         }
-        let win = &self.windows[w];
-        let t = win.top;
+        let t = self.windows[w].top;
         self.buffers[b].set_pos(t, top);
+        self.set_shrunk_from(w, before.map(|before| (before, top)));
+        self.windows[w].placed = height;
         // The cursor's line slides as little as it can (only the current
         // window's does).
         let buffer = &self.buffers[b];
@@ -386,5 +408,27 @@ impl Editor {
             crate::editor::slide(self.windows[w].slide, col, self.text_width(b))
         };
         self.windows[w].slide = slide;
+    }
+
+    /// Sets or clears a window's tops before and after it shrank, kept in
+    /// its buffer so that they move with edits.
+    pub(crate) fn set_shrunk_from(&mut self, w: WindowId, tops: Option<(usize, usize)>) {
+        let win = &mut self.windows[w];
+        let buffer = &mut self.buffers[win.buffer];
+        match (win.shrunk_from, tops) {
+            (Some((before, after)), Some(tops)) => {
+                buffer.set_pos(before, tops.0);
+                buffer.set_pos(after, tops.1);
+            }
+            (Some((before, after)), None) => {
+                buffer.remove_position(before);
+                buffer.remove_position(after);
+                win.shrunk_from = None;
+            }
+            (None, Some(tops)) => {
+                win.shrunk_from = Some((buffer.new_position(tops.0), buffer.new_position(tops.1)));
+            }
+            (None, None) => {}
+        }
     }
 }
