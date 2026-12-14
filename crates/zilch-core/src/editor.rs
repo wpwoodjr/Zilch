@@ -1455,6 +1455,7 @@ impl Editor {
                 self.switch_to_page(crate::pages::page_number(&answer));
                 Ok(())
             }
+            Purpose::Line => crate::lines::goto_line_answer(self, &answer),
             Purpose::VisitFile { new_window } => self.visit_file_answer(&answer, new_window),
             Purpose::VisitBuffer { new_window } => self.visit_buffer_answer(&answer, new_window),
             Purpose::ReadFile(b) | Purpose::InsertFile(b) => {
@@ -1553,23 +1554,34 @@ impl Editor {
         self.window_shows_pos(self.current, self.dot())
     }
 
-    /// Makes a change to the current buffer, unless it can't be changed:
-    /// whether it did.
-    fn apply(&mut self, change: Change) -> bool {
-        let b = self.buffer_id();
-        if self.buffers[b].read_only {
-            let name = self.buffers[b].name.clone();
-            self.fail(CommandError::msg(format!("{name} can't be changed.")));
-            return false;
+    /// An error if the current buffer's text can't be changed, or can't in
+    /// the mode it's in.
+    pub(crate) fn check_changeable(&self) -> CommandResult {
+        let buffer = self.current_buffer_ref();
+        if buffer.read_only {
+            return Err(CommandError::msg(format!(
+                "{} can't be changed.",
+                buffer.name
+            )));
         }
         let map = self.bindings.settings(self.text_mode());
         if map.nowrite {
-            self.fail(CommandError::msg(format!(
+            return Err(CommandError::msg(format!(
                 "The text can't be changed in {} mode.",
                 map.name
             )));
+        }
+        Ok(())
+    }
+
+    /// Makes a change to the current buffer, unless it can't be changed:
+    /// whether it did.
+    fn apply(&mut self, change: Change) -> bool {
+        if let Err(e) = self.check_changeable() {
+            self.fail(e);
             return false;
         }
+        let b = self.buffer_id();
         let cursor = match self.group_start {
             Some((gb, c)) if gb == b => c,
             _ => self.dot(),

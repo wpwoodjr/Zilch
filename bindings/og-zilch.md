@@ -41,8 +41,9 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{page_down <PageDown>}} | |
 | {{previous_half_screen g}} | |
 | {{next_half_screen b}} | |
-| {{scroll_one_line_down ^K}} | |
-| {{scroll_one_line_up ^J}} | |
+| {{scroll_one_line_down ^K <C-Up>}} | |
+| {{scroll_one_line_up ^J <C-Down>}} | |
+| {{goto_line <A-g>}} | |
 | {{beginning_of_window wt}} | |
 | {{search_forward /}} | |
 | {{search_reverse \\}} | |
@@ -75,6 +76,7 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | | |
 |---|---|
 %mode control
+| {{paste <Paste>}} | |
 | {{undo ^Z}} | |
 | {{redo ^Y <C-S-z>}} | |
 | {{query_replace_string c}} | |
@@ -101,6 +103,9 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 %mode control
 | {{indent_line ^B}} | |
 | {{exdent_line ^V <BackTab>}} | |
+| {{toggle_comment <A-/> <C-/> ^_}} | |
+| {{move_lines_up <A-Up>}} | |
+| {{move_lines_down <A-Down>}} | |
 | {{get_current_indent <Tab>}} | Take the line's indentation as the indent for insert-mode `Tab`. |
 
 ## Files, windows and buffers
@@ -206,6 +211,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 | {{select_page_down <S-PageDown>}} | |
 | {{select_goto_beginning_of_file <C-S-Home>}} | |
 | {{select_goto_end_of_file <C-S-End>}} | |
+| {{select_all <A-a>}} | |
 | {{copy ^C}} | |
 %mode control insert overstrike
 | {{cut ^X}} | |
@@ -280,12 +286,18 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{goto_end_of_file <C-End>}} | |
 | {{page_up <PageUp>}} | |
 | {{page_down <PageDown>}} | |
+| {{scroll_one_line_down <C-Up>}} | |
+| {{scroll_one_line_up <C-Down>}} | |
+| {{goto_line <A-g>}} | |
 | {{macro <F1> = ^Q\\<Return>}} | Leave insert mode and search backward again. |
 | {{macro <F2> = ^Q/<Return>}} | Leave insert mode and search forward again. |
 | {{in_delete_white_space ^F}} | |
 | {{tab_to_indent <Tab>}} | |
 | {{in_decrease_indent ^W}} | |
 | {{exdent_line_in_place <BackTab>}} | |
+| {{toggle_comment <A-/> <C-/> ^_}} | |
+| {{move_lines_up <A-Up>}} | |
+| {{move_lines_down <A-Down>}} | |
 | {{in_increase_indent ^E}} | |
 | {{set_indent_at_current_column ^D}} | |
 | {{get_mapping \\}} | Then a key: the language's template for that key: type the first part, then `Esc` for each next part. With no template, the key as it is (`` \` `` types a backtick). `\[` is a block; `\{` a comment; `\` and `Backspace` takes out the template just inserted. |
@@ -308,6 +320,9 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{newline <Return> <S-Return>}} | |
 | {{overstrike_tab <Tab>}} | |
 | {{exdent_line_in_place <BackTab>}} | |
+| {{toggle_comment <A-/> <C-/> ^_}} | |
+| {{move_lines_up <A-Up>}} | |
+| {{move_lines_down <A-Down>}} | |
 | {{delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{delete_next_character <Delete>}} | |
 | {{delete_previous_word <F3> <A-Backspace> <C-Backspace>}} | |
@@ -324,6 +339,9 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{goto_end_of_file <C-End>}} | |
 | {{page_up <PageUp>}} | |
 | {{page_down <PageDown>}} | |
+| {{scroll_one_line_down <C-Up>}} | |
+| {{scroll_one_line_up <C-Down>}} | |
+| {{goto_line <A-g>}} | |
 | {{macro <F1> = ^Q\\<Return>}} | Leave overstrike mode and search backward again. |
 | {{macro <F2> = ^Q/<Return>}} | Leave overstrike mode and search forward again. |
 | {{stop_remembering ^]}} | |
@@ -339,7 +357,7 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{pr_self_insert \1-\177 <NonASCII>\|Any character}} | |
 | {{pr_paste <Paste>}} | |
 | {{exit_prompt_mode <Return> <S-Return>}} | |
-| {{pr_abort ^G}} | |
+| {{pr_abort ^G <Esc>}} | |
 | {{pr_previous_character ^D <Left>}} | |
 | {{pr_next_character ^F <Right>}} | |
 | {{pr_previous_word <C-Left>}} | |
@@ -367,6 +385,6 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{sr_replace_all !}} | |
 | {{sr_replace_and_stop .}} | |
 | {{sr_return_here =}} | |
-| {{sr_scroll_one_line_down ^K}} | |
-| {{sr_scroll_one_line_up ^J}} | |
+| {{sr_scroll_one_line_down ^K <C-Up>}} | |
+| {{sr_scroll_one_line_up ^J <C-Down>}} | |
 | Anything else | Stop. |

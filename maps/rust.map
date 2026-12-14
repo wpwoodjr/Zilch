@@ -5,6 +5,7 @@
 %indent_with    spaces
 %comment_column 41
 %comment        //|/\*|\*/|\*([ \t]|$)
+%comment_with   //
 %attached       #!?\[
 %definition     ^[ \t]*(pub(\([^)\n]*\))?[ \t]+)?((default|async|const|unsafe|extern([ \t]+"[^"\n]*")?)[ \t]+)*(fn|struct|enum|union|trait|impl|mod)\b
 %definition     ^[ \t]*macro_rules!

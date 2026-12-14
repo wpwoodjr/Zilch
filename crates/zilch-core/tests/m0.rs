@@ -476,14 +476,22 @@ fn an_unbound_key_says_so() {
 }
 
 /// New: a paste is the `<Paste>` key, so the bindings decide what it does.
-/// og-zilch inserts it in insert mode, types it over the text in overstrike
-/// mode and into the answer at a prompt, and doesn't bind it in control mode.
+/// og-zilch inserts it in insert and control modes, types it over the text in
+/// overstrike mode and into the answer at a prompt, and doesn't bind it in
+/// readonly mode.
 #[test]
 fn a_paste_does_what_its_mode_binds() {
     let mut h = ten_rows("abcdef\nxyz\n");
+    h.keys("xv");
     h.paste("12");
     assert_eq!((h.text().as_str(), h.bells), ("abcdef\nxyz\n", 1));
     assert_eq!(h.message(), "Paste isn't bound to anything.");
+    // Control mode: put in, not run as commands, as one undo step.
+    h.keys("xv");
+    h.paste("wd\nq");
+    assert_eq!(h.text(), "wd\nqabcdef\nxyz\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "abcdef\nxyz\n");
     // Insert mode: one undo step.
     h.keys("`q");
     h.paste("12\n3");

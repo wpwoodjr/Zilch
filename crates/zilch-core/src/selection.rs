@@ -64,6 +64,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "select_to_pointer",
     "select_word",
     "select_line",
+    "select_all",
     "copy",
     "clipboard_may_be_stale",
     // They end it themselves; undo may select again what it brings back.
@@ -80,6 +81,9 @@ const KEEPS_SELECTION: &[&str] = &[
     "in_increase_indent",
     "in_decrease_indent",
     "exdent_line_in_place",
+    "toggle_comment",
+    "move_lines_up",
+    "move_lines_down",
 ];
 
 /// The word at `pos` for a double-click, as word movement defines words
@@ -289,6 +293,16 @@ impl Editor {
         self.mark_selection();
     }
 
+    /// `select_all`: the whole text. The cursor stays where it is, so the
+    /// window does too.
+    pub(crate) fn select_all(&mut self) -> CommandResult {
+        let dot = self.dot();
+        let end = self.text().len();
+        self.select_ends(0, end);
+        self.set_dot(dot);
+        Ok(())
+    }
+
     /// A search's match, selected so typing replaces it and Shift extends
     /// it, but without moving the marks: `og-zilch`'s `,`, a search, then
     /// `.` still marks from where the search began.
@@ -367,12 +381,7 @@ impl Editor {
 
     /// `cut`: as `copy`, then deleted, in one undo step.
     pub(crate) fn cut_command(&mut self) -> CommandResult {
-        if self.current_buffer_ref().read_only {
-            return Err(CommandError::msg(format!(
-                "{} can't be changed.",
-                self.current_buffer_ref().name
-            )));
-        }
+        self.check_changeable()?;
         let (start, end, line) = self.copy_range();
         let text = self.text().slice_string(start..end);
         self.save_copy(text, line);

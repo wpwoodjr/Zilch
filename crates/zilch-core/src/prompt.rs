@@ -44,6 +44,8 @@ pub enum Purpose {
     InsertFile(BufferId),
     /// `#`: the page to go to.
     Page,
+    /// `goto_line`: the line to go to.
+    Line,
     /// `wm`: the buffer's language.
     Language,
     /// `xdcl`: a shell command.

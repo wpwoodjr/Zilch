@@ -5,6 +5,7 @@
 %indent_with    spaces
 %comment_column 41
 %comment        #
+%comment_with   #
 %attached       @
 %definition     ^[ \t]*(async[ \t]+)?(def|class)\b
 %first_line     ^#!.*\bpython

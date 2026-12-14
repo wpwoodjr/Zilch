@@ -15,6 +15,7 @@ pub mod files;
 pub mod help;
 pub mod highlight;
 pub mod keys;
+pub mod lines;
 pub mod macros;
 pub mod mappings;
 pub mod markdown;

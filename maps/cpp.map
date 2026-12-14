@@ -5,6 +5,7 @@
 %indent_with    spaces
 %comment_column 41
 %comment        //|/\*|\*/|\*([ \t]|$)
+%comment_with   //
 %attached       template[ \t]*<|\[\[|[A-Za-z_][\w \t*&:<>,]*$
 # Functions at the left margin (also Class::name), and inline methods.
 %definition     ^([A-Za-z_][\w \t*&:<>,]*[ \t*&:])?~?[A-Za-z_]\w*[ \t]*\([^;\n]*$

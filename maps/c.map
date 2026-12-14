@@ -5,6 +5,7 @@
 %indent_with    spaces
 %comment_column 41
 %comment        //|/\*|\*/|\*([ \t]|$)
+%comment_with   //
 # The return type alone on the line above a function goes with it.
 %attached       [A-Za-z_][\w \t*]*$
 # A function: a line at the left margin with a name and (, and no ;.

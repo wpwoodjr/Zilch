@@ -149,6 +149,11 @@ commands! {
     // The original's ^Z, now ^Q (architecture-plan.md section 8).
     "write_all_modified_files_and_exit", Ignore, |e| e.write_all_modified(true);
     // New.
+    "goto_line", Ignore, crate::lines::goto_line;
+    "move_lines_up", Repeat, |e| crate::lines::move_lines(e, false);
+    "move_lines_down", Repeat, |e| crate::lines::move_lines(e, true);
+    "toggle_comment", Ignore, crate::lines::toggle_comment;
+    "select_all", Ignore, Editor::select_all;
     "undo", Repeat, Editor::undo;
     "redo", Repeat, Editor::redo;
     // The VT keyboard's Prev Screen and Next Screen (WOOD/VT.BND: WTY, WTN),
@@ -589,18 +594,28 @@ fn line_to_top_of_window(e: &mut Editor) {
 
 fn scroll_next_line(e: &mut Editor) -> CommandResult {
     next_line(e);
-    if !e.dot_is_visible() {
-        scroll_one_line_up(e);
-    }
+    e.scroll_to_dot(true);
     Ok(())
 }
 
 fn scroll_previous_line(e: &mut Editor) -> CommandResult {
     previous_line(e);
-    if !e.dot_is_visible() {
-        scroll_one_line_down(e);
-    }
+    e.scroll_to_dot(false);
     Ok(())
+}
+
+impl Editor {
+    /// After the cursor moves a line down or up: if that took it out of the
+    /// window, scrolls by a line to follow it.
+    pub(crate) fn scroll_to_dot(&mut self, down: bool) {
+        if !self.dot_is_visible() {
+            if down {
+                scroll_one_line_up(self);
+            } else {
+                scroll_one_line_down(self);
+            }
+        }
+    }
 }
 
 /// Moves the text up one row in the window (the top row scrolls off).
@@ -1022,20 +1037,8 @@ fn indent_selection(e: &mut Editor, more: bool) -> Result<bool, CommandError> {
     let Some((start, end)) = e.selection(e.current).filter(|(a, b)| a < b) else {
         return Ok(false);
     };
-    if e.current_buffer_ref().read_only {
-        let name = e.current_buffer_ref().name.clone();
-        return Err(CommandError::msg(format!("{name} can't be changed.")));
-    }
-    let t = e.text();
-    let last = if t.bol(end) == end { end - 1 } else { end };
-    let mut starts = vec![t.bol(start)];
-    while let Some(&p) = starts.last() {
-        let next = t.eol(p) + 1;
-        if next > last || next >= t.len() {
-            break;
-        }
-        starts.push(next);
-    }
+    e.check_changeable()?;
+    let starts = crate::lines::line_starts(e, start, end);
     let step = e.indent_step();
     let ends = e.selection_ends();
     e.seal_groups();

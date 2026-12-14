@@ -27,6 +27,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `goto_beginning_of_file` | Top of the file. |
 | `goto_last_lines_of_file` | The last screenful of the file, the cursor on its top line. |
 | `goto_end_of_file` | The very end of the file. |
+| `goto_line` | Go to a line by its number. |
 | `previous_screen` | Up a window's height, less one line. |
 | `next_screen` | The cursor's line to the top of the window; at the top, the bottom line to the top. |
 | `page_up` | Up a window's height. |
@@ -75,6 +76,9 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `kill_to_end_of_line` | Delete to the end of the line, leaving the line break. |
 | `add_kill_after_cursor` | Put back what was deleted to a line's end, after the cursor. |
 | `add_kill_before_cursor` | Put back what was deleted to a line's end, before the cursor. |
+| `move_lines_up` | Move the line, or the selection's lines, above the line before. |
+| `move_lines_down` | Move the line, or the selection's lines, below the line after. |
+| `toggle_comment` | Make the line, or the selection's lines, comments; or if they all are, take that away. |
 | `undo` | Undo. |
 | `redo` | Redo. |
 
@@ -85,6 +89,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 | Command | Description |
 |---|---|
 | `select_` | Before a command that moves the cursor (one under *Moving the cursor*: `select_next_line`, `select_next_word`), extend the selection as it moves, starting one at the cursor if there's none. |
+| `select_all` | Select the whole file, the cursor staying where it is. |
 | `end_selection` | End the selection, leaving the cursor where it is. |
 | `copy` | Copy the selection, or with nothing selected the cursor's line, to `Save` and the system clipboard. |
 | `cut` | Copy the selection, or the line, then delete it. |

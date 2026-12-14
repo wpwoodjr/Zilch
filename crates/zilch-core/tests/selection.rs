@@ -183,6 +183,18 @@ fn prompts_abort_with_esc_and_paste() {
     assert_eq!(h.cursor(), (7, 1));
 }
 
+/// Esc aborts `og-zilch`'s prompts too (the original typed it); `\` before
+/// it types one.
+#[test]
+fn esc_aborts_og_zilch_prompts() {
+    let mut h = Harness::new(40, 10, "one\ntwo\x1b\n");
+    h.keys("/one^[");
+    assert_eq!(h.message(), "Aborted.");
+    assert_eq!(selected(&h), "");
+    h.keys("/\\\\^[^M");
+    assert_eq!(h.cursor().1, 1, "{}", h.message());
+}
+
 /// In `default`, dragging selects; the selection stays when the button is
 /// let go, and Shift with a movement key extends it.
 #[test]

@@ -18,6 +18,7 @@ with the same `%language` replaces one, and others add languages.
 | `%tab_stop N` | The first tab stop, a column counting from 1 |
 | `%comment_column N` | Where `\{` goes, counting from 1 (else 41) |
 | `%comment REGEX` | A comment line starts with this, after its indentation |
+| `%comment_with OPEN [CLOSE]` | What `toggle_comment` puts before a line, and after it (`//`, `<!-- -->`) |
 | `%attached REGEX` | So does a line that goes with the definition below it (attributes, decorators) |
 | `%definition REGEX` | A definition: the line where a match ends. Several are allowed. `^` matches at the start of any line |
 | `%not_definition REGEX` | Lines that aren't definitions after all |

@@ -5,6 +5,7 @@
 %indent_with    spaces
 %comment_column 41
 %comment        //|/\*|\*/|\*([ \t]|$)
+%comment_with   //
 %attached       @
 %definition     ^[ \t]*(export[ \t]+)?(default[ \t]+)?(async[ \t]+)?function\b
 %definition     ^[ \t]*(export[ \t]+)?(default[ \t]+)?class\b

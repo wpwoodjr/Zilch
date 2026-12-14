@@ -6,6 +6,7 @@
 %wrap           on
 %wrap_indent    ([-*+]|[0-9]+[.)])[ \t]+(\[[ xX]\][ \t]+)?|(>[ \t]?)+
 %comment        <!--
+%comment_with   <!-- -->
 %definition     ^#{1,6}([ \t]|$)
 %preview        markdown
 %highlighter    markdown

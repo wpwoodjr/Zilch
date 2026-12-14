@@ -6,6 +6,7 @@
 %indent_with    spaces
 %comment_column 41
 %comment        #
+%comment_with   #
 %definition     ^[ \t]*(function[ \t]+[\w.:-]+|[\w.:-]+[ \t]*\(\))
 
 %highlighter    rules

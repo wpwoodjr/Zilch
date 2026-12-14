@@ -5,6 +5,7 @@
 %indent_with    spaces
 %comment_column 41
 %comment        //|/\*|\*/|\*([ \t]|$)
+%comment_with   //
 %attached       @
 %definition     ^[ \t]*((public|private|fileprivate|internal|open|package|static|class|final|override|mutating|nonmutating|convenience|required|async|indirect|@\w+(\([^)\n]*\))?)[ \t]+)*(func|init|deinit|subscript|class|struct|enum|protocol|extension|actor)\b
 %not_definition ^[ \t]*(class|static)[ \t]+(var|let)\b

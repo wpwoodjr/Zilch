@@ -5,6 +5,7 @@
 %indent_with    tabs
 %comment_column 41
 %comment        //|/\*|\*/|\*([ \t]|$)
+%comment_with   //
 %definition     ^(func|type)\b
 
 %highlighter    rules

@@ -75,6 +75,8 @@ pub struct Language {
     pub comment_column: usize,
     /// Matched at a line's first non-blank character.
     pub comment: Option<Regex>,
+    /// What `toggle_comment` puts before a line, and after it (or "").
+    pub comment_with: Option<(String, String)>,
     pub attached: Option<Regex>,
     /// Matched across the text: the line where a match ends is a
     /// definition line, unless `not_definition` matches it.
@@ -106,6 +108,7 @@ impl Language {
             tab_stop: 0,
             comment_column: 40,
             comment: None,
+            comment_with: None,
             attached: None,
             definition: None,
             not_definition: None,
@@ -194,6 +197,14 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                 "comment_column" => {
                     if let Some(n) = number(&mut warn) {
                         lang.comment_column = n - 1;
+                    }
+                }
+                "comment_with" => {
+                    let words: Vec<&str> = value.split_whitespace().collect();
+                    match words[..] {
+                        [open] => lang.comment_with = Some((open.into(), String::new())),
+                        [open, close] => lang.comment_with = Some((open.into(), close.into())),
+                        _ => warn("%comment_with needs an opening, and a closing if any".into()),
                     }
                 }
                 "wrap" => match value {
@@ -716,7 +727,8 @@ mod tests {
             "t.map",
             "# A test\n%language Test\n%extensions .tst T2\n%indent_step 4\n%indent_with spaces\n\
              %tab_stop 9\n%comment //\n%definition ^fn\\b\n%definition ^struct\\b\n\
-             i ^Iif ^[00\n\\# #include\n\\40 \\040=\\040\n%bogus\n%indent_step x\nxy z\n",
+             i ^Iif ^[00\n\\# #include\n\\40 \\040=\\040\n%bogus\n%indent_step x\nxy z\n\
+             %comment_with\n",
         );
         assert_eq!(lang.name, "Test");
         assert_eq!(lang.extensions, ["tst", "t2"]);
@@ -735,6 +747,7 @@ mod tests {
                 "t.map:13: unknown setting %bogus",
                 "t.map:14: %indent_step needs a number, not \"x\"",
                 "t.map:15: a template's key is one character, not \"xy\"",
+                "t.map:16: %comment_with needs an opening, and a closing if any",
             ]
         );
     }
