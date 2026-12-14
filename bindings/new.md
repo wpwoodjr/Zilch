@@ -190,7 +190,6 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{toggle_fill_window <ModeLineDoubleClick>}} | |
-| {{equalize_windows <ModeLineTripleClick>}} | |
 | {{delete_window_at_pointer <ModeLineMiddleClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |

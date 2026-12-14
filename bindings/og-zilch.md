@@ -231,7 +231,6 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{toggle_fill_window <ModeLineDoubleClick>}} | |
-| {{equalize_windows <ModeLineTripleClick>}} | |
 | {{delete_window_at_pointer <ModeLineMiddleClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |

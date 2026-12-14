@@ -447,9 +447,9 @@ fn clicking_a_mode_line_switches_to_its_window() {
 }
 
 /// New: on a mode line, a double-click fits its window to the file, as `wf`
-/// does, or puts the sizes back, a triple-click makes them all the same size, and the middle button
-/// closes the window. A run of clicks stays with the mode line it started
-/// on, though fitting the window moves it.
+/// does, or puts the sizes back, and the middle button closes the window. A
+/// run of clicks stays with the mode line it started on, though fitting the
+/// window moves it.
 #[test]
 fn clicks_on_the_mode_line_size_windows() {
     let mode_rows = |h: &Harness| -> Vec<usize> {
@@ -473,39 +473,43 @@ fn clicks_on_the_mode_line_size_windows() {
         h.click(6, 5);
         h.click(6, 5);
         assert_eq!(mode_rows(&h), [3, 13, 20], "{set}");
-        // A third click, where the mode line was: the same size again, with
-        // nothing selected.
+        // A third click, where the mode line was, isn't on the text there
+        // now: nothing moves and nothing's selected.
         h.click(6, 5);
-        assert_eq!(mode_rows(&h), start, "{set}");
+        assert_eq!(mode_rows(&h), [3, 13, 20], "{set}");
         let selected = |s: &zilch_core::Span| s.style == Style::Selected;
         let rows = h.editor.render().rows;
         assert!(!rows.iter().any(|r| r.spans.iter().any(selected)), "{set}");
+        h.tick(1500);
+        h.click(3, 5);
+        h.click(3, 5);
+        assert_eq!(mode_rows(&h), start, "{set}");
         // A window that isn't current.
-        h.tick(1000);
+        h.tick(2500);
         h.click(13, 5);
         h.click(13, 5);
         assert_eq!(mode_rows(&h), [6, 10, 20], "{set}");
         // Again: the sizes from before. And again: it fits once more.
-        for (time, row, sizes) in [(2000, 10, [6, 13, 20]), (3000, 13, [6, 10, 20])] {
+        for (time, row, sizes) in [(3500, 10, [6, 13, 20]), (4500, 13, [6, 10, 20])] {
             h.tick(time);
             h.click(row, 5);
             h.click(row, 5);
             assert_eq!(mode_rows(&h), sizes, "{set}");
         }
         // Sizes changed since (a drag): it fits the window, from those.
-        h.tick(4000);
+        h.tick(5500);
         h.mouse(Press, 10, 5);
         h.mouse(Drag, 15, 5);
         h.mouse(Release, 15, 5);
         assert_eq!(mode_rows(&h), [6, 15, 20], "{set}");
-        for (time, row, sizes) in [(5000, 15, [6, 10, 20]), (6000, 10, [6, 15, 20])] {
+        for (time, row, sizes) in [(6500, 15, [6, 10, 20]), (7500, 10, [6, 15, 20])] {
             h.tick(time);
             h.click(row, 5);
             h.click(row, 5);
             assert_eq!(mode_rows(&h), sizes, "{set}");
         }
         // The middle button closes the window clicked, not the current one.
-        h.tick(7000);
+        h.tick(8500);
         h.mouse_event(zilch_core::Mouse {
             button: zilch_core::Button::Middle,
             ..zilch_core::Mouse::left(Press, 6, 5)
@@ -658,4 +662,69 @@ fn fitting_a_window_works_in_a_macro() {
         assert_eq!(typed == run("wnwp"), back, "{keys}");
         assert_eq!(run("<F8>"), typed, "{keys}");
     }
+}
+
+/// Scrolling the window after fitting it and double-clicking again fits it
+/// to what it shows now; the next double-click puts back the sizes from
+/// before the first, or does at once if scrolling made no difference.
+#[test]
+fn a_double_click_after_scrolling_fits_the_window_again() {
+    let start = |lines: usize| {
+        let mut h = Harness::empty(40, 23);
+        for (name, n) in [("a.txt", lines), ("b.txt", 60)] {
+            h.files.insert(name.into(), numbered_lines(n).into_bytes());
+        }
+        let group = ["a.txt", "b.txt"].map(String::from).to_vec();
+        h.editor.open_file_groups(&[group], false);
+        h.service();
+        h
+    };
+    let double = |h: &mut Harness, time: u64| {
+        h.tick(time);
+        let row = top_and_bar(h).1 as u16;
+        h.click(row, 5);
+        h.click(row, 5);
+    };
+    let mut h = start(15);
+    double(&mut h, 1000);
+    assert_eq!(top_and_bar(&h), ("line 1".into(), 16));
+    h.mouse(ScrollDown, 0, 0);
+    h.mouse(ScrollDown, 0, 0);
+    double(&mut h, 2000);
+    assert_eq!(top_and_bar(&h), ("line 7".into(), 10), "less of it");
+    h.mouse(ScrollUp, 0, 0);
+    double(&mut h, 3000);
+    assert_eq!(top_and_bar(&h), ("line 4".into(), 13), "more of it");
+    double(&mut h, 4000);
+    assert_eq!(top_and_bar(&h), ("line 4".into(), 10), "as it was");
+
+    // Too long to fit, wherever it's scrolled to.
+    let mut h = start(60);
+    double(&mut h, 1000);
+    assert_eq!(top_and_bar(&h), ("line 1".into(), 19));
+    h.mouse(ScrollDown, 0, 0);
+    double(&mut h, 2000);
+    assert_eq!(top_and_bar(&h), ("line 4".into(), 10));
+
+    // Moving the cursor without scrolling isn't scrolling.
+    let mut h = start(15);
+    double(&mut h, 1000);
+    h.keys("jjj");
+    double(&mut h, 2000);
+    assert_eq!(top_and_bar(&h).1, 10);
+
+    // The other window fitted, so this one scrolled; then this one: what it
+    // shows, to the end, not from where it was before.
+    let mut h = start(30);
+    for _ in 0..3 {
+        h.mouse(ScrollDown, 0, 0);
+    }
+    h.keys(&"j".repeat(9));
+    h.tick(1000);
+    h.click(21, 5);
+    h.click(21, 5);
+    assert_eq!(top_and_bar(&h), ("line 19".into(), 1));
+    double(&mut h, 2000);
+    assert_eq!(top_and_bar(&h), ("line 19".into(), 13));
+    assert_eq!(h.rows()[11], "line 30");
 }

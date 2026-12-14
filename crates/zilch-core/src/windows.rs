@@ -4,7 +4,7 @@
 //! bottom; each has its text rows and a mode line. Buffers live until Zilch
 //! exits, whether or not a window shows them.
 
-use crate::buffer::{Buffer, BufferId, LoadState};
+use crate::buffer::{Buffer, BufferId, LoadState, PosId};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Pending};
 use crate::prompt::Purpose;
@@ -34,10 +34,12 @@ pub struct Special {
     current: WindowId,
 }
 
-/// What `toggle_fill_window` did: each window's height before and after.
+/// What `toggle_fill_window` did: each window's height before and after, and
+/// the top of the window it fitted, kept in its buffer.
 #[derive(Debug)]
 pub struct Filled {
     window: WindowId,
+    top: (BufferId, PosId),
     before: Vec<(WindowId, usize)>,
     after: Vec<(WindowId, usize)>,
 }
@@ -723,6 +725,7 @@ pub fn shrink_window(e: &mut Editor) -> CommandResult {
 /// and still the cursor (`WINDOW.RAT:250-266`).
 pub fn fill_window(e: &mut Editor) -> CommandResult {
     let w = e.current;
+    let height = e.windows[w].height;
     let end = e.text().len();
     while e.window_shows_pos(w, end) && e.windows[w].height > 1 {
         if !e.shrink_window(w) {
@@ -737,34 +740,53 @@ pub fn fill_window(e: &mut Editor) -> CommandResult {
     if !e.window_shows_pos(w, e.dot()) {
         e.enlarge_window(w);
     }
+    // The size is for this top, so growing doesn't bring back an older one.
+    if e.windows[w].height > height {
+        e.set_shrunk_from(w, None);
+    }
     Ok(())
 }
 
-/// New: `fill_window`, or if the last one was for this window and the sizes
-/// haven't changed since, the sizes from before it. (`place_window` sees to
-/// where the windows are scrolled to.)
+/// New: `fill_window`, then the sizes from before it, if they haven't
+/// changed since. If the window has been scrolled since, it's fitted again
+/// from there first, and the sizes go back the next time (or now, if it
+/// fitted already).
 pub fn toggle_fill_window(e: &mut Editor) -> CommandResult {
     let heights = |e: &Editor| -> Vec<(WindowId, usize)> {
         let order = e.window_order.iter();
         order.map(|&w| (w, e.windows[w].height)).collect()
     };
-    let before = heights(e);
-    let undo = |f: &mut Filled| f.window == e.current && f.after == before;
-    if let Some(f) = e.filled.take_if(undo) {
-        for (w, height) in f.before {
+    let now = heights(e);
+    let here = (e.buffer_id(), e.top());
+    let mut before = None;
+    let mut scrolled = true;
+    if let Some(f) = e.filled.take() {
+        let (b, id) = f.top;
+        if let Some(buffer) = e.buffers.get_mut(b) {
+            scrolled = (b, buffer.pos(id)) != here;
+            buffer.remove_position(id);
+        }
+        if f.window == e.current && f.after == now {
+            before = Some(f.before);
+        }
+    }
+    if before.is_none() || scrolled {
+        fill_window(e)?;
+    }
+    let after = heights(e);
+    if after == now {
+        for (w, height) in before.unwrap_or_default() {
             e.windows[w].height = height;
         }
         return Ok(());
     }
-    fill_window(e)?;
-    let after = heights(e);
-    if after != before {
-        e.filled = Some(Filled {
-            window: e.current,
-            before,
-            after,
-        });
-    }
+    let (b, top) = here;
+    e.filled = Some(Filled {
+        window: e.current,
+        top: (b, e.buffers[b].new_position(top)),
+        before: before.unwrap_or(now),
+        after,
+    });
     Ok(())
 }
 
