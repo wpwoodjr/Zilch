@@ -44,6 +44,20 @@ pub(crate) struct Menu {
     /// pointer drifting.
     hovered: Option<(usize, usize)>,
     place: Place,
+    /// For a menu of the answers to a question.
+    choices: Option<Choices>,
+}
+
+/// A menu of the answers to the question at the prompt, which stays there:
+/// what's typed goes in it, and selects the first answer it begins.
+#[derive(Debug)]
+struct Choices {
+    /// What was typed when the selection last followed it.
+    typed: String,
+    /// It begins none of them, so none is selected.
+    no_match: bool,
+    /// In a macro being remembered, where the keys that asked start and end.
+    asked: (usize, usize),
 }
 
 /// Where the menu is, inside its border: the entries go down the first
@@ -92,7 +106,12 @@ impl Editor {
     /// `alt=` or `ctrl=` key alone is asking for its menu, so that opens at
     /// once.
     pub(crate) fn prefix_changed(&mut self, typed: bool) {
+        // A menu of answers is the prompt's, and goes with it.
+        if self.menu.as_ref().is_some_and(|m| m.choices.is_some()) {
+            return;
+        }
         let up = self.menu.take();
+        self.menu_clicked = up.as_ref().and_then(|m| m.clicked);
         self.menu_due = None;
         if typed
             && !self.prefix.is_empty()
@@ -185,8 +204,130 @@ impl Editor {
             clicked,
             hovered: None,
             place: Place::default(),
+            choices: None,
         });
         self.place_menu();
+    }
+
+    /// Once there's no more input: the menu of answers, if the question at
+    /// the prompt has them, its selection following what's typed. So a macro
+    /// that gives the answer itself shows none.
+    pub(crate) fn offer_choices(&mut self) {
+        let up = self.menu.as_ref().is_some_and(|m| m.choices.is_some());
+        let Some(p) = self.prompt.as_ref().filter(|p| !p.choices.is_empty()) else {
+            if up {
+                self.menu = None;
+            }
+            return;
+        };
+        if !self.input.is_empty() {
+            return;
+        }
+        let (typed, current) = (p.answer(), p.current);
+        if !up {
+            let entry = |text: &String| Entry {
+                keys: Vec::new(),
+                label: String::new(),
+                text: text.clone(),
+            };
+            let end = self.recording.as_ref().map_or(0, |r| r.len());
+            // A click isn't in the macro.
+            let start = match self.clicked {
+                Some(_) => end,
+                None => self.recorded_before.min(end),
+            };
+            self.menu = Some(Menu {
+                title: p.label.split(" [").next().unwrap_or_default().to_string(),
+                entries: p.choices.iter().map(entry).collect(),
+                selected: p.current,
+                clicked: self.clicked.or(self.menu_clicked),
+                hovered: None,
+                place: Place::default(),
+                choices: Some(Choices {
+                    typed: String::new(),
+                    no_match: false,
+                    asked: (start, end),
+                }),
+            });
+            self.place_menu();
+        }
+        let Some(menu) = &mut self.menu else {
+            return;
+        };
+        let Some(choices) = &mut menu.choices else {
+            return;
+        };
+        if choices.typed == typed {
+            return;
+        }
+        let wanted = typed.trim().to_lowercase();
+        let begins = |e: &Entry| e.text.to_lowercase().starts_with(&wanted);
+        let found = match wanted.is_empty() {
+            true => Some(current),
+            false => menu.entries.iter().position(begins),
+        };
+        choices.typed = typed;
+        choices.no_match = found.is_none();
+        menu.selected = found.unwrap_or(menu.selected);
+    }
+
+    /// Closes the menu of answers, and the question with it, quietly; a
+    /// macro being remembered forgets it was asked.
+    fn cancel_choices(&mut self) {
+        let asked = self.menu.take().and_then(|m| m.choices).map(|c| c.asked);
+        if let (Some(rec), Some((start, _))) = (&mut self.recording, asked) {
+            rec.truncate(start);
+        }
+        if let Some(p) = self.prompt.take() {
+            self.mode = p.return_mode;
+        }
+    }
+
+    /// A key typed while a menu of answers is up, if it's the menu's.
+    fn choice_key(&mut self, key: Key) -> bool {
+        let Some(menu) = &mut self.menu else {
+            return false;
+        };
+        let Some(choices) = &mut menu.choices else {
+            return false;
+        };
+        match key {
+            Key::Char('\x1b') => self.cancel_choices(),
+            // An answer that isn't one of them is the prompt's to refuse.
+            Key::Char('\r') if choices.no_match => return false,
+            Key::Char('\r') => {
+                let at = menu.selected;
+                self.pick(at);
+            }
+            // Left out of the first column closes it, but not while there's
+            // an answer to move back in.
+            Key::Named(Named::Left) if menu.selected < menu.place.rows => {
+                if !choices.typed.is_empty() {
+                    return false;
+                }
+                self.cancel_choices();
+            }
+            _ => {
+                let Some(to) = menu.moved(key) else {
+                    return false;
+                };
+                menu.selected = to;
+                self.forget_typed();
+            }
+        }
+        true
+    }
+
+    /// The selection has been moved, so it's no longer what was typed.
+    fn forget_typed(&mut self) {
+        if let Some(choices) = self.menu.as_mut().and_then(|m| m.choices.as_mut()) {
+            choices.typed.clear();
+            choices.no_match = false;
+            if let Some(p) = &mut self.prompt {
+                p.end();
+                p.kill_to_beginning();
+            }
+        }
     }
 
     /// What can follow, in the bindings file's order.
@@ -309,17 +450,17 @@ impl Editor {
     /// A key typed while the menu is up, if it's one for moving in it,
     /// picking or closing it.
     pub(crate) fn menu_key(&mut self, key: Key) -> bool {
+        if self.menu.as_ref().is_some_and(|m| m.choices.is_some()) {
+            return self.choice_key(key);
+        }
         if self.switch_menu(key) {
             return true;
         }
         let Some(menu) = &mut self.menu else {
             return false;
         };
-        let (n, at, rows) = (menu.entries.len(), menu.selected, menu.place.rows);
-        menu.selected = match key {
-            Key::Named(Named::Down) => (at + 1) % n,
-            Key::Named(Named::Up) => (at + n - 1) % n,
-            Key::Named(Named::Right) => (at + rows).min(n - 1),
+        let (at, rows) = (menu.selected, menu.place.rows);
+        match key {
             // From the first column, back to the menu this one came from,
             // or from the first menu, out, as Esc.
             Key::Named(Named::Left) if at < rows => {
@@ -328,21 +469,14 @@ impl Editor {
                 } else {
                     self.cancel_prefix();
                 }
-                return true;
             }
-            Key::Named(Named::Left) => at - rows,
-            Key::Named(Named::Home) => 0,
-            Key::Named(Named::End) => n - 1,
-            Key::Char('\r') => {
-                self.pick(at);
-                return true;
-            }
-            Key::Char('\x1b') => {
-                self.cancel_prefix();
-                return true;
-            }
-            _ => return false,
-        };
+            Key::Char('\r') => self.pick(at),
+            Key::Char('\x1b') => self.cancel_prefix(),
+            _ => match menu.moved(key) {
+                Some(to) => menu.selected = to,
+                None => return false,
+            },
+        }
         true
     }
 
@@ -397,6 +531,24 @@ impl Editor {
 
     /// Goes on as if the entry's key had been typed.
     fn pick(&mut self, entry: usize) {
+        // An answer goes in the prompt, and in a macro being remembered, in
+        // full, and then Return.
+        if let Some(menu) = self.menu.take_if(|m| m.choices.is_some()) {
+            let asked = menu.choices.map(|c| c.asked);
+            if let (Some(e), Some(p)) = (menu.entries.get(entry), &mut self.prompt) {
+                p.text = e.text.chars().collect();
+                p.end();
+                if let (Some(rec), Some((_, end))) = (&mut self.recording, asked) {
+                    rec.truncate(end);
+                    let keys = e.text.chars().map(Key::Char);
+                    rec.extend(keys.map(|k| Input::Key(k, Origin::Typed)));
+                }
+                self.input
+                    .push_back(Input::Key(Key::Char('\r'), Origin::Typed));
+                self.process_input();
+            }
+            return;
+        }
         if let Some(e) = self.menu.as_ref().and_then(|m| m.entries.get(entry)) {
             self.input.push_back(Input::Key(e.keys[0], Origin::Typed));
             self.process_input();
@@ -417,6 +569,7 @@ impl Editor {
                 self.drag = None;
                 match entry {
                     Some(i) if m.button == Button::Left => self.pick(i),
+                    _ if menu.choices.is_some() => self.cancel_choices(),
                     _ => self.cancel_prefix(),
                 }
             }
@@ -426,8 +579,11 @@ impl Editor {
                     && let Some(i) = entry
                 {
                     menu.selected = i;
+                    menu.hovered = at;
+                    self.forget_typed();
+                } else {
+                    menu.hovered = at;
                 }
-                menu.hovered = at;
             }
             MouseKind::ScrollUp | MouseKind::ScrollDown => {
                 let last = menu.entries.len() - 1;
@@ -438,6 +594,7 @@ impl Editor {
                 // The pointer is on what it was, not on what it's moving
                 // away from.
                 menu.hovered = menu.place_at(m.row as usize, m.col as usize);
+                self.forget_typed();
             }
             _ => {}
         }
@@ -469,7 +626,11 @@ impl Editor {
         let n = menu.entries.len();
         let text = |e: &Entry| first_sentence(&e.text).width().min(TEXT);
         let longest = menu.entries.iter().map(text).max().unwrap_or(0);
-        let natural = menu.keys_width() + longest + 4;
+        // Answers have no keys, and room for the title.
+        let natural = match &menu.choices {
+            Some(_) => longest.max(menu.title.width() + 2) + 2,
+            None => menu.keys_width() + longest + 4,
+        };
         let inside = across.saturating_sub(2);
         // How much of the descriptions doesn't fit in a column this wide.
         let cut = |width: usize| -> usize {
@@ -554,13 +715,23 @@ impl Editor {
                     parts.push((" ".repeat(p.width), Style::Menu));
                     continue;
                 };
-                let (key, text) = if i == menu.selected {
-                    let col = p.left + 2 + c * p.width;
-                    *cursor = (col as u16, (p.top + 1 + r) as u16);
+                let unselected = menu.choices.as_ref().is_some_and(|c| c.no_match);
+                let (key, text) = if i == menu.selected && !unselected {
+                    // With a question, it's where the answer is typed.
+                    if menu.choices.is_none() {
+                        let col = p.left + 2 + c * p.width;
+                        *cursor = (col as u16, (p.top + 1 + r) as u16);
+                    }
                     (Style::MenuSelected, Style::MenuSelected)
                 } else {
                     (Style::MenuKey, Style::Menu)
                 };
+                if menu.choices.is_some() {
+                    let shown = fit(&e.text, p.width.saturating_sub(2));
+                    let pad = " ".repeat(p.width.saturating_sub(shown.width() + 1));
+                    parts.push((format!(" {shown}{pad}"), text));
+                    continue;
+                }
                 let pad = " ".repeat(keys - e.label.width());
                 parts.push((format!(" {}{pad}", e.label), key));
                 let room = p.width.saturating_sub(keys + 4);
@@ -571,12 +742,17 @@ impl Editor {
             parts.push(("│".to_string(), Style::Menu));
             put(p.top + 1 + r, &parts);
         }
-        let hint = if self.prefix.len() > 1 {
+        let hint = if menu.choices.is_some() {
+            ""
+        } else if self.prefix.len() > 1 {
             " Left goes back, Esc closes "
         } else {
             " Arrows and Return pick, Esc or Left closes "
         };
         put(p.top + 1 + p.rows, &border('└', hint, '┘', across));
+        if menu.choices.is_some() {
+            return;
+        }
         let width = self.width as usize;
         if let (Some(e), Some(row)) = (menu.entries.get(menu.selected), rows.last_mut()) {
             *row = row_of(&[(&fit(&e.text, width), Style::Message)], width, None);
@@ -589,6 +765,20 @@ impl Menu {
     fn first(&self) -> usize {
         let n = self.place.holds();
         self.selected / n * n
+    }
+
+    /// The entry an arrow, Home or End goes to.
+    fn moved(&self, key: Key) -> Option<usize> {
+        let (n, at, rows) = (self.entries.len(), self.selected, self.place.rows);
+        Some(match key {
+            Key::Named(Named::Down) => (at + 1) % n,
+            Key::Named(Named::Up) => (at + n - 1) % n,
+            Key::Named(Named::Right) => (at + rows).min(n - 1),
+            Key::Named(Named::Left) => at.saturating_sub(rows),
+            Key::Named(Named::Home) => 0,
+            Key::Named(Named::End) => n - 1,
+            _ => return None,
+        })
     }
 
     fn keys_width(&self) -> usize {

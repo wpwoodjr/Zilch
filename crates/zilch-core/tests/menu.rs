@@ -356,6 +356,134 @@ fn the_ctrl_key_has_a_menu_of_everything_on_ctrl() {
     assert!(!is_up(&h));
 }
 
+/// A question whose answers are known has a menu of them: the languages.
+#[test]
+fn languages_have_a_menu() {
+    fn up(h: &Harness) -> bool {
+        h.screen().contains("┌─ Language ")
+    }
+    // The answer the menu has selected.
+    fn chosen(h: &Harness) -> String {
+        let frame = h.editor.render();
+        let spans = frame.rows.iter().flat_map(|r| &r.spans);
+        let mut on = spans.filter(|s| s.style == Style::MenuSelected);
+        on.next().map_or(String::new(), |s| s.text.trim().into())
+    }
+    let mut h = with("new");
+    h.keys("<A-z>m");
+    assert!(up(&h), "{}", h.screen());
+    assert_eq!(chosen(&h), "Text");
+    assert_eq!(h.rows()[23], "Language [Text]?");
+    // The cursor's where the answer is typed.
+    assert_eq!(h.cursor(), (17, 23));
+    // Return alone keeps it, Esc and Left close it and say nothing.
+    h.keys("^M");
+    assert!(!up(&h));
+    assert_eq!(h.message(), "Language is still Text.");
+    for close in ["^[", "<Left>"] {
+        h.keys(&format!("<A-z>m{close}"));
+        assert!(!up(&h), "{close}");
+        assert_eq!(h.message(), "", "{close}");
+        h.keys("z<Backspace>");
+        assert_eq!(h.text(), "one\ntwo\nthree\n");
+    }
+    // With the arrows, round from the last to the first.
+    h.keys("<A-z>m<Down>");
+    assert_eq!(chosen(&h), "Rust");
+    h.keys("<Down>^M");
+    assert_eq!(h.message(), "Language is now Go.");
+
+    // What's typed selects the first it begins, in either case.
+    h.keys("<A-z>m");
+    assert_eq!(chosen(&h), "Go");
+    for (key, to) in [
+        ("c", "C"),
+        ("+", "C++"),
+        ("<Backspace>", "C"),
+        ("<Backspace>", "Go"),
+    ] {
+        h.keys(key);
+        assert_eq!(chosen(&h), to, "{key}");
+    }
+    h.keys("PY");
+    assert_eq!(h.rows()[23], "Language [Go]? PY");
+    h.keys("^M");
+    assert_eq!(h.message(), "Language is now Python.");
+    // One it has none of is refused, as at any prompt.
+    h.keys("<A-z>mcobol");
+    assert_eq!(chosen(&h), "");
+    h.keys("^M");
+    assert!(!up(&h));
+    assert_eq!(h.message(), "Unknown language: cobol");
+    // Moving in the menu forgets what was typed.
+    h.keys("<A-z>mcob<Home>");
+    assert_eq!(chosen(&h), "Rust");
+    assert_eq!(h.rows()[23], "Language [Python]?");
+    h.keys("^G");
+    assert!(!up(&h));
+    assert_eq!(h.message(), "Aborted.");
+
+    // The mouse: a click picks, and one elsewhere closes it.
+    h.keys("<A-z>m");
+    let row = row_of(&h, "│ Swift ");
+    let col = h.rows()[row as usize]
+        .chars()
+        .position(|c| c == '│')
+        .unwrap();
+    h.click(row, col as u16 + 3);
+    assert_eq!(h.message(), "Language is now Swift.");
+    h.keys("<A-z>m");
+    h.mouse(ScrollUp, 0, 60);
+    assert_eq!(chosen(&h), "Python");
+    h.click(20, 70);
+    assert!(!up(&h));
+    h.keys("x<Backspace>");
+    assert_eq!(h.text(), "one\ntwo\nthree\n");
+
+    // The others have the question, with no menu.
+    for set in ["default", "og-zilch"] {
+        let mut h = with(set);
+        h.keys("wm");
+        assert!(!up(&h) && !is_up(&h), "{set}");
+        h.keys("go^M");
+        assert_eq!(h.message(), "Language is now Go.", "{set}");
+    }
+}
+
+/// A macro has the answer picked, in full, and playing it shows no menu; one
+/// that stops at the question leaves the menu up.
+#[test]
+fn macros_answer_with_what_was_picked() {
+    for pick in ["<Home>^M", "ru^M", "go<Home>^M", "rust^M"] {
+        let mut h = with("new");
+        h.keys(&format!("<A-x>[<A-z>m{pick}a<A-x>]"));
+        assert_eq!(h.message(), "Keyboard macro defined.", "{pick}");
+        h.keys("<A-z>mgo^M");
+        assert_eq!(h.message(), "Language is now Go.");
+        h.keys("<A-x>m");
+        assert_eq!(h.text(), "aaone\ntwo\nthree\n", "{pick}");
+        h.keys("<A-z>m");
+        assert_eq!(h.rows()[23], "Language [Rust]?", "{pick}");
+    }
+    // Closed, it was never asked.
+    let mut h = with("new");
+    h.keys("<A-x>[a<A-z>mru^[b<A-x>]<A-x>m");
+    assert_eq!(h.text(), "ababone\ntwo\nthree\n");
+
+    let new = md_bindings::built_in("new").unwrap();
+    let mine = "\n%mode edit\n| {{macro <F9> = <A-z>mgo<Return>}} | Go. |\n\
+                | {{macro <F10> = <A-z>m}} | Ask. |\n";
+    let mut h = with("new");
+    h.editor
+        .load_markdown_bindings("mine.md", &format!("{new}{mine}"));
+    h.keys("<F9>");
+    assert_eq!(h.message(), "Language is now Go.");
+    h.keys("<F10>");
+    assert!(h.screen().contains("┌─ Language "), "{}", h.screen());
+    h.keys("^M");
+    assert_eq!(h.message(), "Language is still Go.");
+}
+
 /// `--popup-menu-delay` and `--no-popup-menu`.
 #[test]
 fn the_command_line_says_when() {

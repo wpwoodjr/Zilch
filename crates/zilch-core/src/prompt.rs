@@ -76,6 +76,10 @@ pub struct Prompt {
     /// After `^@`: the answer is being typed by the user, even in the middle
     /// of a macro, until Return (`WOOD/NEW.DOC`, Feb 27, 1987).
     pub from_user: bool,
+    /// New: the answers there are, for a menu of them (menu.rs), and which
+    /// Return alone gives. None: there's no menu.
+    pub choices: Vec<String>,
+    pub current: usize,
 }
 
 impl Prompt {
@@ -88,6 +92,8 @@ impl Prompt {
             return_mode,
             recall_index: recall.entries.len(),
             from_user: false,
+            choices: Vec::new(),
+            current: 0,
         }
     }
 

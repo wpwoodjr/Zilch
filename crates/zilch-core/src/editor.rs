@@ -150,6 +150,8 @@ pub struct Editor {
     /// The menu of keys that can follow `prefix`, and when it's to pop up.
     pub(crate) menu: Option<crate::menu::Menu>,
     pub(crate) menu_due: Option<u64>,
+    /// Where the click was that opened the menu the last key was typed in.
+    pub(crate) menu_clicked: Option<(usize, usize)>,
     /// A `select_` movement is running.
     pub(crate) selecting: bool,
     pub(crate) menu_pop_up: crate::menu::MenuPopUp,
@@ -297,6 +299,7 @@ impl Editor {
             count: None,
             menu: None,
             menu_due: None,
+            menu_clicked: None,
             selecting: false,
             menu_pop_up: Default::default(),
             prefix_typed: false,
@@ -935,6 +938,7 @@ impl Editor {
         if self.input.is_empty() && !self.prefix.is_empty() && !self.prefix_typed {
             self.macro_left_prefix();
         }
+        self.offer_choices();
         self.update_shown();
         self.arm_checkpoints();
     }

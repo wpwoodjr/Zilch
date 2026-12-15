@@ -672,13 +672,18 @@ pub fn change_mappings(e: &mut Editor) -> CommandResult {
             buffer.name
         )));
     }
-    let names: Vec<&str> = e.languages[1..]
-        .iter()
-        .chain(&e.languages[..1])
-        .map(|l| l.name.as_str())
-        .collect();
+    let languages = e.languages[1..].iter().chain(&e.languages[..1]);
+    let names: Vec<String> = languages.map(|l| l.name.clone()).collect();
     // New: Return alone keeps the language it has, named last.
-    let now = &e.language().name;
+    let now = e.language().name.clone();
+    // Where there are menus, one of them all.
+    if e.bindings.settings(e.mode).menu.is_some() {
+        e.ask(&format!("Language [{now}]? "), Purpose::Language);
+        let current = names.iter().position(|n| *n == now).unwrap_or(0);
+        let prompt = e.prompt_mut()?;
+        (prompt.choices, prompt.current) = (names, current);
+        return Ok(());
+    }
     let question = format!("Language ({}) [{now}]? ", names.join(", "));
     e.ask(&question, Purpose::Language);
     Ok(())
@@ -687,14 +692,18 @@ pub fn change_mappings(e: &mut Editor) -> CommandResult {
 impl Editor {
     pub(crate) fn language_answer(&mut self, answer: &str) -> CommandResult {
         let answer = answer.trim();
-        if answer.is_empty() {
-            self.message = format!("Language is still {}.", self.language().name);
+        let b = self.buffer_id();
+        let now = self.buffers[b].language;
+        let lang = match self.language_named(answer) {
+            _ if answer.is_empty() => now,
+            Some(lang) => lang,
+            None => return Err(CommandError::msg(format!("Unknown language: {answer}"))),
+        };
+        // Setting it again would undo `toggle_wrap`.
+        if lang == now {
+            self.message = format!("Language is still {}.", self.languages[lang].name);
             return Ok(());
         }
-        let Some(lang) = self.language_named(answer) else {
-            return Err(CommandError::msg(format!("Unknown language: {answer}")));
-        };
-        let b = self.buffer_id();
         self.set_language(b, lang);
         self.message = format!("Language is now {}.", self.languages[lang].name);
         Ok(())
