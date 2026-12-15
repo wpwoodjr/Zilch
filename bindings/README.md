@@ -82,7 +82,7 @@ buffers start in: `og-zilch` starts with `%mode control`.
 | `<Paste>` | Text pasted from the system (`paste`, `paste_over`, `pr_paste`); where it isn't bound, a paste does nothing |
 | `<LeaveWindow>` `<EnterWindow>` | Sent on moving to another window or buffer (see Modes) |
 | `<FocusGained>` `<FocusLost>` | The terminal's window gaining or losing focus, where the terminal reports it (`default` binds `<FocusLost>` to `clipboard_may_be_stale`) |
-| `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those; with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
+| `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those, and after `Menu`, `Maximise` or `Close`, on the `≡`, `+` and `×` at the end of a mode line, each there if its click is bound (a press on one is always a click); with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
 | `a-z` | A range: one binding for each key from `a` to `z` (or `<A-0>-<A-9>`) |
 
 ### A key bound twice
@@ -160,6 +160,7 @@ A line `%define N NAME SETTINGS` says what map N is like:
 | `exit=previous` or `exit=NAME` | Where `exit_insert_mode`, `exit_overstrike_mode` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
 | `cursor=block`, `bar`, `underline` or `default` | The terminal's cursor in this map, where the terminal can change it (`default`: its own) |
 | `alt=^K` | `^K` then a key is that key with Alt, for where Alt doesn't reach Zilch: with `{{visit_file <A-w>v}}`, `^K` `w` `v` works too (none unless given). `^K` can't then run a command in this map |
+| `menu=750` | Three quarters of a second (750 ms) after a key that begins longer sequences, such as `Alt+X`, or the `alt=` key alone, a menu of the keys that can follow pops up, with what the file's rows or the reference say they do (none unless given). While it's up, the arrows, Home, End, Return and Esc are the menu's: Left goes back a level, or closes it at the first. A key that doesn't go on with those typed but begins longer sequences itself switches to its menu |
 
 What a line doesn't say is the first of each: write, no indicator,
 `insert=nosplit`, `exit=previous`, `cursor=default`. A map
@@ -183,6 +184,24 @@ The keys that run it come before `=`, and the keys it types after. Here, in
 insert mode, `^Q` leaves insert mode, then `\` and Return search backward for
 the last string. Macro keys are exact: letters don't match the other case. A
 macro isn't in `reference.md`, so its row needs a description.
+
+If the keys end partway through a command, the next key typed goes on with
+it; and in a map with `menu=` (above), the menu of those that can follow
+opens at once. From a click, the keys are for the window clicked on, which
+becomes current first:
+
+```
+| {{macro <MenuClick> = ^K}} | The menu of everything on Alt, for that window. |
+```
+
+`<MenuClick>` is a click on the `≡` near the end of a mode line, there when
+it's bound. In the menu, a key that begins longer sequences shows the description
+they share, or else the headings they're under; a `%menu` line gives it a
+name instead, which its own menu has as its title:
+
+```
+%menu <A-x> Macros, shell, calculator and more
+```
 
 These are different from the keys you remember with `[` and `]` and run
 with `xm`, which `udk_N` and `udk_replace_N` bind.

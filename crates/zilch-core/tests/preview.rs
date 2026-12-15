@@ -77,7 +77,7 @@ fn xp_opens_a_preview_below() {
         h.message(),
         "Return goes to this place in the file; q closes the preview."
     );
-    assert!(rows[9].starts_with("r.md "), "{rows:?}");
+    assert_eq!(rows[9], "r.md", "{rows:?}");
     assert_eq!(&rows[10..15], ["Title", "═════", "", "Some bold text.", ""]);
     assert!(rows[19 - 1].starts_with("<R> r.md preview"), "{rows:?}");
     assert_eq!(styled(&h, 10, Kind::Heading), "Title");

@@ -44,6 +44,27 @@ pub struct Filled {
     after: Vec<(WindowId, usize)>,
 }
 
+impl Editor {
+    /// Whether `toggle_fill_window` in a window would put the sizes back:
+    /// it was the last fitted, and nothing has changed since, its sizes or
+    /// where it starts.
+    pub(crate) fn would_restore(&self, w: WindowId) -> bool {
+        let Some(f) = &self.filled else {
+            return false;
+        };
+        let win = &self.windows[w];
+        let (b, id) = f.top;
+        let heights = self
+            .window_order
+            .iter()
+            .map(|&v| (v, self.windows[v].height));
+        f.window == w
+            && heights.eq(f.after.iter().copied())
+            && b == win.buffer
+            && self.buffers[b].pos(id) == self.buffers[b].pos(win.top)
+    }
+}
+
 /// The buffer name for a file: the last part of its path.
 pub fn name_for_path(path: &str) -> &str {
     path.rsplit(['/', '\\'])
@@ -752,6 +773,10 @@ pub fn fill_window(e: &mut Editor) -> CommandResult {
 /// from there first, and the sizes go back the next time (or now, if it
 /// fitted already).
 pub fn toggle_fill_window(e: &mut Editor) -> CommandResult {
+    // From the mouse, for the window it's on.
+    if e.pointer.is_some_and(|p| p.window.is_some()) {
+        e.switch_to_window_at_pointer()?;
+    }
     let heights = |e: &Editor| -> Vec<(WindowId, usize)> {
         let order = e.window_order.iter();
         order.map(|&w| (w, e.windows[w].height)).collect()

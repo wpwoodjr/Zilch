@@ -133,25 +133,13 @@ fn dragging_a_mode_line_resizes_windows() {
     h.mouse(Press, 5, 3);
     h.mouse(Drag, 7, 3);
     h.mouse(Release, 7, 3);
-    let modes: Vec<usize> = h
-        .rows()
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| r.contains("UTF-8"))
-        .map(|(i, _)| i)
-        .collect();
+    let modes = h.mode_line_rows();
     assert_eq!(modes, [7, 10]);
     // Never below one line, or a minimum set with w#.
     h.mouse(Press, 7, 3);
     h.mouse(Drag, 10, 3);
     h.mouse(Release, 10, 3);
-    let modes: Vec<usize> = h
-        .rows()
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| r.contains("UTF-8"))
-        .map(|(i, _)| i)
-        .collect();
+    let modes = h.mode_line_rows();
     assert_eq!(modes, [8, 10]);
 }
 
@@ -428,7 +416,7 @@ fn clicking_a_mode_line_switches_to_its_window() {
             h.editor.render().rows[r]
                 .spans
                 .iter()
-                .any(|s| s.style == Style::ModeLine)
+                .any(|s| matches!(s.style, Style::ModeLine | Style::OtherModeLine))
         })
         .collect();
     let own_mode_line = *mode_lines.iter().find(|&&r| r > row as usize).unwrap();
@@ -454,7 +442,11 @@ fn clicking_a_mode_line_switches_to_its_window() {
 fn clicks_on_the_mode_line_size_windows() {
     let mode_rows = |h: &Harness| -> Vec<usize> {
         let rows = h.editor.render().rows;
-        let is_mode = |r: &zilch_core::Row| r.spans.iter().any(|s| s.style == Style::ModeLine);
+        let is_mode = |r: &zilch_core::Row| {
+            r.spans
+                .iter()
+                .any(|s| matches!(s.style, Style::ModeLine | Style::OtherModeLine))
+        };
         (0..rows.len()).filter(|&i| is_mode(&rows[i])).collect()
     };
     for set in ["og-zilch", "default", "new"] {
@@ -508,12 +500,18 @@ fn clicks_on_the_mode_line_size_windows() {
             h.click(row, 5);
             assert_eq!(mode_rows(&h), sizes, "{set}");
         }
-        // The middle button closes the window clicked, not the current one.
+        // The middle button closes the window clicked, not the current one;
+        // in the new keys, its ×.
         h.tick(8500);
-        h.mouse_event(zilch_core::Mouse {
-            button: zilch_core::Button::Middle,
-            ..zilch_core::Mouse::left(Press, 6, 5)
-        });
+        if set == "new" {
+            let x = h.rows()[6].chars().position(|c| c == '×').unwrap();
+            h.click(6, x as u16);
+        } else {
+            h.mouse_event(zilch_core::Mouse {
+                button: zilch_core::Button::Middle,
+                ..zilch_core::Mouse::left(Press, 6, 5)
+            });
+        }
         assert_eq!(mode_rows(&h), [15, 20], "{set}");
         assert!(h.rows()[15].contains("b.txt"), "{set}");
     }
@@ -542,7 +540,7 @@ fn scrolled(second: &str, cursor: usize) -> Harness {
 /// The first row of the screen, and the row of the first mode line.
 fn top_and_bar(h: &Harness) -> (String, usize) {
     let rows = h.rows();
-    let bar = rows.iter().position(|r| r.contains("UTF-8")).unwrap();
+    let bar = h.mode_line_rows()[0];
     (rows[0].clone(), bar)
 }
 
@@ -727,4 +725,84 @@ fn a_double_click_after_scrolling_fits_the_window_again() {
     double(&mut h, 2000);
     assert_eq!(top_and_bar(&h), ("line 19".into(), 13));
     assert_eq!(h.rows()[11], "line 30");
+}
+
+/// In the new keys, each mode line has a `+` that fits its window, or puts
+/// the sizes back, and a `×` that closes it, at its end; the other sets
+/// have none.
+#[test]
+fn mode_lines_have_buttons() {
+    let mode_rows = |h: &Harness| h.mode_line_rows();
+    let mut h = Harness::new(60, 24, &"line\n".repeat(40));
+    let b = zilch_core::md_bindings::built_in("new").unwrap();
+    h.editor.load_markdown_bindings("new", b);
+    h.keys("<A-z>h<A-z>h");
+    let start = mode_rows(&h);
+    assert_eq!(start.len(), 3);
+    let (top, middle) = (start[0] as u16, start[1] as u16);
+    let bar = &h.rows()[top as usize];
+    assert!(
+        bar.starts_with("test.txt") && bar.ends_with("≡  +  ×") && !bar.contains("UTF"),
+        "{bar}"
+    );
+    let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
+    let (max, close) = (col('+'), col('×'));
+    // The column either side does too. The top window isn't current, and
+    // becomes it.
+    h.tick(1000);
+    assert!(h.cursor().1 > top);
+    h.click(top, max + 1);
+    let fitted = mode_rows(&h);
+    assert_ne!(fitted, start);
+    assert!(h.cursor().1 < top);
+    // Its button now puts the sizes back, and says so; the others' don't.
+    let shows = |h: &Harness, row: usize| {
+        let bar = &h.rows()[row];
+        (bar.contains(" -  ×"), bar.contains(" +  ×"))
+    };
+    assert_eq!(shows(&h, fitted[0]), (true, false));
+    assert_eq!(shows(&h, fitted[1]), (false, true));
+    // Scrolled since, it would fit again.
+    h.keys("<C-Down>");
+    assert_eq!(shows(&h, fitted[0]), (false, true));
+    h.keys("<C-Up>");
+    assert_eq!(shows(&h, fitted[0]), (true, false));
+    // Again: the sizes go back.
+    h.click(fitted[0] as u16, max - 1);
+    assert_eq!(mode_rows(&h), start, "{}", h.screen());
+    assert_eq!(shows(&h, start[0]), (false, true));
+    // Only the current window's mode line is the lighter grey.
+    let frame = h.editor.render();
+    let style = |row: usize| frame.rows[row].spans[0].style;
+    assert_eq!(style(start[0]), Style::ModeLine);
+    assert_eq!(style(start[1]), Style::OtherModeLine);
+    assert_eq!(style(start[2]), Style::OtherModeLine);
+    // Pressed twice in the same place at once: two clicks, not a
+    // double-click on the bar that comes under it.
+    h.tick(3000);
+    h.click(middle, close);
+    let one = mode_rows(&h);
+    assert_eq!(one.len(), 2);
+    let under = h.rows()[middle as usize].clone();
+    h.click(middle, close);
+    let two = mode_rows(&h);
+    if under.ends_with('×') {
+        assert_eq!(two.len(), 1, "{}", h.screen());
+    } else {
+        assert_eq!(two, one, "{}", h.screen());
+    }
+    // Narrow, the buttons stay and the encoding goes.
+    h.editor.handle_resize(20, 24);
+    let bar = h.rows()[22].clone();
+    assert!(bar.ends_with(" +  ×"), "{bar}");
+    // Narrower still, the name is cut for them.
+    h.editor.handle_resize(14, 24);
+    assert_eq!(h.rows()[22], "test  ≡  +  ×");
+    for set in ["og-zilch", "default"] {
+        let mut h = Harness::new(60, 24, "x\n");
+        let b = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, b);
+        let bar = h.rows()[22].clone();
+        assert!(bar.trim_end() == "test.txt", "{set}: {bar}");
+    }
 }

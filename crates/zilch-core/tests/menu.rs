@@ -1,0 +1,498 @@
+//! The menu of keys (new): what can follow a key that begins longer
+//! sequences. Plan section 3.8.
+
+mod harness;
+
+use harness::Harness;
+use zilch_core::MouseKind::{Move, Press, Release, ScrollDown, ScrollUp};
+use zilch_core::{Button, Mouse, Style, md_bindings};
+
+const HINT: &str = " closes ─";
+
+fn with(set: &str) -> Harness {
+    let mut h = Harness::new(80, 24, "one\ntwo\nthree\n");
+    h.editor
+        .load_markdown_bindings(set, md_bindings::built_in(set).expect(set));
+    assert!(h.editor.binding_warnings().is_empty());
+    h.tick(1000);
+    h
+}
+
+fn is_up(h: &Harness) -> bool {
+    h.screen().contains(HINT)
+}
+
+/// The screen row of the entry for a command, by its description.
+fn row_of(h: &Harness, text: &str) -> u16 {
+    let row = h.rows().iter().position(|r| r.contains(text));
+    row.unwrap_or_else(|| panic!("no {text} in\n{}", h.screen())) as u16
+}
+
+fn windows(h: &Harness) -> usize {
+    bars(h).len()
+}
+
+/// The column of the `≡` on a mode line.
+fn menu_mark(h: &Harness, row: u16) -> u16 {
+    let bar = &h.rows()[row as usize];
+    bar.chars().position(|c| c == '≡').expect("a ≡") as u16
+}
+
+/// The screen rows of the mode lines.
+fn bars(h: &Harness) -> Vec<u16> {
+    h.mode_line_rows().into_iter().map(|i| i as u16).collect()
+}
+
+/// A press that may run a macro.
+fn press(h: &mut Harness, button: Button, row: u16, col: u16) {
+    h.mouse_event(Mouse {
+        button,
+        ..Mouse::left(Press, row, col)
+    });
+    h.finish_work();
+}
+
+#[test]
+fn it_pops_up_after_three_quarters_of_a_second() {
+    // Alt+Z, or ^K then z where Alt doesn't arrive.
+    for keys in ["<A-z>", "^Kz"] {
+        let mut h = with("new");
+        h.keys(keys);
+        assert!(!is_up(&h));
+        assert_eq!(h.editor.next_wakeup(), Some(1750));
+        h.tick(1749);
+        assert!(!is_up(&h));
+        h.tick(1750);
+        assert!(is_up(&h), "{}", h.screen());
+        assert_eq!(h.editor.next_wakeup(), None);
+        assert!(h.screen().contains("─ Alt+Z:"));
+        row_of(&h, "h  Split the window in two");
+        // In full on the message line.
+        assert_eq!(h.rows()[23], "Top of the window.");
+        // The next key does what it does without the menu.
+        h.keys("h");
+        assert!(!is_up(&h));
+        assert_eq!(windows(&h), 2);
+    }
+    // Typed in time, there's no menu, then or later.
+    let mut h = with("new");
+    h.keys("<A-z>");
+    h.tick(1700);
+    h.keys("h");
+    h.tick(3000);
+    assert!(!is_up(&h));
+    assert_eq!(windows(&h), 2);
+}
+
+#[test]
+fn an_entry_is_picked_with_the_arrows() {
+    let mut h = with("new");
+    h.keys("<A-z>");
+    h.tick(2000);
+    while !h.rows()[23].starts_with("Split the window") {
+        h.keys("<Down>");
+    }
+    h.keys("<Right><Left>^M");
+    assert_eq!(windows(&h), 2);
+    assert!(!is_up(&h));
+    assert_eq!(h.text(), "one\ntwo\nthree\n");
+    // Round from the first to the last.
+    h.keys("<A-z>");
+    h.tick(3000);
+    h.keys("<Up>");
+    assert!(h.rows()[23].starts_with("Change the buffer's language"));
+    h.keys("<Home>");
+    assert_eq!(h.rows()[23], "Top of the window.");
+    // Esc closes it, quietly, and the keys typed are forgotten.
+    let bells = h.bells;
+    h.keys("^[h");
+    assert!(!is_up(&h));
+    assert_eq!((h.bells, h.text().as_str()), (bells, "hone\ntwo\nthree\n"));
+    // A key that isn't in it is as it was.
+    h.keys("<A-z>");
+    h.tick(4000);
+    h.keys("y");
+    assert!(!is_up(&h));
+    assert_eq!(h.message(), "Alt+Z y isn't bound to anything.");
+}
+
+/// A key that itself begins longer sequences opens their menu at once.
+#[test]
+fn menus_lead_to_menus() {
+    let mut h = with("new");
+    h.keys("<A-x>");
+    h.tick(2000);
+    // Macros that aren't there aren't listed.
+    assert!(!h.screen().contains("Run macro"));
+    row_of(&h, "r…");
+    h.keys("[");
+    assert!(!is_up(&h));
+    h.keys("x<A-x>]<A-x>");
+    h.tick(3000);
+    h.keys("r");
+    assert!(h.screen().contains("─ Alt+X r ─"), "{}", h.screen());
+    h.keys("<Down>^M");
+    h.keys("<A-x>");
+    h.tick(4000);
+    row_of(&h, "2    Run macro 2");
+}
+
+#[test]
+fn the_mouse_picks_an_entry() {
+    let mut h = with("new");
+    h.keys("<A-z>");
+    h.tick(2000);
+    let row = row_of(&h, "Split the window in two");
+    h.mouse(Move, row, 10);
+    assert_eq!(h.rows()[23], "Split the window in two.");
+    let selected = &h.editor.render().rows[row as usize].spans;
+    assert!(selected.iter().any(|s| s.style == Style::MenuSelected));
+    h.click(row, 10);
+    assert!(!is_up(&h));
+    assert_eq!(windows(&h), 2);
+    // In the second column.
+    h.keys("<A-z>");
+    h.tick(3000);
+    let row = row_of(&h, "Line numbers on or off");
+    h.click(row, 60);
+    assert!(h.rows()[0].starts_with("  1 one"), "{}", h.screen());
+    // Elsewhere, it closes, and the cursor stays.
+    h.keys("<A-z>");
+    h.tick(4000);
+    let cursor = h.editor.cursor_position();
+    h.click(1, 2);
+    assert!(!is_up(&h));
+    assert_eq!(h.editor.cursor_position(), cursor);
+}
+
+/// A click on the `≡` near the end of a mode line opens the menu of everything
+/// on Alt for that window, without a wait. The message line has none.
+#[test]
+fn a_click_opens_it() {
+    let mut h = with("new");
+    h.keys("<A-z>h<A-z>h");
+    assert_eq!(windows(&h), 3);
+    h.keys("x");
+    let bar = bars(&h)[0];
+    assert!(h.rows()[bar as usize].starts_with("test.txt"));
+    let mark = menu_mark(&h, bar);
+    // Beside it, a click is as it was.
+    press(&mut h, Button::Left, bar, 3);
+    h.mouse(Release, bar, 3);
+    assert!(!is_up(&h));
+    press(&mut h, Button::Left, bar, mark);
+    h.mouse(Release, bar, mark);
+    assert!(h.screen().contains("─ ^K ─"), "{}", h.screen());
+    // The groups first, by name.
+    let first = row_of(&h, "│ z…         Windows, buffers and files");
+    assert!(h.rows()[first as usize + 1].contains("│ x…         Macros, shell"));
+    h.click(first, 5);
+    assert!(h.screen().contains("─ Alt+Z: Windows, buffers and files ─"));
+    let row = row_of(&h, "Delete all the other windows");
+    h.click(row, 5);
+    assert_eq!(windows(&h), 1);
+    // The top window is the one left: its cursor was at the start.
+    assert_eq!(h.editor.cursor_position(), 0);
+
+    press(&mut h, Button::Left, 23, 5);
+    h.mouse(Release, 23, 5);
+    assert!(!is_up(&h));
+}
+
+/// A macro remembers the keys, however they were picked, and runs without
+/// menus; keys given up with Esc aren't in it.
+#[test]
+fn macros_remember_what_was_picked() {
+    let mut h = with("new");
+    h.keys("<A-x>[<A-z>");
+    h.tick(2000);
+    h.keys("^[");
+    h.keys("<A-z>");
+    h.tick(3000);
+    let row = row_of(&h, "Split the window in two");
+    h.click(row, 5);
+    h.keys("<A-x>]");
+    assert_eq!(windows(&h), 2);
+    h.keys("<A-x>m");
+    assert_eq!(windows(&h), 3, "{}", h.message());
+    assert!(!is_up(&h));
+    h.tick(9000);
+    assert!(!is_up(&h));
+}
+
+/// Only where the map says `menu=`: not in the original's keys, nor (yet)
+/// in `default`, whose mode lines have no `≡`.
+#[test]
+fn only_maps_that_ask_for_it_have_it() {
+    for set in ["og-zilch", "default"] {
+        let mut h = with(set);
+        assert!(h.rows()[22].starts_with("test.txt"), "{set}");
+        h.keys("w");
+        assert_eq!(h.editor.next_wakeup(), None);
+        h.tick(9000);
+        assert!(!is_up(&h), "{set}");
+        h.keys("h");
+        assert_eq!(windows(&h), 2, "{set}");
+    }
+}
+
+/// A screen too small for them all shows a part at a time.
+#[test]
+fn a_small_screen_scrolls_it() {
+    let mut h = Harness::new(44, 10, "one\n");
+    h.editor
+        .load_markdown_bindings("new", md_bindings::built_in("new").unwrap());
+    h.keys("<A-z>");
+    h.tick(1000);
+    assert!(h.rows()[0].contains("Alt+Z (1–7 of 24)"), "{}", h.screen());
+    h.keys("<Right>");
+    assert!(h.rows()[0].contains("(8–14 of 24)"), "{}", h.screen());
+    row_of(&h, "Split the window in two");
+    for row in 0..10 {
+        h.mouse(Move, row, 43);
+    }
+    h.keys("<Home>");
+    for _ in 0..7 {
+        h.mouse(ScrollDown, 5, 5);
+    }
+    assert!(h.rows()[0].contains("(8–14 of 24)"), "{}", h.screen());
+    // No room at all.
+    h.editor.handle_resize(3, 2);
+    h.screen();
+    h.editor.handle_resize(1, 1);
+    h.screen();
+}
+
+/// `^K` alone: everything on Alt, with what `Alt+Z` leads to as one entry.
+#[test]
+fn the_alt_key_has_a_menu_of_everything_on_alt() {
+    let mut h = with("new");
+    h.keys("^K");
+    h.tick(2000);
+    assert!(h.screen().contains("─ ^K ─"), "{}", h.screen());
+    row_of(&h, "Down       Move the line");
+    row_of(&h, "0–9        A repeat count");
+    let row = row_of(&h, "z…         Windows, buffers and files");
+    // The arrows are the menu's here, though ^K Up and ^K Down are bound:
+    // those are typed before it's up, or picked.
+    h.keys("<Down><Up>");
+    assert!(is_up(&h));
+    assert!(h.rows()[23].starts_with("Windows, buffers and files"));
+    h.click(row, 5);
+    assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
+    h.keys("h");
+    assert_eq!(windows(&h), 2);
+    // Typed, it goes on as before.
+    h.keys("^K<Down>");
+    assert_eq!(h.text(), "two\none\nthree\n");
+    // Alt with a key that begins a menu switches to that one.
+    h.keys("^K");
+    h.tick(4000);
+    h.keys("<A-z>");
+    assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
+}
+
+/// The wheel moves the selection, and the pointer only does when it moves
+/// onto another entry, so it doesn't undo the wheel by drifting.
+#[test]
+fn the_wheel_and_the_pointer_share_the_selection() {
+    let mut h = with("new");
+    h.keys("<A-z>");
+    h.tick(2000);
+    let row = row_of(&h, "h  Split the window in two");
+    h.mouse(Move, row, 5);
+    assert!(h.rows()[23].starts_with("Split the window"));
+    for _ in 0..2 {
+        h.mouse(ScrollDown, row, 5);
+    }
+    assert!(h.rows()[23].starts_with("Delete all the other"));
+    // Along the same entry: the selection stays.
+    h.mouse(Move, row, 6);
+    h.mouse(Move, row, 20);
+    assert!(h.rows()[23].starts_with("Delete all the other"));
+    // Onto another, and back: it follows.
+    h.mouse(Move, row - 1, 20);
+    assert!(h.rows()[23].starts_with("List the buffers"));
+    h.mouse(Move, row, 20);
+    assert!(h.rows()[23].starts_with("Split the window"));
+    // Scrolling elsewhere, then onto that entry, selects it.
+    h.mouse(ScrollUp, row - 3, 5);
+    h.mouse(Move, row - 3, 6);
+    h.mouse(Move, row - 2, 6);
+    assert!(h.rows()[23].starts_with("Visit a buffer"));
+}
+
+/// Left from the first column goes back a level, as if the last key hadn't
+/// been typed, to the entry it came from.
+#[test]
+fn left_goes_back_a_level() {
+    let mut h = with("new");
+    h.keys("^K");
+    h.tick(2000);
+    h.keys("z");
+    assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
+    // From the second column, to the first; then back.
+    h.keys("<Down><Right><Left>");
+    assert!(h.rows()[23].starts_with("Write all changed files"));
+    h.keys("<Left>");
+    assert!(h.screen().contains("─ ^K ─"), "{}", h.screen());
+    assert!(h.rows()[23].starts_with("Windows, buffers and files"));
+    h.keys("^M");
+    assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
+    // There's nothing before that, so it closes, and the keys are
+    // forgotten, quietly.
+    let bells = h.bells;
+    h.keys("<Left><Left>x");
+    assert!(!is_up(&h));
+    assert_eq!((h.bells, h.text().as_str()), (bells, "xone\ntwo\nthree\n"));
+    h.keys("<A-z>");
+    h.tick(3000);
+    h.keys("<Left>");
+    assert!(!is_up(&h));
+
+    // A macro being remembered forgets the key too.
+    h.keys("<A-x>[<A-x>");
+    h.tick(4000);
+    h.keys("r<Left>");
+    assert!(h.screen().contains("─ Alt+X:"), "{}", h.screen());
+    h.keys("<Left><Left>^K");
+    h.tick(6000);
+    h.keys("x<Left>z<Left>zh<A-x>]");
+    assert_eq!(windows(&h), 2);
+    h.keys("<A-x>m");
+    assert_eq!(windows(&h), 3, "{}", h.message());
+}
+
+/// A key that begins a menu of its own switches to it, at once: `Alt+X`
+/// from the `Alt+Z` menu, `^K` from that.
+#[test]
+fn a_menu_key_switches_menus() {
+    let mut h = with("new");
+    h.keys("<A-z>");
+    h.tick(2000);
+    h.keys("<A-x>");
+    assert!(h.screen().contains("─ Alt+X:"), "{}", h.screen());
+    h.keys("^K");
+    assert!(h.screen().contains("─ ^K ─"), "{}", h.screen());
+    h.keys("z");
+    assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
+    // Keys that go on with it still do.
+    h.keys("h");
+    assert!(!is_up(&h));
+    assert_eq!(windows(&h), 2);
+    // A macro being remembered has only the keys of the menu switched to.
+    h.keys("<A-x>[<A-z>");
+    h.tick(4000);
+    h.keys("<A-x>]");
+    assert_eq!(h.message(), "Keyboard macro defined.");
+    h.keys("<A-x>m");
+    assert_eq!((windows(&h), h.bells), (2, 0));
+    // Without a menu up, as before.
+    h.keys("<A-z><A-x>");
+    assert_eq!(h.message(), "Alt+Z Alt+X isn't bound to anything.");
+}
+
+/// It floats next to where you are: just below the bar clicked, or the
+/// cursor's line, or else just above, from its column, and not over it.
+#[test]
+fn it_opens_next_to_where_you_are() {
+    let text = "a line of text, and more\n".repeat(60);
+    let open = |keys: &str, bar: usize| {
+        let mut h = Harness::new(80, 40, &text);
+        h.editor
+            .load_markdown_bindings("new", md_bindings::built_in("new").unwrap());
+        h.keys(keys);
+        let row = bars(&h)[bar];
+        let mark = menu_mark(&h, row);
+        press(&mut h, Button::Left, row, mark - 1);
+        let of = |s: &str| h.rows().iter().position(|r| r.contains(s)).unwrap() as u16;
+        (of("─ ^K ─"), of(HINT), bars(&h), row)
+    };
+    // Below the top window's bar; above the last one's, with no room below.
+    let (top, _, bars, bar) = open("<A-z>h", 0);
+    assert_eq!((top, bars.contains(&bar)), (bar + 1, true));
+    let (_, bottom, bars, bar) = open("<A-z>h", 1);
+    assert_eq!((bottom, bars.contains(&bar)), (bar - 1, true));
+
+    // By a key: below the cursor's line, from its column.
+    let mut h = Harness::new(80, 40, &text);
+    h.editor
+        .load_markdown_bindings("new", md_bindings::built_in("new").unwrap());
+    h.keys("<Down><Down><Right><Right><Right>");
+    let (col, row) = h.cursor();
+    h.keys("<A-x>r");
+    h.tick(5000);
+    let top = row_of(&h, "─ Alt+X r ─");
+    assert_eq!(top, row + 1);
+    assert_eq!(h.rows()[top as usize].find('┌'), Some(col as usize));
+    // At the end of the file, the cursor's at the bottom: above it.
+    h.keys("^[<C-End>");
+    let cursor = h.cursor().1;
+    h.keys("<A-z>");
+    h.tick(6000);
+    assert_eq!(row_of(&h, HINT), cursor - 1, "{}", h.screen());
+}
+
+/// A macro that ends partway through a command opens the menu at once, and
+/// the keys count as typed; one that finishes shows none. From a click, it's
+/// for the window clicked on.
+#[test]
+fn macros_can_leave_it_open() {
+    let new = md_bindings::built_in("new").unwrap();
+    let mine = "\n%mode edit\n| {{macro <F9> = ab<A-z>}} | Type, then a menu. |\n\
+                | {{macro <F10> = <A-x>}} | A menu. |\n\
+                | {{macro <RightClick> = <A-z>h}} | Split it. |\n";
+    let mut h = Harness::new(80, 24, "one\ntwo\nthree\n");
+    h.editor
+        .load_markdown_bindings("mine.md", &format!("{new}{mine}"));
+    assert_eq!(h.editor.binding_warnings(), &[] as &[String]);
+    h.keys("<F9>");
+    assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
+    h.keys("h");
+    assert_eq!((windows(&h), h.text().as_str()), (2, "abone\ntwo\nthree\n"));
+    // Finished: no menu, and the window clicked on is the one split.
+    let before = bars(&h);
+    assert_eq!(before, [11, 22]);
+    press(&mut h, Button::Right, 2, 3);
+    h.tick(5000);
+    assert!(!is_up(&h));
+    assert_eq!(bars(&h), [5, 11, 22]);
+    // Remembering stops from a menu however it was opened, and keeps only
+    // what came before.
+    for by_key in [true, false] {
+        h.keys("<A-x>[z");
+        if by_key {
+            h.keys("<F10>");
+        } else {
+            let bar = bars(&h)[0];
+            let mark = menu_mark(&h, bar);
+            press(&mut h, Button::Left, bar, mark);
+            h.keys("x");
+        }
+        assert!(h.screen().contains("─ Alt+X:"), "{by_key}");
+        h.keys("]");
+        assert_eq!(h.message(), "Keyboard macro defined.", "{by_key}");
+        let was = h.text();
+        h.keys("<A-x>m");
+        assert_eq!(h.text().len(), was.len() + 1, "{by_key}");
+        assert!(!is_up(&h));
+    }
+}
+
+#[test]
+fn its_lines_are_checked() {
+    let mut h = Harness::new(40, 10, "");
+    h.editor.load_markdown_bindings(
+        "mine.md",
+        "%define 7 mine menu=soon\n%menu <A-x>\n%menu <Nope> Nope\n%menu x Fine\n",
+    );
+    let e = h.editor.binding_warnings().join("\n");
+    for want in [
+        "mine.md:1: %define: menu= needs a time in milliseconds, not soon",
+        "mine.md:2: %menu needs keys and a name: %menu <A-x> Macros",
+        "mine.md:3: unknown key <Nope> in %menu",
+    ] {
+        assert!(e.contains(want), "{want}\nnot in\n{e}");
+    }
+    assert!(!e.contains("mine.md:4"), "{e}");
+}

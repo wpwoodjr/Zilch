@@ -15,7 +15,8 @@ fn shows_the_file_with_a_mode_line() {
     let rows = h.rows();
     assert_eq!(rows[0], "first");
     assert_eq!(rows[1], "second");
-    assert_eq!(rows[8], "test.txt                          UTF-8");
+    // The encoding only if it isn't plain UTF-8.
+    assert_eq!(rows[8], "test.txt");
     assert_eq!(rows.len(), 10);
     assert_eq!(h.cursor(), (0, 0));
 }
@@ -185,8 +186,7 @@ fn paste_inserts_text_and_marks_the_buffer_modified() {
     assert!(h.rows()[8].starts_with("test.txt *"));
     h.keys("^T");
     assert_eq!(h.files["test.txt"], b"hello\nworld\n");
-    assert!(h.rows()[8].starts_with("test.txt "));
-    assert!(!h.rows()[8].starts_with("test.txt *"));
+    assert_eq!(h.rows()[8], "test.txt");
 }
 
 #[test]

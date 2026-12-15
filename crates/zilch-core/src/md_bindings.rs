@@ -187,6 +187,19 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                         modes = named;
                     }
                 }
+                // `%menu KEYS NAME`: what a menu calls keys that begin
+                // longer sequences.
+                "menu" => {
+                    let (keys, name) = arg.trim().split_once([' ', '\t']).unwrap_or((arg, ""));
+                    let parsed = parse_notation(keys);
+                    if let Some(bad) = unknown_key_name(keys) {
+                        error(format!("unknown key <{bad}> in %menu"));
+                    } else if parsed.is_empty() || name.trim().is_empty() {
+                        error("%menu needs keys and a name: %menu <A-x> Macros".into());
+                    } else {
+                        b.menu_names.push((parsed, name.trim().to_string()));
+                    }
+                }
                 "define" => match define(&b, arg) {
                     Ok((mode, settings)) => b.defined.push((mode, settings)),
                     Err(msg) => error(msg),
@@ -464,6 +477,14 @@ fn define(b: &Bindings, arg: &str) -> Result<(Mode, MapSettings), String> {
                 [k] if !matches!(k, Key::Char(c) if !c.is_control()) => s.alt = Some(*k),
                 _ => return Err(format!("%define: alt= needs a key such as ^K, not {v}")),
             },
+            ("menu", v) if word.contains('=') => match v.parse() {
+                Ok(ms) => s.menu = Some(ms),
+                Err(_) => {
+                    return Err(format!(
+                        "%define: menu= needs a time in milliseconds, not {v}"
+                    ));
+                }
+            },
             ("exit", "previous") => s.exit = Exit::Previous,
             ("exit", to) if !to.is_empty() => {
                 let target = (to.eq_ignore_ascii_case(name))
@@ -564,6 +585,36 @@ impl BindingsFile {
         out.push_str(&self.text());
         out.push_str(&self.unbound());
         out
+    }
+
+    /// The row binding `keys` to a command, as it can have several.
+    fn row_for(&self, name: &str, keys: &[Key]) -> Option<&Row> {
+        let folded = |k: &[Key]| k.iter().map(|k| k.folded()).collect::<Vec<_>>();
+        let keys = folded(keys);
+        self.rows.iter().find(|r| {
+            (r.name == name || r.name == "macro") && r.live.iter().any(|l| folded(l) == keys)
+        })
+    }
+
+    /// What a command's row says it does, or the reference where the row
+    /// leaves that to it, without Markdown's markup.
+    pub fn describe(&self, name: &str, keys: &[Key]) -> Option<String> {
+        let line = self.source.lines().nth(self.row_for(name, keys)?.line)?;
+        let text = if last_cell_empty(line) {
+            description(name)?
+        } else {
+            let cells = line.trim().strip_suffix('|')?;
+            cells[cells.rfind('|')? + 1..].trim().to_string()
+        };
+        Some(text.replace(['\\', '`'], ""))
+    }
+
+    /// The heading its row is under.
+    pub fn heading(&self, name: &str, keys: &[Key]) -> Option<&str> {
+        let line = self.row_for(name, keys)?.line;
+        let above = self.source.lines().take(line);
+        let heading = above.filter_map(|l| l.strip_prefix("## ")).last()?;
+        Some(heading.trim())
     }
 
     /// The file as help shows it.

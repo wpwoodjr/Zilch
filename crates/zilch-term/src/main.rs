@@ -705,11 +705,23 @@ fn look(style: Style) -> Option<ContentStyle> {
         Style::Truncated if has_256_colours() => s.with(Color::Black).on(Color::AnsiValue(186)),
         Style::Truncated => s.with(Color::Black).on(Color::DarkYellow),
         Style::LineNumber => s.with(Color::DarkGrey),
-        // A dark grey (238 of the 256), else the theme's grey ("bright
-        // black"); either is quieter than reverse video.
-        Style::ModeLine if has_256_colours() => s.on(Color::AnsiValue(238)),
+        // A grey (240 of the 256), else the theme's grey ("bright black");
+        // either is quieter than reverse video.
+        Style::ModeLine if has_256_colours() => s.on(Color::AnsiValue(240)),
         Style::ModeLine => s.on(Color::DarkGrey),
-        Style::Selected => s.attribute(Attribute::Reverse),
+        // Other windows' a little darker (236), so the current one stands
+        // out; else the same grey, dimmed.
+        Style::OtherModeLine if has_256_colours() => s.on(Color::AnsiValue(236)),
+        Style::OtherModeLine => s.on(Color::DarkGrey).attribute(Attribute::Dim),
+        Style::Selected | Style::MenuSelected => s.attribute(Attribute::Reverse),
+        // Between the theme's background and the mode line's grey.
+        Style::Menu if has_256_colours() => s.on(Color::AnsiValue(235)),
+        Style::Menu => return None,
+        Style::MenuKey if has_256_colours() => s
+            .with(Color::DarkYellow)
+            .on(Color::AnsiValue(235))
+            .attribute(Attribute::Bold),
+        Style::MenuKey => s.with(Color::DarkYellow).attribute(Attribute::Bold),
         Style::Kind(k) => match k {
             Kind::Keyword => s.with(Color::DarkYellow),
             Kind::Type => s.with(Color::DarkCyan),

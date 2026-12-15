@@ -136,6 +136,9 @@ pub struct MapSettings {
     /// A key after which the next is as if held with Alt (`alt=^K`), for
     /// where Alt doesn't reach Zilch.
     pub alt: Option<Key>,
+    /// How long after a key that begins longer sequences the menu of those
+    /// that can follow pops up, in milliseconds (`menu=500`); else never.
+    pub menu: Option<u64>,
 }
 
 impl MapSettings {
@@ -149,6 +152,7 @@ impl MapSettings {
             exit: Exit::Previous,
             cursor: CursorShape::Default,
             alt: None,
+            menu: None,
         }
     }
 
@@ -257,6 +261,9 @@ pub struct Bindings {
     pub log: Vec<(Mode, Vec<Key>, Action)>,
     /// The maps the file defines (`%define`), in its order.
     pub defined: Vec<(Mode, MapSettings)>,
+    /// What keys that begin longer sequences are for, in their menus
+    /// (`%menu`).
+    pub menu_names: Vec<(Vec<Key>, String)>,
 }
 
 /// Says whether a command name is built in.
@@ -271,6 +278,7 @@ impl Default for Bindings {
             warnings: Vec::new(),
             log: Vec::new(),
             defined: Vec::new(),
+            menu_names: Vec::new(),
         }
     }
 }
@@ -322,6 +330,72 @@ impl Bindings {
             .find(|keys| matches!(self.lookup(mode, keys), Lookup::Found(a) if is(a)))
     }
 
+    /// The name `%menu` gives keys that begin longer sequences, if any.
+    pub fn menu_name(&self, mode: Mode, keys: &[Key]) -> Option<&str> {
+        let folded = |k: &[Key]| k.iter().map(|k| k.folded()).collect::<Vec<_>>();
+        let keys = folded(&self.without_alt_key(mode, keys));
+        let named = self.menu_names.iter().find(|(k, _)| folded(k) == keys);
+        named.map(|(_, name)| name.as_str())
+    }
+
+    /// The map's `alt=` key.
+    pub fn alt_key(&self, mode: Mode) -> Option<Key> {
+        self.defined.iter().find(|(m, _)| *m == mode)?.1.alt
+    }
+
+    /// The keys as bound: with the map's `alt=` key and the next, that with
+    /// Alt. Keys without it are as they were.
+    pub fn without_alt_key(&self, mode: Mode, keys: &[Key]) -> Vec<Key> {
+        if let [first, second, rest @ ..] = keys
+            && self.alt_key(mode) == Some(*first)
+            && self.lookup_exactly(mode, &keys[..1]) == Lookup::Unbound
+            && let Some(with_alt) = with_alt(*second)
+        {
+            return std::iter::once(with_alt)
+                .chain(rest.iter().copied())
+                .collect();
+        }
+        keys.to_vec()
+    }
+
+    /// What can follow `prefix` in `mode`, in the order the file binds them:
+    /// the next key, any after it, and what they do.
+    pub fn following(&self, mode: Mode, prefix: &[Key]) -> Vec<(Key, Vec<Key>, &Action)> {
+        // The `alt=` key alone: everything on Alt.
+        let on_alt = matches!(prefix, [k] if self.alt_key(mode) == Some(*k))
+            && self.lookup_exactly(mode, prefix) == Lookup::Unbound;
+        let prefix = self.without_alt_key(mode, prefix);
+        let n = prefix.len();
+        let begins = |keys: &[Key]| {
+            let same = |(a, b): (&Key, &Key)| a == b || a.folded() == b.folded();
+            keys.len() > n && keys.iter().zip(&prefix).all(same)
+        };
+        let mut out: Vec<(Key, Vec<Key>, &Action)> = Vec::new();
+        for (_, keys, action) in self.log.iter().filter(|(m, _, _)| *m == mode) {
+            let (next, typed) = if on_alt {
+                match keys.first() {
+                    Some(&Key::Mod(Mods(Mods::ALT), Base::Char(c))) => (Key::Char(c), keys.clone()),
+                    Some(&Key::Mod(Mods(Mods::ALT), Base::Named(k))) => {
+                        (Key::Named(k), keys.clone())
+                    }
+                    _ => continue,
+                }
+            } else if begins(keys) {
+                (keys[n], [prefix.as_slice(), &keys[n..]].concat())
+            } else {
+                continue;
+            };
+            // Only if a later binding didn't replace it.
+            let live = self.lookup_exactly(mode, &typed) == Lookup::Found(action);
+            let rest = if on_alt { &keys[1..] } else { &keys[n + 1..] };
+            let entry = (next, rest.to_vec(), action);
+            if live && !out.contains(&entry) {
+                out.push(entry);
+            }
+        }
+        out
+    }
+
     /// What the keys typed so far do in `mode`. Where nothing is bound to
     /// them as they are, the map's `alt=` key and the next are that with Alt.
     pub fn lookup(&self, mode: Mode, keys: &[Key]) -> Lookup<'_> {
@@ -329,25 +403,16 @@ impl Bindings {
         let [first, rest @ ..] = keys else {
             return found;
         };
-        let alt = self.defined.iter().find(|(m, _)| *m == mode);
-        if found != Lookup::Unbound || alt.and_then(|(_, s)| s.alt) != Some(*first) {
+        if found != Lookup::Unbound || self.alt_key(mode) != Some(*first) {
             return found;
         }
-        let Some((second, rest)) = rest.split_first() else {
+        let Some(second) = rest.first() else {
             return Lookup::Prefix;
         };
-        let base = match *second {
-            Key::Char(c) => Base::Char(c),
-            Key::Named(n) if !n.is_event() => Base::Named(n),
-            _ => return Lookup::Unbound,
-        };
-        let Some(with_alt) = Key::with(Mods(Mods::ALT), base) else {
+        if with_alt(*second).is_none() {
             return Lookup::Unbound;
-        };
-        let keys: Vec<Key> = std::iter::once(with_alt)
-            .chain(rest.iter().copied())
-            .collect();
-        self.lookup_exactly(mode, &keys)
+        }
+        self.lookup_exactly(mode, &self.without_alt_key(mode, keys))
     }
 
     fn lookup_exactly(&self, mode: Mode, keys: &[Key]) -> Lookup<'_> {
@@ -413,6 +478,16 @@ impl Bindings {
         }
         bound
     }
+}
+
+/// A key as if held with Alt, if it can be.
+fn with_alt(key: Key) -> Option<Key> {
+    let base = match key {
+        Key::Char(c) => Base::Char(c),
+        Key::Named(n) if !n.is_event() => Base::Named(n),
+        _ => return None,
+    };
+    Key::with(Mods(Mods::ALT), base)
 }
 
 /// Splits keys written in notation at spaces and tabs that aren't escaped.

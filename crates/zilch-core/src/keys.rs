@@ -87,6 +87,18 @@ pub enum Area {
     Text,
     ModeLine,
     MessageLine,
+    /// The `≡` at the start of a mode line, there when the map binds
+    /// `<MenuClick>`; the `+` and `×` at its end, likewise.
+    Menu,
+    Maximise,
+    Close,
+}
+
+impl Area {
+    /// A button on a mode line: a press on it is always a click.
+    pub fn is_button(self) -> bool {
+        matches!(self, Area::Menu | Area::Maximise | Area::Close)
+    }
 }
 
 /// What the mouse did.
@@ -106,9 +118,23 @@ pub enum Gesture {
     WheelDown,
 }
 
-const AREAS: [(Area, &str); 3] = [
+impl Gesture {
+    /// Whether it's a button going down.
+    pub fn is_press(self) -> bool {
+        use Gesture::*;
+        matches!(
+            self,
+            Click | DoubleClick | TripleClick | MiddleClick | RightClick
+        )
+    }
+}
+
+const AREAS: [(Area, &str); 6] = [
     (Area::ModeLine, "ModeLine"),
     (Area::MessageLine, "MessageLine"),
+    (Area::Menu, "Menu"),
+    (Area::Maximise, "Maximise"),
+    (Area::Close, "Close"),
     (Area::Text, ""),
 ];
 

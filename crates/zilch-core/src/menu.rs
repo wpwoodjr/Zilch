@@ -1,0 +1,609 @@
+//! The menu of keys (new): while a key that begins longer sequences waits
+//! for the next (`Alt+W`), a list of those that can follow pops up after the
+//! time the map's `menu=` says, or at once if a macro typed the key. It
+//! floats over the windows, next to the cursor or the click. The
+//! next key works as it does without it; or one is picked with the arrow
+//! keys and Return, or the mouse (plan section 3.8).
+
+use crate::bindings::{Action, Lookup};
+use crate::editor::{Editor, Input, Origin};
+use crate::help::{key_label, sequence};
+use crate::keys::{Key, Named};
+use crate::mouse::{Button, Mouse, MouseKind};
+use crate::screen::{Row, Style, lay_over, row_of};
+use unicode_width::UnicodeWidthStr;
+
+/// The narrowest a column of the menu gets, if there's more than one, and
+/// the widest its descriptions do.
+const COLUMN: usize = 36;
+const TEXT: usize = 48;
+
+/// Something that can come next.
+#[derive(Debug)]
+struct Entry {
+    /// The keys that do it; the first is the one picked.
+    keys: Vec<Key>,
+    label: String,
+    /// What it does, in full; the menu shows the first sentence.
+    text: String,
+}
+
+#[derive(Debug)]
+pub(crate) struct Menu {
+    /// The keys typed so far, as help writes them.
+    title: String,
+    entries: Vec<Entry>,
+    selected: usize,
+    /// Where the click that opened it was.
+    clicked: Option<(usize, usize)>,
+    /// The place in it (row and column) the pointer was last on, if it was:
+    /// only moving to another selects, so the wheel isn't undone by the
+    /// pointer drifting.
+    hovered: Option<(usize, usize)>,
+    place: Place,
+}
+
+/// Where the menu is, inside its border: the entries go down the first
+/// column, then the next.
+#[derive(Clone, Copy, Debug, Default)]
+struct Place {
+    top: usize,
+    left: usize,
+    rows: usize,
+    columns: usize,
+    /// The width of a column.
+    width: usize,
+}
+
+impl Place {
+    fn holds(&self) -> usize {
+        (self.rows * self.columns).max(1)
+    }
+
+    /// The width, with the border.
+    fn across(&self) -> usize {
+        self.width * self.columns + 2
+    }
+}
+
+impl Editor {
+    /// After each key: a sequence begun by a typed key has its menu coming,
+    /// or if the menu is up already, changed to what follows now.
+    pub(crate) fn prefix_changed(&mut self, typed: bool) {
+        let up = self.menu.take();
+        self.menu_due = None;
+        if typed
+            && !self.prefix.is_empty()
+            && let Some(wait) = self.bindings.settings(self.mode).menu
+        {
+            match up {
+                Some(menu) => self.open_menu(menu.clicked),
+                None => self.menu_due = Some(self.now + wait),
+            }
+        }
+    }
+
+    /// A macro has ended partway through a command (`<A-w>`): the keys are
+    /// as good as typed, and their menu opens without a wait.
+    pub(crate) fn macro_left_prefix(&mut self) {
+        self.prefix_typed = true;
+        // A macro being remembered has no clicks in it, so it gets the keys.
+        if let (Some(rec), Some(_)) = (&mut self.recording, self.clicked) {
+            self.recorded_before = rec.len();
+            rec.extend(self.prefix.iter().map(|&k| Input::Key(k, Origin::Typed)));
+        }
+        if self.bindings.settings(self.mode).menu.is_some() {
+            self.open_menu(self.clicked);
+        }
+    }
+
+    /// Forgets the keys of a sequence half typed, in a macro being
+    /// remembered too.
+    pub(crate) fn cancel_prefix(&mut self) {
+        if self.prefix.is_empty() {
+            return;
+        }
+        if let Some(rec) = &mut self.recording {
+            rec.truncate(self.recorded_before);
+        }
+        self.prefix.clear();
+        self.prefix_changed(false);
+    }
+
+    /// When the menu is to pop up, for `next_wakeup`.
+    pub(crate) fn menu_wakeup(&self) -> Option<u64> {
+        self.menu_due
+    }
+
+    pub(crate) fn menu_due(&mut self) {
+        if self.menu_due.is_some_and(|due| due <= self.now) {
+            self.menu_due = None;
+            self.open_menu(None);
+        }
+    }
+
+    fn open_menu(&mut self, clicked: Option<(usize, usize)>) {
+        let entries = self.menu_entries();
+        let typed = self.bindings.without_alt_key(self.mode, &self.prefix);
+        let title = match self.bindings.menu_name(self.mode, &self.prefix) {
+            Some(name) => format!("{}: {name}", sequence(&typed)),
+            None => sequence(&typed),
+        };
+        self.menu = (!entries.is_empty()).then(|| Menu {
+            title,
+            entries,
+            selected: 0,
+            clicked,
+            hovered: None,
+            place: Place::default(),
+        });
+        self.place_menu();
+    }
+
+    /// What can follow, in the bindings file's order.
+    fn menu_entries(&self) -> Vec<Entry> {
+        // Each key, with the commands it leads to: one, unless it begins
+        // longer sequences itself.
+        type Found<'a> = (Key, bool, Vec<(&'a Action, Vec<Key>)>);
+        let mut found: Vec<Found> = Vec::new();
+        for (key, rest, action) in self.bindings.following(self.mode, &self.prefix) {
+            // A keyboard macro there isn't does nothing.
+            if matches!(action, Action::Udk(n @ 1..) if self.keyboard_macros[*n as usize].is_none())
+            {
+                continue;
+            }
+            let keys = [self.prefix.as_slice(), &[key], &rest].concat();
+            let command = (action, self.bindings.without_alt_key(self.mode, &keys));
+            match found.iter_mut().find(|(k, more, _)| *more && *k == key) {
+                Some((_, _, commands)) => commands.push(command),
+                None => found.push((key, !rest.is_empty(), vec![command])),
+            }
+        }
+        // In the menu of everything on Alt, the keys that lead to more
+        // come first.
+        if self
+            .bindings
+            .alt_key(self.mode)
+            .is_some_and(|k| self.prefix == [k])
+        {
+            found.sort_by_key(|(_, more, _)| !more);
+        }
+        let mut entries: Vec<Entry> = Vec::new();
+        let mut last = None;
+        for (key, more, commands) in found {
+            if more {
+                let text = self.menu_group(key, &commands);
+                let label = format!("{}…", key_label(&key));
+                let keys = vec![key];
+                entries.push(Entry { keys, label, text });
+                last = None;
+                continue;
+            }
+            let (action, keys) = &commands[0];
+            // Keys in a row for one command share a line.
+            if last == Some(*action)
+                && let Some(e) = entries.last_mut()
+            {
+                e.keys.push(key);
+                e.label = label(&e.keys);
+                continue;
+            }
+            last = Some(*action);
+            let mut text = self.menu_text(action, keys);
+            // Nine commands share a description, "Run macro 1 to 9."
+            if let Action::Udk(n) | Action::UdkReplace(n) = action {
+                text = text.replace("1 to 9", &n.to_string());
+            }
+            entries.push(Entry {
+                keys: vec![key],
+                label: key_label(&key),
+                text,
+            });
+        }
+        entries
+    }
+
+    fn menu_text(&self, action: &Action, keys: &[Key]) -> String {
+        let name = action.name();
+        let file = self.bindings_file.as_ref();
+        let text = file.and_then(|f| f.describe(&name, keys));
+        text.unwrap_or(name)
+    }
+
+    /// What a key that leads to several commands is for: its name from
+    /// `%menu`, or the description they share, or else the headings they're
+    /// under, the one with the most first.
+    fn menu_group(&self, key: Key, commands: &[(&Action, Vec<Key>)]) -> String {
+        let keys = [self.prefix.as_slice(), &[key]].concat();
+        if let Some(name) = self.bindings.menu_name(self.mode, &keys) {
+            return name.to_string();
+        }
+        let text = |(a, k): &(&Action, Vec<Key>)| self.menu_text(a, k);
+        let first = text(&commands[0]);
+        if commands.iter().all(|c| text(c) == first) {
+            return first;
+        }
+        let mut headings: Vec<(&str, usize)> = Vec::new();
+        for (action, keys) in commands {
+            let file = self.bindings_file.as_ref();
+            let Some(h) = file.and_then(|f| f.heading(&action.name(), keys)) else {
+                continue;
+            };
+            match headings.iter_mut().find(|(x, _)| *x == h) {
+                Some((_, n)) => *n += 1,
+                None => headings.push((h, 1)),
+            }
+        }
+        headings.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
+        let names: Vec<&str> = headings.iter().map(|&(h, _)| h).collect();
+        names.join("; ")
+    }
+
+    /// A key typed while the menu is up, if it's one for moving in it,
+    /// picking or closing it.
+    pub(crate) fn menu_key(&mut self, key: Key) -> bool {
+        if self.switch_menu(key) {
+            return true;
+        }
+        let Some(menu) = &mut self.menu else {
+            return false;
+        };
+        let (n, at, rows) = (menu.entries.len(), menu.selected, menu.place.rows);
+        menu.selected = match key {
+            Key::Named(Named::Down) => (at + 1) % n,
+            Key::Named(Named::Up) => (at + n - 1) % n,
+            Key::Named(Named::Right) => (at + rows).min(n - 1),
+            // From the first column, back to the menu this one came from,
+            // or from the first menu, out, as Esc.
+            Key::Named(Named::Left) if at < rows => {
+                if self.prefix.len() > 1 {
+                    self.menu_back();
+                } else {
+                    self.cancel_prefix();
+                }
+                return true;
+            }
+            Key::Named(Named::Left) => at - rows,
+            Key::Named(Named::Home) => 0,
+            Key::Named(Named::End) => n - 1,
+            Key::Char('\r') => {
+                self.pick(at);
+                return true;
+            }
+            Key::Char('\x1b') => {
+                self.cancel_prefix();
+                return true;
+            }
+            _ => return false,
+        };
+        true
+    }
+
+    /// A key that doesn't go on with the keys typed, but begins longer
+    /// sequences itself (`Alt+X` in the `Alt+Z` menu): instead of them, at
+    /// once, the menu of what can follow it.
+    fn switch_menu(&mut self, key: Key) -> bool {
+        let keys = [self.prefix.as_slice(), &[key]].concat();
+        let ours = matches!(
+            key,
+            Key::Named(Named::Up | Named::Down | Named::Left | Named::Right)
+                | Key::Named(Named::Home | Named::End)
+                | Key::Char('\r' | '\x1b')
+        );
+        if ours
+            || self.bindings.lookup(self.mode, &keys) != Lookup::Unbound
+            || self.bindings.lookup(self.mode, &[key]) != Lookup::Prefix
+        {
+            return false;
+        }
+        let clicked = self.menu.as_ref().and_then(|m| m.clicked);
+        self.cancel_prefix();
+        self.input.push_back(Input::Key(key, Origin::Typed));
+        self.process_input();
+        if !self.prefix.is_empty() && self.menu.is_none() {
+            self.menu_due = None;
+            self.open_menu(clicked);
+        }
+        true
+    }
+
+    /// Forgets the last key typed, going back to the menu of what could
+    /// follow those before it, with that key's entry selected.
+    fn menu_back(&mut self) {
+        let Some(key) = self.prefix.pop() else {
+            return;
+        };
+        if let Some(rec) = &mut self.recording {
+            rec.truncate(self.recorded_before);
+            rec.extend(self.prefix.iter().map(|&k| Input::Key(k, Origin::Typed)));
+        }
+        self.open_menu(self.menu.as_ref().and_then(|m| m.clicked));
+        if let Some(menu) = &mut self.menu {
+            let from = |e: &Entry| e.keys.iter().any(|k| k.folded() == key.folded());
+            menu.selected = menu.entries.iter().position(from).unwrap_or(0);
+        }
+    }
+
+    /// Goes on as if the entry's key had been typed.
+    fn pick(&mut self, entry: usize) {
+        if let Some(e) = self.menu.as_ref().and_then(|m| m.entries.get(entry)) {
+            self.input.push_back(Input::Key(e.keys[0], Origin::Typed));
+            self.process_input();
+        }
+    }
+
+    /// The mouse while the menu is up: the pointer selects, a click picks,
+    /// and one elsewhere closes the menu and does nothing more.
+    pub(crate) fn menu_mouse(&mut self, m: Mouse) {
+        let Some(menu) = &mut self.menu else {
+            return;
+        };
+        let entry = menu.entry_at(m.row as usize, m.col as usize);
+        match m.kind {
+            MouseKind::Press => {
+                // Not the first of a double-click on what's underneath.
+                self.last_press = None;
+                self.drag = None;
+                match entry {
+                    Some(i) if m.button == Button::Left => self.pick(i),
+                    _ => self.cancel_prefix(),
+                }
+            }
+            MouseKind::Move => {
+                let at = menu.place_at(m.row as usize, m.col as usize);
+                if at != menu.hovered
+                    && let Some(i) = entry
+                {
+                    menu.selected = i;
+                }
+                menu.hovered = at;
+            }
+            MouseKind::ScrollUp | MouseKind::ScrollDown => {
+                let last = menu.entries.len() - 1;
+                menu.selected = match m.kind {
+                    MouseKind::ScrollUp => menu.selected.saturating_sub(1),
+                    _ => (menu.selected + 1).min(last),
+                };
+                // The pointer is on what it was, not on what it's moving
+                // away from.
+                menu.hovered = menu.place_at(m.row as usize, m.col as usize);
+            }
+            _ => {}
+        }
+    }
+
+    /// Works out where the menu goes: with all its entries showing, if they
+    /// fit; then next to where you are, the click that opened it or else
+    /// the cursor, just below its row or else just above, from its column,
+    /// and not over that row if it can help it; then covering as little as
+    /// can be of the current window and its mode line.
+    pub(crate) fn place_menu(&mut self) {
+        if self.menu.is_none() {
+            return;
+        }
+        let (cursor_col, cursor_row) = self.render_windows().1;
+        let (first, height) = self.rows_of(self.current);
+        let window = first..first + height + 1;
+        let across = self.width as usize;
+        // Not over the message line, and with a border of a row each way.
+        let below = (self.height as usize).saturating_sub(1);
+        let room = below.saturating_sub(2).max(1);
+        let Some(menu) = &mut self.menu else {
+            return;
+        };
+        let (row, col) = menu
+            .clicked
+            .unwrap_or((cursor_row as usize, cursor_col as usize));
+        let n = menu.entries.len();
+        let text = |e: &Entry| first_sentence(&e.text).width().min(TEXT);
+        let longest = menu.entries.iter().map(text).max().unwrap_or(0);
+        let natural = menu.keys_width() + longest + 4;
+        let inside = across.saturating_sub(2);
+        type Cost = (bool, bool, usize, usize, bool);
+        let mut best: Option<(Cost, Place)> = None;
+        for columns in 1..=(inside / COLUMN).max(1) {
+            let rows = n.div_ceil(columns).min(room);
+            let mut place = Place {
+                rows,
+                columns,
+                width: natural.min(inside / columns),
+                ..Place::default()
+            };
+            place.left = col.min(across.saturating_sub(place.across()));
+            for top in 0..=below.saturating_sub(rows + 2) {
+                place.top = top;
+                let end = top + rows + 2;
+                let over = end.min(window.end).saturating_sub(top.max(window.start));
+                let (on_row, away) = if row < top {
+                    (false, top - row - 1)
+                } else if end <= row {
+                    (false, row - end)
+                } else {
+                    (true, 0)
+                };
+                let cost = (
+                    rows * columns < n,
+                    on_row,
+                    away,
+                    over * place.across(),
+                    end <= row,
+                );
+                if best.is_none_or(|(b, _)| cost < b) {
+                    best = Some((cost, place));
+                }
+            }
+        }
+        menu.place = best.map(|(_, p)| p).unwrap_or_default();
+    }
+
+    /// Draws the menu over the windows; the message line says in full what
+    /// the selected entry does.
+    pub(crate) fn draw_menu(&self, rows: &mut [Row], cursor: &mut (u16, u16)) {
+        let Some(menu) = &self.menu else {
+            return;
+        };
+        let p = menu.place;
+        let across = p.across();
+        let first = menu.first();
+        let mut put = |row: usize, parts: &[(String, Style)]| {
+            let parts: Vec<(&str, Style)> = parts.iter().map(|(t, s)| (t.as_str(), *s)).collect();
+            let piece = row_of(&parts, across, Some(Style::Menu));
+            if let Some(row) = rows.get_mut(row) {
+                lay_over(row, p.left, &piece, across);
+            }
+        };
+        let n = menu.entries.len();
+        let part = if n > p.holds() {
+            let last = (first + p.holds()).min(n);
+            format!(" ({}–{last} of {n})", first + 1)
+        } else {
+            String::new()
+        };
+        // Without the name, if it doesn't fit.
+        let mut title = format!(" {}{part} ", menu.title);
+        if title.width() + 3 > across {
+            let keys = menu.title.split(": ").next().unwrap_or_default();
+            title = format!(" {keys}{part} ");
+        }
+        put(p.top, &border('┌', &title, '┐', across));
+        let keys = menu.keys_width();
+        for r in 0..p.rows {
+            let mut parts = vec![("│".to_string(), Style::Menu)];
+            for c in 0..p.columns {
+                let i = first + c * p.rows + r;
+                let Some(e) = menu.entries.get(i) else {
+                    parts.push((" ".repeat(p.width), Style::Menu));
+                    continue;
+                };
+                let (key, text) = if i == menu.selected {
+                    let col = p.left + 2 + c * p.width;
+                    *cursor = (col as u16, (p.top + 1 + r) as u16);
+                    (Style::MenuSelected, Style::MenuSelected)
+                } else {
+                    (Style::MenuKey, Style::Menu)
+                };
+                let pad = " ".repeat(keys - e.label.width());
+                parts.push((format!(" {}{pad}", e.label), key));
+                let room = p.width.saturating_sub(keys + 4);
+                let shown = short(&e.text, room);
+                let pad = " ".repeat(room - shown.width());
+                parts.push((format!("  {shown}{pad} "), text));
+            }
+            parts.push(("│".to_string(), Style::Menu));
+            put(p.top + 1 + r, &parts);
+        }
+        let hint = if self.prefix.len() > 1 {
+            " Left goes back, Esc closes "
+        } else {
+            " Arrows and Return pick, Esc or Left closes "
+        };
+        put(p.top + 1 + p.rows, &border('└', hint, '┘', across));
+        let width = self.width as usize;
+        if let (Some(e), Some(row)) = (menu.entries.get(menu.selected), rows.last_mut()) {
+            *row = row_of(&[(&fit(&e.text, width), Style::Message)], width, None);
+        }
+    }
+}
+
+impl Menu {
+    /// The first entry shown, if they don't all fit.
+    fn first(&self) -> usize {
+        let n = self.place.holds();
+        self.selected / n * n
+    }
+
+    fn keys_width(&self) -> usize {
+        let widths = self.entries.iter().map(|e| e.label.width());
+        widths.max().unwrap_or(0)
+    }
+
+    /// The row and column of the menu a screen cell is in.
+    fn place_at(&self, row: usize, col: usize) -> Option<(usize, usize)> {
+        let p = self.place;
+        let row = row.checked_sub(p.top + 1).filter(|&r| r < p.rows)?;
+        let column = col.checked_sub(p.left + 1)? / p.width.max(1);
+        (column < p.columns).then_some((row, column))
+    }
+
+    fn entry_at(&self, row: usize, col: usize) -> Option<usize> {
+        let (row, column) = self.place_at(row, col)?;
+        let i = self.first() + column * self.place.rows + row;
+        (i < self.entries.len()).then_some(i)
+    }
+}
+
+/// The top or bottom of the border, with text in it if it fits.
+fn border(left: char, text: &str, right: char, width: usize) -> [(String, Style); 3] {
+    let room = width.saturating_sub(2);
+    let text = if text.width() < room { text } else { "" };
+    let line = "─".repeat(room.saturating_sub(text.width() + 1));
+    let first = if room > 0 { "─" } else { "" };
+    [
+        (format!("{left}{first}"), Style::Menu),
+        (text.to_string(), Style::MenuKey),
+        (format!("{line}{right}"), Style::Menu),
+    ]
+}
+
+/// Keys that do the same: `0–9`, or `m 0`.
+fn label(keys: &[Key]) -> String {
+    let next = |w: &[Key]| matches!(w, [Key::Char(a), Key::Char(b)] if *b as u32 == *a as u32 + 1);
+    match keys {
+        [first, .., last] if keys.len() > 2 && keys.windows(2).all(next) => {
+            format!("{}–{}", key_label(first), key_label(last))
+        }
+        _ => keys.iter().map(key_label).collect::<Vec<_>>().join(" "),
+    }
+}
+
+/// What fits of a description: its first sentence, without what it ends
+/// with in brackets if that's too long.
+fn short(text: &str, width: usize) -> String {
+    let text = first_sentence(text);
+    match text.split_once(" (") {
+        Some((before, _)) if text.width() > width => fit(before, width),
+        _ => fit(text, width),
+    }
+}
+
+/// The first sentence, without its full stop.
+fn first_sentence(text: &str) -> &str {
+    let end = text.find(". ").unwrap_or(text.len());
+    text[..end].trim_end_matches('.')
+}
+
+/// Text cut to `width` columns, ending in `…` if it's cut.
+fn fit(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for c in text.chars() {
+        if out.width() + c.to_string().width() >= width {
+            break;
+        }
+        out.push(c);
+    }
+    if width > 0 {
+        out.push('…');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn texts_are_shortened() {
+        assert_eq!(first_sentence("Wrap or not. A line slides."), "Wrap or not");
+        assert_eq!(first_sentence("Split (e.g. this)."), "Split (e.g");
+        assert_eq!(first_sentence("None"), "None");
+        assert_eq!(short("Wrap (or not). More.", 13), "Wrap (or not)");
+        assert_eq!(short("Wrap (or not). More.", 12), "Wrap");
+        assert_eq!(fit("window", 6), "window");
+        assert_eq!(fit("windows", 6), "windo…");
+        assert_eq!(fit("日本語", 4), "日…");
+        assert_eq!(fit("window", 0), "");
+    }
+}

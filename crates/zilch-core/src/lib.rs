@@ -20,6 +20,7 @@ pub mod macros;
 pub mod mappings;
 pub mod markdown;
 pub mod md_bindings;
+pub mod menu;
 pub mod mouse;
 pub mod pages;
 pub mod preview;

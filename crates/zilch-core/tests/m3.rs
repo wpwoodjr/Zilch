@@ -17,11 +17,11 @@ fn two_files() -> Harness {
 
 /// The rows holding mode lines.
 fn mode_lines(h: &Harness) -> Vec<(usize, String)> {
-    h.rows()
+    let rows = h.rows();
+    let name = |i: usize| rows[i].split_whitespace().next().unwrap_or("").to_string();
+    h.mode_line_rows()
         .into_iter()
-        .enumerate()
-        .filter(|(_, r)| r.contains("UTF-8"))
-        .map(|(i, r)| (i, r.split_whitespace().next().unwrap_or("").to_string()))
+        .map(|i| (i, name(i)))
         .collect()
 }
 
@@ -435,8 +435,8 @@ fn return_in_the_buffer_list_opens_a_buffer() {
         ("default", "wl", "wc", "wo"),
     ];
     let new = [
-        ("new", "^P", "<A-w>c", "<A-w>o"),
-        ("new", "<A-w>l", "<A-w>c", "<A-w>o"),
+        ("new", "^P", "<A-z>c", "<A-z>o"),
+        ("new", "<A-z>l", "<A-z>c", "<A-z>o"),
     ];
     for (set, list, change, only) in keys.into_iter().chain(new) {
         let mut h = Harness::empty(80, 14);
@@ -489,7 +489,7 @@ fn the_buffer_list_goes_to_a_buffer_s_page() {
     h.keys("#0^Mwvb.txt^Mwpwl^M");
     assert_eq!(h.text(), "banana\nbeta\n");
     h.keys("%");
-    assert!(h.message().ends_with("Page: 0"), "{}", h.message());
+    assert!(h.message().contains("Page: 0  "), "{}", h.message());
     assert_eq!(mode_lines(&h).len(), 2);
 }
 

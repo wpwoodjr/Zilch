@@ -5,7 +5,7 @@ use crate::buffer::{Buffer, BufferId, Change, LoadState};
 use crate::column;
 use crate::commands::{self, Command, CommandError, CommandResult, CountRule};
 use crate::encoding;
-use crate::keys::{Base, Key, Named};
+use crate::keys::{Area, Base, Gesture, Key, Named};
 use crate::prompt::{Prompt, Purpose, Recall, is_yes};
 use crate::requests::{IoError, IoErrorKind, Request, RequestId, Response};
 use crate::screen::{Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row};
@@ -147,8 +147,14 @@ pub struct Editor {
     pub(crate) prefix: Vec<Key>,
     /// Repeat count being typed.
     count: Option<usize>,
-    /// Whether the first key of `prefix` was typed.
-    prefix_typed: bool,
+    /// The menu of keys that can follow `prefix`, and when it's to pop up.
+    pub(crate) menu: Option<crate::menu::Menu>,
+    pub(crate) menu_due: Option<u64>,
+    /// Whether the first key of `prefix` was typed, or a macro left it
+    /// waiting for a typed one.
+    pub(crate) prefix_typed: bool,
+    /// Where the pointer was, if the last input was the mouse's.
+    pub(crate) clicked: Option<(usize, usize)>,
     /// The last key of the command being run (the original's
     /// `pu_last_key_struck`), for self-inserting commands.
     last_key: Key,
@@ -166,10 +172,10 @@ pub struct Editor {
     group_start: Option<(BufferId, usize)>,
     /// The count given to a command that takes it as an argument.
     arg: Option<usize>,
-    /// How many keys made up the binding being run.
-    keys_len: usize,
     /// Typed input since `[`, while defining a keyboard macro.
     pub(crate) recording: Option<Vec<Input>>,
+    /// How much of that came before the keys of the current command.
+    pub(crate) recorded_before: usize,
     /// Keyboard macros 0-9; 0 is the one last defined (`MACRO.RAT`).
     pub(crate) keyboard_macros: [Option<Rc<[Input]>>; 10],
     /// The languages, from mapping files; 0 is plain text.
@@ -286,7 +292,11 @@ impl Editor {
             input: VecDeque::new(),
             prefix: Vec::new(),
             count: None,
+            menu: None,
+            menu_due: None,
             prefix_typed: false,
+            clicked: None,
+            recorded_before: 0,
             last_key: Key::Char('\0'),
             pasted: String::new(),
             read_next: None,
@@ -296,7 +306,6 @@ impl Editor {
             hug: None,
             group_start: None,
             arg: None,
-            keys_len: 0,
             recording: None,
             keyboard_macros: Default::default(),
             macro_file: None,
@@ -655,6 +664,18 @@ impl Editor {
         };
         let action = action.clone();
         self.last_key = key;
+        // New: the keys a click types are for the window clicked on.
+        if matches!(action, Action::Macro(_))
+            && let Key::Named(Named::Mouse(_, g)) | Key::Mod(_, Base::Named(Named::Mouse(_, g))) =
+                key
+            && g.is_press()
+            && let Some(p) = self.pointer
+        {
+            self.clicked = Some((p.row, p.col));
+            if p.window.is_some() && self.switch_to_window_at_pointer().is_ok() {
+                self.check_focus();
+            }
+        }
         let result = self.run_action(&action, None);
         self.after_action(&action);
         if let Err(e) = result {
@@ -700,6 +721,9 @@ impl Editor {
             return;
         }
         self.last_input = self.now;
+        if self.menu.is_some() && self.menu_key(key) {
+            return;
+        }
         self.input.push_back(Input::Key(key, Origin::Typed));
         self.process_input();
     }
@@ -749,6 +773,7 @@ impl Editor {
         self.height = height;
         self.fit_windows();
         self.update_shown();
+        self.place_menu();
     }
 
     pub fn handle_response(&mut self, response: Response) {
@@ -779,15 +804,18 @@ impl Editor {
         self.now = now_ms;
         self.checkpoint_due();
         self.repeat_drag();
+        self.menu_due();
     }
 
     /// When to call [`Editor::handle_tick`] next, in milliseconds on the
     /// front end's clock.
     pub fn next_wakeup(&self) -> Option<u64> {
-        match (self.checkpoint_wakeup(), self.drag_repeat) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        let wakeups = [
+            self.checkpoint_wakeup(),
+            self.drag_repeat,
+            self.menu_wakeup(),
+        ];
+        wakeups.into_iter().flatten().min()
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {
@@ -831,6 +859,14 @@ impl Editor {
                 break;
             };
             steps += 1;
+            if matches!(input, Input::Key(_, Origin::Typed) | Input::Paste(_)) {
+                self.clicked = None;
+                if self.prefix.is_empty()
+                    && let Some(rec) = &self.recording
+                {
+                    self.recorded_before = rec.len();
+                }
+            }
             if let Some(rec) = &mut self.recording
                 && !self.prompt.as_ref().is_some_and(|p| p.from_user)
                 && matches!(input, Input::Key(_, Origin::Typed) | Input::Paste(_))
@@ -880,6 +916,9 @@ impl Editor {
             }
             self.check_focus();
         }
+        if self.input.is_empty() && !self.prefix.is_empty() && !self.prefix_typed {
+            self.macro_left_prefix();
+        }
         self.update_shown();
         self.arm_checkpoints();
     }
@@ -908,7 +947,10 @@ impl Editor {
         }
         self.prefix.push(key);
         let action = match self.bindings.lookup(self.mode, &self.prefix) {
-            Lookup::Prefix => return,
+            Lookup::Prefix => {
+                self.prefix_changed(self.prefix_typed);
+                return;
+            }
             Lookup::Found(a) => Some(a.clone()),
             Lookup::Unbound => match self.prefix.last() {
                 // A character beyond ASCII with no binding of its own uses the
@@ -926,6 +968,7 @@ impl Editor {
             },
         };
         let keys = std::mem::take(&mut self.prefix);
+        self.prefix_changed(false);
         let Some(action) = action else {
             if self.mode == Mode::Change {
                 // Any other key ends a query replace (`CHANGE.BND`).
@@ -943,7 +986,6 @@ impl Editor {
             }
             return;
         };
-        self.keys_len = keys.len();
         if let Action::Command(name) = &action
             && name == "repeat_count"
             && let Some(Key::Char(c) | Key::Mod(_, Base::Char(c))) = keys.last()
@@ -1116,6 +1158,7 @@ impl Editor {
         self.request(Request::Bell);
         self.count = None;
         self.prefix.clear();
+        self.prefix_changed(false);
         self.read_next = None;
         self.input.clear();
     }
@@ -1158,7 +1201,7 @@ impl Editor {
             return Ok(());
         };
         // Not the keys of this command itself.
-        keys.truncate(keys.len().saturating_sub(self.keys_len));
+        keys.truncate(self.recorded_before);
         self.keyboard_macros[0] = Some(keys.into());
         self.message = "Keyboard macro defined.".into();
         Ok(())
@@ -2033,8 +2076,8 @@ impl Editor {
         }
     }
 
-    /// The screen as it should look now.
-    pub fn render(&self) -> Frame {
+    /// The windows and their mode lines, and the cursor (column, row).
+    pub(crate) fn render_windows(&self) -> (Vec<Row>, (u16, u16)) {
         let width = self.width as usize;
         let mut rows: Vec<Row> = Vec::with_capacity(self.height as usize);
         let mut cursor = (0, 0);
@@ -2126,6 +2169,13 @@ impl Editor {
             }
             rows.push(self.mode_line(w, width));
         }
+        (rows, cursor)
+    }
+
+    /// The screen as it should look now.
+    pub fn render(&self) -> Frame {
+        let width = self.width as usize;
+        let (mut rows, mut cursor) = self.render_windows();
         while rows.len() + 1 < self.height as usize {
             rows.push(Row::default());
         }
@@ -2154,6 +2204,7 @@ impl Editor {
             None => rows.push(plain_row(&self.message, width, Style::Message, false)),
         }
         rows.truncate(self.height as usize);
+        self.draw_menu(&mut rows, &mut cursor);
         Frame {
             width: self.width,
             height: self.height,
@@ -2313,7 +2364,30 @@ impl Editor {
 
     /// A window's mode line. New: its buffer's map's indicator (`<R>`) is
     /// shown in every window, as each buffer has its own map.
+    /// Whether a buffer's mode lines have a button: its map binds a click
+    /// on it.
+    pub(crate) fn has_button(&self, b: BufferId, area: Area) -> bool {
+        let click = Key::Named(Named::Mouse(area, Gesture::Click));
+        let map = self.map_of(b);
+        matches!(self.bindings.lookup(map, &[click]), Lookup::Found(_))
+    }
+
     fn mode_line(&self, w: WindowId, width: usize) -> Row {
+        let style = if w == self.current {
+            Style::ModeLine
+        } else {
+            Style::OtherModeLine
+        };
+        plain_row(&self.mode_line_layout(w, width).0, width, style, true)
+    }
+
+    /// A window's mode line, and where its buttons are: the `≡`, `+` (or
+    /// `-`) and `×` at the end, each with a column either side.
+    pub(crate) fn mode_line_layout(
+        &self,
+        w: WindowId,
+        width: usize,
+    ) -> (String, Vec<(Area, std::ops::Range<usize>)>) {
         let b = self.windows[w].buffer;
         let buffer = &self.buffers[b];
         let indicator = self.bindings.settings(self.map_of(b)).indicator;
@@ -2323,22 +2397,48 @@ impl Editor {
             String::new()
         };
         let modified = if buffer.is_modified() { " *" } else { "" };
-        let left = format!("{prefix}{}{modified}", buffer.name);
-        let mut right = buffer.format.encoding.name().to_string();
-        if buffer.format.line_ending == encoding::LineEnding::Crlf {
-            right.push_str(" CRLF");
-        }
-        if buffer.format.bom {
-            right.push_str(" BOM");
-        }
-        // Screen columns, not characters: names can hold wide characters.
-        let (lw, rw) = (left.width(), right.width());
-        let text = if lw + rw + 2 <= width {
-            format!("{left}{}{right} ", " ".repeat(width - lw - rw - 1))
+        let mut left = format!("{prefix}{}{modified}", buffer.name);
+        // New: the encoding only if it isn't plain UTF-8, to stand out.
+        let format = if buffer.format.is_plain() {
+            String::new()
         } else {
-            left
+            buffer.format.describe()
         };
-        plain_row(&text, width, Style::ModeLine, true)
+        // ≡ opens the menu; + fits the window, - puts the sizes back
+        // (`toggle_fill_window`): plain characters, as terminals draw some
+        // symbols two columns wide.
+        let fit = if self.would_restore(w) { '-' } else { '+' };
+        let ends = [(Area::Menu, '≡'), (Area::Maximise, fit), (Area::Close, '×')];
+        let ends: Vec<(Area, char)> = ends
+            .into_iter()
+            .filter(|&(area, _)| self.has_button(b, area))
+            .collect();
+        let end: String = ends.iter().map(|(_, c)| format!(" {c} ")).collect();
+        // Screen columns, not characters: names can hold wide characters.
+        // The buttons, if not the file's format, if there's room; for them,
+        // the name is cut.
+        let fits = |left: &str, r: &str| left.width() + 1 + r.width() <= width;
+        let right = [format!("{format} {end}"), end.clone()]
+            .into_iter()
+            .filter(|r| !r.trim().is_empty())
+            .find(|r| fits(&left, r));
+        let right = match right {
+            Some(r) => r,
+            None if !end.is_empty() && end.width() < width => {
+                left = cut(&left, width - end.width() - 1);
+                end
+            }
+            None => return (left, Vec::new()),
+        };
+        let at = width - (ends.len() * 3);
+        let buttons = ends
+            .iter()
+            .enumerate()
+            .map(|(i, &(area, _))| (area, at + i * 3..at + i * 3 + 3))
+            .collect();
+        let lw = left.width();
+        let text = format!("{left}{}{right}", " ".repeat(width - lw - right.width()));
+        (text, buttons)
     }
 
     // ---- For tests and front ends -----------------------------------------
@@ -2352,6 +2452,18 @@ impl Editor {
     pub fn cursor_position(&self) -> usize {
         self.dot()
     }
+}
+
+/// Text cut to at most `width` columns.
+fn cut(text: &str, width: usize) -> String {
+    let mut out = String::new();
+    for g in unicode_segmentation::UnicodeSegmentation::graphemes(text, true) {
+        if out.width() + g.width() > width {
+            break;
+        }
+        out.push_str(g);
+    }
+    out
 }
 
 /// Commands that keep the column for `u` and `i` (the original resets

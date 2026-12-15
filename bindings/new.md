@@ -1,16 +1,18 @@
 %define 3 prompt
 %define 4 change
-%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=^K
+%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=^K menu=750
 %define 6 calc
-%define 7 edit write indicator= insert=nosplit exit=previous cursor=bar alt=^K
+%define 7 edit write indicator= insert=nosplit exit=previous cursor=bar alt=^K menu=750
 %define 10 running
+%menu <A-z> Windows, buffers and files
+%menu <A-x> Macros, shell, calculator and more
 %mode edit
 
 # Zilch keys
 
 Type `q`, Esc or Return to leave this help. Move around it with the usual keys; `^F` searches it.
 
-What you type goes into the text; commands are on Ctrl, Alt and the other keys. Where Alt doesn't work, or your system keeps a key for itself, `^K` then the key is the same: `^K` `w` `v` is `Alt+W` `v`. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+What you type goes into the text; commands are on Ctrl, Alt and the other keys. Where Alt doesn't work, or your system keeps a key for itself, `^K` then the key is the same: `^K` `z` `v` is `Alt+Z` `v`. `Alt+Z` (Z for Zilch: windows, buffers and files) and `Alt+X` begin several commands: wait a moment after one, or after `^K` for everything on Alt, or click the `≡` on a mode line, and a menu pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+Z`, `Alt+X` or `^K` switches to theirs, and Esc, or Left from the first, closes it. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## Typing
 
@@ -54,7 +56,7 @@ What you type goes into the text; commands are on Ctrl, Alt and the other keys. 
 | {{scroll_one_line_up <C-Down>}} | |
 | {{previous_section <A-f>}} | |
 | {{next_section <A-v>}} | |
-| {{beginning_of_window <A-w>t}} | |
+| {{beginning_of_window <A-z>t}} | |
 | {{save_location <A-=>}} | |
 | {{goto_save_location <A-^>}} | |
 | {{exchange_dot_and_save_location <A-*>}} | |
@@ -115,37 +117,37 @@ A buffer holds a file, or other text.
 | | |
 |---|---|
 | {{write_current_buffer ^S}} | |
-| {{write_all_modified_files <A-w>a}} | |
-| {{write_named_file <A-w>w}} | |
-| {{visit_file ^O <A-w>v}} | |
-| {{change_file <A-w>c}} | |
-| {{change_buffer <A-w>x}} | |
-| {{visit_buffer <A-w>b}} | |
-| {{list_buffers ^P <A-w>l}} | |
-| {{split_window <A-w>h}} | |
-| {{delete_window <A-w>d}} | |
-| {{delete_other_windows <A-w>o}} | |
-| {{previous_window <A-w>p}} | |
-| {{next_window <A-w>n}} | |
-| {{enlarge_window <A-w>e}} | |
-| {{shrink_window <A-w>s}} | |
-| {{fill_window <A-w>f}} | |
-| {{equalize_windows <A-w>q}} | |
-| {{set_minimum_pushed_size_of_window <A-w>\#}} | |
+| {{write_all_modified_files <A-z>a}} | |
+| {{write_named_file <A-z>w}} | |
+| {{visit_file ^O <A-z>v}} | |
+| {{change_file <A-z>c}} | |
+| {{change_buffer <A-z>x}} | |
+| {{visit_buffer <A-z>b}} | |
+| {{list_buffers ^P <A-z>l}} | |
+| {{split_window <A-z>h}} | |
+| {{delete_window <A-z>d}} | |
+| {{delete_other_windows <A-z>o}} | |
+| {{previous_window <A-z>p}} | |
+| {{next_window <A-z>n}} | |
+| {{enlarge_window <A-z>e}} | |
+| {{shrink_window <A-z>s}} | |
+| {{fill_window <A-z>f}} | |
+| {{equalize_windows <A-z>q}} | |
+| {{set_minimum_pushed_size_of_window <A-z>\#}} | |
 | {{next_page <A-+>}} | |
 | {{previous_page <A-->}} | |
 | {{switch_to_page <A-#>}} | |
-| {{toggle_wrap <A-z> <A-w>u}} | |
-| {{toggle_line_numbers <A-w>k}} | |
+| {{toggle_wrap <A-z>u}} | |
+| {{toggle_line_numbers <A-z>k}} | |
 | {{preview <A-x>p}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
 | {{display_window_status <A-%>}} | |
 | {{checkpoint_modified_files <A-!>}} | |
 | {{exit ^Q}} | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all. In help, the buffer list or a preview, leave it. |
 %mode edit
-| {{read_named_file <A-w>r}} | |
-| {{insert_named_file <A-w>i}} | |
-| {{toggle_buffer_case <A-w>\^}} | |
-| {{change_mappings <A-w>m}} | |
+| {{read_named_file <A-z>r}} | |
+| {{insert_named_file <A-z>i}} | |
+| {{toggle_buffer_case <A-z>\^}} | |
+| {{change_mappings <A-z>m}} | |
 
 ## Readonly mode
 
@@ -189,9 +191,10 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{select_word <DoubleClick>}} | |
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
-| {{toggle_fill_window <ModeLineDoubleClick>}} | |
-| {{delete_window_at_pointer <ModeLineMiddleClick>}} | |
+| {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
+| {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
+| {{macro <MenuClick> = ^K}} | The menu of everything on Alt, for that window. |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
 

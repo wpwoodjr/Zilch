@@ -176,8 +176,9 @@ pub fn display_window_status(e: &mut Editor) -> CommandResult {
     let col = crate::column::column_of(t, dot) + 1;
     let page = e.page;
     e.set_message(&format!(
-        "Mod: {modified}  Size: {size}  Line: {line}/{lines}  Pos: {} ({percent}%)  Col: {col}  Page: {page}",
-        dot + 1
+        "Mod: {modified}  Size: {size}  Line: {line}/{lines}  Pos: {} ({percent}%)  Col: {col}  Page: {page}  {}",
+        dot + 1,
+        e.current_buffer_ref().format.describe()
     ));
     Ok(())
 }

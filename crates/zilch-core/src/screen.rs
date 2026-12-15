@@ -21,9 +21,16 @@ pub enum Style {
     /// A line number.
     LineNumber,
     ModeLine,
+    /// The mode lines of the windows other than the current one.
+    OtherModeLine,
     Message,
     /// Text being selected with the mouse.
     Selected,
+    /// The menu of keys (menu.rs): what each does, the key, and the one
+    /// selected.
+    Menu,
+    MenuKey,
+    MenuSelected,
     /// Text of a particular kind, from syntax highlighting or a preview.
     Kind(Kind),
 }
@@ -287,6 +294,40 @@ fn needs_escape(c: char) -> bool {
         | 0xFFF9..=0xFFFB)
 }
 
+/// Puts a piece `width` columns wide over a row, from `left`.
+pub fn lay_over(row: &mut Row, left: usize, piece: &Row, width: usize) {
+    // `Continuation` is drawn as nothing, so it does for a gap too.
+    fn put(cells: &mut Vec<Cell>, spans: &[Span], left: usize) {
+        for span in spans {
+            let mut col = left + span.col as usize;
+            for g in span.text.graphemes(true) {
+                let end = col + g.width().max(1);
+                if cells.len() < end {
+                    cells.resize(end, Cell::Continuation);
+                }
+                cells[col] = Cell::Glyph(g.into(), span.style);
+                cells[col + 1..end].fill(Cell::Continuation);
+                col = end;
+            }
+        }
+    }
+    let mut cells = Vec::new();
+    put(&mut cells, &row.spans, 0);
+    let right = left + width;
+    if cells.len() < right {
+        cells.resize(right, Cell::Continuation);
+    }
+    // A wide character half under the piece goes.
+    if let Some(i) = left.checked_sub(1)
+        && matches!(&cells[i], Cell::Glyph(g, _) if g.width() > 1)
+    {
+        cells[i] = Cell::Continuation;
+    }
+    cells[left..right].fill(Cell::Continuation);
+    put(&mut cells, &piece.spans, left);
+    *row = cells_to_row(&cells);
+}
+
 fn cells_to_row(cells: &[Cell]) -> Row {
     let mut spans: Vec<Span> = Vec::new();
     for (col, cell) in cells.iter().enumerate() {
@@ -315,8 +356,17 @@ fn cells_to_row(cells: &[Cell]) -> Row {
 
 /// A full-width row in one style, such as a mode line or message line.
 pub fn plain_row(text: &str, width: usize, style: Style, pad: bool) -> Row {
+    row_of(&[(text, style)], width, pad.then_some(style))
+}
+
+/// A row of pieces in their own styles, cut off at `width`, and with the
+/// rest of it filled with `pad`, if given.
+pub fn row_of(parts: &[(&str, Style)], width: usize, pad: Option<Style>) -> Row {
     let mut cells = Vec::new();
-    for g in text.graphemes(true) {
+    let graphemes = parts
+        .iter()
+        .flat_map(|(text, style)| text.graphemes(true).map(move |g| (g, *style)));
+    for (g, style) in graphemes {
         let w = g.width().max(1);
         if cells.len() + w > width {
             break;
@@ -331,7 +381,7 @@ pub fn plain_row(text: &str, width: usize, style: Style, pad: bool) -> Row {
             cells.push(Cell::Continuation);
         }
     }
-    if pad {
+    if let Some(style) = pad {
         while cells.len() < width {
             cells.push(Cell::Glyph(" ".into(), style));
         }
@@ -375,5 +425,23 @@ mod tests {
         l.push_grapheme("\u{4E2D}");
         let row = l.into_row();
         assert_eq!(row.spans.len(), 1);
+    }
+
+    #[test]
+    fn a_piece_goes_over_a_row() {
+        let over = |under: &str, left: usize| {
+            let mut row = plain_row(under, 20, Style::Text, false);
+            lay_over(&mut row, left, &plain_row("[日]", 4, Style::Menu, true), 4);
+            let frame = Frame {
+                rows: vec![row],
+                ..Frame::default()
+            };
+            frame.to_text().trim_end().to_string()
+        };
+        assert_eq!(over("abcdefgh", 2), "ab[日]gh");
+        assert_eq!(over("ab", 4), "ab  [日]");
+        assert_eq!(over("", 0), "[日]");
+        // Wide characters half under either side go.
+        assert_eq!(over("a日日日z", 2), "a [日] z");
     }
 }

@@ -40,6 +40,26 @@ pub struct FileFormat {
     pub line_ending: LineEnding,
 }
 
+impl FileFormat {
+    /// The encoding, and the line endings and byte-order mark if there are
+    /// any: `UTF-8`, `Windows-1252 CRLF`.
+    pub fn describe(&self) -> String {
+        let mut s = self.encoding.name().to_string();
+        if self.line_ending == LineEnding::Crlf {
+            s.push_str(" CRLF");
+        }
+        if self.bom {
+            s.push_str(" BOM");
+        }
+        s
+    }
+
+    /// Plain UTF-8: no byte-order mark, and lines ending in LF.
+    pub fn is_plain(&self) -> bool {
+        *self == FileFormat::default()
+    }
+}
+
 impl Default for FileFormat {
     fn default() -> Self {
         FileFormat {

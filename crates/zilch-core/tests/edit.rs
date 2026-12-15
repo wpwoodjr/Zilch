@@ -75,14 +75,14 @@ fn keys_other_editors_have() {
 /// `^K` then a key is Alt with it, and either case will do.
 #[test]
 fn control_k_stands_for_alt() {
-    for keys in ["<A-w>h", "<A-W>h", "<A-w>H", "^Kwh", "^KWH"] {
+    for keys in ["<A-z>h", "<A-Z>h", "<A-z>H", "^Kzh", "^KZH"] {
         let mut h = open("a.txt", "one\n");
         h.keys(keys);
         let windows = h.rows().iter().filter(|r| r.contains("a.txt")).count();
         assert_eq!(windows, 2, "{keys}: {}", h.screen());
         assert_eq!(h.text(), "one\n", "{keys}");
     }
-    for keys in ["<A-z>", "^Kz"] {
+    for keys in ["<A-z>u", "^Kzu"] {
         let mut h = open("a.rs", "one\n");
         h.keys(keys);
         assert_ne!(h.message(), "", "{keys}");
@@ -225,7 +225,7 @@ fn return_keeps_the_indentation() {
 fn esc_closes_help_lists_and_previews() {
     let mut h = open("a.md", "# one\n");
     h.keys("<S-Right>");
-    for key in ["<F1>", "<A-w>l"] {
+    for key in ["<F1>", "<A-z>l"] {
         h.keys(key);
         assert!(!h.screen().contains("# one"), "{key}: {}", h.screen());
         // With something selected, Esc ends that first.
@@ -236,7 +236,7 @@ fn esc_closes_help_lists_and_previews() {
         assert!(h.screen().contains("# one"), "{key}: {}", h.screen());
         assert_eq!(selected(&h), "#", "the file's selection is kept");
     }
-    h.keys("<A-w>lz");
+    h.keys("<A-z>lz");
     assert_eq!(
         h.message(),
         "Return goes to that buffer; q or Esc closes the list; ^F searches it."
@@ -299,7 +299,7 @@ fn leaving_readonly_after_changing_bindings() {
 #[test]
 fn q_closes_help_lists_and_previews() {
     for (set, help, list, find, preview, next, exit) in [
-        ("new", "<A-?>", "<A-w>l", "^F", "<A-x>p", "<A-w>n", "<A-x>v"),
+        ("new", "<A-?>", "<A-z>l", "^F", "<A-x>p", "<A-z>n", "<A-x>v"),
         ("og-zilch", "?", "wl", "/", "xp", "wn", "xv"),
     ] {
         let mut h = open("a.md", "# one\n");

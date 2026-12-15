@@ -162,13 +162,13 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 |---|---|
 | `write_current_buffer` | Write the current file. |
 | `write_all_modified_files` | Write all changed files. |
-| `write_named_file` | Write the buffer to a new file name. |
-| `read_named_file` | Read a file into the buffer, replacing its text. |
+| `write_named_file` | Write the buffer under a new name. |
+| `read_named_file` | Read a file in place of the text. |
 | `insert_named_file` | Insert a file at the cursor. |
 | `visit_file` | Visit a file in a new window. |
-| `change_file` | Change the current window to another file. |
+| `change_file` | Show another file in this window. |
 | `visit_buffer` | Visit a buffer in a new window. |
-| `change_buffer` | Change the current window to another buffer. |
+| `change_buffer` | Show another buffer in this window. |
 | `split_window` | Split the window in two. |
 | `delete_window` | Delete the window. |
 | `delete_other_windows` | Delete all the other windows. |
@@ -176,11 +176,11 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `next_window` | Next window. |
 | `enlarge_window` | Enlarge the window by one line. |
 | `shrink_window` | Shrink the window by one line. |
-| `fill_window` | Fit the window to the end of the file. |
+| `fill_window` | Fit the window to the file's end. |
 | `toggle_fill_window` | Fit the window to the end of the file, or put the sizes back. If it's been scrolled in between, fit it again first. |
 | `equalize_windows` | Make all windows the same size. |
 | `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
-| `list_buffers` | List the buffers and files, to go to one. |
+| `list_buffers` | List the buffers, to go to one. |
 | `change_mappings` | Change the buffer's language (from its file name or a `#!` first line: Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, or text). |
 | `preview` | Open a preview of a Markdown file below its window and go to it, or close it. In the file, it follows the cursor. |
 | `toggle_wrap` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
@@ -188,7 +188,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `next_page` | Next page (each page has its own windows). |
 | `previous_page` | Previous page. |
 | `switch_to_page` | Go to a page by number; a new page starts as a copy of this one. |
-| `display_window_status` | Where the cursor is, and the buffer's state. |
+| `display_window_status` | Show buffer information. |
 | `checkpoint_modified_files` | Write checkpoints (`.~FILE`) of changed files now; after a number *n*, write them *n* seconds after a change (normally 30). `zilch --recover FILE` reads one. |
 | `exit` | Exit, asking whether to save the file if it's changed; or if others are, whether to save them all. |
 | `write_all_modified_files_and_exit` | Write all changed files and exit. |
@@ -208,7 +208,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 
 ## The mouse
 
-The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `<TripleClick>`, `<MiddleClick>`, `<RightClick>`, `<Drag>`, `<Release>`, `<WheelUp>` and `<WheelDown>` on text; the same after `ModeLine` or `MessageLine` on those (`<ModeLineDrag>`); with Shift, Ctrl or Alt if held (`<S-Click>`). These commands use where the event happened, so they're only for mouse events.
+The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `<TripleClick>`, `<MiddleClick>`, `<RightClick>`, `<Drag>`, `<Release>`, `<WheelUp>` and `<WheelDown>` on text; the same after `ModeLine` or `MessageLine` on those (`<ModeLineDrag>`), and after `Menu`, `Maximise` or `Close` on the `≡`, `+` and `×` at the end of a mode line, each there if its click is bound; with Shift, Ctrl or Alt if held (`<S-Click>`). These commands use where the event happened, so they're only for mouse events.
 
 | Command | Description |
 |---|---|
@@ -232,7 +232,7 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `repeat_count` | A repeat count for the next command. |
 | `interrupt` | Stop a repeat count, keyboard macro or keys typed ahead, or else a shell command (for `%mode running`, whose keys act while something runs). |
 | `redraw` | Redraw the screen. |
-| `help` | This help. |
+| `help` | The help screen: every key and what it does. |
 
 ## At a prompt
 

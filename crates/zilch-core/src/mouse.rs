@@ -121,6 +121,10 @@ const DOUBLE_CLICK_MS: u64 = 500;
 
 impl Editor {
     pub fn handle_mouse(&mut self, mut m: Mouse) {
+        if self.menu.is_some() {
+            self.menu_mouse(m);
+            return;
+        }
         // A move with no button held: the button was let go, if a drag
         // didn't hear it, where the drag last was.
         if m.kind == MouseKind::Move {
@@ -174,7 +178,7 @@ impl Editor {
         }
         let event = match kind {
             MouseKind::Press => {
-                self.prefix.clear();
+                self.cancel_prefix();
                 let same = self.last_press.is_some_and(|(t, r, c)| {
                     (r, c) == (m.row, m.col) && self.now.saturating_sub(t) <= DOUBLE_CLICK_MS
                 });
@@ -200,13 +204,19 @@ impl Editor {
                 self.clicked_mode_line = pointer.window.filter(|_| area == Area::ModeLine);
                 if m.button == Button::Left {
                     self.drag = match (pointer.window, pointer.pos, pointer.mode_line) {
-                        _ if started.is_some() => None,
+                        _ if started.is_some() || area.is_button() => None,
                         (Some(window), Some(_), _) => Some(Drag::Text { window }),
                         (_, _, Some(i)) if i + 1 < self.window_order.len() => {
                             Some(Drag::ModeLine(i))
                         }
                         _ => None,
                     };
+                }
+                // A button is clicked as often as it's pressed, and doesn't
+                // begin a double-click on what it leaves under the pointer.
+                if area.is_button() {
+                    self.clicks = 1;
+                    self.last_press = None;
                 }
                 let gesture = match (m.button, self.clicks) {
                     (Button::Middle, _) => Gesture::MiddleClick,
@@ -310,7 +320,12 @@ impl Editor {
             Some(Hit::ModeLine(i)) => {
                 p.mode_line = Some(i);
                 p.window = self.window_order.get(i).copied();
-                Area::ModeLine
+                let Some(w) = p.window else {
+                    return Area::ModeLine;
+                };
+                let (_, buttons) = self.mode_line_layout(w, self.width as usize);
+                let button = buttons.into_iter().find(|(_, r)| r.contains(&p.col));
+                button.map_or(Area::ModeLine, |(area, _)| area)
             }
             None => Area::MessageLine,
         }
@@ -455,7 +470,7 @@ impl Editor {
     }
 
     /// The first screen row of a window's text, and its height.
-    fn rows_of(&self, w: WindowId) -> (usize, usize) {
+    pub(crate) fn rows_of(&self, w: WindowId) -> (usize, usize) {
         let mut row = 0;
         for &v in &self.window_order {
             let h = self.windows[v].height;

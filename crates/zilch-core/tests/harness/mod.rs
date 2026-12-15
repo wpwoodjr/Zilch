@@ -248,6 +248,21 @@ impl Harness {
         self.screen().lines().map(str::to_string).collect()
     }
 
+    /// The screen rows of the mode lines, by their look: they no longer
+    /// all say `UTF-8`.
+    #[allow(dead_code)]
+    pub fn mode_line_rows(&self) -> Vec<usize> {
+        let rows = self.editor.render().rows;
+        let is_mode = |r: &zilch_core::Row| {
+            let style = r.spans.first().map(|s| s.style);
+            matches!(
+                style,
+                Some(zilch_core::Style::ModeLine | zilch_core::Style::OtherModeLine)
+            )
+        };
+        (0..rows.len()).filter(|&i| is_mode(&rows[i])).collect()
+    }
+
     /// (column, row) of the cursor on the screen.
     pub fn cursor(&self) -> (u16, u16) {
         self.editor.render().cursor

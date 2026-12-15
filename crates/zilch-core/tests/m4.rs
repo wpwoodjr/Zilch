@@ -20,11 +20,11 @@ fn two_files() -> Harness {
 }
 
 fn mode_lines(h: &Harness) -> Vec<(usize, String)> {
-    h.rows()
+    let rows = h.rows();
+    let name = |i: usize| rows[i].split_whitespace().next().unwrap_or("").to_string();
+    h.mode_line_rows()
         .into_iter()
-        .enumerate()
-        .filter(|(_, r)| r.contains("UTF-8"))
-        .map(|(i, r)| (i, r.split_whitespace().next().unwrap_or("").to_string()))
+        .map(|i| (i, name(i)))
         .collect()
 }
 
@@ -86,22 +86,23 @@ fn the_buffer_list_returns_to_the_page() {
     h.keys("q");
     assert_eq!(mode_lines(&h), [(10, "b.txt".into())]);
     h.keys("%");
-    assert!(h.message().ends_with("Page: 2"));
+    assert!(h.message().contains("Page: 2  "));
 }
 
 #[test]
 fn window_status() {
-    // WINDOW.RAT:321-357, with the line added and without the date.
+    // WINDOW.RAT:321-357, with the line and the encoding added and without
+    // the date.
     let mut h = two_files();
     h.keys("%");
     assert_eq!(
         h.message(),
-        "Mod: N  Size: 12  Line: 1/3  Pos: 1 (0%)  Col: 1  Page: 0"
+        "Mod: N  Size: 12  Line: 1/3  Pos: 1 (0%)  Col: 1  Page: 0  UTF-8"
     );
     h.keys("jll`x`%");
     assert_eq!(
         h.message(),
-        "Mod: Y  Size: 13  Line: 2/3  Pos: 10 (69%)  Col: 4  Page: 0"
+        "Mod: Y  Size: 13  Line: 2/3  Pos: 10 (69%)  Col: 4  Page: 0  UTF-8"
     );
 }
 
@@ -130,7 +131,7 @@ fn a_session_restores_pages_windows_and_places() {
     assert_eq!(mode_lines(&n), [(10, "b.txt".into())]);
     assert_eq!(n.cursor(), (2, 1));
     n.keys("%");
-    assert!(n.message().ends_with("Page: 1"));
+    assert!(n.message().contains("Page: 1  "));
     // Page 0 as it was, b.txt's window current.
     n.keys("-");
     assert_eq!(mode_lines(&n), [(5, "a.txt".into()), (10, "b.txt".into())]);
@@ -353,10 +354,8 @@ fn log_text(h: &Harness) -> Vec<String> {
         .iter()
         .position(|r| r.starts_with("Session log"))
         .unwrap();
-    let start = rows[..end]
-        .iter()
-        .rposition(|r| r.contains("UTF-8"))
-        .map_or(0, |i| i + 1);
+    let bars = h.mode_line_rows();
+    let start = bars.iter().rfind(|&&i| i < end).map_or(0, |i| i + 1);
     rows[start..end]
         .iter()
         .map(|r| r.trim_end().to_string())
@@ -520,6 +519,8 @@ fn every_window_shows_its_buffer_s_map() {
     let mut h = two_files();
     h.keys("xvwvb.txt^M");
     let rows = h.rows();
-    assert!(rows[5].starts_with("<R> a.txt "), "{rows:?}");
-    assert!(rows[10].starts_with("b.txt "), "{rows:?}");
+    assert_eq!(
+        (rows[5].as_str(), rows[10].as_str()),
+        ("<R> a.txt", "b.txt")
+    );
 }

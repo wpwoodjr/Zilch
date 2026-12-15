@@ -144,6 +144,9 @@ pub fn key_label(key: &Key) -> String {
                 Area::Text => g.to_string(),
                 Area::ModeLine => format!("mode line {g}"),
                 Area::MessageLine => format!("message line {g}"),
+                Area::Menu => format!("mode line ≡ {g}"),
+                Area::Maximise => format!("mode line + {g}"),
+                Area::Close => format!("mode line × {g}"),
             };
             let mut c = s.chars();
             c.next()
