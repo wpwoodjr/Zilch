@@ -150,6 +150,7 @@ pub struct Editor {
     /// The menu of keys that can follow `prefix`, and when it's to pop up.
     pub(crate) menu: Option<crate::menu::Menu>,
     pub(crate) menu_due: Option<u64>,
+    pub(crate) menu_pop_up: crate::menu::MenuPopUp,
     /// Whether the first key of `prefix` was typed, or a macro left it
     /// waiting for a typed one.
     pub(crate) prefix_typed: bool,
@@ -294,6 +295,7 @@ impl Editor {
             count: None,
             menu: None,
             menu_due: None,
+            menu_pop_up: Default::default(),
             prefix_typed: false,
             clicked: None,
             recorded_before: 0,
@@ -570,6 +572,15 @@ impl Editor {
             Some(key) => format!("{name} is in readonly mode; {key} leaves it."),
             None => format!("{name} is in readonly mode."),
         })
+    }
+
+    /// The keys for the next and previous pages in the current buffer's
+    /// map, as help writes them: "+ and -".
+    pub fn page_keys(&self) -> Option<String> {
+        let mode = self.map_of(self.windows[self.current].buffer);
+        let next = self.key_text(mode, "next_page")?;
+        let previous = self.key_text(mode, "previous_page")?;
+        Some(format!("{next} and {previous}"))
     }
 
     /// The first key bound to a command in `mode`, as help writes it.

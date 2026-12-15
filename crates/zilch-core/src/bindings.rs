@@ -343,11 +343,18 @@ impl Bindings {
         self.defined.iter().find(|(m, _)| *m == mode)?.1.alt
     }
 
+    /// Whether `key` is the map's `alt=` key, in either case if it's a
+    /// letter with Alt.
+    pub fn is_alt_key(&self, mode: Mode, key: Key) -> bool {
+        self.alt_key(mode)
+            .is_some_and(|k| k.folded() == key.folded())
+    }
+
     /// The keys as bound: with the map's `alt=` key and the next, that with
     /// Alt. Keys without it are as they were.
     pub fn without_alt_key(&self, mode: Mode, keys: &[Key]) -> Vec<Key> {
         if let [first, second, rest @ ..] = keys
-            && self.alt_key(mode) == Some(*first)
+            && self.is_alt_key(mode, *first)
             && self.lookup_exactly(mode, &keys[..1]) == Lookup::Unbound
             && let Some(with_alt) = with_alt(*second)
         {
@@ -362,7 +369,7 @@ impl Bindings {
     /// the next key, any after it, and what they do.
     pub fn following(&self, mode: Mode, prefix: &[Key]) -> Vec<(Key, Vec<Key>, &Action)> {
         // The `alt=` key alone: everything on Alt.
-        let on_alt = matches!(prefix, [k] if self.alt_key(mode) == Some(*k))
+        let on_alt = matches!(prefix, [k] if self.is_alt_key(mode, *k))
             && self.lookup_exactly(mode, prefix) == Lookup::Unbound;
         let prefix = self.without_alt_key(mode, prefix);
         let n = prefix.len();
@@ -403,7 +410,7 @@ impl Bindings {
         let [first, rest @ ..] = keys else {
             return found;
         };
-        if found != Lookup::Unbound || self.alt_key(mode) != Some(*first) {
+        if found != Lookup::Unbound || !self.is_alt_key(mode, *first) {
             return found;
         }
         let Some(second) = rest.first() else {

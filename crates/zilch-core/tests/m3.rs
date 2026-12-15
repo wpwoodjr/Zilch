@@ -249,6 +249,27 @@ fn start_up_layout() {
     assert_eq!(h.text(), "c\n");
 }
 
+/// The start-up message names the page keys of the set in use.
+#[test]
+fn the_start_up_message_names_the_page_keys() {
+    for (set, keys) in [("new", "Alt++ and Alt+-"), ("default", "+ and -")] {
+        let mut h = Harness::empty(40, 12);
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        for f in ["a", "b", "c"] {
+            h.files
+                .insert(format!("{f}.txt"), format!("{f}\n").into_bytes());
+        }
+        h.editor
+            .open_file_groups(&[vec!["a.txt".into()], vec!["c.txt".into()]], false);
+        h.service();
+        assert_eq!(
+            h.message(),
+            format!("Opened 2 files on 2 pages; {keys} go through them.")
+        );
+    }
+}
+
 #[test]
 fn start_up_windows_get_four_lines() {
     // 11 rows: room for two windows of at least 4 lines and a mode line.

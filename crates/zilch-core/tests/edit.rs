@@ -72,27 +72,29 @@ fn keys_other_editors_have() {
     assert_eq!(h.message(), "Can't find it!");
 }
 
-/// `^K` then a key is Alt with it, and either case will do.
+/// `Alt+C` then a key is Alt with it, and either case will do.
 #[test]
-fn control_k_stands_for_alt() {
-    for keys in ["<A-z>h", "<A-Z>h", "<A-z>H", "^Kzh", "^KZH"] {
+fn alt_c_stands_for_alt() {
+    for keys in [
+        "<A-z>h", "<A-Z>h", "<A-z>H", "<A-c>zh", "<A-c>ZH", "<A-C>zh",
+    ] {
         let mut h = open("a.txt", "one\n");
         h.keys(keys);
         let windows = h.rows().iter().filter(|r| r.contains("a.txt")).count();
         assert_eq!(windows, 2, "{keys}: {}", h.screen());
         assert_eq!(h.text(), "one\n", "{keys}");
     }
-    for keys in ["<A-z>u", "^Kzu"] {
+    for keys in ["<A-z>u", "<A-c>zu"] {
         let mut h = open("a.rs", "one\n");
         h.keys(keys);
         assert_ne!(h.message(), "", "{keys}");
     }
     // On its own it waits; what isn't bound is named as typed.
     let mut h = open("a.txt", "one\n");
-    h.keys("^K");
+    h.keys("<A-c>");
     assert_eq!(h.message(), "");
     h.keys("q");
-    assert_eq!(h.message(), "^K q isn't bound to anything.");
+    assert_eq!(h.message(), "Alt+C q isn't bound to anything.");
     assert_eq!(h.text(), "one\n");
 }
 
@@ -101,7 +103,7 @@ fn counts_are_digits_with_alt() {
     let mut h = open("a.txt", &numbered_lines(40));
     h.keys("<A-1><A-2><Down>");
     assert_eq!(h.message(), "");
-    h.keys("^Kw^K");
+    h.keys("<A-c>w<A-c>");
     h.keys("^C^X");
     assert_eq!(h.message(), "Cut the line.");
     assert!(
@@ -109,7 +111,7 @@ fn counts_are_digits_with_alt() {
             .contains(numbered_lines(40).lines().nth(12).unwrap())
     );
     let mut h = open("a.txt", "");
-    h.keys("<A-3>x^K2y7");
+    h.keys("<A-3>x<A-c>2y7");
     assert_eq!(h.text(), "xxxyy7");
 }
 
@@ -117,7 +119,7 @@ fn counts_are_digits_with_alt() {
 /// typed.
 #[test]
 fn macros_are_remembered_with_either_prefix() {
-    for (start, stop) in [("<A-x>[", "<A-x>]"), ("^Kx[", "^Kx]")] {
+    for (start, stop) in [("<A-x>[", "<A-x>]"), ("<A-c>x[", "<A-c>x]")] {
         let mut h = open("a.txt", "");
         h.keys(&format!("{start}ab{stop}"));
         assert_eq!(h.message(), "Keyboard macro defined.");
@@ -147,7 +149,7 @@ fn readonly_and_help() {
         "^V",
         "^X",
         "^D",
-        "^K/",
+        "<A-c>/",
     ] {
         h.keys(key);
         assert_eq!(h.message(), "a.txt is in readonly mode; Alt+X v leaves it.");
@@ -155,9 +157,9 @@ fn readonly_and_help() {
     }
     h.paste("x");
     assert_eq!(h.message(), "a.txt is in readonly mode; Alt+X v leaves it.");
-    h.keys("^Kxvq");
+    h.keys("<A-c>xvq");
     assert_eq!(h.text(), "qone\ntwo\n");
-    for key in ["<F1>", "<A-?>", "^K?"] {
+    for key in ["<F1>", "<A-?>", "<A-c>?"] {
         h.keys(key);
         assert!(h.screen().contains("Zilch keys"), "{key}: {}", h.screen());
         // Typing there doesn't close it.

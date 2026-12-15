@@ -19,6 +19,7 @@ use crossterm::{cursor, execute, queue};
 use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
+use zilch_core::menu::MenuPopUp;
 use zilch_core::{
     Button, CursorShape, Editor, Frame, IoError, IoErrorKind, Kind, Mouse, MouseKind, Request,
     Response, Row, Style,
@@ -28,7 +29,7 @@ const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
 
 FILE,FILE,... share a page, a window each (at least 4 lines; files that
 don't fit go on the next page). Each word starts a new page, so zilch *
-puts each file on a page of its own: + and - go through them. Files are
+puts each file on a page of its own: PAGE_KEYS go through them. Files are
 read when their page is first shown. Folders are skipped.
 
 With no files, Zilch restores the session saved when it last exited in
@@ -46,6 +47,11 @@ Options:
   --no-session        Don't restore or save a session.
   --no-mouse          Leave the mouse to the terminal. (With the mouse, hold
                       Shift to select text the terminal's way.)
+  --no-popup-menu     Don't pop up menus of the keys that can follow; they
+                      open only when asked for (new's Alt+C, or ≡).
+  --popup-menu-delay MS
+                      Pop them up after MS milliseconds, instead of the
+                      time the bindings give (750 in new).
   --macros FILE       The keyboard macro file for xw, xg and start-up,
                       instead of ~/.config/zilch/macros.json.
   --init FILE         Run the keys in FILE at start-up, written as in a
@@ -69,6 +75,8 @@ struct Options {
     session: Option<std::path::PathBuf>,
     /// Clicks, drags and the wheel (`--no-mouse` turns them off).
     mouse: bool,
+    /// When menus pop up (`--no-popup-menu`, `--popup-menu-delay`).
+    menus: MenuPopUp,
     /// The macro file for `xw`, `xg` and start-up.
     macros: Option<std::path::PathBuf>,
     /// Keys to run at start-up.
@@ -84,6 +92,7 @@ fn parse_args() -> Result<Options, String> {
     let mut macros = config_dir().map(|d| d.join("macros.json"));
     let mut init = None;
     let mut mouse = true;
+    let mut menus = MenuPopUp::AsBound;
     let mut help = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -105,6 +114,8 @@ fn parse_args() -> Result<Options, String> {
             }
             "--no-session" => session = None,
             "--no-mouse" => mouse = false,
+            "--no-popup-menu" => menus = MenuPopUp::Never,
+            "--popup-menu-delay" => menus = MenuPopUp::After(milliseconds(args.next())?),
             "--macros" => macros = Some(args.next().ok_or("--macros needs a file")?.into()),
             "--init" => init = Some(args.next().ok_or("--init needs a file")?),
             "--" => files.extend(args.by_ref()),
@@ -122,14 +133,22 @@ fn parse_args() -> Result<Options, String> {
         macros,
         init,
         mouse,
+        menus,
     })
+}
+
+/// What `--popup-menu-delay` is given.
+fn milliseconds(arg: Option<String>) -> Result<u64, String> {
+    arg.and_then(|a| a.parse().ok())
+        .ok_or_else(|| "--popup-menu-delay needs a time in milliseconds, such as 1500".into())
 }
 
 fn main() {
     let options = match parse_args() {
         Ok(o) => o,
         Err(e) => {
-            eprintln!("zilch: {e}\n{USAGE}");
+            let usage = USAGE.replace("PAGE_KEYS", "the page keys");
+            eprintln!("zilch: {e}\n{usage}");
             std::process::exit(2);
         }
     };
@@ -157,7 +176,10 @@ fn main() {
         }
     }
     if options.help {
-        println!("{USAGE}\n\n{}", editor.help_text(width as usize));
+        // The page keys of the set chosen.
+        let keys = editor.page_keys();
+        let usage = USAGE.replace("PAGE_KEYS", keys.as_deref().unwrap_or("the page keys"));
+        println!("{usage}\n\n{}", editor.help_text(width as usize));
         return;
     }
     // The user's mapping files, which replace or add languages
@@ -313,6 +335,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     let mut out = io::stdout();
     let mut screen = Screen::default();
     editor.set_cross_lines(options.cross_lines);
+    editor.set_menu_pop_up(options.menus);
     let now = || start.elapsed().as_millis() as u64;
     let (groups, folders) = file_groups(&options.files, |f| Path::new(f).is_dir());
     if let Some(m) = &options.macros {
@@ -627,6 +650,15 @@ fn base64(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn menu_delays_are_milliseconds() {
+        assert_eq!(super::milliseconds(Some("0".into())), Ok(0));
+        assert_eq!(super::milliseconds(Some("1500".into())), Ok(1500));
+        for bad in [None, Some("soon"), Some("-1"), Some("1.5"), Some("")] {
+            assert!(super::milliseconds(bad.map(String::from)).is_err());
+        }
+    }
+
     #[test]
     fn commas_make_groups() {
         let words = ["a".to_string(), "b,c".to_string(), ",".to_string()];

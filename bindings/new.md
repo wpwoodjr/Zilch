@@ -1,8 +1,8 @@
 %define 3 prompt
 %define 4 change
-%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=^K menu=750
+%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=<A-c> menu=750
 %define 6 calc
-%define 7 edit write indicator= insert=nosplit exit=previous cursor=bar alt=^K menu=750
+%define 7 edit write indicator= insert=nosplit exit=previous cursor=bar alt=<A-c> menu=750
 %define 10 running
 %menu <A-z> Windows, buffers and files
 %menu <A-x> Macros, shell, calculator and more
@@ -12,7 +12,7 @@
 
 Type `q`, Esc or Return to leave this help. Move around it with the usual keys; `^F` searches it.
 
-What you type goes into the text; commands are on Ctrl, Alt and the other keys. Where Alt doesn't work, or your system keeps a key for itself, `^K` then the key is the same: `^K` `z` `v` is `Alt+Z` `v`. `Alt+Z` (Z for Zilch: windows, buffers and files) and `Alt+X` begin several commands: wait a moment after one, or after `^K` for everything on Alt, or click the `≡` on a mode line, and a menu pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+Z`, `Alt+X` or `^K` switches to theirs, and Esc, or Left from the first, closes it. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+What you type goes into the text; commands are on Ctrl, Alt and the other keys. `Alt+C` then a key is that key with Alt, for where your system keeps an Alt key for itself: `Alt+C` `z` `v` is `Alt+Z` `v`. `Alt+Z` (Z for Zilch: windows, buffers and files) and `Alt+X` begin several commands: wait a moment after one, or press `Alt+C` or click the `≡` on a mode line for everything on Alt, and a menu pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+Z`, `Alt+X` or `Alt+C` switches to theirs, and Esc, or Left from the first, closes it. `zilch --popup-menu-delay` sets how long the wait is, in milliseconds, and with `--no-popup-menu` only `Alt+C` and the `≡` open menus. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## Typing
 
@@ -194,7 +194,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
 | {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
-| {{macro <MenuClick> = ^K}} | The menu of everything on Alt, for that window. |
+| {{macro <MenuClick> = <A-c>}} | The menu of everything on Alt, for that window. |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
 

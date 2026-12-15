@@ -658,10 +658,10 @@ impl Editor {
         if all.len() > 1 {
             let n = all.len();
             let pages = self.page_count();
-            self.message = if pages > 1 {
-                format!("Opened {n} files on {pages} pages; + and - go through them.")
-            } else {
-                format!("Opened {n} files.")
+            self.message = match self.page_keys() {
+                _ if pages == 1 => format!("Opened {n} files."),
+                Some(keys) => format!("Opened {n} files on {pages} pages; {keys} go through them."),
+                None => format!("Opened {n} files on {pages} pages."),
             };
         }
         self.read_shown_files();

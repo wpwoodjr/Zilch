@@ -5,6 +5,7 @@ mod harness;
 
 use harness::Harness;
 use zilch_core::MouseKind::{Move, Press, Release, ScrollDown, ScrollUp};
+use zilch_core::menu::MenuPopUp;
 use zilch_core::{Button, Mouse, Style, md_bindings};
 
 const HINT: &str = " closes ─";
@@ -54,15 +55,17 @@ fn press(h: &mut Harness, button: Button, row: u16, col: u16) {
 
 #[test]
 fn it_pops_up_after_three_quarters_of_a_second() {
-    // Alt+Z, or ^K then z where Alt doesn't arrive.
-    for keys in ["<A-z>", "^Kz"] {
+    // Alt+Z, or after the menu Alt+C opens, z, at once.
+    for keys in ["<A-z>", "<A-c>z"] {
         let mut h = with("new");
         h.keys(keys);
-        assert!(!is_up(&h));
-        assert_eq!(h.editor.next_wakeup(), Some(1750));
-        h.tick(1749);
-        assert!(!is_up(&h));
-        h.tick(1750);
+        if keys == "<A-z>" {
+            assert!(!is_up(&h));
+            assert_eq!(h.editor.next_wakeup(), Some(1750));
+            h.tick(1749);
+            assert!(!is_up(&h));
+            h.tick(1750);
+        }
         assert!(is_up(&h), "{}", h.screen());
         assert_eq!(h.editor.next_wakeup(), None);
         assert!(h.screen().contains("─ Alt+Z:"));
@@ -182,7 +185,7 @@ fn a_click_opens_it() {
     assert!(!is_up(&h));
     press(&mut h, Button::Left, bar, mark);
     h.mouse(Release, bar, mark);
-    assert!(h.screen().contains("─ ^K ─"), "{}", h.screen());
+    assert!(h.screen().contains("─ Alt+C ─"), "{}", h.screen());
     // The groups first, by name.
     let first = row_of(&h, "│ z…         Windows, buffers and files");
     assert!(h.rows()[first as usize + 1].contains("│ x…         Macros, shell"));
@@ -236,6 +239,64 @@ fn only_maps_that_ask_for_it_have_it() {
     }
 }
 
+/// In readonly mode, the keys bound only to say so aren't offered.
+#[test]
+fn readonly_mode_lists_what_works() {
+    let mut h = with("new");
+    h.keys("<A-x>v<A-c>");
+    let screen = h.screen();
+    assert!(screen.contains("─ Alt+C ─"), "{screen}");
+    row_of(&h, "z…   Windows, buffers and files");
+    row_of(&h, "+    Next page");
+    for gone in ["Backspace", "Delete", "Up", "leave readonly"] {
+        assert!(!screen.contains(gone), "{gone}: {screen}");
+    }
+    // Typed, they still say it.
+    h.keys("/");
+    assert_eq!(
+        h.message(),
+        "test.txt is in readonly mode; Alt+X v leaves it."
+    );
+}
+
+/// `--popup-menu-delay` and `--no-popup-menu`.
+#[test]
+fn the_command_line_says_when() {
+    let mut h = with("new");
+    h.editor.set_menu_pop_up(MenuPopUp::After(2000));
+    h.keys("<A-z>");
+    assert_eq!(h.editor.next_wakeup(), Some(3000));
+    h.tick(2999);
+    assert!(!is_up(&h));
+    h.tick(3000);
+    assert!(is_up(&h), "{}", h.screen());
+
+    let mut h = with("new");
+    h.editor.set_menu_pop_up(MenuPopUp::Never);
+    h.keys("<A-z>");
+    assert_eq!(h.editor.next_wakeup(), None);
+    h.tick(60_000);
+    assert!(!is_up(&h));
+    h.keys("h");
+    assert_eq!(windows(&h), 2);
+    // Asked for, it opens, and leads to the others.
+    h.keys("<A-c>");
+    assert!(is_up(&h));
+    h.keys("z");
+    assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
+    h.keys("<Esc>");
+    let bar = bars(&h)[0];
+    let mark = menu_mark(&h, bar);
+    press(&mut h, Button::Left, bar, mark);
+    assert!(is_up(&h), "{}", h.screen());
+
+    // Neither gives menus to keys that have none.
+    let mut h = with("og-zilch");
+    h.editor.set_menu_pop_up(MenuPopUp::After(10));
+    h.keys("w");
+    assert_eq!(h.editor.next_wakeup(), None);
+}
+
 /// A screen too small for them all shows a part at a time.
 #[test]
 fn a_small_screen_scrolls_it() {
@@ -263,18 +324,18 @@ fn a_small_screen_scrolls_it() {
     h.screen();
 }
 
-/// `^K` alone: everything on Alt, with what `Alt+Z` leads to as one entry.
+/// `Alt+C` alone: everything on Alt, with what `Alt+Z` leads to as one entry.
 #[test]
 fn the_alt_key_has_a_menu_of_everything_on_alt() {
     let mut h = with("new");
-    h.keys("^K");
-    h.tick(2000);
-    assert!(h.screen().contains("─ ^K ─"), "{}", h.screen());
+    // At once, without the wait the others have.
+    h.keys("<A-c>");
+    assert!(h.screen().contains("─ Alt+C ─"), "{}", h.screen());
     row_of(&h, "Down       Move the line");
     row_of(&h, "0–9        A repeat count");
     let row = row_of(&h, "z…         Windows, buffers and files");
-    // The arrows are the menu's here, though ^K Up and ^K Down are bound:
-    // those are typed before it's up, or picked.
+    // The arrows are the menu's here, though Alt+Up and Alt+Down are bound:
+    // those are picked.
     h.keys("<Down><Up>");
     assert!(is_up(&h));
     assert!(h.rows()[23].starts_with("Windows, buffers and files"));
@@ -282,11 +343,15 @@ fn the_alt_key_has_a_menu_of_everything_on_alt() {
     assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
     h.keys("h");
     assert_eq!(windows(&h), 2);
-    // Typed, it goes on as before.
-    h.keys("^K<Down>");
+    h.keys("<A-c>");
+    h.click(row_of(&h, "Down       Move the line"), 5);
     assert_eq!(h.text(), "two\none\nthree\n");
+    // Typed, it goes on as before.
+    h.keys("<A-c>zh");
+    assert!(!is_up(&h));
+    assert_eq!(windows(&h), 3);
     // Alt with a key that begins a menu switches to that one.
-    h.keys("^K");
+    h.keys("<A-c>");
     h.tick(4000);
     h.keys("<A-z>");
     assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
@@ -327,7 +392,7 @@ fn the_wheel_and_the_pointer_share_the_selection() {
 #[test]
 fn left_goes_back_a_level() {
     let mut h = with("new");
-    h.keys("^K");
+    h.keys("<A-c>");
     h.tick(2000);
     h.keys("z");
     assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
@@ -335,7 +400,7 @@ fn left_goes_back_a_level() {
     h.keys("<Down><Right><Left>");
     assert!(h.rows()[23].starts_with("Write all changed files"));
     h.keys("<Left>");
-    assert!(h.screen().contains("─ ^K ─"), "{}", h.screen());
+    assert!(h.screen().contains("─ Alt+C ─"), "{}", h.screen());
     assert!(h.rows()[23].starts_with("Windows, buffers and files"));
     h.keys("^M");
     assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
@@ -355,7 +420,7 @@ fn left_goes_back_a_level() {
     h.tick(4000);
     h.keys("r<Left>");
     assert!(h.screen().contains("─ Alt+X:"), "{}", h.screen());
-    h.keys("<Left><Left>^K");
+    h.keys("<Left><Left><A-c>");
     h.tick(6000);
     h.keys("x<Left>z<Left>zh<A-x>]");
     assert_eq!(windows(&h), 2);
@@ -364,7 +429,7 @@ fn left_goes_back_a_level() {
 }
 
 /// A key that begins a menu of its own switches to it, at once: `Alt+X`
-/// from the `Alt+Z` menu, `^K` from that.
+/// from the `Alt+Z` menu, `Alt+C` from that.
 #[test]
 fn a_menu_key_switches_menus() {
     let mut h = with("new");
@@ -372,8 +437,8 @@ fn a_menu_key_switches_menus() {
     h.tick(2000);
     h.keys("<A-x>");
     assert!(h.screen().contains("─ Alt+X:"), "{}", h.screen());
-    h.keys("^K");
-    assert!(h.screen().contains("─ ^K ─"), "{}", h.screen());
+    h.keys("<A-c>");
+    assert!(h.screen().contains("─ Alt+C ─"), "{}", h.screen());
     h.keys("z");
     assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
     // Keys that go on with it still do.
@@ -406,7 +471,7 @@ fn it_opens_next_to_where_you_are() {
         let mark = menu_mark(&h, row);
         press(&mut h, Button::Left, row, mark - 1);
         let of = |s: &str| h.rows().iter().position(|r| r.contains(s)).unwrap() as u16;
-        (of("─ ^K ─"), of(HINT), bars(&h), row)
+        (of("─ Alt+C ─"), of(HINT), bars(&h), row)
     };
     // Below the top window's bar; above the last one's, with no room below.
     let (top, _, bars, bar) = open("<A-z>h", 0);

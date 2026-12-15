@@ -66,9 +66,27 @@ impl Place {
     }
 }
 
+/// When menus pop up by themselves, in maps that have them (`menu=`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MenuPopUp {
+    /// After the time the map gives.
+    #[default]
+    AsBound,
+    /// After this many milliseconds instead.
+    After(u64),
+    /// Not at all: only when asked for, by the `alt=` key or a click.
+    Never,
+}
+
 impl Editor {
+    /// When menus pop up by themselves (the command line's choice).
+    pub fn set_menu_pop_up(&mut self, when: MenuPopUp) {
+        self.menu_pop_up = when;
+    }
+
     /// After each key: a sequence begun by a typed key has its menu coming,
-    /// or if the menu is up already, changed to what follows now.
+    /// or if the menu is up already, changed to what follows now. The
+    /// `alt=` key alone is asking for its menu, so that opens at once.
     pub(crate) fn prefix_changed(&mut self, typed: bool) {
         let up = self.menu.take();
         self.menu_due = None;
@@ -78,9 +96,22 @@ impl Editor {
         {
             match up {
                 Some(menu) => self.open_menu(menu.clicked),
-                None => self.menu_due = Some(self.now + wait),
+                None if self.alt_key_alone() => self.open_menu(None),
+                None => {
+                    let wait = match self.menu_pop_up {
+                        MenuPopUp::AsBound => Some(wait),
+                        MenuPopUp::After(ms) => Some(ms),
+                        MenuPopUp::Never => None,
+                    };
+                    self.menu_due = wait.map(|ms| self.now.saturating_add(ms));
+                }
             }
         }
+    }
+
+    /// Whether only the map's `alt=` key has been typed.
+    fn alt_key_alone(&self) -> bool {
+        matches!(self.prefix[..], [k] if self.bindings.is_alt_key(self.mode, k))
     }
 
     /// A macro has ended partway through a command (`<A-w>`): the keys are
@@ -152,6 +183,11 @@ impl Editor {
             {
                 continue;
             }
+            // Nor is there any use in picking a key that's bound only to say
+            // it can't do anything in readonly mode.
+            if action.name() == "say_readonly" {
+                continue;
+            }
             let keys = [self.prefix.as_slice(), &[key], &rest].concat();
             let command = (action, self.bindings.without_alt_key(self.mode, &keys));
             match found.iter_mut().find(|(k, more, _)| *more && *k == key) {
@@ -161,11 +197,7 @@ impl Editor {
         }
         // In the menu of everything on Alt, the keys that lead to more
         // come first.
-        if self
-            .bindings
-            .alt_key(self.mode)
-            .is_some_and(|k| self.prefix == [k])
-        {
+        if self.alt_key_alone() {
             found.sort_by_key(|(_, more, _)| !more);
         }
         let mut entries: Vec<Entry> = Vec::new();
@@ -300,7 +332,7 @@ impl Editor {
         self.cancel_prefix();
         self.input.push_back(Input::Key(key, Origin::Typed));
         self.process_input();
-        if !self.prefix.is_empty() && self.menu.is_none() {
+        if !self.prefix.is_empty() {
             self.menu_due = None;
             self.open_menu(clicked);
         }
