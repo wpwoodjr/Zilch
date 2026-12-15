@@ -150,6 +150,8 @@ pub struct Editor {
     /// The menu of keys that can follow `prefix`, and when it's to pop up.
     pub(crate) menu: Option<crate::menu::Menu>,
     pub(crate) menu_due: Option<u64>,
+    /// A `select_` movement is running.
+    pub(crate) selecting: bool,
     pub(crate) menu_pop_up: crate::menu::MenuPopUp,
     /// Whether the first key of `prefix` was typed, or a macro left it
     /// waiting for a typed one.
@@ -295,6 +297,7 @@ impl Editor {
             count: None,
             menu: None,
             menu_due: None,
+            selecting: false,
             menu_pop_up: Default::default(),
             prefix_typed: false,
             clicked: None,
@@ -895,7 +898,9 @@ impl Editor {
                     remaining,
                     select,
                 } => {
+                    self.selecting = select;
                     let r = (cmd.run)(self);
+                    self.selecting = false;
                     if select {
                         self.extend_selection();
                     }
@@ -1072,7 +1077,9 @@ impl Editor {
                 }
                 if select.is_some() {
                     self.begin_selecting();
+                    self.selecting = true;
                     let r = self.run_counted(cmd, count, true);
+                    self.selecting = false;
                     self.extend_selection();
                     return r;
                 }
@@ -2193,15 +2200,36 @@ impl Editor {
         match &self.prompt {
             Some(p) => {
                 let before: String = p.text[..p.cursor].iter().collect();
+                let before = format!("{}{before}", p.label);
                 let line = format!("{}{}", p.label, p.answer());
-                let mut col = 0;
-                for g in format!("{}{before}", p.label).graphemes(true) {
-                    col += columns(g, col).max(1);
-                }
-                cursor = (
-                    col.min(width.saturating_sub(1)) as u16,
-                    self.height.saturating_sub(1),
-                );
+                let across = |s: &str| {
+                    s.graphemes(true)
+                        .fold(0, |col, g| col + columns(g, col).max(1))
+                };
+                // New: too long for the screen, its end shows if the cursor's
+                // there, or else what's before the cursor.
+                let last = width.saturating_sub(1);
+                let mut col = across(&before);
+                let start_of = |s: &str| {
+                    let mut starts = s.grapheme_indices(true).map(|(i, _)| i);
+                    starts.find(|&i| across(&s[i..]) < last).unwrap_or(s.len())
+                };
+                let start = if across(&line) <= last {
+                    0
+                } else if start_of(&line) <= before.len() {
+                    start_of(&line)
+                } else if col <= last {
+                    0
+                } else {
+                    start_of(&before)
+                };
+                let line = if start > 0 {
+                    col = 1 + across(&before[start..]);
+                    format!("…{}", &line[start..])
+                } else {
+                    line
+                };
+                cursor = (col.min(last) as u16, self.height.saturating_sub(1));
                 rows.push(plain_row(&line, width, Style::Message, false));
             }
             None if self.mode == Mode::Calc => {

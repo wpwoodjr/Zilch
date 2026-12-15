@@ -282,17 +282,19 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
             rows.push(row);
         }
     }
-    // A map's `alt=` key can't do anything of its own.
+    // A map's `alt=` and `ctrl=` keys can't do anything of their own.
     for (mode, settings) in &b.defined {
-        if let Some(k) = settings.alt
-            && let Lookup::Found(action) = b.lookup(*mode, &[k])
-        {
-            errors.push(format!(
-                "{file}: {} is bound to {} in {}, so it can't stand for Alt",
-                sequence(&[k]),
-                action.name(),
-                settings.name
-            ));
+        for (key, what) in [(settings.alt, "Alt"), (settings.ctrl, "Ctrl")] {
+            if let Some(k) = key
+                && let Lookup::Found(action) = b.lookup(*mode, &[k])
+            {
+                errors.push(format!(
+                    "{file}: {} is bound to {} in {}, so it can't stand for {what}",
+                    sequence(&[k]),
+                    action.name(),
+                    settings.name
+                ));
+            }
         }
     }
     // Commands that use an event's data are for that event's keys.
@@ -473,10 +475,20 @@ fn define(b: &Bindings, arg: &str) -> Result<(Mode, MapSettings), String> {
             ("cursor", "block") => s.cursor = CursorShape::Block,
             ("cursor", "bar") => s.cursor = CursorShape::Bar,
             ("cursor", "underline") => s.cursor = CursorShape::Underline,
-            ("alt", v) if !v.is_empty() => match parse_notation(v).as_slice() {
-                [k] if !matches!(k, Key::Char(c) if !c.is_control()) => s.alt = Some(*k),
-                _ => return Err(format!("%define: alt= needs a key such as ^K, not {v}")),
-            },
+            (what @ ("alt" | "ctrl"), v) if !v.is_empty() => {
+                let key = match parse_notation(v).as_slice() {
+                    [k] if !matches!(k, Key::Char(c) if !c.is_control()) => Some(*k),
+                    _ => return Err(format!("%define: {what}= needs a key such as ^K, not {v}")),
+                };
+                if what == "alt" {
+                    s.alt = key;
+                } else {
+                    s.ctrl = key;
+                }
+                if s.alt == s.ctrl {
+                    return Err(format!("%define: {v} can't stand for both Alt and Ctrl"));
+                }
+            }
             ("menu", v) if word.contains('=') => match v.parse() {
                 Ok(ms) => s.menu = Some(ms),
                 Err(_) => {

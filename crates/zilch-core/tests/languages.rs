@@ -206,13 +206,52 @@ fn wm_changes_the_language() {
     h.open("notes.txt");
     h.keys("wm");
     assert!(h.screen().contains(
-        "Language (Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, Text)?"
+        "Language (Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, Text) [Text]?"
     ));
-    h.keys("go^M");
+    // Return alone keeps the one it has.
+    h.keys("^M");
+    assert_eq!(h.message(), "Language is still Text.");
+    h.keys("wmgo^M");
     assert_eq!(h.message(), "Language is now Go.");
     h.keys("`\\\\ix^[^[^[wmcobol^M");
     assert_eq!(h.message(), "Unknown language: cobol");
     assert_eq!(h.text(), "if x {\n\t\n}");
+}
+
+/// A question too long for the screen leaves the cursor and what's typed in
+/// sight.
+#[test]
+fn a_long_question_shows_the_answer() {
+    let mut h = editing("notes.txt", "");
+    h.keys("wm");
+    let row = h.rows()[15].clone();
+    assert!(
+        row.starts_with('…') && row.ends_with("Text) [Text]?"),
+        "{row}"
+    );
+    assert_eq!(h.cursor(), (59, 15));
+    h.keys("rus");
+    let row = h.rows()[15].clone();
+    assert!(row.ends_with("Text) [Text]? rus"), "{row}");
+    assert_eq!(h.cursor(), (59, 15));
+    // What goes before it still shows as the cursor moves back.
+    h.keys("^D^D");
+    assert!(h.rows()[15].contains("[Text]? rus"), "{}", h.rows()[15]);
+    assert_eq!(h.cursor(), (57, 15));
+    h.keys("^Et^M");
+    assert_eq!(h.message(), "Language is now Rust.");
+    // A long answer, from its end to its start.
+    h.keys(&format!("wv{}xyz", "a/".repeat(40)));
+    assert!(h.rows()[15].starts_with('…') && h.rows()[15].ends_with("/xyz"));
+    assert_eq!(h.cursor(), (59, 15));
+    h.keys("<C-Left>".repeat(45).as_str());
+    assert!(
+        h.rows()[15].starts_with("Visit file: a/a/"),
+        "{}",
+        h.rows()[15]
+    );
+    assert_eq!(h.cursor(), (12, 15));
+    h.keys("^G");
 }
 
 /// The language isn't the text, so readonly mode lets it change; what Zilch

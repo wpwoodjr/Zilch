@@ -95,7 +95,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 | `end_selection` | End the selection, leaving the cursor where it is. |
 | `end_selection_or_close` | End the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
 | `copy` | Copy the selection, or with nothing selected the cursor's line (with a count, that many lines), to `Save` and the system clipboard. |
-| `cut` | Copy the selection, or the line (with a count, that many lines), then delete it. Lines cut one straight after another are collected, to put back together. |
+| `cut` | Cut the selection, or the line (with a count, that many lines): copy it, then delete it. Lines cut one straight after another are collected, to put back together. |
 | `paste_copied` | Put in what was last copied (`Save`) at the cursor, or a copied line above the cursor's line, as many times as the count; after `clipboard_may_be_stale`, say to use the terminal's paste instead. |
 | `clipboard_may_be_stale` | Note that something else may be on the system clipboard (for `<FocusLost>`), until Zilch copies again. |
 

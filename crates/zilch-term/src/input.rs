@@ -71,9 +71,11 @@ fn character(c: char, m: KeyModifiers, reports: Reports) -> Option<Key> {
         }
         c => c,
     };
-    if ctrl && alt && reports == Reports::Console {
+    if ctrl && alt && reports == Reports::Console && !c.is_ascii_alphabetic() {
         // On Windows, AltGr characters (such as `@` on a German keyboard)
-        // arrive as Ctrl+Alt: they're ordinary characters.
+        // arrive as Ctrl+Alt: they're ordinary characters. None is a plain
+        // letter, so Ctrl+Alt+C is that, unless the keyboard has a character
+        // there (Polish ones do: `ć`).
         Some(Key::Char(c))
     } else if ctrl && (alt || shift && c.is_ascii_alphabetic()) {
         Key::with(mods(m), Base::Char(c))
@@ -150,16 +152,20 @@ mod tests {
             key(KeyCode::BackTab, KeyModifiers::SHIFT),
             vec![Key::Named(Named::BackTab)]
         );
-        // Ctrl+Alt is AltGr on Windows, and a key of its own elsewhere.
+        // Ctrl+Alt with a symbol is AltGr on Windows.
         let ctrl_alt = ctrl | KeyModifiers::ALT;
         assert_eq!(
             character('@', ctrl_alt, Reports::Console),
             Some(Key::Char('@'))
         );
         assert_eq!(
-            character('x', ctrl_alt, Reports::Bytes),
-            Key::from_name("C-A-x")
+            character('ć', ctrl_alt, Reports::Console),
+            Some(Key::Char('ć'))
         );
+        // A letter isn't one of AltGr's characters.
+        for reports in [Reports::Bytes, Reports::Keys, Reports::Console] {
+            assert_eq!(character('x', ctrl_alt, reports), Key::from_name("C-A-x"));
+        }
     }
 
     /// Every key keeps its modifiers, unless it's a control character.

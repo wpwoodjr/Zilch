@@ -637,7 +637,9 @@ impl Editor {
             None => 0,
         };
         self.set_dot(pos);
-        if line.is_some() {
+        // Selecting to it only scrolls as far as it must, to keep in sight
+        // what's selected.
+        if line.is_some() && !self.selecting {
             self.set_top(pos);
         }
     }
@@ -675,7 +677,9 @@ pub fn change_mappings(e: &mut Editor) -> CommandResult {
         .chain(&e.languages[..1])
         .map(|l| l.name.as_str())
         .collect();
-    let question = format!("Language ({})? ", names.join(", "));
+    // New: Return alone keeps the language it has, named last.
+    let now = &e.language().name;
+    let question = format!("Language ({}) [{now}]? ", names.join(", "));
     e.ask(&question, Purpose::Language);
     Ok(())
 }
@@ -683,6 +687,10 @@ pub fn change_mappings(e: &mut Editor) -> CommandResult {
 impl Editor {
     pub(crate) fn language_answer(&mut self, answer: &str) -> CommandResult {
         let answer = answer.trim();
+        if answer.is_empty() {
+            self.message = format!("Language is still {}.", self.language().name);
+            return Ok(());
+        }
         let Some(lang) = self.language_named(answer) else {
             return Err(CommandError::msg(format!("Unknown language: {answer}")));
         };

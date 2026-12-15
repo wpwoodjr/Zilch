@@ -1,18 +1,19 @@
 %define 3 prompt
 %define 4 change
-%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=<A-c> menu=750
+%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
 %define 6 calc
-%define 7 edit write indicator= insert=nosplit exit=previous cursor=bar alt=<A-c> menu=750
+%define 7 edit write indicator= insert=nosplit exit=previous cursor=bar alt=<A-c> ctrl=<C-A-c> menu=750
 %define 10 running
 %menu <A-z> Windows, buffers, files
 %menu <A-x> Macros, shell, calculator and more
+%menu <C-A-c> Ctrl keys: save, undo, copy, find, exit
 %mode edit
 
 # Zilch keys
 
 Type `q`, Esc or Return to leave this help. Move around it with the usual keys; `^F` searches it.
 
-What you type goes into the text; commands are on Ctrl, Alt and the other keys. `Alt+C` then a key is that key with Alt, for where your system keeps an Alt key for itself: `Alt+C` `z` `v` is `Alt+Z` `v`. `Alt+Z` (Z for Zilch: windows, buffers and files) and `Alt+X` begin several commands: wait a moment after one, or press `Alt+C` or click the `≡` on a mode line for everything on Alt, and a menu pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+Z`, `Alt+X` or `Alt+C` switches to theirs, and Esc, or Left from the first, closes it. `zilch --popup-menu-delay` sets how long the wait is, in milliseconds, and with `--no-popup-menu` only `Alt+C` and the `≡` open menus. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+What you type goes into the text; commands are on Ctrl, Alt and the other keys. `Alt+C` then a key is that key with Alt, for where your system keeps an Alt key for itself: `Alt+C` `z` `v` is `Alt+Z` `v`. `Ctrl+Alt+C` then a key is that key with Ctrl: `Ctrl+Alt+C` `s` is `^S`. `Alt+Z` (Z for Zilch: windows, buffers and files) and `Alt+X` begin several commands: wait a moment after one, or press `Alt+C` or click the `≡` on a mode line for everything on Alt, or `Ctrl+Alt+C` for everything on Ctrl, and a menu pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+Z`, `Alt+X`, `Alt+C` or `Ctrl+Alt+C` switches to theirs, and Esc, or Left from the first, closes it. `zilch --popup-menu-delay` sets how long the wait is, in milliseconds, and with `--no-popup-menu` only `Alt+C`, `Ctrl+Alt+C` and the `≡` open menus. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## Typing
 
@@ -77,6 +78,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_end_of_line <S-End>}} | |
 | {{select_page_up <S-PageUp>}} | |
 | {{select_page_down <S-PageDown>}} | |
+| {{select_previous_section <C-S-Up>}} | |
+| {{select_next_section <C-S-Down>}} | |
 | {{select_goto_beginning_of_file <C-S-Home>}} | |
 | {{select_goto_end_of_file <C-S-End>}} | |
 | {{select_all ^A}} | |

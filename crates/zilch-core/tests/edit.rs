@@ -140,6 +140,32 @@ fn lines_move_with_alt_and_shift_too() {
     }
 }
 
+/// `Ctrl+Shift+Down` selects to where `Alt+>` goes, scrolling only as far as
+/// it must.
+#[test]
+fn headings_and_paragraphs_are_selected_to() {
+    let text = "# One\n\ntext\n\n# Two\n\nmore\n\n# Three\n";
+    let mut h = open("a.md", text);
+    h.keys("<C-S-Down>");
+    assert_eq!(selected(&h), "# Onetext");
+    assert_eq!(h.rows()[0], "# One", "not scrolled");
+    h.keys("<C-S-Down>");
+    assert_eq!(selected(&h), "# Onetext# Twomore");
+    h.keys("<C-S-Up>");
+    assert_eq!(selected(&h), "# Onetext");
+    h.keys("<Delete>");
+    assert_eq!(h.text(), "# Two\n\nmore\n\n# Three\n");
+    // With a count, and then without selecting, which puts it at the top.
+    h.keys("^Z<C-Home><A-2><C-S-Down>");
+    assert_eq!(h.rows()[0], "# One");
+    h.keys("<C-Home><A->>");
+    assert_eq!(h.rows()[0], "# Two");
+    // Text goes by paragraphs, and it's only looking, so readonly too.
+    let mut h = open("a.txt", "one\ntwo\n\nthree\n");
+    h.keys("<A-x>v<C-S-Down>");
+    assert_eq!(selected(&h), "onetwo");
+}
+
 #[test]
 fn counts_are_digits_with_alt() {
     let mut h = open("a.txt", &numbered_lines(40));

@@ -288,6 +288,74 @@ fn the_alt_key_s_menu_takes_keys_with_alt() {
     assert_eq!(h.message(), "Alt+C Alt+Y isn't bound to anything.");
 }
 
+/// `Ctrl+Alt+C` is to Ctrl what `Alt+C` is to Alt, and is in its menu.
+#[test]
+fn the_ctrl_key_has_a_menu_of_everything_on_ctrl() {
+    const TITLE: &str = "─ Ctrl+Alt+C: Ctrl with any of these keys ─";
+    let mut h = with("new");
+    h.keys("<C-A-c>");
+    assert!(h.screen().contains(TITLE), "{}", h.screen());
+    let save = row_of(&h, "s            Write the current file");
+    let left = row_of(&h, "Shift+Left   Select: back a word");
+    assert!(save > 0 && left > 0);
+    row_of(&h, "x            Cut the selection");
+    // Plain or with Ctrl, typed or picked.
+    h.keys("^[");
+    for keys in [
+        "<C-A-c>d",
+        "<C-A-c>D",
+        "<C-A-c>^D",
+        "<A-c>^Cd",
+        "<A-c><C-A-c>d",
+    ] {
+        h.keys(keys);
+        assert!(!is_up(&h), "{keys}");
+        assert_eq!(h.text(), "two\nthree\n", "{keys}");
+        h.keys("<C-A-c>z");
+        assert_eq!(h.text(), "one\ntwo\nthree\n", "{keys}");
+    }
+    h.keys("<C-A-c>");
+    h.click(row_of(&h, "a            Select the whole"), 5);
+    h.keys("<Delete>");
+    assert_eq!(h.text(), "");
+    h.keys("^Z<C-Home><C-A-c><S-Right><Delete>");
+    assert!(!h.text().contains("one") && h.text().ends_with("two\nthree\n"));
+
+    // From the menu of everything on Alt, and back.
+    let mut h = with("new");
+    h.keys("<A-c>");
+    row_of(&h, "^C…         Ctrl keys: save, undo, c");
+    h.keys("^C");
+    assert!(h.screen().contains(TITLE), "{}", h.screen());
+    h.keys("<Left>");
+    assert!(h.rows()[23].starts_with("Ctrl keys: save, undo, copy, find, exit"));
+    h.keys("^M");
+    assert!(h.screen().contains(TITLE), "{}", h.screen());
+    h.keys("y^Z");
+    assert!(!is_up(&h));
+    h.keys("<C-A-c>e");
+    assert_eq!(h.message(), "Ctrl+Alt+C e isn't bound to anything.");
+
+    // A macro has it as typed.
+    let mut h = with("new");
+    h.keys("<A-x>[<C-A-c>d<A-x>]<A-x>m");
+    assert_eq!(h.text(), "three\n");
+
+    // In readonly mode, only what works there.
+    let mut h = with("new");
+    h.keys("<A-x>v<C-A-c>");
+    let screen = h.screen();
+    assert!(screen.contains("Write the current file"), "{screen}");
+    for gone in ["Undo", "Cut the", "Delete the"] {
+        assert!(!screen.contains(gone), "{gone}: {screen}");
+    }
+
+    // The other sets have none.
+    let mut h = with("default");
+    h.keys("<C-A-c>");
+    assert!(!is_up(&h));
+}
+
 /// `--popup-menu-delay` and `--no-popup-menu`.
 #[test]
 fn the_command_line_says_when() {
@@ -638,13 +706,16 @@ fn its_lines_are_checked() {
     let mut h = Harness::new(40, 10, "");
     h.editor.load_markdown_bindings(
         "mine.md",
-        "%define 7 mine menu=soon\n%menu <A-x>\n%menu <Nope> Nope\n%menu x Fine\n",
+        "%define 7 mine menu=soon\n%menu <A-x>\n%menu <Nope> Nope\n%menu x Fine\n\
+         %define 8 both alt=^K ctrl=^K\n%define 9 plain ctrl=x\n",
     );
     let e = h.editor.binding_warnings().join("\n");
     for want in [
         "mine.md:1: %define: menu= needs a time in milliseconds, not soon",
         "mine.md:2: %menu needs keys and a name: %menu <A-x> Macros",
         "mine.md:3: unknown key <Nope> in %menu",
+        "mine.md:5: %define: ^K can't stand for both Alt and Ctrl",
+        "mine.md:6: %define: ctrl= needs a key such as ^K, not x",
     ] {
         assert!(e.contains(want), "{want}\nnot in\n{e}");
     }

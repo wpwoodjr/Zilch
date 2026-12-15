@@ -89,7 +89,8 @@ impl Editor {
 
     /// After each key: a sequence begun by a typed key has its menu coming,
     /// or if the menu is up already, changed to what follows now. The
-    /// `alt=` key alone is asking for its menu, so that opens at once.
+    /// `alt=` or `ctrl=` key alone is asking for its menu, so that opens at
+    /// once.
     pub(crate) fn prefix_changed(&mut self, typed: bool) {
         let up = self.menu.take();
         self.menu_due = None;
@@ -99,7 +100,7 @@ impl Editor {
         {
             match up {
                 Some(menu) => self.open_menu(menu.clicked),
-                None if self.alt_key_alone() => self.open_menu(None),
+                None if self.alt_key_alone() || self.ctrl_key_alone() => self.open_menu(None),
                 None => {
                     let wait = match self.menu_pop_up {
                         MenuPopUp::AsBound => Some(wait),
@@ -115,6 +116,13 @@ impl Editor {
     /// Whether only the map's `alt=` key has been typed.
     fn alt_key_alone(&self) -> bool {
         matches!(self.prefix[..], [k] if self.bindings.is_alt_key(self.mode, k))
+    }
+
+    /// Whether only the map's `ctrl=` key has been, or the `alt=` key and then
+    /// what makes it that.
+    fn ctrl_key_alone(&self) -> bool {
+        let keys = self.bindings.as_bound(self.mode, &self.prefix);
+        matches!(keys[..], [k] if self.bindings.is_ctrl_key(self.mode, k))
     }
 
     /// A macro has ended partway through a command (`<A-w>`): the keys are
@@ -158,10 +166,13 @@ impl Editor {
 
     fn open_menu(&mut self, clicked: Option<(usize, usize)>) {
         let entries = self.menu_entries();
-        let typed = self.bindings.without_alt_key(self.mode, &self.prefix);
+        let typed = self.bindings.as_bound(self.mode, &self.prefix);
         let title = match self.bindings.menu_name(self.mode, &self.prefix) {
-            Some(name) => format!("{}: {name}", sequence(&typed)),
             // Its keys look like any others, so it says what they are.
+            _ if self.ctrl_key_alone() => {
+                format!("{}: Ctrl with any of these keys", sequence(&typed))
+            }
+            Some(name) => format!("{}: {name}", sequence(&typed)),
             None if self.alt_key_alone() => {
                 format!("{}: Alt with any of these keys", sequence(&typed))
             }
@@ -196,7 +207,7 @@ impl Editor {
                 continue;
             }
             let keys = [self.prefix.as_slice(), &[key], &rest].concat();
-            let command = (action, self.bindings.without_alt_key(self.mode, &keys));
+            let command = (action, self.bindings.as_bound(self.mode, &keys));
             match found.iter_mut().find(|(k, more, _)| *more && *k == key) {
                 Some((_, _, commands)) => commands.push(command),
                 None => found.push((key, !rest.is_empty(), vec![command])),
@@ -206,6 +217,12 @@ impl Editor {
         // come first.
         if self.alt_key_alone() {
             found.sort_by_key(|(_, more, _)| !more);
+        }
+        // In that of everything on Ctrl, the letters do, but for `^H`, which
+        // is what many terminals send for Ctrl+Backspace.
+        if self.ctrl_key_alone() {
+            let letter = |k: &Key| matches!(k, Key::Char('a'..='z')) && *k != Key::Char('h');
+            found.sort_by_key(|(key, _, _)| !letter(key));
         }
         let mut entries: Vec<Entry> = Vec::new();
         let mut last = None;
@@ -249,7 +266,15 @@ impl Editor {
         let name = action.name();
         let file = self.bindings_file.as_ref();
         let text = file.and_then(|f| f.describe(&name, keys));
-        text.unwrap_or(name)
+        let text = text.unwrap_or_else(|| name.clone());
+        // Shift+Left's says at its end that it selects, which the menu
+        // hasn't room for.
+        if name.starts_with("select_") && text.ends_with("Extends the selection.") {
+            let mut rest = text.chars();
+            let first = rest.next().map(|c| c.to_ascii_lowercase());
+            return format!("Select: {}{}", String::from_iter(first), rest.as_str());
+        }
+        text
     }
 
     /// What a key that leads to several commands is for: its name from
