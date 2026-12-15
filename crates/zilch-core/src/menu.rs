@@ -836,7 +836,7 @@ fn short(text: &str, width: usize) -> String {
 }
 
 /// The first sentence, without its full stop.
-fn first_sentence(text: &str) -> &str {
+pub(crate) fn first_sentence(text: &str) -> &str {
     let end = text.find(". ").unwrap_or(text.len());
     text[..end].trim_end_matches('.')
 }

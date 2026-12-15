@@ -59,8 +59,15 @@ pub fn convert(ev: KeyEvent, reports: Reports) -> Vec<Key> {
 
 /// A character key. Shift is in the character, except for a letter with
 /// Ctrl+Shift.
-fn character(c: char, m: KeyModifiers, reports: Reports) -> Option<Key> {
+fn character(c: char, mut m: KeyModifiers, reports: Reports) -> Option<Key> {
     let ctrl = m.contains(KeyModifiers::CONTROL);
+    // The kitty protocol names the key and gives its shifted character
+    // beside it (`,` and `<`); crossterm puts that in the key's place and
+    // takes the Shift away. That's right but for Ctrl with a capital, which
+    // is Ctrl+Shift with the letter: without Shift the key is in lower case.
+    if ctrl && reports == Reports::Keys && c.is_ascii_uppercase() {
+        m |= KeyModifiers::SHIFT;
+    }
     let alt = m.contains(KeyModifiers::ALT);
     let shift = m.contains(KeyModifiers::SHIFT);
     // crossterm's names for the control characters after `^[`, which older
@@ -166,6 +173,32 @@ mod tests {
         for reports in [Reports::Bytes, Reports::Keys, Reports::Console] {
             assert_eq!(character('x', ctrl_alt, reports), Key::from_name("C-A-x"));
         }
+    }
+
+    /// With the kitty protocol, the shifted character comes with no Shift
+    /// (what crossterm makes of `ESC [44:60;4u`, Alt+`<`).
+    #[test]
+    fn shifted_characters_from_the_kitty_protocol() {
+        let (ctrl, alt) = (KeyModifiers::CONTROL, KeyModifiers::ALT);
+        for (c, m, name) in [
+            ('<', alt, "A-<"),
+            ('?', alt, "A-?"),
+            ('P', alt, "A-P"),
+            ('Z', ctrl, "C-S-z"),
+            ('C', ctrl | alt, "C-A-S-c"),
+            ('c', ctrl | alt, "C-A-c"),
+            ('?', ctrl, "C-?"),
+        ] {
+            let named = Key::from_name(name).expect(name);
+            assert_eq!(key(KeyCode::Char(c), m), vec![named], "{name}");
+        }
+        // Ctrl+Shift+2 and Ctrl+Shift+- on a US keyboard.
+        assert_eq!(key(KeyCode::Char('@'), ctrl), vec![Key::Char('\0')]);
+        assert_eq!(key(KeyCode::Char('_'), ctrl), vec![Key::Char('\x1f')]);
+        // Elsewhere a capital with Ctrl is only that.
+        let z = Some(Key::Char('\x1a'));
+        assert_eq!(character('Z', ctrl, Reports::Bytes), z);
+        assert_eq!(character('Z', ctrl, Reports::Console), z);
     }
 
     /// Every key keeps its modifiers, unless it's a control character.

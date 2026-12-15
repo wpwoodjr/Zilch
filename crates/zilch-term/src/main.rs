@@ -2,6 +2,7 @@
 
 mod checkpoint;
 mod input;
+mod keytest;
 mod save;
 mod session;
 mod shell;
@@ -57,6 +58,10 @@ Options:
   --init FILE         Run the keys in FILE at start-up, written as in a
                       bindings file: ^M for Return, \\40 for a space,
                       # for comments.
+  --test-keys FILE    Ask for each key in turn, those the bindings use first,
+                      to find which ones this terminal and system pass on,
+                      keeping the results in FILE. With the same FILE again,
+                      it goes on from there.
   -h, --help          Show this, and the keys of the bindings Zilch would
                       start with: with --bindings NAME, that set's.
   -V, --version       Show the version.
@@ -81,6 +86,8 @@ struct Options {
     macros: Option<std::path::PathBuf>,
     /// Keys to run at start-up.
     init: Option<String>,
+    /// Test which keys arrive instead of starting, with the results here.
+    test_keys: Option<std::path::PathBuf>,
 }
 
 fn parse_args() -> Result<Options, String> {
@@ -91,6 +98,7 @@ fn parse_args() -> Result<Options, String> {
     let mut session = Some(session::default_path());
     let mut macros = config_dir().map(|d| d.join("macros.json"));
     let mut init = None;
+    let mut test_keys = None;
     let mut mouse = true;
     let mut menus = MenuPopUp::AsBound;
     let mut help = false;
@@ -118,6 +126,9 @@ fn parse_args() -> Result<Options, String> {
             "--popup-menu-delay" => menus = MenuPopUp::After(milliseconds(args.next())?),
             "--macros" => macros = Some(args.next().ok_or("--macros needs a file")?.into()),
             "--init" => init = Some(args.next().ok_or("--init needs a file")?),
+            "--test-keys" => {
+                test_keys = Some(args.next().ok_or("--test-keys needs a file")?.into());
+            }
             "--" => files.extend(args.by_ref()),
             s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option {s}")),
             _ => files.push(a),
@@ -132,6 +143,7 @@ fn parse_args() -> Result<Options, String> {
         session,
         macros,
         init,
+        test_keys,
         mouse,
         menus,
     })
@@ -181,6 +193,9 @@ fn main() {
         let usage = USAGE.replace("PAGE_KEYS", keys.as_deref().unwrap_or("the page keys"));
         println!("{usage}\n\n{}", editor.help_text(width as usize));
         return;
+    }
+    if let Some(path) = &options.test_keys {
+        test_keys(&editor, chosen.as_deref().unwrap_or("default"), path);
     }
     // The user's mapping files, which replace or add languages
     // (architecture-plan.md section 3.11).
@@ -237,6 +252,26 @@ fn main() {
     }
 }
 
+/// `--test-keys`, in place of the editor.
+fn test_keys(editor: &Editor, bindings: &str, path: &Path) -> ! {
+    // Just the file's name, as the results may be passed on.
+    let name = Path::new(bindings).file_name().unwrap_or_default();
+    let result = setup_terminal()
+        .map_err(|e| e.to_string())
+        .and_then(|()| keytest::run(editor, &name.to_string_lossy(), path, reports()));
+    restore_terminal();
+    match result {
+        Ok(said) => {
+            println!("{said}");
+            std::process::exit(0);
+        }
+        Err(e) => {
+            eprintln!("zilch: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
 /// Zilch's configuration folder: `~/.config/zilch`, or `%APPDATA%\\zilch`.
 fn config_dir() -> Option<std::path::PathBuf> {
     let base = if cfg!(windows) {
@@ -286,13 +321,17 @@ fn setup_terminal() -> io::Result<()> {
         execute!(out, EnableMouseCapture)?;
     }
     // The kitty keyboard protocol tells Esc apart from escape sequences and
-    // reports Ctrl-Shift-Z (plan section 4).
+    // reports Ctrl-Shift-Z (plan section 4). It names the key, so we ask for
+    // the shifted character too: Shift+`,` is `<` on some keyboards only.
     // Asked once: the answer can take a while (after `dcl`, it's set up again).
     static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *SUPPORTED.get_or_init(|| matches!(terminal::supports_keyboard_enhancement(), Ok(true))) {
         execute!(
             out,
-            PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+            PushKeyboardEnhancementFlags(
+                KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                    | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
+            )
         )?;
         KITTY.store(true, std::sync::atomic::Ordering::Relaxed);
     }
@@ -491,17 +530,21 @@ fn file_groups(words: &[String], is_folder: impl Fn(&str) -> bool) -> (Vec<Vec<S
     (groups, folders)
 }
 
+/// What the terminal, once set up, says about keys.
+fn reports() -> input::Reports {
+    if cfg!(windows) {
+        input::Reports::Console
+    } else if KITTY.load(std::sync::atomic::Ordering::Relaxed) {
+        input::Reports::Keys
+    } else {
+        input::Reports::Bytes
+    }
+}
+
 fn handle_event(editor: &mut Editor, screen: &mut Screen, event: Event) {
     match event {
         Event::Key(k) => {
-            let reports = if cfg!(windows) {
-                input::Reports::Console
-            } else if KITTY.load(std::sync::atomic::Ordering::Relaxed) {
-                input::Reports::Keys
-            } else {
-                input::Reports::Bytes
-            };
-            for key in input::convert(k, reports) {
+            for key in input::convert(k, reports()) {
                 editor.handle_key(key);
             }
         }

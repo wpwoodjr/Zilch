@@ -1,6 +1,7 @@
 //! Help (`?`, `zilch --help`): the bindings file loaded, with its keys and
 //! descriptions filled in (`md_bindings`). Here: how keys are written in it.
 
+use crate::bindings::Lookup;
 use crate::editor::Editor;
 use crate::keys::{Area, Base, Gesture, Key, Mods, Named};
 
@@ -12,6 +13,65 @@ impl Editor {
             .as_ref()
             .map(|f| f.help_markdown())
             .unwrap_or_default()
+    }
+
+    /// The keys on the keyboard the bindings use, in their order, and what
+    /// for, in a few words: for the key test. Plain characters are left out,
+    /// as they always arrive, and so is Esc, which begins other keys.
+    pub fn keys_used(&self) -> Vec<(Key, String)> {
+        let b = &self.bindings;
+        let mut out: Vec<(Key, String)> = Vec::new();
+        let mut add = |key: Key, text: String| {
+            let typed = match key {
+                Key::Char(c) => c.is_control() && c != '\x1b',
+                Key::Named(n) => !n.is_event() && !matches!(n, Named::Mouse(..)),
+                Key::Mod(_, Base::Named(n)) => !matches!(n, Named::Mouse(..)),
+                Key::Mod(..) => true,
+            };
+            if typed && !out.iter().any(|(k, _)| *k == key) {
+                out.push((key, text));
+            }
+        };
+        // A letter with Alt is either case, unless both are bound.
+        let both = |key: Key| {
+            let other = |k: &Key| *k != key && k.folded() == key.folded();
+            b.log.iter().any(|(_, keys, _)| keys.iter().any(other))
+        };
+        let as_is = |key: Key| if both(key) { key } else { key.folded() };
+        for (mode, keys, action) in &b.log {
+            let name = action.name();
+            // These take every key there is, or say why one does nothing.
+            if ["in_self_insert", "pr_self_insert", "say_readonly"].contains(&name.as_str())
+                || b.lookup(*mode, keys) != Lookup::Found(action)
+            {
+                continue;
+            }
+            for key in [b.alt_key(*mode), b.ctrl_key(*mode)].into_iter().flatten() {
+                let with = if b.is_alt_key(*mode, key) {
+                    "Alt"
+                } else {
+                    "Ctrl"
+                };
+                add(key, format!("Then a key: that key with {with}"));
+            }
+            let file = self.bindings_file.as_ref();
+            let text = file.and_then(|f| f.describe(&name, keys)).unwrap_or(name);
+            let text = crate::menu::first_sentence(&text);
+            let text = text.split(" (").next().unwrap_or_default().to_string();
+            match keys.as_slice() {
+                [key] => add(as_is(*key), text),
+                [first, rest @ ..] => {
+                    let menu = b.menu_name(*mode, &[*first]);
+                    let begins = menu.map_or_else(|| "Begins longer ones".into(), String::from);
+                    add(as_is(*first), begins);
+                    for key in rest {
+                        add(as_is(*key), format!("{}: {text}", sequence(keys)));
+                    }
+                }
+                [] => {}
+            }
+        }
+        out
     }
 }
 

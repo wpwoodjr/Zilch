@@ -25,6 +25,12 @@ key, a key bound twice) are listed under "Errors" at the top of help, and
 again when Zilch exits. Help ends with "Unbound commands": everything your
 file doesn't bind, by the name you'd use to bind it.
 
+Terminals and systems keep some keys for themselves, and send others as
+something else. `zilch --test-keys FILE` finds out which: it asks for each
+key in turn, those the bindings use first (with `--bindings NAME`, that
+set's), and keeps the results in FILE, with a list of the keys the bindings
+use that don't work there.
+
 ## What you can bind
 
 [`reference.md`](reference.md) lists every command that can be bound, and
