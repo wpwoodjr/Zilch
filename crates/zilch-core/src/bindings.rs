@@ -381,9 +381,11 @@ impl Bindings {
         for (_, keys, action) in self.log.iter().filter(|(m, _, _)| *m == mode) {
             let (next, typed) = if on_alt {
                 match keys.first() {
-                    Some(&Key::Mod(Mods(Mods::ALT), Base::Char(c))) => (Key::Char(c), keys.clone()),
-                    Some(&Key::Mod(Mods(Mods::ALT), Base::Named(k))) => {
-                        (Key::Named(k), keys.clone())
+                    Some(&Key::Mod(mods, base)) if mods.has(Mods::ALT) => {
+                        match Key::with(Mods(mods.0 & !Mods::ALT), base) {
+                            Some(k) => (k, keys.clone()),
+                            None => continue,
+                        }
                     }
                     _ => continue,
                 }
@@ -492,6 +494,10 @@ fn with_alt(key: Key) -> Option<Key> {
     let base = match key {
         Key::Char(c) => Base::Char(c),
         Key::Named(n) if !n.is_event() => Base::Named(n),
+        // Shift+Up, say, for Alt+Shift+Up.
+        Key::Mod(mods, base) if !mods.has(Mods::ALT) => {
+            return Key::with(Mods(mods.0 | Mods::ALT), base);
+        }
         _ => return None,
     };
     Key::with(Mods(Mods::ALT), base)
@@ -562,9 +568,7 @@ fn strip_comment(s: &str) -> &str {
             _ if i < name_end => {}
             _ if escaped => escaped = false,
             '<' => {
-                if let Some(len) = s[i + 1..].find('>')
-                    && Key::from_name(&s[i + 1..i + 1 + len]).is_some()
-                {
+                if let Some((_, len)) = named_key(&s[i + 1..]) {
                     name_end = i + len + 2;
                 }
             }
@@ -574,6 +578,17 @@ fn strip_comment(s: &str) -> &str {
         }
     }
     s
+}
+
+/// The key whose name starts `s`, which comes after a `<`, and the length of
+/// the name, up to its `>`; which can be in the name too (`<A->>`).
+pub(crate) fn named_key(s: &str) -> Option<(Key, usize)> {
+    let close = s.find('>')?;
+    let up_to = |len: usize| Key::from_name(&s[..len]).map(|k| (k, len));
+    up_to(close).or_else(|| {
+        let another = s[close + 1..].starts_with('>');
+        another.then(|| up_to(close + 1)).flatten()
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -617,13 +632,10 @@ fn parse_keys(s: &str, ranges: bool) -> Vec<Token> {
                 }
             }
             '<' => {
-                let close = chars[i..].iter().position(|&c| c == '>');
-                let named = close.and_then(|len| {
-                    let name: String = chars[i..i + len].iter().collect();
-                    Key::from_name(&name).map(|k| (k, len))
-                });
-                match named {
+                let rest: String = chars[i..].iter().collect();
+                match named_key(&rest) {
                     Some((key, len)) => {
+                        let len = rest[..len].chars().count();
                         // `<A-x>` matches either case, as `x` does.
                         let letter = matches!(key, Key::Mod(Mods(Mods::ALT), Base::Char(c))
                             if c.is_ascii_lowercase());
@@ -863,6 +875,15 @@ mod tests {
                 crate::keys::Mods(crate::keys::Mods::ALT),
                 crate::keys::Base::Char('x'),
             ),
+            Key::Mod(
+                crate::keys::Mods(crate::keys::Mods::ALT),
+                crate::keys::Base::Char('>'),
+            ),
+            Key::Mod(
+                crate::keys::Mods(crate::keys::Mods::ALT),
+                crate::keys::Base::Char('<'),
+            ),
+            Key::Char('>'),
             Key::Mod(
                 crate::keys::Mods(crate::keys::Mods::SHIFT),
                 crate::keys::Base::Named(Named::Up),

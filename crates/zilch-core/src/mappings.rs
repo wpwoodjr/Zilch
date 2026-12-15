@@ -659,8 +659,17 @@ pub fn previous_section(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-/// `wm`: the buffer's language.
+/// `wm`: the buffer's language, in readonly mode too, as it leaves the text
+/// alone; but not a preview's, help's or the buffer list's: they're text that
+/// Zilch colours and wraps itself.
 pub fn change_mappings(e: &mut Editor) -> CommandResult {
+    let buffer = e.current_buffer_ref();
+    if buffer.preview.is_some() {
+        return Err(CommandError::msg(format!(
+            "The language of {} can't be changed.",
+            buffer.name
+        )));
+    }
     let names: Vec<&str> = e.languages[1..]
         .iter()
         .chain(&e.languages[..1])

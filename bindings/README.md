@@ -75,7 +75,7 @@ buffers start in: `og-zilch` starts with `%mode control`.
 | `<S-Up>` `<C-Left>` `<C-S-End>` `<A-F5>` | A named key held with Shift (`S-`), Ctrl (`C-`) or Alt (`A-`), in any mix |
 | `<S-Tab>` | Shift+Tab, which every terminal sends (as "back tab": `<BackTab>` is the same key) |
 | `<A-Backspace>` `<C-Return>` `<C-;>` | Ctrl or Shift with Backspace, Return, Tab or Esc, or Ctrl with a digit or symbol, only where the terminal can report it: many send Ctrl+Backspace as `^H` and Shift+Return as Return, and Ctrl+/ as `^_` |
-| `<A-x>` `<A-X>` | Alt with a character. As with a plain letter, `<A-x>` matches either case: Alt+X, and Alt+Shift+X unless `<A-X>` is bound too, which is only that (Ctrl with a letter is `^X`) |
+| `<A-x>` `<A-X>` | Alt with a character. As with a plain letter, `<A-x>` matches either case: Alt+X, and Alt+Shift+X unless `<A-X>` is bound too, which is only that (Ctrl with a letter is `^X`). A character typed with Shift is written as it is: `<A->>` is Alt+Shift+`.` on many keyboards |
 | `<C-A-x>` | Ctrl+Alt with a character; not on Windows, where that's how AltGr's characters arrive |
 | `<C-S-z>` | Ctrl+Shift with a letter, where the terminal can tell it from Ctrl+Z |
 | `<NonASCII>` | Any character beyond ASCII without a binding of its own |
@@ -159,7 +159,7 @@ A line `%define N NAME SETTINGS` says what map N is like:
 | `insert=split` (or `nosplit`) | While inserting, the rest of the line shows on the next row, as the original's insert mode did |
 | `exit=previous` or `exit=NAME` | Where `exit_insert_mode`, `exit_overstrike_mode` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
 | `cursor=block`, `bar`, `underline` or `default` | The terminal's cursor in this map, where the terminal can change it (`default`: its own) |
-| `alt=^K` | `^K` then a key is that key with Alt, for where Alt doesn't reach Zilch: with `{{visit_file <A-w>v}}`, `^K` `w` `v` works too (none unless given). `^K` can't then run a command in this map |
+| `alt=^K` | `^K` then a key is that key with Alt, for where Alt doesn't reach Zilch: with `{{visit_file <A-w>v}}`, `^K` `w` `v` works too (none unless given). With `menu=`, it opens a menu of everything on Alt, where the keys work with Alt held or without. `^K` can't then run a command in this map |
 | `menu=750` | Three quarters of a second (750 ms) after a key that begins longer sequences, such as `Alt+X`, a menu of the keys that can follow pops up (at once after the `alt=` key alone; `zilch --popup-menu-delay MS` gives another time, and with `--no-popup-menu` they open only when asked for, by the `alt=` key or a click), with what the file's rows or the reference say they do (none unless given). While it's up, the arrows, Home, End, Return and Esc are the menu's: Left goes back a level, or closes it at the first. A key that doesn't go on with those typed but begins longer sequences itself switches to its menu |
 
 What a line doesn't say is the first of each: write, no indicator,

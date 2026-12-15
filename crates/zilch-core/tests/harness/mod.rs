@@ -304,10 +304,14 @@ pub fn parse(s: &str) -> Vec<Key> {
             }
             // `<Name>` for a named key; otherwise `<` is typed as is.
             '<' => {
-                let named = chars[i..].iter().position(|&c| c == '>').and_then(|len| {
-                    let name: String = chars[i..i + len].iter().collect();
-                    Key::from_name(&name).map(|k| (k, len))
-                });
+                // A name can have a `>` in it: `<A->>`.
+                let named = (i..chars.len())
+                    .filter(|&n| chars[n] == '>')
+                    .take(2)
+                    .find_map(|n| {
+                        let name: String = chars[i..n].iter().collect();
+                        Key::from_name(&name).map(|k| (k, n - i))
+                    });
                 match named {
                     Some((key, len)) => {
                         keys.push(key);

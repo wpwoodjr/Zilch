@@ -103,7 +103,7 @@ fn an_entry_is_picked_with_the_arrows() {
     h.keys("<A-z>");
     h.tick(3000);
     h.keys("<Up>");
-    assert!(h.rows()[23].starts_with("Change the buffer's language"));
+    assert!(h.rows()[23].starts_with("Toggle the buffer between"));
     h.keys("<Home>");
     assert_eq!(h.rows()[23], "Top of the window.");
     // Esc closes it, quietly, and the keys typed are forgotten.
@@ -185,12 +185,16 @@ fn a_click_opens_it() {
     assert!(!is_up(&h));
     press(&mut h, Button::Left, bar, mark);
     h.mouse(Release, bar, mark);
-    assert!(h.screen().contains("─ Alt+C ─"), "{}", h.screen());
+    assert!(
+        h.screen().contains("─ Alt+C: Alt with any of these keys ─"),
+        "{}",
+        h.screen()
+    );
     // The groups first, by name.
-    let first = row_of(&h, "│ z…         Windows, buffers and files");
-    assert!(h.rows()[first as usize + 1].contains("│ x…         Macros, shell"));
+    let first = row_of(&h, "│ z…          Windows, buffers, files");
+    assert!(h.rows()[first as usize + 1].contains("│ x…          Macros, shell"));
     h.click(first, 5);
-    assert!(h.screen().contains("─ Alt+Z: Windows, buffers and files ─"));
+    assert!(h.screen().contains("─ Alt+Z: Windows, buffers, files ─"));
     let row = row_of(&h, "Delete all the other windows");
     h.click(row, 5);
     assert_eq!(windows(&h), 1);
@@ -245,8 +249,11 @@ fn readonly_mode_lists_what_works() {
     let mut h = with("new");
     h.keys("<A-x>v<A-c>");
     let screen = h.screen();
-    assert!(screen.contains("─ Alt+C ─"), "{screen}");
-    row_of(&h, "z…   Windows, buffers and files");
+    assert!(
+        screen.contains("─ Alt+C: Alt with any of these keys ─"),
+        "{screen}"
+    );
+    row_of(&h, "z…   Windows, buffers, files");
     row_of(&h, "+    Next page");
     for gone in ["Backspace", "Delete", "Up", "leave readonly"] {
         assert!(!screen.contains(gone), "{gone}: {screen}");
@@ -257,6 +264,28 @@ fn readonly_mode_lists_what_works() {
         h.message(),
         "test.txt is in readonly mode; Alt+X v leaves it."
     );
+}
+
+/// Its title says the keys are Alt's, so holding Alt with them works too.
+#[test]
+fn the_alt_key_s_menu_takes_keys_with_alt() {
+    for keys in ["<A-c><Delete>", "<A-c><A-Delete>"] {
+        let mut h = with("new");
+        h.keys(keys);
+        assert!(!is_up(&h), "{keys}");
+        assert_eq!(h.text(), "\ntwo\nthree\n", "{keys}");
+    }
+    let mut h = with("new");
+    h.keys("<A-c><A-Down>");
+    assert_eq!(h.text(), "two\none\nthree\n");
+    // A count goes on to the next command, and a macro has what was done.
+    h.keys("<A-x>[<A-c><A-2>x<A-x>]");
+    assert_eq!(h.text(), "two\nxxone\nthree\n");
+    h.keys("<A-x>m");
+    assert_eq!(h.text(), "two\nxxxxone\nthree\n");
+    // Not in the other menus, nor for keys Alt does nothing with.
+    h.keys("<A-c><A-y>");
+    assert_eq!(h.message(), "Alt+C Alt+Y isn't bound to anything.");
 }
 
 /// `--popup-menu-delay` and `--no-popup-menu`.
@@ -330,21 +359,32 @@ fn the_alt_key_has_a_menu_of_everything_on_alt() {
     let mut h = with("new");
     // At once, without the wait the others have.
     h.keys("<A-c>");
-    assert!(h.screen().contains("─ Alt+C ─"), "{}", h.screen());
-    row_of(&h, "Down       Move the line");
-    row_of(&h, "0–9        A repeat count");
-    let row = row_of(&h, "z…         Windows, buffers and files");
+    assert!(
+        h.screen().contains("─ Alt+C: Alt with any of these keys ─"),
+        "{}",
+        h.screen()
+    );
+    // Keys with Shift as well as Alt, too.
+    row_of(&h, "Down        Move the line");
+    row_of(&h, "Shift+Down  Move the line");
+    row_of(&h, "0–9         A repeat count");
+    let row = row_of(&h, "z…          Windows, buffers, files");
     // The arrows are the menu's here, though Alt+Up and Alt+Down are bound:
     // those are picked.
     h.keys("<Down><Up>");
     assert!(is_up(&h));
-    assert!(h.rows()[23].starts_with("Windows, buffers and files"));
+    assert!(h.rows()[23].starts_with("Windows, buffers, files"));
     h.click(row, 5);
     assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
     h.keys("h");
     assert_eq!(windows(&h), 2);
     h.keys("<A-c>");
-    h.click(row_of(&h, "Down       Move the line"), 5);
+    h.click(row_of(&h, "Shift+Down  Move the line"), 5);
+    assert_eq!(h.text(), "two\none\nthree\n");
+    h.keys("<A-c><S-Down>");
+    assert_eq!(h.text(), "two\nthree\none\n");
+    assert!(!is_up(&h));
+    h.keys("<A-c><S-Up>");
     assert_eq!(h.text(), "two\none\nthree\n");
     // Typed, it goes on as before.
     h.keys("<A-c>zh");
@@ -400,8 +440,12 @@ fn left_goes_back_a_level() {
     h.keys("<Down><Right><Left>");
     assert!(h.rows()[23].starts_with("Write all changed files"));
     h.keys("<Left>");
-    assert!(h.screen().contains("─ Alt+C ─"), "{}", h.screen());
-    assert!(h.rows()[23].starts_with("Windows, buffers and files"));
+    assert!(
+        h.screen().contains("─ Alt+C: Alt with any of these keys ─"),
+        "{}",
+        h.screen()
+    );
+    assert!(h.rows()[23].starts_with("Windows, buffers, files"));
     h.keys("^M");
     assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
     // There's nothing before that, so it closes, and the keys are
@@ -438,7 +482,11 @@ fn a_menu_key_switches_menus() {
     h.keys("<A-x>");
     assert!(h.screen().contains("─ Alt+X:"), "{}", h.screen());
     h.keys("<A-c>");
-    assert!(h.screen().contains("─ Alt+C ─"), "{}", h.screen());
+    assert!(
+        h.screen().contains("─ Alt+C: Alt with any of these keys ─"),
+        "{}",
+        h.screen()
+    );
     h.keys("z");
     assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
     // Keys that go on with it still do.
@@ -471,7 +519,12 @@ fn it_opens_next_to_where_you_are() {
         let mark = menu_mark(&h, row);
         press(&mut h, Button::Left, row, mark - 1);
         let of = |s: &str| h.rows().iter().position(|r| r.contains(s)).unwrap() as u16;
-        (of("─ Alt+C ─"), of(HINT), bars(&h), row)
+        (
+            of("─ Alt+C: Alt with any of these keys ─"),
+            of(HINT),
+            bars(&h),
+            row,
+        )
     };
     // Below the top window's bar; above the last one's, with no room below.
     let (top, _, bars, bar) = open("<A-z>h", 0);
@@ -496,6 +549,42 @@ fn it_opens_next_to_where_you_are() {
     h.keys("<A-z>");
     h.tick(6000);
     assert_eq!(row_of(&h, HINT), cursor - 1, "{}", h.screen());
+}
+
+/// The columns are those that cut the least off the descriptions: one where
+/// there's the height, more where there isn't.
+#[test]
+fn descriptions_are_whole_where_they_fit() {
+    // The columns, and the descriptions cut short.
+    let shown = |width: u16, height: u16, keys: &str| {
+        let mut h = Harness::new(width, height, &"x\n".repeat(99));
+        h.editor
+            .load_markdown_bindings("new", md_bindings::built_in("new").unwrap());
+        h.keys(keys);
+        h.tick(5000);
+        let rows = h.rows();
+        let entries: Vec<_> = rows.iter().filter(|r| r.contains('│')).collect();
+        let screen = h.screen();
+        // All of them are there.
+        assert!(!screen.contains("(1–"), "{screen}");
+        let first = entries[0].trim_matches(|c| c != '│').chars().count();
+        let cut = entries
+            .iter()
+            .map(|r| r.matches("… ").count())
+            .sum::<usize>();
+        (entries.len(), first, cut)
+    };
+    for width in [80, 100, 120, 160, 200] {
+        let (rows, across, _) = shown(width, 50, "<A-z>");
+        assert_eq!(rows, 24, "{width}: one column");
+        assert!(across < 60, "{width}: {across}");
+    }
+    // Too short for one: two, whole if it's wide enough, else cut.
+    let (rows, _, whole) = shown(120, 24, "<A-z>");
+    assert_eq!(rows, 12);
+    let (rows, _, cut) = shown(80, 24, "<A-z>");
+    assert_eq!(rows, 12);
+    assert!(cut > whole, "{cut} {whole}");
 }
 
 /// A macro that ends partway through a command opens the menu at once, and

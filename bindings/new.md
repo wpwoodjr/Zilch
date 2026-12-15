@@ -4,7 +4,7 @@
 %define 6 calc
 %define 7 edit write indicator= insert=nosplit exit=previous cursor=bar alt=<A-c> menu=750
 %define 10 running
-%menu <A-z> Windows, buffers and files
+%menu <A-z> Windows, buffers, files
 %menu <A-x> Macros, shell, calculator and more
 %mode edit
 
@@ -30,8 +30,8 @@ What you type goes into the text; commands are on Ctrl, Alt and the other keys. 
 | {{undo ^Z}} | |
 | {{redo ^Y <C-S-z>}} | |
 | {{toggle_comment <C-/> ^_ <A-/>}} | |
-| {{move_lines_up <A-Up>}} | |
-| {{move_lines_down <A-Down>}} | |
+| {{move_lines_up <A-Up> <A-S-Up>}} | |
+| {{move_lines_down <A-Down> <A-S-Down>}} | |
 
 ## Moving the cursor
 
@@ -54,8 +54,8 @@ What you type goes into the text; commands are on Ctrl, Alt and the other keys. 
 | {{goto_line ^G}} | |
 | {{scroll_one_line_down <C-Up>}} | |
 | {{scroll_one_line_up <C-Down>}} | |
-| {{previous_section <A-f>}} | |
-| {{next_section <A-v>}} | |
+| {{previous_section <A-<>}} | |
+| {{next_section <A->>}} | |
 | {{beginning_of_window <A-z>t}} | |
 | {{save_location <A-=>}} | |
 | {{goto_save_location <A-^>}} | |
@@ -139,6 +139,7 @@ A buffer holds a file, or other text.
 | {{switch_to_page <A-#>}} | |
 | {{toggle_wrap <A-z>u}} | |
 | {{toggle_line_numbers <A-z>k}} | |
+| {{change_mappings <A-z>m}} | |
 | {{preview <A-x>p}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
 | {{display_window_status <A-%>}} | |
 | {{checkpoint_modified_files <A-!>}} | |
@@ -147,7 +148,6 @@ A buffer holds a file, or other text.
 | {{read_named_file <A-z>r}} | |
 | {{insert_named_file <A-z>i}} | |
 | {{toggle_buffer_case <A-z>\^}} | |
-| {{change_mappings <A-z>m}} | |
 
 ## Readonly mode
 
@@ -159,8 +159,8 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 |---|---|
 | {{enter_readonly_mode <A-x>v}} | |
 %mode readonly
-| {{say_readonly \40-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> ^D <C-S-k> ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
-| {{exit_readonly_mode <A-x>v}} | Back to typing. |
+| {{say_readonly \40-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> ^D <C-S-k> ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+| {{exit_readonly_mode <A-x>v}} | |
 | {{close_view q}} | |
 | {{leave_view <Return> <S-Return>}} | |
 

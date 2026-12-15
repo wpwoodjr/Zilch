@@ -13,7 +13,7 @@
 //! from `bindings/reference.md`, which lists every command that can be bound.
 
 use crate::bindings::{
-    Action, Bindings, CursorShape, Exit, KnownFn, Lookup, MapSettings, Mode, NUM_MACROS,
+    Action, Bindings, CursorShape, Exit, KnownFn, Lookup, MapSettings, Mode, NUM_MACROS, named_key,
     parse_notation,
 };
 use crate::help::{drop_empty, keys_text, sequence};
@@ -557,7 +557,7 @@ fn unknown_key_name(keys: &str) -> Option<String> {
                     let name = &rest[..close];
                     if !name.is_empty()
                         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-                        && Key::from_name(name).is_none()
+                        && named_key(rest).is_none()
                     {
                         return Some(name.to_string());
                     }

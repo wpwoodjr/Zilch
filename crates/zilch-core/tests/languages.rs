@@ -215,6 +215,40 @@ fn wm_changes_the_language() {
     assert_eq!(h.text(), "if x {\n\t\n}");
 }
 
+/// The language isn't the text, so readonly mode lets it change; what Zilch
+/// shows in that mode itself stays text.
+#[test]
+fn the_language_changes_in_readonly_mode() {
+    for (set, readonly, change) in [
+        ("og-zilch", "xv", "wm"),
+        ("default", "xv", "wm"),
+        ("new", "<A-x>v", "<A-z>m"),
+    ] {
+        let mut h = editing("a.md", "# One\n");
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        h.keys(readonly);
+        h.keys(&format!("{change}rust^M"));
+        assert_eq!(h.message(), "Language is now Rust.", "{set}");
+        assert!(h.screen().contains("<R> a.md"), "{set}: {}", h.screen());
+        assert_eq!(h.text(), "# One\n", "{set}");
+    }
+    for (view, name) in [
+        ("<F1>", "Help"),
+        ("^P", "Buffer list"),
+        ("<A-x>p", "a.md preview"),
+    ] {
+        let mut h = editing("a.md", "# One\n");
+        let source = zilch_core::md_bindings::built_in("new").unwrap();
+        h.editor.load_markdown_bindings("new", source);
+        h.keys(&format!("{view}<A-z>m"));
+        assert_eq!(
+            h.message(),
+            format!("The language of {name} can't be changed.")
+        );
+    }
+}
+
 #[test]
 fn languages_come_from_extensions() {
     for (file, lang) in [

@@ -141,7 +141,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `enter_overstrike_mode` | Overstrike mode. |
 | `exit_overstrike_mode` | Leave overstrike mode, for where its `exit=` says: map 0 in both built-in sets. |
 | `enter_readonly_mode` | Readonly mode, for looking without changing. |
-| `exit_readonly_mode` | Take a file out of readonly mode, back to the map it was in before, as `default`'s `exit=previous` says. |
+| `exit_readonly_mode` | Leave readonly mode, to change the file again. |
 | `close_view` | Close help, the buffer list or a preview. A file stays in readonly mode. |
 | `leave_view` | Close help, go from a preview to the same place in its file, or from the buffer list to the buffer on its line (in the window showing it, or a new one). A file stays in readonly mode. |
 | `leave_view_or_exit` | Close help, go from a preview to the same place in its file, or from the buffer list to the buffer on its line (in the window showing it, or a new one); in a file, exit Zilch, as `exit` does. |

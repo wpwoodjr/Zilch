@@ -101,15 +101,15 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 %mode control
 | {{change_case x\^}} | |
 | {{toggle_buffer_case w\^}} | |
-| {{change_mappings wm}} | |
 %mode control readonly
+| {{change_mappings wm}} | |
 | {{preview xp}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` closes it; in the file, it follows the cursor. |
 %mode control
 | {{indent_line ^B}} | |
 | {{exdent_line <S-Tab>}} | |
 | {{toggle_comment <A-/> <C-/> ^_}} | |
-| {{move_lines_up <A-Up>}} | |
-| {{move_lines_down <A-Down>}} | |
+| {{move_lines_up <A-Up> <A-S-Up>}} | |
+| {{move_lines_down <A-Down> <A-S-Down>}} | |
 | {{get_current_indent <Tab>}} | Take the line's indentation as the indent for insert-mode `Tab`. |
 
 ## Files, windows and buffers
@@ -308,8 +308,8 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{in_decrease_indent ^W}} | |
 | {{exdent_line_in_place <S-Tab>}} | |
 | {{toggle_comment <A-/> <C-/> ^_}} | |
-| {{move_lines_up <A-Up>}} | |
-| {{move_lines_down <A-Down>}} | |
+| {{move_lines_up <A-Up> <A-S-Up>}} | |
+| {{move_lines_down <A-Down> <A-S-Down>}} | |
 | {{in_increase_indent ^E}} | |
 | {{set_indent_at_current_column ^D}} | |
 | {{get_mapping \\}} | Then a key: the language's template for that key: type the first part, then `Esc` for each next part. With no template, the key as it is (`` \` `` types a backtick). `\[` is a block; `\{` a comment; `\` and `Backspace` takes out the template just inserted. |
@@ -333,8 +333,8 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{overstrike_tab <Tab>}} | |
 | {{exdent_line_in_place <S-Tab>}} | |
 | {{toggle_comment <A-/> <C-/> ^_}} | |
-| {{move_lines_up <A-Up>}} | |
-| {{move_lines_down <A-Down>}} | |
+| {{move_lines_up <A-Up> <A-S-Up>}} | |
+| {{move_lines_down <A-Down> <A-S-Down>}} | |
 | {{delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{delete_next_character <Delete>}} | |
 | {{delete_previous_word <A-Backspace> <C-Backspace> ^H}} | Delete the previous word. (Many terminals send `Ctrl+Backspace` as `^H`.) |

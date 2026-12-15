@@ -68,6 +68,25 @@ fn goto_line_counts_from_one_and_stops_at_the_last() {
 }
 
 #[test]
+fn lines_move_with_alt_and_shift_in_both_sets() {
+    for set in ["default", "og-zilch"] {
+        let mut h = open("a.txt", "one\ntwo\nthree\n");
+        let source = zilch_core::md_bindings::built_in(set).expect(set);
+        h.editor.load_markdown_bindings(set, source);
+        // In control, insert and overstrike modes.
+        for enter in ["", "`", "~"] {
+            h.keys(&format!("{enter}<A-S-Down>"));
+            assert_eq!(h.text(), "two\none\nthree\n", "{set} {enter}");
+            h.keys("<A-S-Up>");
+            assert_eq!(h.text(), "one\ntwo\nthree\n", "{set} {enter}");
+            if !enter.is_empty() {
+                h.keys("^[");
+            }
+        }
+    }
+}
+
+#[test]
 fn lines_move_with_the_cursor_and_undo_puts_them_back() {
     let mut h = open("a.txt", "one\ntwo\nthree\n");
     h.keys("ll<A-Down>");

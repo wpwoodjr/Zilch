@@ -98,6 +98,48 @@ fn alt_c_stands_for_alt() {
     assert_eq!(h.text(), "one\n");
 }
 
+/// `Alt+<` and `Alt+>` go back and forward by procedures or headings, where
+/// the original had `f` and `v`.
+#[test]
+fn alt_with_the_angle_brackets_goes_by_headings() {
+    let mut h = open("a.md", "# One\n\ntext\n\n# Two\n\nmore\n\n# Three\n");
+    for (keys, to) in [
+        ("<A->>", "Line: 5/"),
+        ("<A-c>>", "Line: 9/"),
+        ("<A-<>", "Line: 5/"),
+        ("<A-c>\\<", "Line: 1/"),
+    ] {
+        h.keys(keys);
+        h.keys("<A-%>");
+        assert!(h.message().contains(to), "{keys}: {}", h.message());
+    }
+    for gone in ["f", "v"] {
+        h.keys(&format!("<A-{gone}>"));
+        let name = gone.to_uppercase();
+        assert_eq!(h.message(), format!("Alt+{name} isn't bound to anything."));
+    }
+}
+
+/// Alt+Shift+Up and Down move lines too, for terminals that make Ctrl+Up of
+/// Alt+Up.
+#[test]
+fn lines_move_with_alt_and_shift_too() {
+    for (up, down) in [("<A-Up>", "<A-Down>"), ("<A-S-Up>", "<A-S-Down>")] {
+        let mut h = open("a.txt", "one\ntwo\nthree\n");
+        h.keys(&format!("{down}{down}"));
+        assert_eq!(h.text(), "two\nthree\none\n", "{down}");
+        h.keys(up);
+        assert_eq!(h.text(), "two\none\nthree\n", "{up}");
+        // Lines selected stay selected.
+        h.keys(&format!("<C-Home><S-Down><S-Down>{down}"));
+        assert_eq!(h.text(), "three\ntwo\none\n", "{down}");
+        assert_eq!(selected(&h).replace('\n', ""), "twoone", "{down}");
+        h.keys(&format!("<A-x>v{down}"));
+        assert_eq!(h.message(), "a.txt is in readonly mode; Alt+X v leaves it.");
+        assert_eq!(h.text(), "three\ntwo\none\n");
+    }
+}
+
 #[test]
 fn counts_are_digits_with_alt() {
     let mut h = open("a.txt", &numbered_lines(40));

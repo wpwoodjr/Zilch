@@ -8,7 +8,7 @@
 use crate::bindings::{Action, Lookup};
 use crate::editor::{Editor, Input, Origin};
 use crate::help::{key_label, sequence};
-use crate::keys::{Key, Named};
+use crate::keys::{Key, Mods, Named};
 use crate::mouse::{Button, Mouse, MouseKind};
 use crate::screen::{Row, Style, lay_over, row_of};
 use unicode_width::UnicodeWidthStr;
@@ -17,6 +17,9 @@ use unicode_width::UnicodeWidthStr;
 /// the widest its descriptions do.
 const COLUMN: usize = 36;
 const TEXT: usize = 48;
+/// The widest keys get by sharing a line, as that narrows the descriptions
+/// of them all.
+const KEYS: usize = 10;
 
 /// Something that can come next.
 #[derive(Debug)]
@@ -158,6 +161,10 @@ impl Editor {
         let typed = self.bindings.without_alt_key(self.mode, &self.prefix);
         let title = match self.bindings.menu_name(self.mode, &self.prefix) {
             Some(name) => format!("{}: {name}", sequence(&typed)),
+            // Its keys look like any others, so it says what they are.
+            None if self.alt_key_alone() => {
+                format!("{}: Alt with any of these keys", sequence(&typed))
+            }
             None => sequence(&typed),
         };
         self.menu = (!entries.is_empty()).then(|| Menu {
@@ -212,13 +219,16 @@ impl Editor {
                 continue;
             }
             let (action, keys) = &commands[0];
-            // Keys in a row for one command share a line.
+            // Keys in a row for one command share a line, if they're short.
             if last == Some(*action)
                 && let Some(e) = entries.last_mut()
             {
-                e.keys.push(key);
-                e.label = label(&e.keys);
-                continue;
+                let keys = [e.keys.as_slice(), &[key]].concat();
+                let shared = label(&keys);
+                if shared.width() <= KEYS {
+                    (e.keys, e.label) = (keys, shared);
+                    continue;
+                }
             }
             last = Some(*action);
             let mut text = self.menu_text(action, keys);
@@ -313,7 +323,8 @@ impl Editor {
 
     /// A key that doesn't go on with the keys typed, but begins longer
     /// sequences itself (`Alt+X` in the `Alt+Z` menu): instead of them, at
-    /// once, the menu of what can follow it.
+    /// once, the menu of what can follow it. In the menu of everything on
+    /// Alt, any key held with Alt does what it does without the menu.
     fn switch_menu(&mut self, key: Key) -> bool {
         let keys = [self.prefix.as_slice(), &[key]].concat();
         let ours = matches!(
@@ -322,10 +333,13 @@ impl Editor {
                 | Key::Named(Named::Home | Named::End)
                 | Key::Char('\r' | '\x1b')
         );
-        if ours
-            || self.bindings.lookup(self.mode, &keys) != Lookup::Unbound
-            || self.bindings.lookup(self.mode, &[key]) != Lookup::Prefix
-        {
+        let with_alt = matches!(key, Key::Mod(mods, _) if mods.has(Mods::ALT));
+        let alone = match self.bindings.lookup(self.mode, &[key]) {
+            Lookup::Prefix => true,
+            Lookup::Unbound => false,
+            _ => with_alt && self.alt_key_alone(),
+        };
+        if ours || !alone || self.bindings.lookup(self.mode, &keys) != Lookup::Unbound {
             return false;
         }
         let clicked = self.menu.as_ref().and_then(|m| m.clicked);
@@ -407,8 +421,9 @@ impl Editor {
     /// Works out where the menu goes: with all its entries showing, if they
     /// fit; then next to where you are, the click that opened it or else
     /// the cursor, just below its row or else just above, from its column,
-    /// and not over that row if it can help it; then covering as little as
-    /// can be of the current window and its mode line.
+    /// and not over that row if it can help it; then in the columns that cut
+    /// the least off the descriptions; then covering as little as can be of
+    /// the current window and its mode line.
     pub(crate) fn place_menu(&mut self) {
         if self.menu.is_none() {
             return;
@@ -431,7 +446,13 @@ impl Editor {
         let longest = menu.entries.iter().map(text).max().unwrap_or(0);
         let natural = menu.keys_width() + longest + 4;
         let inside = across.saturating_sub(2);
-        type Cost = (bool, bool, usize, usize, bool);
+        // How much of the descriptions doesn't fit in a column this wide.
+        let cut = |width: usize| -> usize {
+            let room = width.saturating_sub(natural - longest);
+            let over = |e: &Entry| text(e).saturating_sub(room);
+            menu.entries.iter().map(over).sum()
+        };
+        type Cost = (bool, bool, usize, usize, usize, bool);
         let mut best: Option<(Cost, Place)> = None;
         for columns in 1..=(inside / COLUMN).max(1) {
             let rows = n.div_ceil(columns).min(room);
@@ -457,6 +478,7 @@ impl Editor {
                     rows * columns < n,
                     on_row,
                     away,
+                    cut(place.width),
                     over * place.across(),
                     end <= row,
                 );
