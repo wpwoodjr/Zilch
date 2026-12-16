@@ -1,0 +1,3 @@
+- Alt-Z brings up Nvidia panel
+- Alt-Shift-+ splits terminal
+- Alt-Shift-> and < come through as Alt-Shift-. and ,
