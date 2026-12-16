@@ -398,6 +398,8 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{sr_replace_all !}} | |
 | {{sr_replace_and_stop .}} | |
 | {{sr_return_here =}} | |
+| {{sr_undo ^Z}} | |
+| {{sr_redo ^Y <C-S-z>}} | |
 | {{sr_scroll_one_line_down ^K <C-Up>}} | |
 | {{sr_scroll_one_line_up ^J <C-Down>}} | |
 | Anything else | Stop. |

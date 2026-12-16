@@ -7,7 +7,7 @@
 //! (`DCL.RAT:84-104`). `dcl` hands the terminal to an interactive shell
 //! (`DCL.RAT:8-52`).
 
-use crate::buffer::BufferId;
+use crate::buffer::{Buffer, BufferId};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::prompt::Purpose;
@@ -71,7 +71,8 @@ impl Editor {
     }
 
     /// A window on this page showing the Session log, else a new one
-    /// (`BUFFER.RAT:116-130`).
+    /// (`BUFFER.RAT:116-130`). New: the log starts in readonly mode, and stays
+    /// in the mode it's put in after that.
     fn log_window(&mut self) -> Result<WindowId, CommandError> {
         if let Some(&w) = self
             .window_order
@@ -79,6 +80,10 @@ impl Editor {
             .find(|&&w| self.buffers[self.windows[w].buffer].name == SESSION_LOG)
         {
             return Ok(w);
+        }
+        if self.buffer_named(SESSION_LOG).is_none() {
+            let b = self.add_buffer(Buffer::new(SESSION_LOG, None));
+            self.start_readonly(b);
         }
         self.visit_buffer_answer(SESSION_LOG, true)?;
         Ok(self.current)

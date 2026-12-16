@@ -255,6 +255,8 @@ pub struct Editor {
     pub(crate) message: String,
     pub(crate) requests: Vec<Request>,
     pub(crate) pending: HashMap<RequestId, Pending>,
+    /// The buffer standard input goes to (stdin.rs).
+    pub(crate) standard_input: Option<BufferId>,
     next_request: u64,
     pub(crate) width: u16,
     pub(crate) height: u16,
@@ -355,6 +357,7 @@ impl Editor {
             message: String::new(),
             requests: Vec::new(),
             pending: HashMap::new(),
+            standard_input: None,
             next_request: 1,
             width,
             height,
@@ -403,6 +406,13 @@ impl Editor {
             self.text_mode()
         } else {
             self.buffer_mode(b)
+        }
+    }
+
+    /// Puts a new buffer in the first `nowrite` map, if the bindings have one.
+    pub(crate) fn start_readonly(&mut self, b: BufferId) {
+        if let Some(mode) = self.bindings.nowrite_start() {
+            self.put_in_map(b, mode, None);
         }
     }
 
@@ -819,6 +829,15 @@ impl Editor {
                 self.update_shown();
                 return;
             }
+            Response::InputRead { bytes } => {
+                self.input_read(&bytes);
+                self.update_shown();
+                return;
+            }
+            Response::InputEnded { result } => {
+                self.input_ended(result);
+                return;
+            }
         };
         if let Some(pending) = self.pending.remove(&id) {
             self.resume_pending(pending, outcome);
@@ -1034,11 +1053,13 @@ impl Editor {
         }
         // Each command typed is one undo step, except that a run of typing
         // is one, back to the Return that began it, and so is a run of
-        // Backspace (plan section 3.5). Prompts, query replace and the
+        // Backspace (plan section 3.5). In query replace each key is too,
+        // so one replacement too many can be undone alone. Prompts and the
         // calculator make theirs as they go.
         let run = run_of(&action);
         let continues = run.is_some() && run == self.last_run && !is_return(&action);
-        let seal = !self.mode.is_fixed() && !continues;
+        let makes_steps = !self.mode.is_fixed() || self.mode == Mode::Change;
+        let seal = makes_steps && !continues;
         if self.prefix_typed && seal {
             self.seal_groups();
         }
@@ -1861,12 +1882,28 @@ impl Editor {
             self.fail(e);
             return false;
         }
-        let b = self.buffer_id();
-        let cursor = match self.group_start {
-            Some((gb, c)) if gb == b => c,
+        let cursor = self.command_start();
+        self.current_buffer().apply(&change, cursor);
+        true
+    }
+
+    /// Where the cursor was when the command began, for undo.
+    fn command_start(&self) -> usize {
+        match self.group_start {
+            Some((b, c)) if b == self.buffer_id() => c,
             _ => self.dot(),
-        };
-        self.buffers[b].apply(&change, cursor);
+        }
+    }
+
+    /// Replaces text in many places of the current buffer, as one change.
+    /// Returns whether it could.
+    pub(crate) fn replace_all(&mut self, places: crate::undo::Replacements) -> bool {
+        if let Err(e) = self.check_changeable() {
+            self.fail(e);
+            return false;
+        }
+        let cursor = self.command_start();
+        self.current_buffer().replace_all(places, cursor);
         true
     }
 

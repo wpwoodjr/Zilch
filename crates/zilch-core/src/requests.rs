@@ -77,6 +77,15 @@ pub enum Response {
         id: RequestId,
         text: String,
     },
+    /// More of standard input, for [`STANDARD_INPUT`](crate::STANDARD_INPUT)
+    /// among the files opened: whole lines, but for the last.
+    InputRead {
+        bytes: Vec<u8>,
+    },
+    /// Standard input has ended, or couldn't be read.
+    InputEnded {
+        result: Result<(), IoError>,
+    },
     /// The exit status; `None` if the command was stopped by a signal; an
     /// error if it couldn't start.
     CommandFinished {

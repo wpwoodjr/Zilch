@@ -500,6 +500,7 @@ name = "zilch-term"
 version = "0.1.0"
 dependencies = [
  "crossterm",
+ "rustix",
  "serde_json",
  "zilch-core",
 ]

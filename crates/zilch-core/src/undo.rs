@@ -5,14 +5,105 @@
 //! record the edits themselves rather than snapshots of the text, plus the
 //! cursor before and after.
 
+use std::rc::Rc;
+
+/// Texts replaced by others in many places at once ("change all"), in order.
+/// Packed, as there can be tens of millions: two edits for each, with their
+/// own strings, took nearly thirty times the file's size.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Replacements {
+    /// For each place: the characters since the end of the one before, the
+    /// lengths in bytes of the old text and the new, then both texts.
+    packed: Vec<u8>,
+    count: usize,
+}
+
+/// One of [`Replacements`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place<'a> {
+    /// Characters between the end of the place before, or the start of the
+    /// text, and this one.
+    pub gap: usize,
+    pub old: &'a str,
+    pub new: &'a str,
+}
+
+impl Replacements {
+    /// Adds a place, after the others.
+    pub fn push(&mut self, place: Place) {
+        for n in [place.gap, place.old.len(), place.new.len()] {
+            let mut n = n;
+            while n >= 0x80 {
+                self.packed.push(n as u8 | 0x80);
+                n >>= 7;
+            }
+            self.packed.push(n as u8);
+        }
+        self.packed.extend_from_slice(place.old.as_bytes());
+        self.packed.extend_from_slice(place.new.as_bytes());
+        self.count += 1;
+    }
+
+    pub fn count(&self) -> usize {
+        self.count
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = Place<'_>> {
+        let mut rest = &self.packed[..];
+        std::iter::from_fn(move || {
+            if rest.is_empty() {
+                return None;
+            }
+            let [gap, old, new] = std::array::from_fn(|_| {
+                let (mut n, mut shift) = (0, 0);
+                while let Some((&b, after)) = rest.split_first() {
+                    rest = after;
+                    n |= usize::from(b & 0x7f) << shift;
+                    shift += 7;
+                    if b < 0x80 {
+                        break;
+                    }
+                }
+                n
+            });
+            let mut text = |len| {
+                let (t, after) = rest.split_at(len);
+                rest = after;
+                std::str::from_utf8(t).expect("packed from a str")
+            };
+            let (old, new) = (text(old), text(new));
+            Some(Place { gap, old, new })
+        })
+    }
+}
+
 /// One recorded change, with the text needed to reverse it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Edit {
-    Insert { at: usize, text: String },
-    Delete { at: usize, text: String },
+    Insert {
+        at: usize,
+        text: String,
+    },
+    Delete {
+        at: usize,
+        text: String,
+    },
+    /// Shared, not copied, by what undoes it: `undo` puts the old texts back.
+    Replace {
+        places: Rc<Replacements>,
+        undo: bool,
+    },
 }
 
 impl Edit {
+    /// Where the text first changes.
+    pub fn at(&self) -> usize {
+        match self {
+            Edit::Insert { at, .. } | Edit::Delete { at, .. } => *at,
+            Edit::Replace { places, .. } => places.iter().next().map_or(0, |p| p.gap),
+        }
+    }
+
     /// The edit that undoes this one.
     pub fn inverse(&self) -> Edit {
         match self {
@@ -23,6 +114,10 @@ impl Edit {
             Edit::Delete { at, text } => Edit::Insert {
                 at: *at,
                 text: text.clone(),
+            },
+            Edit::Replace { places, undo } => Edit::Replace {
+                places: places.clone(),
+                undo: !undo,
             },
         }
     }
@@ -123,7 +218,7 @@ impl UndoLog {
         let group = self.done.last_mut().expect("open group");
         group.after = match &edit {
             Edit::Insert { at, text } => at + text.chars().count(),
-            Edit::Delete { at, .. } => *at,
+            Edit::Delete { .. } | Edit::Replace { .. } => edit.at(),
         };
         if let Some(last) = group.edits.last_mut()
             && last.merge(&edit)
@@ -189,7 +284,8 @@ impl UndoLog {
         Some(g)
     }
 
-    fn top(&self) -> u64 {
+    /// Which group is last: it changes when an edit begins a new one.
+    pub(crate) fn top(&self) -> u64 {
         self.done.last().map_or(0, |g| g.id)
     }
 
@@ -242,6 +338,20 @@ mod tests {
         assert_eq!(g.edits.len(), 2);
         assert_eq!(g.edits[0], ins(0, "ab"));
         assert!(u.undo().is_none());
+    }
+
+    #[test]
+    fn replacements_come_back_as_they_were() {
+        let places = [(0, "a", ""), (300, "é", "É🙂"), (1 << 20, "", "new")];
+        let mut r = Replacements::default();
+        let long = "x".repeat(1000);
+        for (gap, old, new) in places.into_iter().chain([(5, &*long, "y")]) {
+            r.push(Place { gap, old, new });
+        }
+        assert_eq!(r.count(), 4);
+        let back: Vec<_> = r.iter().map(|p| (p.gap, p.old, p.new)).collect();
+        assert_eq!(back[..3], places);
+        assert_eq!(back[3], (5, &*long, "y"));
     }
 
     #[test]

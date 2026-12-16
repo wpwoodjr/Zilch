@@ -217,7 +217,10 @@ fn user_shell() -> std::ffi::OsString {
 /// its normal state.
 pub fn interactive() -> io::Result<()> {
     println!("Type exit to return to Zilch.");
-    Command::new(user_shell()).status().map(|_| ())
+    Command::new(user_shell())
+        .stdin(crate::stdin::keyboard())
+        .status()
+        .map(|_| ())
 }
 
 /// An interactive shell whose output and errors are shown and kept (`xdcl`
@@ -233,6 +236,7 @@ pub fn interactive_logged() -> (String, Result<Option<i32>, IoError>) {
         command.arg("-i");
     }
     let mut child = match command
+        .stdin(crate::stdin::keyboard())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

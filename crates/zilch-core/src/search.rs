@@ -7,6 +7,7 @@ use crate::buffer::{BufferId, PosId};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::prompt::Purpose;
+use crate::undo::{Place, Replacements};
 
 /// Lower case, for comparing. Characters whose lower case is more than one
 /// character are compared as they are.
@@ -32,6 +33,22 @@ pub struct ChangeState {
     /// started, or where `=` was typed.
     home: (PosId, PosId),
     return_mode: Mode,
+    /// The replacements agreed to one at a time, and those undone since the
+    /// last, for `sr_undo` and `sr_redo`.
+    steps: Vec<Step>,
+    undone: Vec<Step>,
+}
+
+/// A replacement the user agreed to.
+#[derive(Clone, Copy, Debug)]
+struct Step {
+    /// The end of the match, and of the text that replaced it.
+    old_end: usize,
+    new_end: usize,
+    /// `=` was typed here.
+    return_here: bool,
+    /// It's an undo step of its own: in a macro it may not be.
+    alone: bool,
 }
 
 impl ChangeState {
@@ -39,6 +56,26 @@ impl ChangeState {
     pub(crate) fn return_mode(&self) -> Mode {
         self.return_mode
     }
+}
+
+/// `new` in the case of the text it replaces: a capital first letter, or all
+/// capitals when the first two are (`sr_replace`).
+fn in_case_of(old: &str, new: &str) -> String {
+    let mut upper = old.chars().map(char::is_uppercase);
+    let first = upper.next() == Some(true);
+    if !first {
+        return new.to_string();
+    }
+    let all = upper.next() == Some(true);
+    let mut out = String::new();
+    for (i, ch) in new.chars().enumerate() {
+        if all || i == 0 {
+            out.extend(ch.to_uppercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 const CHANGE_HELP: &str =
@@ -92,64 +129,96 @@ impl Editor {
             buffer: b,
             home,
             return_mode,
+            steps: Vec::new(),
+            undone: Vec::new(),
         });
         self.set_mode(Mode::Change);
         self.change_next();
     }
 
-    /// Finds the next occurrence, replacing it at once when not asking.
+    /// Finds the next occurrence, or replaces the rest when not asking.
     fn change_next(&mut self) {
-        loop {
-            let Some(c) = &self.change else {
-                return;
-            };
-            if c.count > 1 && c.done >= c.count {
-                break;
-            }
-            let asking = c.count == 1 && !c.all;
-            let dot = self.dot();
-            let Some(at) = self.text().find_forward(&self.search, dot, fold) else {
-                break;
-            };
+        let Some(c) = &self.change else {
+            return;
+        };
+        if c.count != 1 || c.all {
+            self.change_rest();
+        } else if let Some(at) = self.text().find_forward(&self.search, self.dot(), fold) {
             self.set_dot(at + self.search.len());
-            if asking {
-                self.set_message(CHANGE_HELP);
-                return;
-            }
-            self.replace_match();
+            self.set_message(CHANGE_HELP);
+            return;
         }
         self.finish_change();
     }
 
-    /// Replaces the match just before the cursor, keeping its case: a
-    /// capital first letter, or all capitals when the first two are
+    /// Replaces the occurrences after the cursor without asking: all of
+    /// them, or as many as the count says. New: in one go, as a large file
+    /// can have tens of millions.
+    fn change_rest(&mut self) {
+        let Some(c) = &self.change else {
+            return;
+        };
+        let most = match c.count {
+            0 | 1 => usize::MAX,
+            n => n.saturating_sub(c.done),
+        };
+        let mut places = Replacements::default();
+        let mut end = 0;
+        for at in self
+            .text()
+            .matches(&self.search, self.dot(), fold)
+            .take(most)
+        {
+            let next = at + self.search.len();
+            let old = self.text().slice_string(at..next);
+            let new = in_case_of(&old, &c.new);
+            places.push(Place {
+                gap: at - end,
+                old: &old,
+                new: &new,
+            });
+            end = next;
+        }
+        let count = places.count();
+        if self.replace_all(places)
+            && let Some(c) = &mut self.change
+        {
+            c.done += count;
+        }
+    }
+
+    /// Replaces the match just before the cursor, keeping its case
     /// (`sr_replace`).
     fn replace_match(&mut self) {
         let Some(c) = &mut self.change else {
             return;
         };
         c.done += 1;
-        let new = c.new.clone();
+        let (new, home) = (c.new.clone(), c.home.0);
         let end = self.dot();
         let start = end - self.search.len();
-        let t = self.text();
-        let upper = |p: usize| t.char_at(p).is_some_and(char::is_uppercase);
-        let first = upper(start);
-        let all = first && self.search.len() > 1 && upper(start + 1);
-        let replacement: String = new
-            .chars()
-            .enumerate()
-            .flat_map(|(i, ch)| {
-                if all || (i == 0 && first) {
-                    ch.to_uppercase().collect::<Vec<_>>()
-                } else {
-                    vec![ch]
-                }
-            })
-            .collect();
+        let replacement = in_case_of(&self.text().slice_string(start..end), &new);
+        // `=` was typed here: it stays after the match, as in the original,
+        // where it was a character's number (`CHANGE.BND:66-67`).
+        let return_here = self.current_buffer().pos(home) == end;
+        let group = self.current_buffer().undo.top();
         self.delete(start, end);
         self.set_dot(start);
         self.insert_text(&replacement);
+        let new_end = self.dot();
+        if return_here {
+            self.current_buffer().set_pos(home, new_end);
+        }
+        let alone = self.current_buffer().undo.top() != group;
+        if let Some(c) = &mut self.change {
+            c.undone.clear();
+            c.steps.push(Step {
+                old_end: end,
+                new_end,
+                return_here,
+                alone,
+            });
+        }
     }
 
     /// Ends the query replace: reports, and returns to where it started.
@@ -174,6 +243,11 @@ impl Editor {
             let top = self.text().bol(top);
             self.set_top(top);
         }
+    }
+
+    /// Where the cursor returns to at the end of the query replace.
+    fn change_home(&self) -> PosId {
+        self.change.as_ref().map(|c| c.home.0).unwrap_or_default()
     }
 
     fn in_change(&self) -> Result<(), CommandError> {
@@ -252,6 +326,56 @@ pub fn sr_replace_and_stop(e: &mut Editor) -> CommandResult {
     e.in_change()?;
     e.replace_match();
     e.finish_change();
+    Ok(())
+}
+
+/// An error that leaves the query replace asking: it says so by giving the
+/// keys too, shorter than [`CHANGE_HELP`] to fit in 80 columns.
+fn still_asking(error: &str) -> CommandError {
+    let keys = "' 'change '!'all '.'change&stop 'n'no '='return here '^G'stop";
+    CommandError::msg(format!("{error} {keys}"))
+}
+
+/// `^Z` (new): undo the last one replaced, and ask about it again.
+pub fn sr_undo(e: &mut Editor) -> CommandResult {
+    e.in_change()?;
+    let Some(step) = e.change.as_mut().and_then(|c| c.steps.pop_if(|s| s.alone)) else {
+        return Err(still_asking("Nothing to undo."));
+    };
+    let home = e.change_home();
+    // Not if `=` has been typed somewhere else since.
+    let return_here = step.return_here && e.current_buffer().pos(home) == step.new_end;
+    e.undo()?;
+    e.set_dot(step.old_end);
+    if return_here {
+        e.current_buffer().set_pos(home, step.old_end);
+    }
+    if let Some(c) = &mut e.change {
+        c.done -= 1;
+        c.undone.push(step);
+    }
+    e.set_message(CHANGE_HELP);
+    Ok(())
+}
+
+/// `^Y` (new): replace again the last one undone, and go on.
+pub fn sr_redo(e: &mut Editor) -> CommandResult {
+    e.in_change()?;
+    let Some(mut step) = e.change.as_mut().and_then(|c| c.undone.pop()) else {
+        return Err(still_asking("Nothing to redo."));
+    };
+    let home = e.change_home();
+    step.return_here = e.current_buffer().pos(home) == step.old_end;
+    e.redo()?;
+    e.set_dot(step.new_end);
+    if step.return_here {
+        e.current_buffer().set_pos(home, step.new_end);
+    }
+    if let Some(c) = &mut e.change {
+        c.done += 1;
+        c.steps.push(step);
+    }
+    e.change_next();
     Ok(())
 }
 

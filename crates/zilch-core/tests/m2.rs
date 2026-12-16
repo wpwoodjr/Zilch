@@ -326,6 +326,165 @@ fn query_replace_is_one_undo_step() {
     assert_eq!(h.text(), "a a a\n");
 }
 
+/// `=` comes back to after the match, though it's replaced then, by one at a
+/// time or by all; the original kept the character's number, which is the
+/// same place when the texts are as long as each other.
+#[test]
+fn query_replace_returns_to_after_the_new_text() {
+    for (new, rest, text, column) in [
+        ("_", "y", "x_y_z w\n", 4),
+        ("_", "!", "x_y_z_w\n", 4),
+        ("--", "!", "x--y--z--w\n", 6),
+        ("", ".", "xyz w\n", 2),
+        ("_", "q", "x_y z w\n", 4),
+    ] {
+        let mut h = ten_rows("x y z w\n");
+        let more = if rest == "y" { "q" } else { "" };
+        h.keys(&format!("c<Space>^M{new}^My={rest}{more}"));
+        assert_eq!(h.text(), text);
+        assert_eq!(h.cursor(), (column, 0), "{new:?} {rest}");
+    }
+}
+
+/// New: each replacement the user agrees to is an undo step, so a mistake can
+/// be undone alone; undoing goes to it.
+#[test]
+fn query_replace_one_at_a_time_undoes_one_at_a_time() {
+    let mut h = ten_rows("a b a b\na\n");
+    h.keys("lca^Mxx^M y.");
+    assert_eq!(h.text(), "a b xx b\nxx\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "a b xx b\na\n");
+    assert_eq!(h.cursor(), (1, 1));
+    h.keys("^Z");
+    assert_eq!(h.text(), "a b a b\na\n");
+    assert_eq!(h.cursor(), (5, 0));
+    h.keys("^Y^Y");
+    assert_eq!(h.text(), "a b xx b\nxx\n");
+}
+
+/// New: `^Z` undoes the last one without leaving the replace, and asks about
+/// it again; `^Y` replaces it again.
+#[test]
+fn query_replace_undoes_and_goes_on() {
+    for set in ["og-zilch", "default", "new"] {
+        let mut h = ten_rows("a b a b a b a\n");
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        h.keys(if set == "new" { "^R" } else { "c" });
+        h.keys("a^Mxyz^M^Z");
+        assert!(
+            h.message().starts_with("Nothing to undo. ' 'change"),
+            "{set}"
+        );
+        assert!(h.message().len() < 80);
+        h.keys("yny^Z");
+        assert_eq!(h.text(), "xyz b a b a b a\n", "{set}");
+        assert_eq!(h.cursor(), (11, 0), "{set}");
+        assert!(h.message().starts_with("' 'change"), "{}", h.message());
+        h.keys("^Z");
+        assert_eq!(h.text(), "a b a b a b a\n", "{set}");
+        assert_eq!(h.cursor(), (1, 0), "{set}");
+        // Both again, the cursor on the next; nothing more to do again.
+        h.keys("^Y<C-S-z>^Y");
+        assert_eq!(h.text(), "xyz b a b xyz b a\n", "{set}");
+        assert!(
+            h.message().starts_with("Nothing to redo. ' 'change"),
+            "{set}"
+        );
+        assert_eq!(h.cursor(), (17, 0), "{set}");
+        // Undone and left; what's undone isn't counted.
+        h.keys("^Zny");
+        assert_eq!(h.text(), "xyz b a b a b xyz\n", "{set}");
+        assert_eq!(h.message(), "Replaced 2 occurrences.", "{set}");
+        // Over now: the same key undoes as always.
+        h.keys("^Z^Z");
+        assert_eq!(h.text(), "a b a b a b a\n", "{set}");
+    }
+}
+
+/// `=` keeps its place when the match it was typed at is replaced, undone
+/// and replaced again, or when those before it are undone.
+#[test]
+fn query_replace_undo_keeps_where_to_return() {
+    for (keys, text, column) in [
+        ("y=y^Znq", "x--y z w\n", 5),
+        ("y=y^Zyq", "x--y--z w\n", 6),
+        ("y=y^Z^Yq", "x--y--z w\n", 6),
+        ("=y^Znq", "x y z w\n", 2),
+        ("yy=^Z^Zq", "x y z w\n", 6),
+    ] {
+        let mut h = ten_rows("x y z w\n");
+        h.keys(&format!("c<Space>^M--^M{keys}"));
+        assert_eq!(h.text(), text, "{keys}");
+        assert_eq!(h.cursor(), (column, 0), "{keys}");
+    }
+}
+
+/// A macro's replacements are one undo step, so there's no undoing only the
+/// last of them.
+#[test]
+fn query_replace_does_not_undo_a_whole_macro() {
+    let mut h = ten_rows("a a a a\na a a a\n");
+    h.keys("[ca^Mb^Myy^Zqj]");
+    assert_eq!(h.text(), "b a a a\na a a a\n");
+    h.keys("xm");
+    assert_eq!(h.text(), "b a a a\nb b a a\n");
+    // Like any error it stopped the macro, so the replace is still going.
+    assert!(h.message().starts_with("Nothing to undo. ' 'change"));
+    h.keys("q^Z");
+    assert_eq!(h.text(), "b a a a\na a a a\n");
+}
+
+/// In a macro they're all part of the macro's step.
+#[test]
+fn query_replace_in_a_macro_is_in_its_step() {
+    let mut h = ten_rows("a a a\na a a\n");
+    h.keys("[ca^Mb^M  qj]");
+    assert_eq!(h.text(), "b b a\na a a\n");
+    h.keys("xm");
+    assert_eq!(h.text(), "b b a\nb b a\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "b b a\na a a\n");
+}
+
+/// So are all the runs of a macro with a count.
+#[test]
+fn a_macro_with_a_count_undoes_in_one_step() {
+    let start = "a a\n".repeat(150);
+    let mut h = ten_rows(&start);
+    h.keys("[ca^Mb^M qj]");
+    h.keys("100xm");
+    let changed = format!("{}{}", "b a\n".repeat(101), "a a\n".repeat(49));
+    assert_eq!(h.text(), changed);
+    h.keys("^Z");
+    assert_eq!(h.text(), format!("b a\n{}", "a a\n".repeat(149)));
+    h.keys("^Y");
+    assert_eq!(h.text(), changed);
+}
+
+/// Those changed one at a time are steps of their own, and the rest at once
+/// is one; what was skipped is left, and the cursor keeps its place.
+#[test]
+fn query_replace_some_then_the_rest() {
+    let mut h = ten_rows("cat Cat\ncat CAT cat\nend cat\n");
+    h.keys("ccat^Mhorse^M n!");
+    let changed = "horse Cat\nhorse HORSE horse\nend horse\n";
+    assert_eq!(h.text(), changed);
+    assert_eq!(h.message(), "Replaced 5 occurrences.");
+    assert_eq!(h.cursor(), (0, 0));
+    h.keys("^Z");
+    assert_eq!(h.text(), "horse Cat\ncat CAT cat\nend cat\n");
+    h.keys("^Y");
+    assert_eq!(h.text(), changed);
+    h.keys("^Z^Z");
+    assert_eq!(h.text(), "cat Cat\ncat CAT cat\nend cat\n");
+    // From the middle, nothing before the cursor changes.
+    h.keys("tjccat^Mx^M!");
+    assert_eq!(h.text(), "cat Cat\nx X x\nend x\n");
+    assert_eq!(h.cursor(), (0, 1));
+}
+
 // ---- Indentation -----------------------------------------------------------
 
 #[test]

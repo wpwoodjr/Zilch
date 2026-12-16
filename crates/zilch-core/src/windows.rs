@@ -9,6 +9,7 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Pending};
 use crate::prompt::Purpose;
 use crate::requests::Request;
+use crate::stdin::STANDARD_INPUT;
 use crate::window::{Window, WindowId};
 
 impl Editor {
@@ -626,7 +627,14 @@ impl Editor {
             return;
         }
         // Prompt recall starts with the file names (`pr_add_to_recall`).
-        self.recall.add(&all.join(" "));
+        let names: Vec<&str> = all
+            .iter()
+            .copied()
+            .filter(|f| *f != STANDARD_INPUT)
+            .collect();
+        if !names.is_empty() {
+            self.recall.add(&names.join(" "));
+        }
         let start = self.windows[self.current].buffer;
         let first_page = self.page;
         let max_windows = (self.window_rows() / (MIN_START_LINES + 1)).max(1);
@@ -634,7 +642,11 @@ impl Editor {
         let mut on_page = 0;
         for (i, group) in groups.iter().enumerate() {
             for (j, path) in group.iter().enumerate() {
-                let b = self.file_buffer(path, recover);
+                let b = if path == STANDARD_INPUT {
+                    self.input_buffer()
+                } else {
+                    self.file_buffer(path, recover)
+                };
                 let new_page = (i > 0 && j == 0) || on_page == max_windows;
                 if i == 0 && j == 0 {
                     self.show_buffer(self.current, b);
@@ -667,6 +679,7 @@ impl Editor {
                 None => format!("Opened {n} files on {pages} pages."),
             };
         }
+        self.start_in_its_map();
         self.read_shown_files();
     }
 

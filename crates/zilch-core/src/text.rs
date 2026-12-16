@@ -4,8 +4,8 @@
 //! example to byte indices) without affecting the rest of the editor.
 //! Positions run from 0 to `len()` inclusive; `len()` is the end of the text.
 
-use ropey::Rope;
 use ropey::str_utils::byte_to_char_idx;
+use ropey::{Rope, RopeBuilder};
 use std::ops::Range;
 use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete};
 
@@ -85,6 +85,46 @@ impl Text {
         self.rope.remove(range);
     }
 
+    /// Replaces text in many places at once, in one pass. For each, in order:
+    /// the characters to keep before it, how many to take out there, and
+    /// what to put in their place.
+    pub fn replace_places<'a>(&mut self, places: impl Iterator<Item = (usize, usize, &'a str)>) {
+        let mut chunks = self.rope.chunks();
+        let mut rest = "";
+        // The next `n` characters, a piece at a time.
+        let mut take = |mut n: usize, to: &mut dyn FnMut(&str)| {
+            while n > 0 {
+                if rest.is_empty() {
+                    match chunks.next() {
+                        Some(c) => rest = c,
+                        None => return,
+                    }
+                    continue;
+                }
+                let (mut bytes, mut chars) = (rest.len(), 0);
+                for (i, _) in rest.char_indices() {
+                    if chars == n {
+                        bytes = i;
+                        break;
+                    }
+                    chars += 1;
+                }
+                let (piece, after) = rest.split_at(bytes);
+                to(piece);
+                rest = after;
+                n -= chars;
+            }
+        };
+        let mut new = RopeBuilder::new();
+        for (keep, remove, insert) in places {
+            take(keep, &mut |s| new.append(s));
+            take(remove, &mut |_| {});
+            new.append(insert);
+        }
+        take(usize::MAX, &mut |s| new.append(s));
+        self.rope = new.finish();
+    }
+
     /// The start of the grapheme cluster after the one at `pos`, so cursor
     /// movement never splits an accented letter or emoji.
     pub fn next_grapheme(&self, pos: usize) -> usize {
@@ -141,18 +181,35 @@ impl Text {
     /// The first match of `pat` starting at or after `from`. `fold` maps
     /// each character of the text before comparing.
     pub fn find_forward(&self, pat: &[char], from: usize, fold: fn(char) -> char) -> Option<usize> {
-        let len = self.len();
-        if pat.is_empty() || from + pat.len() > len {
-            return None;
-        }
-        let mut it = self.rope.chars_at(from);
-        for start in from..=len - pat.len() {
-            if it.clone().zip(pat).all(|(c, &p)| fold(c) == p) {
-                return Some(start);
+        self.matches(pat, from, fold).next()
+    }
+
+    /// The matches of `pat` from `from` on that don't overlap, in order.
+    pub fn matches<'a>(
+        &'a self,
+        pat: &'a [char],
+        from: usize,
+        fold: fn(char) -> char,
+    ) -> impl Iterator<Item = usize> + 'a {
+        let mut at = from.min(self.len());
+        let mut chars = self.rope.chars_at(at);
+        std::iter::from_fn(move || {
+            let (&first, others) = pat.split_first()?;
+            loop {
+                let c = chars.next()?;
+                let start = at;
+                at += 1;
+                if fold(c) != first {
+                    continue;
+                }
+                let mut ahead = chars.clone();
+                if others.iter().all(|&p| ahead.next().map(fold) == Some(p)) {
+                    chars = ahead;
+                    at += others.len();
+                    return Some(start);
+                }
             }
-            it.next();
-        }
-        None
+        })
     }
 
     /// The last match of `pat` starting at or before `last`.
@@ -219,6 +276,19 @@ mod tests {
         assert_eq!(t.prev_grapheme(3), 1);
         assert_eq!(t.next_grapheme(6), 6);
         assert_eq!(t.prev_grapheme(0), 0);
+    }
+
+    #[test]
+    fn places_are_replaced_across_chunks() {
+        // Long enough for many chunks, with characters of several lengths.
+        let line = "añb 文c 🙂 d\n";
+        let mut t = Text::new(&line.repeat(3000));
+        let n = line.chars().count();
+        let places = (0..3000).map(|i| (if i == 0 { 4 } else { n - 2 }, 2, "<>!"));
+        t.replace_places(places);
+        assert_eq!(t.to_string(), "añb <>! 🙂 d\n".repeat(3000));
+        t.replace_places(std::iter::empty());
+        assert_eq!(t.line_count(), 3001);
     }
 
     #[test]

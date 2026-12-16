@@ -21,7 +21,10 @@ fn two_files() -> Harness {
 
 fn mode_lines(h: &Harness) -> Vec<(usize, String)> {
     let rows = h.rows();
-    let name = |i: usize| rows[i].split_whitespace().next().unwrap_or("").to_string();
+    let name = |i: usize| {
+        let mut words = rows[i].split_whitespace().filter(|w| *w != "<R>");
+        words.next().unwrap_or("").to_string()
+    };
     h.mode_line_rows()
         .into_iter()
         .map(|i| (i, name(i)))
@@ -350,10 +353,7 @@ fn finished(h: &mut Harness, status: Option<i32>) {
 fn log_text(h: &Harness) -> Vec<String> {
     // The log's rows are above its mode line, below the previous one.
     let rows = h.rows();
-    let end = rows
-        .iter()
-        .position(|r| r.starts_with("Session log"))
-        .unwrap();
+    let end = rows.iter().position(|r| r.contains("Session log")).unwrap();
     let bars = h.mode_line_rows();
     let start = bars.iter().rfind(|&&i| i < end).map_or(0, |i| i + 1);
     rows[start..end]
@@ -420,6 +420,45 @@ fn a_window_at_the_end_of_the_log_follows_the_output() {
     output(&mut h, "y\n");
     h.keys("%");
     assert!(h.message().contains("Line: 1/6"), "{}", h.message());
+}
+
+/// New: the log starts in readonly mode, and stays in the one it's put in.
+#[test]
+fn the_log_is_readonly_until_the_user_says_otherwise() {
+    for (set, run, edit) in [
+        ("og-zilch", "x$", "xv"),
+        ("default", "x$", "xv"),
+        ("new", "<A-x>$", "<A-x>v"),
+    ] {
+        let mut h = two_files();
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        let bar = |h: &Harness| {
+            let rows = h.rows();
+            let row = rows.iter().find(|r| r.contains("Session log"));
+            row.unwrap().trim_end().to_string()
+        };
+        // With no command, the cursor is left in the log.
+        h.keys(&format!("{run}^M"));
+        output(&mut h, "one\n");
+        finished(&mut h, Some(0));
+        assert!(bar(&h).starts_with("<R> Session log"), "{set}: {}", bar(&h));
+        h.keys("<Delete>");
+        assert_eq!(&log_text(&h)[..2], ["$", "one"], "{set}");
+        // It can be run again from there.
+        h.keys(&format!("{run}ls^M"));
+        assert_eq!(h.commands.last().unwrap().1, "ls", "{set}");
+        output(&mut h, "two\n");
+        finished(&mut h, Some(0));
+        assert_eq!(&log_text(&h)[..2], ["$ ls", "two"], "{set}");
+        h.keys(edit);
+        assert!(bar(&h).starts_with("Session log"), "{set}: {}", bar(&h));
+        h.keys("<Delete>");
+        assert!(!log_text(&h).contains(&"$ ls".into()), "{set}");
+        h.keys(&format!("{run}ls^M"));
+        finished(&mut h, Some(0));
+        assert!(!bar(&h).contains("<R>"), "{set}: {}", bar(&h));
+    }
 }
 
 #[test]

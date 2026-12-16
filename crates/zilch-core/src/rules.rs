@@ -428,11 +428,8 @@ struct RulesHighlighter {
 
 impl Highlighter for RulesHighlighter {
     fn edited(&mut self, text: &Text, edit: &Edit) {
-        let at = match edit {
-            Edit::Insert { at, .. } | Edit::Delete { at, .. } => *at,
-        };
         // Lines up to the edited one start as they did.
-        self.states.truncate(text.line_of(at) + 1);
+        self.states.truncate(text.line_of(edit.at()) + 1);
     }
 
     fn replaced(&mut self, _text: &Text) {

@@ -10,7 +10,7 @@ use std::rc::Rc;
 use zilch_core::highlight::{Engine, engine_named};
 use zilch_core::mappings::{BUILT_IN, parse};
 use zilch_core::text::Text;
-use zilch_core::undo::Edit;
+use zilch_core::undo::{Edit, Place, Replacements};
 use zilch_core::{Kind, Style};
 
 /// A letter for each kind, `.` for none.
@@ -372,7 +372,18 @@ fn edits_keep_the_highlighter_right() {
     let mut text = Text::new(start);
     let mut h = zilch_core::highlight::highlighter(&engine);
     h.replaced(&text);
+    // Every quote on the second and third lines, and back again.
+    let mut places = Replacements::default();
+    let (old, new) = ("\"\"\"", "'");
+    places.push(Place { gap: 10, old, new });
+    places.push(Place { gap: 3, old, new });
+    let replace = Edit::Replace {
+        places: std::rc::Rc::new(places),
+        undo: false,
+    };
     let edits = [
+        replace.clone(),
+        replace.inverse(),
         Edit::Insert {
             at: 0,
             text: "\"\"\"".into(),
@@ -398,6 +409,14 @@ fn edits_keep_the_highlighter_right() {
         match &edit {
             Edit::Insert { at, text: s } => text.insert(*at, s),
             Edit::Delete { at, text: s } => text.remove(*at..*at + s.chars().count()),
+            Edit::Replace { places, undo } => text.replace_places(places.iter().map(|p| {
+                let (old, new) = if *undo {
+                    (p.new, p.old)
+                } else {
+                    (p.old, p.new)
+                };
+                (p.gap, old.chars().count(), new)
+            })),
         }
         h.edited(&text, &edit);
         let all = engine.highlight(&text.to_string());

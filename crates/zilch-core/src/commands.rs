@@ -314,6 +314,8 @@ commands! {
     "sr_no_replace", Ignore, search::sr_no_replace;
     "sr_replace_and_stop", Ignore, search::sr_replace_and_stop;
     "sr_return_here", Ignore, search::sr_return_here;
+    "sr_undo", Ignore, search::sr_undo;
+    "sr_redo", Ignore, search::sr_redo;
     "sr_scroll_one_line_down", Ignore, |e| {
         scroll_one_line_down(e);
         if !e.dot_is_visible() {

@@ -4,10 +4,11 @@ use crate::encoding::FileFormat;
 use crate::highlight::Highlighter;
 use crate::screen::Kind;
 use crate::text::Text;
-use crate::undo::{Edit, UndoLog};
+use crate::undo::{Edit, Replacements, UndoLog};
 use slotmap::{SlotMap, new_key_type};
 use std::cell::RefCell;
 use std::ops::Range;
+use std::rc::Rc;
 
 new_key_type! {
     pub struct BufferId;
@@ -223,6 +224,19 @@ impl Buffer {
         }
     }
 
+    /// Replaces text in many places as one change, as [`Buffer::apply`]
+    /// would each in turn.
+    pub fn replace_all(&mut self, places: Replacements, cursor: usize) {
+        if places.count() > 0 {
+            let edit = Edit::Replace {
+                places: Rc::new(places),
+                undo: false,
+            };
+            self.apply_edit(&edit);
+            self.undo.record(edit, cursor);
+        }
+    }
+
     /// Undoes the last group of edits; returns where the cursor goes.
     pub fn undo(&mut self) -> Option<usize> {
         let group = self.undo.undo()?;
@@ -260,6 +274,16 @@ impl Buffer {
         }
     }
 
+    /// Adds text at the end without it being a change of the user's: undo
+    /// leaves it alone (what it undoes is all before the end it was made
+    /// at), and the buffer is as modified as it was.
+    pub fn append_unrecorded(&mut self, text: &str) {
+        self.apply_edit(&Edit::Insert {
+            at: self.len(),
+            text: text.to_string(),
+        });
+    }
+
     fn apply_edit(&mut self, edit: &Edit) {
         self.edits += 1;
         self.styles.clear();
@@ -288,9 +312,47 @@ impl Buffer {
                     }
                 }
             }
+            Edit::Replace { ref places, undo } => {
+                let places = || {
+                    places.iter().map(move |p| {
+                        let (old, new) = if undo { (p.new, p.old) } else { (p.old, p.new) };
+                        (p.gap, old.chars().count(), new)
+                    })
+                };
+                self.text.replace_places(places());
+                self.move_positions(places());
+            }
         }
         if let Some(h) = &mut self.highlighter {
             h.get_mut().edited(&self.text, edit);
+        }
+    }
+}
+
+impl Buffer {
+    /// Moves the positions for text replaced in many places, to where
+    /// replacing each in turn would: one in the old text, or at its end, goes
+    /// to the start of the new.
+    fn move_positions<'a>(&mut self, places: impl Iterator<Item = (usize, usize, &'a str)>) {
+        let mut positions: Vec<&mut usize> = self.positions.values_mut().collect();
+        positions.sort();
+        let mut positions = positions.into_iter().peekable();
+        // The end of the place before, in the old text and the new.
+        let (mut old_end, mut new_end) = (0, 0);
+        for (gap, old, new) in places {
+            let (start, new_start) = (old_end + gap, new_end + gap);
+            while let Some(p) = positions.next_if(|p| **p <= start) {
+                *p = *p - old_end + new_end;
+            }
+            while positions.next_if(|p| **p <= start + old).is_some_and(|p| {
+                *p = new_start;
+                true
+            }) {}
+            old_end = start + old;
+            new_end = new_start + new.chars().count();
+        }
+        for p in positions {
+            *p = *p - old_end + new_end;
         }
     }
 }
@@ -320,6 +382,56 @@ mod tests {
         b.apply(&Change::Delete { start: 1, end: 7 }, 0);
         assert_eq!(b.text.to_string(), "hworld");
         assert_eq!((b.pos(before), b.pos(at), b.pos(after)), (1, 1, 3));
+    }
+
+    /// Replacing all at once leaves the text and every position as replacing
+    /// each in turn does, and so does undoing it.
+    #[test]
+    fn replacing_all_is_as_each_in_turn() {
+        use crate::undo::Place;
+        let text = "aXXbXXXXc\nXXd";
+        for new in ["", "y", "é", "long"] {
+            let (mut all, mut each) = (Buffer::new("a", None), Buffer::new("e", None));
+            let mut ids = Vec::new();
+            for b in [&mut all, &mut each] {
+                b.set_text(text, FileFormat::default());
+                ids.push((0..=b.len()).map(|p| b.new_position(p)).collect::<Vec<_>>());
+            }
+            let mut places = Replacements::default();
+            // `at` is the next place in the text as it's been changed so far.
+            let (mut end, mut at) = (0, 0);
+            for start in [1, 4, 6, 10] {
+                let (gap, old) = (start - end, "XX");
+                places.push(Place { gap, old, new });
+                end = start + 2;
+                at += gap;
+                each.apply(
+                    &Change::Delete {
+                        start: at,
+                        end: at + 2,
+                    },
+                    0,
+                );
+                let text = new.to_string();
+                each.apply(&Change::Insert { at, text }, 0);
+                at += new.chars().count();
+            }
+            all.replace_all(places, 0);
+            let state = |b: &Buffer, ids: &[PosId]| {
+                let at: Vec<_> = ids.iter().map(|&id| b.pos(id)).collect();
+                (b.text.to_string(), at)
+            };
+            assert_eq!(state(&all, &ids[0]), state(&each, &ids[1]), "{new:?}");
+            all.undo.seal(None);
+            each.undo.seal(None);
+            all.undo();
+            each.undo();
+            assert_eq!(all.text.to_string(), text);
+            assert_eq!(state(&all, &ids[0]), state(&each, &ids[1]), "{new:?}");
+            all.redo();
+            each.redo();
+            assert_eq!(state(&all, &ids[0]), state(&each, &ids[1]), "{new:?}");
+        }
     }
 
     #[test]

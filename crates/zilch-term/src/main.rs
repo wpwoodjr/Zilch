@@ -6,6 +6,7 @@ mod keytest;
 mod save;
 mod session;
 mod shell;
+mod stdin;
 
 use crossterm::event::{
     self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
@@ -35,6 +36,9 @@ read when their page is first shown. Folders are skipped.
 
 With no files, Zilch restores the session saved when it last exited in
 this folder (in .USERNAME.zil).
+
+COMMAND | zilch shows what COMMAND writes, as it arrives, in readonly mode.
+A FILE of - is the same, to open other files with it.
 
 Options:
   --bindings NAME     Use the built-in key bindings NAME (default; og-zilch,
@@ -130,7 +134,10 @@ fn parse_args() -> Result<Options, String> {
                 test_keys = Some(args.next().ok_or("--test-keys needs a file")?.into());
             }
             "--" => files.extend(args.by_ref()),
-            s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option {s}")),
+            // `-` is standard input, and `-,b` that and a file.
+            s if s.starts_with('-') && s != "-" && !s.starts_with("-,") => {
+                return Err(format!("unknown option {s}"));
+            }
             _ => files.push(a),
         }
     }
@@ -156,7 +163,7 @@ fn milliseconds(arg: Option<String>) -> Result<u64, String> {
 }
 
 fn main() {
-    let options = match parse_args() {
+    let mut options = match parse_args() {
         Ok(o) => o,
         Err(e) => {
             let usage = USAGE.replace("PAGE_KEYS", "the page keys");
@@ -164,6 +171,9 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if !options.help {
+        take_standard_input(&mut options);
+    }
     let (width, height) = terminal::size().unwrap_or((80, 24));
     let mut editor = Editor::new(width, height);
     // Bindings: a built-in set by name, or a file, from --bindings; else
@@ -250,6 +260,34 @@ fn main() {
     for w in &warnings {
         eprintln!("zilch: {w}");
     }
+}
+
+/// Takes what's piped in, if anything is, for the files asked for: it's
+/// what to open if there are none, and dropped if they don't include `-`,
+/// as `less` does. Keys come from the terminal.
+fn take_standard_input(options: &mut Options) {
+    let asked = |files: &[String]| {
+        let mut words = files.iter().flat_map(|w| w.split(','));
+        words.any(|f| f == zilch_core::STANDARD_INPUT)
+    };
+    let error = match stdin::take() {
+        Ok(Some(input)) => {
+            if options.files.is_empty() {
+                options.files.push(zilch_core::STANDARD_INPUT.into());
+            }
+            if asked(&options.files) && options.test_keys.is_none() {
+                stdin::read(input);
+            }
+            return;
+        }
+        Ok(None) if asked(&options.files) => {
+            "- is for text piped in, as in COMMAND | zilch -, and there is none".into()
+        }
+        Ok(None) => return,
+        Err(e) => format!("can't take keys from the terminal: {e}"),
+    };
+    eprintln!("zilch: {error}");
+    std::process::exit(2);
 }
 
 /// `--test-keys`, in place of the editor.
@@ -437,6 +475,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
         for r in shell::poll() {
             editor.handle_response(r);
         }
+        let more = stdin::poll(|r| editor.handle_response(r));
         // Long repeats and macros run in slices; between them, keys are
         // read so the interrupt key (^C) can stop them. Nothing is drawn
         // until they're done, whatever started them: an event, or a file
@@ -459,9 +498,10 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
         let mut timeout = editor
             .next_wakeup()
             .map(|t| Duration::from_millis(t.saturating_sub(now())));
-        // A command's output is looked for 20 times a second.
-        if shell::running() {
-            let poll = Duration::from_millis(50);
+        // A command's output, and what's piped in, is looked for 20 times a
+        // second; at once if there was more of it than fits between keys.
+        if shell::running() || stdin::reading() {
+            let poll = Duration::from_millis(if more { 0 } else { 50 });
             timeout = Some(timeout.map_or(poll, |t| t.min(poll)));
         }
         let ready = match timeout {

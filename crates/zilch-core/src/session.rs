@@ -172,6 +172,13 @@ impl Editor {
             .map(|(&n, p)| (n, p.windows.clone(), p.current))
             .collect();
         pages.push((self.page, here.0, here.1));
+        // Standard input won't be there again, nor a preview of it.
+        for (_, ws, _) in &mut pages {
+            ws.retain(|&w| {
+                let b = self.windows[w].buffer;
+                !self.is_input(self.preview_source(b).unwrap_or(b))
+            });
+        }
         pages.retain(|(n, ws, _)| *n >= 0 && !ws.is_empty());
         pages.sort_by_key(|p| p.0);
         let shows_file = pages.iter().flat_map(|p| &p.1).any(|&w| {

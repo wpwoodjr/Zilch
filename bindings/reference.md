@@ -273,6 +273,8 @@ Zilch uses key map 4 during a query replace; these commands work only there. Any
 | `sr_replace_all` | Replace this one and all the rest. |
 | `sr_replace_and_stop` | Replace this one and stop. |
 | `sr_return_here` | Come back here at the end. |
+| `sr_undo` | Undo the last one replaced, and ask about it again. |
+| `sr_redo` | Replace again the last one undone, and go on. |
 | `sr_scroll_one_line_down` | Scroll the text down one line. |
 | `sr_scroll_one_line_up` | Scroll the text up one line. |
 
