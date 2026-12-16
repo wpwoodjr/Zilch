@@ -206,6 +206,10 @@ pub struct Editor {
     pub(crate) filled: Option<crate::windows::Filled>,
     /// The cell of the last press or drag, while the button is down.
     pub(crate) drag_cell: Option<(u16, u16)>,
+    /// The windows' heights when the button went down, for a mode line.
+    pub(crate) drag_sizes: crate::mouse::WindowSizes,
+    /// The heights as dragging a mode line last left them.
+    pub(crate) dragged_sizes: crate::mouse::WindowSizes,
     /// What `Save` holds was a whole line, copied or cut with nothing
     /// selected: `paste_copied` puts it in as a line.
     pub(crate) save_is_line: bool,
@@ -327,6 +331,8 @@ impl Editor {
             clicked_mode_line: None,
             filled: None,
             drag_cell: None,
+            drag_sizes: Default::default(),
+            dragged_sizes: Default::default(),
             drag_mods: crate::keys::Mods(0),
             save_is_line: false,
             listed: Vec::new(),
@@ -377,6 +383,12 @@ impl Editor {
         }
         self.mode = Mode::Control;
         self.previous_mode = None;
+        self.start_in_its_map();
+    }
+
+    /// Takes the current buffer's map, as if it had always been current:
+    /// with no `<LeaveWindow>` or `<EnterWindow>`.
+    pub(crate) fn start_in_its_map(&mut self) {
         self.focus = None;
         self.check_focus();
     }
@@ -542,7 +554,7 @@ impl Editor {
 
     /// `leave_view_or_exit`: `leave_view`, or in a file, `exit`.
     pub(crate) fn leave_view_or_exit(&mut self) -> CommandResult {
-        if self.in_buffer_list() {
+        if self.special.is_some() || self.in_preview() {
             self.leave_view()
         } else {
             self.exit_command()
@@ -604,11 +616,11 @@ impl Editor {
         let of_buffer = buffer.preview.as_ref()?.source_buffer().is_some();
         let list = buffer.name == crate::windows::BUFFER_LIST;
         // Return: from a preview to the file, from the buffer list to a
-        // buffer, and closing help. Some sets have `exit` on it, which only
-        // closes the list.
-        let opens = key("leave_view").or_else(|| key("leave_view_or_exit"));
-        let leaves = opens.clone().or_else(|| key("exit"));
-        let opens = opens.filter(|_| list);
+        // buffer, and closing help. `exit` does it where nothing else does.
+        let leaves = key("leave_view")
+            .or_else(|| key("leave_view_or_exit"))
+            .or_else(|| key("exit").filter(|_| !self.can_leave_views(mode)));
+        let opens = leaves.clone().filter(|_| list);
         // Each way to close it, by the first key for it.
         let mut ways: Vec<String> = [key("close_view"), key("end_selection_or_close")]
             .into_iter()
@@ -1533,14 +1545,17 @@ impl Editor {
     /// if others are, asks whether to save them all (new: `EDIT.RAT:187-205`
     /// asked about the current one, then whether to abandon the others).
     /// Buffers without a file name only count when they're the current one.
+    /// From help or the buffer list, it's as if from the file behind, shown
+    /// again so that a question about it makes sense; from a preview, as if
+    /// from its file. But where the bindings have no other key to leave them
+    /// by, it only does that.
     pub(crate) fn exit_command(&mut self) -> CommandResult {
-        if self.leave_special() {
-            return Ok(());
+        let in_view = self.special.is_some() || self.in_preview();
+        if in_view && !self.can_leave_views(self.mode) {
+            return self.leave_view();
         }
-        if self.in_preview() {
-            return self.preview_to_source();
-        }
-        let b = self.buffer_id();
+        self.leave_special();
+        let b = self.buffer_exited();
         if self.modified_for_exit() == [b] {
             self.ask("Save file [Y/n]? ", Purpose::ExitSave(b));
             Ok(())
@@ -1549,9 +1564,28 @@ impl Editor {
         }
     }
 
+    /// Whether `mode` has a key for leaving help, the buffer list
+    /// and previews, other than `exit`.
+    fn can_leave_views(&self, mode: Mode) -> bool {
+        [
+            "close_view",
+            "leave_view",
+            "leave_view_or_exit",
+            "end_selection_or_close",
+        ]
+        .iter()
+        .any(|c| self.bindings.keys_for(mode, c).is_some())
+    }
+
+    /// The buffer exiting takes as the current one: a preview's file's.
+    fn buffer_exited(&self) -> BufferId {
+        let b = self.buffer_id();
+        self.preview_source(b).unwrap_or(b)
+    }
+
     /// The modified buffers exiting asks about.
     fn modified_for_exit(&self) -> Vec<BufferId> {
-        let current = self.buffer_id();
+        let current = self.buffer_exited();
         self.buffers
             .iter()
             .filter(|(id, b)| b.is_modified() && (b.path.is_some() || *id == current))
@@ -1581,7 +1615,7 @@ impl Editor {
     /// it may need a name.
     fn save_all_and_exit(&mut self) -> CommandResult {
         self.written = 0;
-        let b = self.buffer_id();
+        let b = self.buffer_exited();
         if self.buffers[b].is_modified() {
             self.write_buffer(b, Then::WriteAll { exit: true })
         } else {
@@ -2424,8 +2458,8 @@ impl Editor {
         plain_row(&self.mode_line_layout(w, width).0, width, style, true)
     }
 
-    /// A window's mode line, and where its buttons are: the `≡`, `+` (or
-    /// `-`) and `×` at the end, each with a column either side.
+    /// A window's mode line, and where its buttons are: the `≡`, `÷`, `=`,
+    /// `+` (or `-`) and `×` at the end, each with a column either side.
     pub(crate) fn mode_line_layout(
         &self,
         w: WindowId,
@@ -2447,15 +2481,26 @@ impl Editor {
         } else {
             buffer.format.describe()
         };
-        // ≡ opens the menu; + fits the window, - puts the sizes back
+        // ≡ opens the menu; ÷ splits the window; = makes them all the same
+        // size; + fits the window, - puts the sizes back
         // (`toggle_fill_window`): plain characters, as terminals draw some
         // symbols two columns wide.
         let fit = if self.would_restore(w) { '-' } else { '+' };
-        let ends = [(Area::Menu, '≡'), (Area::Maximise, fit), (Area::Close, '×')];
-        let ends: Vec<(Area, char)> = ends
+        let all = [
+            (Area::Menu, '≡'),
+            (Area::Split, '÷'),
+            (Area::Equalize, '='),
+            (Area::Maximise, fit),
+            (Area::Close, '×'),
+        ];
+        let mut ends: Vec<(Area, char)> = all
             .into_iter()
             .filter(|&(area, _)| self.has_button(b, area))
             .collect();
+        // ÷ and = only if there's room for them all.
+        if left.width() + 1 + ends.len() * 3 > width {
+            ends.retain(|(area, _)| !matches!(area, Area::Split | Area::Equalize));
+        }
         let end: String = ends.iter().map(|(_, c)| format!(" {c} ")).collect();
         // Screen columns, not characters: names can hold wide characters.
         // The buttons, if not the file's format, if there's room; for them,

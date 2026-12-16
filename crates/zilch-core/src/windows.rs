@@ -137,7 +137,8 @@ impl Editor {
     }
 
     /// Starts reading the files shown on the screen that haven't been read
-    /// (`pa_ready`): a file isn't read until its page is first shown.
+    /// (`pa_ready`): a file isn't read until its page is first shown. One
+    /// only previewed there is read too, for the preview to show.
     pub(crate) fn read_shown_files(&mut self) {
         let shown: Vec<BufferId> = self
             .window_order
@@ -145,6 +146,7 @@ impl Editor {
             .map(|&w| self.windows[w].buffer)
             .collect();
         for b in shown {
+            let b = self.preview_source(b).unwrap_or(b);
             self.start_read(b);
         }
     }
@@ -304,6 +306,7 @@ impl Editor {
         let (dot, top) = (buffer.new_position(dot), buffer.new_position(top));
         let win = &mut self.windows[w];
         (win.buffer, win.dot, win.top) = (b, dot, top);
+        win.restore = None;
         win.placed = 0;
     }
 
@@ -689,6 +692,10 @@ impl Editor {
 
 /// `wh`
 pub fn split_window(e: &mut Editor) -> CommandResult {
+    // From the mouse, the window it's on.
+    if e.pointer.is_some_and(|p| p.window.is_some()) {
+        e.switch_to_window_at_pointer()?;
+    }
     e.split_window().map(|_| ())
 }
 

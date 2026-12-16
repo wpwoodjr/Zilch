@@ -146,7 +146,7 @@ A buffer holds a file, or other text.
 | {{preview <A-x>p}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
 | {{display_window_status <A-%>}} | |
 | {{checkpoint_modified_files <A-!>}} | |
-| {{exit ^Q}} | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all. In help, the buffer list or a preview, leave it. |
+| {{exit ^Q}} | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all. |
 %mode edit
 | {{read_named_file <A-z>r}} | |
 | {{insert_named_file <A-z>i}} | |
@@ -195,6 +195,8 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
+| {{split_window <SplitClick>}} | |
+| {{equalize_windows <EqualizeClick>}} | |
 | {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{macro <MenuClick> = <A-c>}} | The menu of everything on Alt, for that window. |

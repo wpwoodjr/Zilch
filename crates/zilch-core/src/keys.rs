@@ -88,8 +88,10 @@ pub enum Area {
     ModeLine,
     MessageLine,
     /// The `≡` at the start of a mode line, there when the map binds
-    /// `<MenuClick>`; the `+` and `×` at its end, likewise.
+    /// `<MenuClick>`; the `÷`, `=`, `+` and `×` beside it, likewise.
     Menu,
+    Split,
+    Equalize,
     Maximise,
     Close,
 }
@@ -97,7 +99,10 @@ pub enum Area {
 impl Area {
     /// A button on a mode line: a press on it is always a click.
     pub fn is_button(self) -> bool {
-        matches!(self, Area::Menu | Area::Maximise | Area::Close)
+        matches!(
+            self,
+            Area::Menu | Area::Split | Area::Equalize | Area::Maximise | Area::Close
+        )
     }
 }
 
@@ -129,10 +134,12 @@ impl Gesture {
     }
 }
 
-const AREAS: [(Area, &str); 6] = [
+const AREAS: [(Area, &str); 8] = [
     (Area::ModeLine, "ModeLine"),
     (Area::MessageLine, "MessageLine"),
     (Area::Menu, "Menu"),
+    (Area::Split, "Split"),
+    (Area::Equalize, "Equalize"),
     (Area::Maximise, "Maximise"),
     (Area::Close, "Close"),
     (Area::Text, ""),

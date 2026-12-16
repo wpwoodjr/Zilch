@@ -88,7 +88,7 @@ buffers start in: `og-zilch` starts with `%mode control`.
 | `<Paste>` | Text pasted from the system (`paste`, `paste_over`, `pr_paste`); where it isn't bound, a paste does nothing |
 | `<LeaveWindow>` `<EnterWindow>` | Sent on moving to another window or buffer (see Modes) |
 | `<FocusGained>` `<FocusLost>` | The terminal's window gaining or losing focus, where the terminal reports it (`default` binds `<FocusLost>` to `clipboard_may_be_stale`) |
-| `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those, and after `Menu`, `Maximise` or `Close`, on the `≡`, `+` and `×` at the end of a mode line, each there if its click is bound (a press on one is always a click); with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
+| `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those, and after `Menu`, `Split`, `Equalize`, `Maximise` or `Close`, on the `≡`, `÷`, `=`, `+` and `×` at the end of a mode line, each there if its click is bound (a press on one is always a click); with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
 | `a-z` | A range: one binding for each key from `a` to `z` (or `<A-0>-<A-9>`) |
 
 ### A key bound twice
@@ -136,8 +136,9 @@ map; they can't leave it for a map that could change them.
 `enter_readonly_mode` puts a file in readonly, and `exit_readonly_mode`
 takes it back to the map it came from. Help, previews
 and the buffer list are closed with `close_view` or `leave_view` instead, which
-leave a file in it, or `exit`, which exits Zilch from a file; bind one of them
-in readonly.
+leave a file in it, or `leave_view_or_exit`, which exits Zilch from a file;
+bind one of them in readonly. `exit` exits Zilch from any of them, but
+in a map with none of these (or `end_selection_or_close`), it closes them.
 
 Zilch enters prompts by itself, so every file needs keys for them (copy
 `default.md`'s if you don't want to change them). A file that binds

@@ -340,7 +340,7 @@ fn readonly_mode() {
 }
 
 /// A file with no `nowrite` map: views are in the first map, and `exit`
-/// leaves them rather than exiting Zilch.
+/// leaves them rather than exiting Zilch, having no other key for it.
 #[test]
 fn without_a_readonly_map_views_are_in_the_first_map() {
     let mut h = with("small.md", SMALL, "one\n");

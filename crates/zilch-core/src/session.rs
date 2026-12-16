@@ -159,8 +159,8 @@ fn line_start_of(t: &Text, line: usize) -> usize {
 }
 
 impl Editor {
-    /// The session to save, or `None` if no window shows a file (so a
-    /// session is never replaced by an empty one).
+    /// The session to save, or `None` if no window shows a file, or a
+    /// preview of one (so a session is never replaced by an empty one).
     pub fn session(&self) -> Option<Session> {
         let here = match &self.special {
             Some(s) => (s.order().to_vec(), s.current_window()),
@@ -174,10 +174,11 @@ impl Editor {
         pages.push((self.page, here.0, here.1));
         pages.retain(|(n, ws, _)| *n >= 0 && !ws.is_empty());
         pages.sort_by_key(|p| p.0);
-        let shows_file = pages
-            .iter()
-            .flat_map(|p| &p.1)
-            .any(|&w| self.buffers[self.windows[w].buffer].path.is_some());
+        let shows_file = pages.iter().flat_map(|p| &p.1).any(|&w| {
+            let b = self.windows[w].buffer;
+            let b = self.preview_source(b).unwrap_or(b);
+            self.buffers[b].path.is_some()
+        });
         if !shows_file {
             return None;
         }
@@ -188,12 +189,16 @@ impl Editor {
             for &w in windows {
                 let win = &self.windows[w];
                 let b = &self.buffers[win.buffer];
-                if !seen.contains(&win.buffer) {
-                    seen.push(win.buffer);
+                // A preview's file too, which may have no window of its own.
+                for id in [Some(win.buffer), self.preview_source(win.buffer)] {
+                    if let Some(id) = id.filter(|id| !seen.contains(id)) {
+                        seen.push(id);
+                    }
                 }
-                let places = match (win.restore, b.load_state) {
-                    (Some(r), s) if s != LoadState::Ready => r,
-                    _ => WindowPlaces {
+                let places = match win.restore {
+                    // Restored, and not shown since.
+                    Some(r) => r,
+                    None => WindowPlaces {
                         cursor: place_of(&b.text, b.pos(win.dot)),
                         top: b.text.line_of(b.pos(win.top)) + 1,
                     },
@@ -216,7 +221,7 @@ impl Editor {
             .iter()
             .map(|&id| {
                 let b = &self.buffers[id];
-                if let (Some(r), false) = (&b.restore, b.load_state == LoadState::Ready) {
+                if let Some(r) = &b.restore {
                     return (**r).clone();
                 }
                 let t = &b.text;
@@ -342,11 +347,14 @@ impl Editor {
                 self.buffers[b].restore = Some(Box::new(sb.clone()));
             }
         }
-        // Buffers without files are ready now.
+        // Buffers without files are ready now, but for previews, which have
+        // no text until they're laid out.
         let ready: Vec<BufferId> = self
             .buffers
             .iter()
-            .filter(|(_, b)| b.load_state == LoadState::Ready)
+            .filter(|(id, b)| {
+                b.load_state == LoadState::Ready && self.preview_source(*id).is_none()
+            })
             .map(|(id, _)| id)
             .collect();
         for b in ready {
@@ -357,6 +365,9 @@ impl Editor {
         if !shown && b.path.is_none() && b.is_empty() && !b.is_modified() {
             self.buffers.remove(start);
         }
+        // In the current buffer's map from the start: a preview's shows as
+        // readonly before a key is pressed.
+        self.start_in_its_map();
         self.read_shown_files();
     }
 
