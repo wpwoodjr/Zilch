@@ -85,6 +85,32 @@ pub(crate) enum Drag {
     ModeLine(usize),
 }
 
+/// The windows' heights, from the top, for dragging mode lines.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct WindowSizes {
+    heights: Vec<(WindowId, usize)>,
+    /// What's been taken from windows a mode line pushed, oldest first.
+    pushed: Vec<Push>,
+}
+
+impl WindowSizes {
+    /// Whether they're for the same windows, filling as many rows.
+    fn same_screen(&self, other: &WindowSizes) -> bool {
+        let windows = |s: &WindowSizes| s.heights.iter().map(|h| h.0).collect::<Vec<_>>();
+        let rows = |s: &WindowSizes| s.heights.iter().map(|h| h.1).sum::<usize>();
+        windows(self) == windows(other) && rows(self) == rows(other)
+    }
+}
+
+/// Lines taken from a window that wasn't next to the mode line dragged.
+#[derive(Clone, Copy, Debug)]
+struct Push {
+    /// The window the mode line belongs to.
+    bar: WindowId,
+    window: WindowId,
+    lines: usize,
+}
+
 /// A row of a window: the text it shows, from `start` to `end`, after
 /// `indent` blank columns (the insert-mode split line).
 #[derive(Clone, Copy, Debug)]
@@ -211,6 +237,7 @@ impl Editor {
                         }
                         _ => None,
                     };
+                    self.drag_sizes = self.window_sizes();
                 }
                 // A button is clicked as often as it's pressed, and doesn't
                 // begin a double-click on what it leaves under the pointer.
@@ -553,22 +580,89 @@ impl Editor {
         self.current = current;
     }
 
-    /// Moves the mode line of window `i` to `row`, between the window and
-    /// the next, keeping each at least its minimum size (`w#`).
+    /// Moves the mode line of window `i` to `row`, the windows that way
+    /// shrinking to their minimum sizes (`w#`), the nearest first. Those
+    /// beyond the nearest get their lines back, the last taken first, when
+    /// it comes back, in this drag or a later one; the nearest window on the
+    /// other side gets the rest. In a drag, the sizes are worked out from
+    /// those it began with, so going back undoes it.
     fn move_mode_line(&mut self, i: usize, row: usize) {
-        let (a, b) = (self.window_order[i], self.window_order[i + 1]);
-        let (top, ha) = self.rows_of(a);
-        let hb = self.windows[b].height;
-        let (min_a, min_b) = (
-            self.windows[a].min_height.max(1),
-            self.windows[b].min_height.max(1),
-        );
-        let total = ha + hb;
-        if total < min_a + min_b {
-            return;
+        let now = self.window_sizes();
+        // The screen's size or the windows changed: from here.
+        if !self.drag_sizes.same_screen(&now) {
+            self.drag_sizes = now;
         }
-        let new_a = row.saturating_sub(top).clamp(min_a, total - min_b);
-        self.windows[a].height = new_a;
-        self.windows[b].height = total - new_a;
+        let WindowSizes {
+            mut heights,
+            mut pushed,
+        } = self.drag_sizes.clone();
+        let bar = heights[i].0;
+        let at = heights[..=i].iter().map(|h| h.1).sum::<usize>() + i;
+        // Each side of the mode line, the nearest window first.
+        let above: Vec<usize> = (0..=i).rev().collect();
+        let below: Vec<usize> = (i + 1..heights.len()).collect();
+        let (gives, gets) = if row > at {
+            (below, above)
+        } else {
+            (above, below)
+        };
+        // The sizes of those on each side of it are as dragged.
+        let nearest = [heights[i].0, heights[i + 1].0];
+        pushed.retain(|p| !nearest.contains(&p.window));
+        // What it pushed on the side it's leaving.
+        let gaining: Vec<WindowId> = gets.iter().map(|&j| heights[j].0).collect();
+        let (mut owed, mut pushed): (Vec<Push>, Vec<Push>) = pushed
+            .into_iter()
+            .partition(|p| p.bar == bar && gaining.contains(&p.window));
+        let mut wanted = row.abs_diff(at);
+        let mut lines = 0;
+        for j in gives {
+            let (window, height) = &mut heights[j];
+            let spare = height.saturating_sub(self.windows[*window].min_height.max(1));
+            let taken = spare.min(wanted);
+            if taken > 0 && !nearest.contains(window) {
+                pushed.push(Push {
+                    bar,
+                    window: *window,
+                    lines: taken,
+                });
+            }
+            *height -= taken;
+            wanted -= taken;
+            lines += taken;
+        }
+        while lines > 0
+            && let Some(p) = owed.last_mut()
+        {
+            let back = p.lines.min(lines);
+            if let Some(h) = heights.iter_mut().find(|h| h.0 == p.window) {
+                h.1 += back;
+                lines -= back;
+            }
+            p.lines -= back;
+            if p.lines == 0 {
+                owed.pop();
+            }
+        }
+        heights[gets[0]].1 += lines;
+        pushed.extend(owed);
+        for &(w, height) in &heights {
+            self.windows[w].height = height;
+        }
+        self.dragged_sizes = WindowSizes { heights, pushed };
+    }
+
+    /// Each window's height, from the top, and what dragging mode lines
+    /// has pushed, unless the sizes have changed since.
+    fn window_sizes(&self) -> WindowSizes {
+        let order = self.window_order.iter();
+        let heights: Vec<_> = order.map(|&w| (w, self.windows[w].height)).collect();
+        if heights == self.dragged_sizes.heights {
+            return self.dragged_sizes.clone();
+        }
+        WindowSizes {
+            heights,
+            pushed: Vec::new(),
+        }
     }
 }

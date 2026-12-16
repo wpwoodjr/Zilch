@@ -192,3 +192,58 @@ fn a_session_keeps_previews() {
     let rows = h2.rows();
     assert_eq!(&rows[10..12], ["Title", "═════"], "{rows:?}");
 }
+
+/// Saves the session and restores it into a new editor, with the same files.
+fn restarted(h: &Harness, files: &[&str]) -> Harness {
+    let s = h.editor.session().expect("a session");
+    let json = serde_json::to_string(&s).unwrap();
+    let mut n = Harness::empty(60, 20);
+    for f in files {
+        n.files.insert((*f).into(), h.files[*f].clone());
+    }
+    n.editor
+        .restore_session(&serde_json::from_str(&json).unwrap(), false);
+    n.service();
+    n
+}
+
+/// A preview whose file has no window: the file is read all the same, or
+/// the preview would be blank.
+#[test]
+fn a_session_keeps_a_preview_without_its_file_s_window() {
+    let long: String = (1..60).map(|i| format!("Line {i}\n\n")).collect();
+    let mut h = editing("r.txt", &long);
+    // Markdown by hand, which the session keeps for the file too.
+    h.keys("wmmarkdown^Mxp");
+    h.keys("wpwd");
+    assert!(h.screen().contains("r.txt preview"), "{}", h.screen());
+    h.keys("<PageDown><PageDown><Down>");
+    let (rows, cursor) = (h.rows(), h.cursor());
+    assert!(rows.contains(&"Line 20".to_string()), "{rows:?}");
+    let h = restarted(&h, &["r.txt"]);
+    assert_eq!(h.rows()[..19], rows[..19]);
+    assert_eq!(h.cursor(), cursor);
+    // Saved again without a change, it's the same.
+    let h = restarted(&h, &["r.txt"]);
+    assert_eq!(h.rows()[..19], rows[..19]);
+    // On a page that isn't shown between one restart and the next, too.
+    let mut h = restarted(&h, &["r.txt"]);
+    h.files.insert("b.txt".into(), b"b\n".to_vec());
+    h.keys("#2^Mwcb.txt^M");
+    assert_eq!(h.text(), "b\n");
+    let h = restarted(&h, &["r.txt", "b.txt"]);
+    let mut h = restarted(&h, &["r.txt", "b.txt"]);
+    assert_eq!(h.text(), "b\n");
+    h.keys("\\-");
+    assert_eq!(h.rows()[..19], rows[..19]);
+    h.keys("^M");
+    assert!(h.text().starts_with("Line 1\n\n"), "{}", h.text());
+    h.keys("xp");
+    assert!(h.screen().contains("r.txt preview"), "{}", h.screen());
+    // Its bold text and headings are still that.
+    let mut h = editing("r.md", DOC);
+    h.keys("xpwpwd");
+    let bold = |h: &Harness| (styled(h, 0, Kind::Heading), styled(h, 3, Kind::Strong));
+    assert_eq!(bold(&h), ("Title".into(), "bold".into()));
+    assert_eq!(bold(&restarted(&h, &["r.md"])), bold(&h));
+}

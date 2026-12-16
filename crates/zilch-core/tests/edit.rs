@@ -326,6 +326,36 @@ fn esc_closes_help_lists_and_previews() {
     assert_eq!(h.text(), "# one\n");
 }
 
+/// `^Q` exits from help, the buffer list and previews, rather than closing
+/// them, asking about the file as it would from there.
+#[test]
+fn exit_exits_from_help_lists_and_previews() {
+    for key in ["<F1>", "<A-z>l", "<A-x>p"] {
+        let mut h = open("a.md", "# one\n");
+        h.keys(key);
+        h.keys("^Q");
+        assert!(h.exited, "{key}: {}", h.screen());
+
+        let mut h = open("a.md", "# one\n");
+        h.keys("x");
+        h.keys(key);
+        h.keys("^Q");
+        assert!(!h.exited, "{key}");
+        assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
+        assert!(h.screen().contains("x# one"), "{key}: {}", h.screen());
+        h.keys("<Return>");
+        assert!(h.exited, "{key}: {}", h.screen());
+        assert_eq!(h.files["a.md"], b"x# one\n", "{key}");
+    }
+    // Text with no file yet is asked about from its preview too.
+    let mut h = open("a.md", "# one\n");
+    h.keys("<A-z>bnotes<Return>");
+    h.keys("two");
+    h.keys("<A-z>mmarkdown<Return><A-x>p^Q");
+    assert!(!h.exited);
+    assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
+}
+
 #[test]
 fn help_text_is_for_the_bindings_loaded() {
     let h = open("a.txt", "");

@@ -190,7 +190,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `switch_to_page` | Go to a page by number; a new page starts as a copy of this one. |
 | `display_window_status` | Show buffer information. |
 | `checkpoint_modified_files` | Write checkpoints (`.~FILE`) of changed files now; after a number *n*, write them *n* seconds after a change (normally 30). `zilch --recover FILE` reads one. |
-| `exit` | Exit, asking whether to save the file if it's changed; or if others are, whether to save them all. |
+| `exit` | Exit Zilch, asking whether to save the file if it's changed; or if others are, whether to save them all. |
 | `write_all_modified_files_and_exit` | Write all changed files and exit. |
 
 ## Keyboard macros
@@ -208,7 +208,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 
 ## The mouse
 
-The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `<TripleClick>`, `<MiddleClick>`, `<RightClick>`, `<Drag>`, `<Release>`, `<WheelUp>` and `<WheelDown>` on text; the same after `ModeLine` or `MessageLine` on those (`<ModeLineDrag>`), and after `Menu`, `Maximise` or `Close` on the `≡`, `+` and `×` at the end of a mode line, each there if its click is bound; with Shift, Ctrl or Alt if held (`<S-Click>`). These commands use where the event happened, so they're only for mouse events.
+The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `<TripleClick>`, `<MiddleClick>`, `<RightClick>`, `<Drag>`, `<Release>`, `<WheelUp>` and `<WheelDown>` on text; the same after `ModeLine` or `MessageLine` on those (`<ModeLineDrag>`), and after `Menu`, `Split`, `Equalize`, `Maximise` or `Close` on the `≡`, `÷`, `=`, `+` and `×` at the end of a mode line, each there if its click is bound; with Shift, Ctrl or Alt if held (`<S-Click>`). These commands use where the event happened, so they're only for mouse events.
 
 | Command | Description |
 |---|---|
@@ -218,7 +218,7 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `select_line` | Select the line at the pointer, with its line break. |
 | `switch_to_window_at_pointer` | Make the window whose mode line was clicked current, leaving its cursor and any selection as they were. |
 | `delete_window_at_pointer` | Close the window whose mode line was clicked. Its buffer stays. |
-| `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. |
+| `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. When one is at its smallest, it pushes on into those beyond, which get their sizes back when it's dragged back, then or later, unless the sizes have been changed some other way since. |
 | `scroll_up_at_pointer` | Scroll the window under the pointer back a few lines. |
 | `scroll_down_at_pointer` | Scroll the window under the pointer on a few lines. |
 

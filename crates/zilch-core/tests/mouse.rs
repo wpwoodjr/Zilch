@@ -727,9 +727,98 @@ fn a_double_click_after_scrolling_fits_the_window_again() {
     assert_eq!(h.rows()[11], "line 30");
 }
 
+/// Dragged into a window that's at its smallest, a mode line pushes the
+/// windows beyond, the nearest first. Within a drag, going back gives back
+/// what was taken.
+#[test]
+fn dragging_a_mode_line_pushes_the_windows_beyond() {
+    // Four windows over 23 rows.
+    let four = || {
+        let mut h = Harness::new(40, 24, "x\n");
+        h.keys("whwhwhwq");
+        assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
+        h
+    };
+    let mut h = four();
+    drag_bar(&mut h, 5, 9);
+    assert_eq!(h.mode_line_rows(), [9, 11, 17, 22]);
+    drag_bar(&mut h, 9, 5);
+    drag_bar(&mut h, 5, 12);
+    assert_eq!(h.mode_line_rows(), [12, 14, 17, 22], "pushes the next");
+    drag_bar(&mut h, 12, 22);
+    assert_eq!(h.mode_line_rows(), [16, 18, 20, 22], "then the last");
+    // There's no more room. Later, back up: the last pushed get their
+    // sizes back first, then the next has the rest.
+    drag_bar(&mut h, 16, 21);
+    assert_eq!(h.mode_line_rows(), [16, 18, 20, 22]);
+    // Not a double-click, though it's pressed in the same place.
+    h.tick(1000);
+    drag_bar(&mut h, 16, 12);
+    assert_eq!(h.mode_line_rows(), [12, 14, 17, 22]);
+    h.keys("x");
+    drag_bar(&mut h, 12, 5);
+    assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
+    drag_bar(&mut h, 5, 3);
+    assert_eq!(h.mode_line_rows(), [3, 11, 17, 22]);
+
+    // A window enlarged both ways, then put back, in either order.
+    for up_first in [true, false] {
+        let mut h = Harness::new(40, 31, "x\n");
+        h.keys("whwhwhwqwhwq");
+        assert_eq!(h.mode_line_rows(), [5, 11, 17, 23, 29]);
+        drag_bar(&mut h, 17, 24);
+        drag_bar(&mut h, 11, 4);
+        assert_eq!(h.mode_line_rows(), [2, 4, 24, 26, 29]);
+        let back = [(4, 11), (24, 17)];
+        for (from, to) in if up_first { back } else { [back[1], back[0]] } {
+            drag_bar(&mut h, from, to);
+        }
+        assert_eq!(h.mode_line_rows(), [5, 11, 17, 23, 29]);
+    }
+
+    // Sizes changed some other way since are left alone.
+    let mut h = four();
+    drag_bar(&mut h, 5, 16);
+    assert_eq!(h.mode_line_rows(), [16, 18, 20, 22]);
+    h.keys("wnwe");
+    let rows = h.mode_line_rows();
+    assert_eq!(rows, [15, 18, 20, 22]);
+    drag_bar(&mut h, rows[0] as u16, 5);
+    assert_eq!(h.mode_line_rows()[1..], rows[1..]);
+
+    // Upwards.
+    let mut h = four();
+    drag_bar(&mut h, 17, 9);
+    assert_eq!(h.mode_line_rows(), [5, 7, 9, 22]);
+    drag_bar(&mut h, 9, 0);
+    assert_eq!(h.mode_line_rows(), [1, 3, 5, 22]);
+
+    // Too far, and back again before letting go.
+    let mut h = four();
+    h.mouse(Press, 5, 5);
+    h.mouse(Drag, 14, 5);
+    assert_eq!(h.mode_line_rows(), [14, 16, 18, 22]);
+    h.mouse(Drag, 5, 5);
+    assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
+    h.mouse(Release, 5, 5);
+
+    // A window's own smallest size (`w#`) holds.
+    let mut h = four();
+    h.keys("wp");
+    h.keys("wsws");
+    let sizes = h.mode_line_rows();
+    h.keys("w#");
+    drag_bar(&mut h, sizes[0] as u16, 20);
+    let rows = h.mode_line_rows();
+    assert_eq!(rows[2] - rows[1] - 1, sizes[2] - sizes[1] - 1, "{rows:?}");
+    assert_eq!(rows[1] - rows[0], 2);
+    assert_eq!(rows[3] - rows[2], 2);
+}
+
 /// In the new keys, each mode line has a `+` that fits its window, or puts
-/// the sizes back, and a `×` that closes it, at its end; the other sets
-/// have none.
+/// the sizes back, a `×` that closes it, a `÷` that splits it and a `=` that
+/// makes all the windows the same size, at its end; the other sets have
+/// none.
 #[test]
 fn mode_lines_have_buttons() {
     let mode_rows = |h: &Harness| h.mode_line_rows();
@@ -742,7 +831,7 @@ fn mode_lines_have_buttons() {
     let (top, middle) = (start[0] as u16, start[1] as u16);
     let bar = &h.rows()[top as usize];
     assert!(
-        bar.starts_with("test.txt") && bar.ends_with("≡  +  ×") && !bar.contains("UTF"),
+        bar.starts_with("test.txt") && bar.ends_with("≡  ÷  =  +  ×") && !bar.contains("UTF"),
         "{bar}"
     );
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
@@ -791,6 +880,33 @@ fn mode_lines_have_buttons() {
     } else {
         assert_eq!(two, one, "{}", h.screen());
     }
+    // ÷ splits the window it's on, as often as it's clicked; = evens them
+    // out, from any of them.
+    let mut h = Harness::new(60, 24, &"line\n".repeat(40));
+    h.editor.load_markdown_bindings("new", b);
+    h.keys("<A-z>h");
+    let start = mode_rows(&h);
+    let bar = h.rows()[start[0]].clone();
+    let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
+    let (split, even) = (col('÷'), col('='));
+    assert!(h.cursor().1 as usize > start[0]);
+    h.click(start[0] as u16, split);
+    assert_eq!(mode_rows(&h), [5, 11, 22]);
+    assert!((6..11).contains(&h.cursor().1), "the new one is current");
+    h.click(start[0] as u16, split);
+    assert_eq!(mode_rows(&h), [5, 8, 11, 22]);
+    let row = h.cursor().1;
+    assert!((9..11).contains(&row));
+    h.click(22, even);
+    assert_eq!(mode_rows(&h), [5, 11, 17, 22]);
+    assert!((12..17).contains(&h.cursor().1), "still current");
+    // Narrow, those two go first, then the encoding.
+    h.editor.handle_resize(24, 24);
+    let bar = h.rows()[22].clone();
+    assert!(bar.ends_with(" ≡  ÷  =  +  ×"), "{bar}");
+    h.editor.handle_resize(23, 24);
+    let bar = h.rows()[22].clone();
+    assert!(bar.ends_with(" ≡  +  ×") && !bar.contains('÷'), "{bar}");
     // Narrow, the buttons stay and the encoding goes.
     h.editor.handle_resize(20, 24);
     let bar = h.rows()[22].clone();

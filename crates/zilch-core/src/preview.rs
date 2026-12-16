@@ -86,7 +86,7 @@ impl Editor {
         let t = &buffer.text;
         let first = (t.bol(pos)..t.eol(pos)).find(|&i| {
             t.char_at(i)
-                .is_some_and(|c| !c.is_whitespace() && !"│─┼".contains(c))
+                .is_some_and(|c| !c.is_whitespace() && !"│-".contains(c))
         })?;
         let before = source.chars().take(p.source_pos(first));
         Some(before.filter(|&c| c == '\n').count())
@@ -216,6 +216,8 @@ impl Editor {
                     buffer.set_pos(win.dot, dot);
                     buffer.set_pos(win.top, top);
                 }
+                // From a session: where its windows were.
+                self.place_restored(b);
             }
             // Following the source's cursor.
             if let Some(source) = source
@@ -234,6 +236,15 @@ impl Editor {
                 }
             }
         }
+    }
+
+    /// The buffer `b` is a preview of, if it's one and that's still there.
+    pub(crate) fn preview_source(&self, b: BufferId) -> Option<BufferId> {
+        self.buffers[b]
+            .preview
+            .as_ref()
+            .and_then(|p| p.source_buffer())
+            .filter(|&s| self.buffers.contains_key(s))
     }
 
     /// Whether the current buffer is a preview of a buffer.

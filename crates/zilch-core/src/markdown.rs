@@ -724,8 +724,11 @@ impl Writer<'_> {
                 self.emit(line);
             }
             if head && r + skip + 1 == t.head_rows {
-                let rule: Vec<String> = widths.iter().map(|w| "─".repeat(*w)).collect();
-                let rule = bar(src, &rule.join("─┼─"));
+                // The rows' own bars, joined by plain hyphens: some terminals'
+                // fonts draw `─` a little wider or narrower than a letter,
+                // and a line of them drifts from the rows.
+                let rule: Vec<String> = widths.iter().map(|w| "-".repeat(*w)).collect();
+                let rule = bar(src, &rule.join("-│-"));
                 self.emit(rule);
             }
         }
@@ -1054,7 +1057,7 @@ mod tests {
     #[test]
     fn tables_line_up() {
         let (text, _) = show("| a | bb |\n|---|---:|\n| ccc | d |\n", 40);
-        assert_eq!(text, "a   │ bb\n────┼───\nccc │  d\n");
+        assert_eq!(text, "a   │ bb\n----│---\nccc │  d\n");
     }
 
     #[test]
@@ -1092,7 +1095,7 @@ mod tests {
         );
         assert_eq!(
             text,
-            "a │ b             │ c\n──┼───────────────┼────\nx │ one two three │ end\n  │ four          │\n"
+            "a │ b             │ c\n--│---------------│----\nx │ one two three │ end\n  │ four          │\n"
         );
     }
 
