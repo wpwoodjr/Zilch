@@ -113,10 +113,35 @@ fn alt_with_the_angle_brackets_goes_by_headings() {
         h.keys("<A-%>");
         assert!(h.message().contains(to), "{keys}: {}", h.message());
     }
-    for gone in ["f", "v"] {
-        h.keys(&format!("<A-{gone}>"));
-        let name = gone.to_uppercase();
-        assert_eq!(h.message(), format!("Alt+{name} isn't bound to anything."));
+    h.keys("<A-v>");
+    assert_eq!(h.message(), "Alt+V isn't bound to anything.");
+}
+
+/// Alt with Left and Right is as Ctrl with them; macOS's Terminal sends it as
+/// Alt+B and Alt+F.
+#[test]
+fn alt_goes_by_words_as_ctrl_does() {
+    let after = |keys: &str| {
+        let mut h = open("a.txt", "one two three four\n");
+        h.keys(keys);
+        (h.cursor(), selected(&h))
+    };
+    let (two, _) = after("<C-Right><C-Right>");
+    let (back, _) = after("<C-Right><C-Right><C-Left>");
+    assert!(two.0 > back.0 && back.0 > 0);
+    assert_eq!(after("<A-Right><A-Right>").0, two);
+    assert_eq!(after("<A-Right><A-Right><A-Left>").0, back);
+    assert_eq!(after("<A-f><A-f>").0, two);
+    assert_eq!(after("<A-f><A-f><A-b>").0, back);
+    // With Shift, selecting.
+    let ctrl = after("<C-Right><C-S-Right><C-S-Right><C-S-Left>");
+    assert!(!ctrl.1.is_empty());
+    assert_eq!(after("<A-Right><A-S-Right><A-S-Right><A-S-Left>"), ctrl);
+    // In the answer to a question too.
+    for back in ["<A-b>", "<A-Left>"] {
+        let mut h = open("a.txt", "one xtwo\n");
+        h.keys(&format!("^Fone two{back}x<Return>"));
+        assert_eq!(h.message(), "", "{back}");
     }
 }
 

@@ -7,7 +7,8 @@
 //! `%mode N` sets the key map for the placeholders after it, or several
 //! (`%mode control readonly`) to bind them in each; the first map named is
 //! the one new buffers start in (without one, map 0). Directive lines aren't
-//! shown in help, and nothing in a fenced code block is read.
+//! shown in help, nor are comments, lines that start with `//`, which aren't
+//! read either; and nothing in a fenced code block is read.
 //!
 //! A table row whose last cell is empty takes the description of its command
 //! from `bindings/reference.md`, which lists every command that can be bound.
@@ -124,7 +125,7 @@ pub struct BindingsFile {
     pub file: String,
     source: String,
     rows: Vec<Row>,
-    /// Lines that aren't shown in help (directives), from 0.
+    /// Lines that aren't shown in help (directives and comments), from 0.
     hidden: Vec<usize>,
     pub errors: Vec<String>,
 }
@@ -165,6 +166,10 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                 continue;
             }
             (None, None) => {}
+        }
+        if line.starts_with("//") {
+            hidden.push(i);
+            continue;
         }
         if let Some(directive) = line.strip_prefix('%') {
             hidden.push(i);

@@ -1,6 +1,9 @@
 //! Converts crossterm key events to the core's canonical keys (plan 3.7).
 
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use std::collections::VecDeque;
+use std::io;
+use std::time::Duration;
 use zilch_core::{Base, Key, Mods, Named};
 
 /// What the terminal says about a key.
@@ -13,6 +16,114 @@ pub enum Reports {
     Keys,
     /// Windows' console: the same, but AltGr arrives as Ctrl+Alt.
     Console,
+}
+
+/// How long after Esc the rest of a key can come: nobody types that fast.
+const REST_OF_KEY: Duration = Duration::from_millis(10);
+
+/// The terminal's events. Some terminals (macOS's Terminal, for one) send
+/// Alt with an arrow as Esc and then the arrow, which crossterm takes for two
+/// keys, or if they come together for Esc, `[` and a letter: here they're the
+/// one key they were. So is an arrow alone that a slow link has split after
+/// its Esc: that looks the same, but the `[` comes a moment later.
+#[derive(Debug, Default)]
+pub struct Events {
+    /// Read already, to see what came after an Esc.
+    waiting: VecDeque<Event>,
+}
+
+impl Events {
+    /// Whether there's an event to read, waiting this long for one.
+    pub fn poll(&self, timeout: Duration) -> io::Result<bool> {
+        Ok(!self.waiting.is_empty() || event::poll(timeout)?)
+    }
+
+    /// The next event, waiting for it.
+    pub fn read(&mut self, reports: Reports) -> io::Result<Event> {
+        let first = match self.waiting.pop_front() {
+            Some(e) => e,
+            None => event::read()?,
+        };
+        if reports != Reports::Bytes || plain(&first) != Some(KeyCode::Esc) {
+            return Ok(first);
+        }
+        let mut split = false;
+        loop {
+            match arrow_after_esc(&self.waiting) {
+                Rest::Arrow(code, events) => {
+                    self.waiting.drain(..events);
+                    let held = if split && events > 1 {
+                        KeyModifiers::NONE
+                    } else {
+                        held_with(code)
+                    };
+                    return Ok(Event::Key(KeyEvent::new(code, held)));
+                }
+                Rest::Other => return Ok(first),
+                // An error will come again, when the next event is read.
+                Rest::Unfinished => {
+                    let now = event::poll(Duration::ZERO).unwrap_or(false);
+                    if !now && !event::poll(REST_OF_KEY).unwrap_or(false) {
+                        return Ok(first);
+                    }
+                    split |= !now && self.waiting.is_empty();
+                    self.waiting.push_back(event::read()?);
+                }
+            }
+        }
+    }
+}
+
+/// What was held with an arrow that came after an Esc. macOS's Terminal
+/// sends Option with Left and Right as Alt+B and Alt+F, so there Esc and one
+/// of those is Option with Shift (or Ctrl) too. It's taken so everywhere, by
+/// the user's choice, though urxvt sends Alt+Left that way.
+fn held_with(arrow: KeyCode) -> KeyModifiers {
+    match arrow {
+        KeyCode::Left | KeyCode::Right => KeyModifiers::ALT | KeyModifiers::SHIFT,
+        _ => KeyModifiers::ALT,
+    }
+}
+
+/// What came after an Esc.
+#[derive(Debug, PartialEq, Eq)]
+enum Rest {
+    /// This arrow, as this many events.
+    Arrow(KeyCode, usize),
+    /// Perhaps an arrow, if there's more to come.
+    Unfinished,
+    Other,
+}
+
+fn arrow_after_esc(after: &VecDeque<Event>) -> Rest {
+    use KeyCode::{Char, Down, Left, Right, Up};
+    let Some(first) = after.front() else {
+        return Rest::Unfinished;
+    };
+    match plain(first) {
+        Some(code @ (Up | Down | Left | Right)) => Rest::Arrow(code, 1),
+        Some(Char('[')) => match after.get(1).map(plain) {
+            None => Rest::Unfinished,
+            Some(Some(Char('A'))) => Rest::Arrow(Up, 2),
+            Some(Some(Char('B'))) => Rest::Arrow(Down, 2),
+            Some(Some(Char('C'))) => Rest::Arrow(Right, 2),
+            Some(Some(Char('D'))) => Rest::Arrow(Left, 2),
+            Some(_) => Rest::Other,
+        },
+        _ => Rest::Other,
+    }
+}
+
+/// The key pressed, if nothing was held with it but a capital's Shift.
+fn plain(event: &Event) -> Option<KeyCode> {
+    match event {
+        Event::Key(k) if k.kind == KeyEventKind::Press => match k.code {
+            KeyCode::Char(_) => (k.modifiers - KeyModifiers::SHIFT).is_empty(),
+            _ => k.modifiers.is_empty(),
+        }
+        .then_some(k.code),
+        _ => None,
+    }
 }
 
 /// The canonical keys for one key event: one, or none for key releases and
@@ -253,6 +364,39 @@ mod tests {
         }
         let plain = KeyModifiers::NONE;
         assert_eq!(character('5', plain, Reports::Bytes), Some(Key::Char('5')));
+    }
+
+    /// Alt+Up from macOS's Terminal: Esc and the arrow, as two keys or three.
+    #[test]
+    fn an_arrow_straight_after_esc_is_with_alt() {
+        let events = |keys: &[KeyCode]| -> VecDeque<Event> {
+            keys.iter()
+                .map(|&code| {
+                    let shift = matches!(code, KeyCode::Char(c) if c.is_ascii_uppercase());
+                    let m = KeyModifiers::from_bits_truncate(u8::from(shift));
+                    Event::Key(KeyEvent::new(code, m))
+                })
+                .collect()
+        };
+        let (open, a, d) = (KeyCode::Char('['), KeyCode::Char('A'), KeyCode::Char('D'));
+        for (after, rest) in [
+            (&[][..], Rest::Unfinished),
+            (&[KeyCode::Up], Rest::Arrow(KeyCode::Up, 1)),
+            (&[open], Rest::Unfinished),
+            (&[open, a, a], Rest::Arrow(KeyCode::Up, 2)),
+            (&[open, d], Rest::Arrow(KeyCode::Left, 2)),
+            (&[open, KeyCode::Char('a')], Rest::Other),
+            (&[open, KeyCode::Up], Rest::Other),
+            (&[KeyCode::Esc, KeyCode::Up], Rest::Other),
+            (&[KeyCode::Home], Rest::Other),
+        ] {
+            assert_eq!(arrow_after_esc(&events(after)), rest, "{after:?}");
+        }
+        assert_eq!(held_with(KeyCode::Up), KeyModifiers::ALT);
+        let both = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        assert_eq!(held_with(KeyCode::Left), both);
+        let held = KeyEvent::new(KeyCode::Up, KeyModifiers::CONTROL);
+        assert_eq!(arrow_after_esc(&[Event::Key(held)].into()), Rest::Other);
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! others as something else. Keys are read just as the editor reads them.
 
 use crate::input::{self, Reports};
-use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
 use crossterm::style::{Attribute, Print, SetAttribute};
 use crossterm::terminal::{Clear, ClearType};
 use crossterm::{cursor, queue};
@@ -638,17 +638,18 @@ fn ask(
         let before = std::mem::replace(&mut last, Instant::now());
         before.elapsed()
     };
+    let mut keys = input::Events::default();
     loop {
         draw(test).map_err(failed)?;
-        let event = event::read().map_err(failed)?;
+        let event = keys.read(reports).map_err(failed)?;
         test.received(&what(&event), since());
         match event {
             // A key held down isn't an answer to the next.
             Event::Key(e) if e.kind == KeyEventKind::Press => {
                 let mut events = vec![e];
                 // One key can arrive as several: Esc, then the rest.
-                while event::poll(Duration::from_millis(50)).map_err(failed)? {
-                    let event = event::read().map_err(failed)?;
+                while keys.poll(Duration::from_millis(50)).map_err(failed)? {
+                    let event = keys.read(reports).map_err(failed)?;
                     test.received(&what(&event), since());
                     if let Event::Key(e) = event
                         && e.kind == KeyEventKind::Press

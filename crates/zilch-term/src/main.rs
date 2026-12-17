@@ -411,6 +411,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     let start = Instant::now();
     let mut out = io::stdout();
     let mut screen = Screen::default();
+    let mut events = input::Events::default();
     editor.set_cross_lines(options.cross_lines);
     editor.set_menu_pop_up(options.menus);
     let now = || start.elapsed().as_millis() as u64;
@@ -487,8 +488,8 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
             if !editor.is_busy() {
                 break;
             }
-            while event::poll(Duration::ZERO)? {
-                let e = event::read()?;
+            while events.poll(Duration::ZERO)? {
+                let e = events.read(reports())?;
                 handle_event(editor, &mut screen, e);
             }
             editor.resume();
@@ -505,7 +506,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
             timeout = Some(timeout.map_or(poll, |t| t.min(poll)));
         }
         let ready = match timeout {
-            Some(t) => event::poll(t),
+            Some(t) => events.poll(t),
             None => Ok(true),
         };
         let event = match ready {
@@ -513,7 +514,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
                 editor.handle_tick(now());
                 continue;
             }
-            Ok(true) => event::read(),
+            Ok(true) => events.read(reports()),
             Err(e) => Err(e),
         };
         let event = match event {
@@ -531,8 +532,8 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
         // Everything already waiting goes in before the next draw, so a
         // burst (a drag, fast typing) can't fall behind the screen: a drag
         // past a window's edge stops when the button is let go.
-        while !editor.is_exiting() && event::poll(Duration::ZERO)? {
-            let e = event::read()?;
+        while !editor.is_exiting() && events.poll(Duration::ZERO)? {
+            let e = events.read(reports())?;
             editor.handle_tick(now());
             handle_event(editor, &mut screen, e);
         }

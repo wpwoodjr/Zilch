@@ -25,7 +25,12 @@ fn is_up(h: &Harness) -> bool {
 
 /// The screen row of the entry for a command, by its description.
 fn row_of(h: &Harness, text: &str) -> u16 {
-    let row = h.rows().iter().position(|r| r.contains(text));
+    // However wide its column of keys is.
+    let words = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let row = h
+        .rows()
+        .iter()
+        .position(|r| words(r).contains(&words(text)));
     row.unwrap_or_else(|| panic!("no {text} in\n{}", h.screen())) as u16
 }
 
@@ -192,7 +197,7 @@ fn a_click_opens_it() {
     );
     // The groups first, by name.
     let first = row_of(&h, "│ z…          Windows, buffers, files");
-    assert!(h.rows()[first as usize + 1].contains("│ x…          Macros, shell"));
+    assert_eq!(row_of(&h, "│ x… Macros, shell"), first + 1);
     h.click(first, 5);
     assert!(h.screen().contains("─ Alt+Z: Windows, buffers, files ─"));
     let row = row_of(&h, "Delete all the other windows");
@@ -324,7 +329,7 @@ fn the_ctrl_key_has_a_menu_of_everything_on_ctrl() {
     // From the menu of everything on Alt, and back.
     let mut h = with("new");
     h.keys("<A-c>");
-    row_of(&h, "^C…         Ctrl keys: save, undo, c");
+    row_of(&h, "^C…         Ctrl keys: save, undo,");
     h.keys("^C");
     assert!(h.screen().contains(TITLE), "{}", h.screen());
     h.keys("<Left>");

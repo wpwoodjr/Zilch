@@ -178,6 +178,50 @@ fn keys_are_separated_by_spaces_and_code_blocks_are_not_read() {
 }
 
 #[test]
+fn comments_are_not_read_or_shown() {
+    let source = "\
+// %mode sideways
+%mode control
+
+## Moving
+
+| | |
+|---|---|
+| {{next_character l}} | |
+// Not {{previous_character l}}, nor {{no_such_thing x}}.
+| {{previous_character h}} | See http://example.com // there. |
+
+```
+// In a code block, shown.
+```
+
+%mode running
+| {{interrupt ^C}} | |
+%mode prompt
+{{exit_prompt_mode ^M}}
+";
+    let mut h = with("mine.md", source, "abc\n");
+    assert!(
+        h.editor.binding_warnings().is_empty(),
+        "{:?}",
+        h.editor.binding_warnings()
+    );
+    h.keys("l");
+    assert_eq!(h.cursor(), (1, 0));
+    let help = h.editor.help_markdown();
+    assert!(!help.contains("%mode sideways"), "{help}");
+    assert!(!help.contains("// Not"), "{help}");
+    // The table goes on without a gap.
+    assert!(
+        help.contains(
+            "| `l` | Forward one character. |\n| `h` | See http://example.com // there. |"
+        ),
+        "{help}"
+    );
+    assert!(help.contains("// In a code block, shown."), "{help}");
+}
+
+#[test]
 fn prompts_must_have_keys_and_so_must_modes_a_file_starts() {
     let errors = |source: &str| {
         let h = with("mine.md", source, "");

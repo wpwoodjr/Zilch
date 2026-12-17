@@ -63,6 +63,16 @@ buffers start in: `og-zilch` starts with `%mode control`.
 `%mode` lines aren't shown in help, and nothing inside a fenced code block
 (between lines of three backticks) is read, so a file can show examples.
 
+A line that starts with `//` is a comment, for whoever reads the file: Zilch
+doesn't read it, and help leaves it out. It can go between a table's rows:
+
+```
+// Many terminals send Ctrl+Backspace as ^H.
+| {{delete_previous_word <C-Backspace> ^H}} | |
+```
+
+`//` further along a line, or after spaces, is ordinary text.
+
 ### Keys
 
 | Write | For |

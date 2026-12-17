@@ -1,3 +1,7 @@
+// Lines that start with // are comments: why a key is what it is, say. Zilch
+// doesn't read them, and help leaves them out. Which keys reach Zilch on which
+// terminal is in the keys-*.md files, made by `zilch --test-keys`.
+
 %define 3 prompt
 %define 4 change
 %define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
@@ -15,6 +19,29 @@ Type `q`, Esc or Return to leave this help. Move around it with the usual keys; 
 
 What you type goes into the text; commands are on Ctrl, Alt and the other keys. `Alt+C` then a key is that key with Alt, for where your system keeps an Alt key for itself: `Alt+C` `z` `v` is `Alt+Z` `v`. `Ctrl+Alt+C` then a key is that key with Ctrl: `Ctrl+Alt+C` `s` is `^S`. `Alt+Z` (Z for Zilch: windows, buffers and files) and `Alt+X` begin several commands: wait a moment after one, or press `Alt+C` or click the `≡` on a mode line for everything on Alt, or `Ctrl+Alt+C` for everything on Ctrl, and a menu pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+Z`, `Alt+X`, `Alt+C` or `Ctrl+Alt+C` switches to theirs, and Esc, or Left from the first, closes it. `zilch --popup-menu-delay` sets how long the wait is, in milliseconds, and with `--no-popup-menu` only `Alt+C`, `Ctrl+Alt+C` and the `≡` open menus. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
+## On a Mac
+
+Alt is the Option key. The Mac's own Terminal needs some settings before all the keys here reach Zilch. In Terminal > Settings > Profiles, choose your profile, then Keyboard:
+
+- Turn on "Use Option as Meta key", or Option with a letter, digit or symbol types another symbol instead.
+- Turn on "Scroll alternate screen", or Home, End, Page Up and Page Down do nothing.
+- Add these keys with the `+` button, each with the action Send Text:
+
+// From keys-mac-meta-noscroll.md and keys-mac.md: what Terminal sends for these
+// without the settings is the key without Shift or Ctrl, another key, or nothing.
+| Key | Modifier | Text | For |
+|---|---|---|---|
+| Cursor Up | Shift | `\033[1;2A` | Selecting up a line |
+| Cursor Down | Shift | `\033[1;2B` | Selecting down a line |
+| Home | Shift | `\033[1;2H` | Selecting to the start of the line |
+| End | Shift | `\033[1;2F` | Selecting to the end of the line |
+| Page Up | Shift | `\033[5;2~` | Selecting up a window's height |
+| Page Down | Shift | `\033[6;2~` | Selecting down a window's height |
+| Home | Control | `\033[1;5H` | The top of the file |
+| End | Control | `\033[1;5F` | The end of the file |
+
+macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option+Right move by words without them, and with Shift select; for Ctrl+Up and Ctrl+Down to scroll, turn off Mission Control's shortcuts in System Settings > Keyboard > Keyboard Shortcuts. `zilch --test-keys FILE` shows which keys arrive.
+
 ## Typing
 
 | | |
@@ -25,12 +52,18 @@ What you type goes into the text; commands are on Ctrl, Alt and the other keys. 
 | {{exdent_line_in_place <S-Tab>}} | |
 | {{delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{delete_next_character <Delete>}} | |
-| {{delete_previous_word <C-Backspace> <A-Backspace> ^H}} | Delete the previous word. (Many terminals send `Ctrl+Backspace` as `^H`.) |
-| {{delete_next_word <C-Delete> <A-Delete>}} | |
+// Many terminals send Ctrl+Backspace as ^H. The Mac's Terminal sends it as plain
+// Backspace, so there it's Alt (Option) that deletes a word, as in Mac programs.
+| {{delete_previous_word <C-Backspace> <A-Backspace> ^H}} | |
+// The Mac's Terminal sends Option+Forward Delete as Alt+(.
+| {{delete_next_word <C-Delete> <A-Delete> <A-(>}} | |
 | {{delete_line ^D <C-S-k>}} | |
 | {{undo ^Z}} | |
 | {{redo ^Y <C-S-z>}} | |
+// Many terminals send Ctrl+/ as ^_, and some send nothing.
 | {{toggle_comment <C-/> ^_ <A-/>}} | |
+// With Shift too, as some terminals (on the Pixel) send Alt+Up and Alt+Down as
+// Ctrl+Up and Ctrl+Down.
 | {{move_lines_up <A-Up> <A-S-Up>}} | |
 | {{move_lines_down <A-Down> <A-S-Down>}} | |
 
@@ -44,8 +77,10 @@ What you type goes into the text; commands are on Ctrl, Alt and the other keys. 
 | {{next_character <Right>}} | |
 | {{previous_line_and_hug_column <Up>}} | |
 | {{next_line_and_hug_column <Down>}} | |
-| {{previous_word <C-Left>}} | |
-| {{next_word <C-Right>}} | |
+// The Mac's Terminal sends Option+Left and Option+Right as Alt+B and Alt+F, and
+// nothing for Ctrl+Left and Ctrl+Right.
+| {{previous_word <C-Left> <A-Left> <A-b>}} | |
+| {{next_word <C-Right> <A-Right> <A-f>}} | |
 | {{beginning_of_text_or_line <Home>}} | |
 | {{end_of_line <End>}} | |
 | {{page_up <PageUp>}} | |
@@ -55,6 +90,7 @@ What you type goes into the text; commands are on Ctrl, Alt and the other keys. 
 | {{goto_line ^G}} | |
 | {{scroll_one_line_down <C-Up>}} | |
 | {{scroll_one_line_up <C-Down>}} | |
+// Not the original's f and v with Alt: Alt+V doesn't reach Zilch on the Pixel.
 | {{previous_section <A-<>}} | |
 | {{next_section <A->>}} | |
 | {{beginning_of_window <A-z>t}} | |
@@ -72,8 +108,11 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_next_character <S-Right>}} | |
 | {{select_previous_line_and_hug_column <S-Up>}} | |
 | {{select_next_line_and_hug_column <S-Down>}} | |
-| {{select_previous_word <C-S-Left>}} | |
-| {{select_next_word <C-S-Right>}} | |
+// Ctrl+Shift+Left doesn't reach Zilch on the Pixel. The Mac's Terminal sends
+// Option+Shift+Left, and Ctrl+Option+Left, as Esc then Left, which Zilch takes
+// as Alt+Shift+Left on any terminal (and Right the same way).
+| {{select_previous_word <C-S-Left> <A-S-Left>}} | |
+| {{select_next_word <C-S-Right> <A-S-Right>}} | |
 | {{select_beginning_of_text_or_line <S-Home>}} | |
 | {{select_end_of_line <S-End>}} | |
 | {{select_page_up <S-PageUp>}} | |
@@ -162,7 +201,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 |---|---|
 | {{enter_readonly_mode <A-x>v}} | |
 %mode readonly
-| {{say_readonly \40-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> ^D <C-S-k> ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+| {{say_readonly \40-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
 | {{exit_readonly_mode <A-x>v}} | |
 | {{close_view q}} | |
 | {{leave_view <Return> <S-Return>}} | |
@@ -181,6 +220,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{write_macros <A-x>w}} | Write all the macros to a file (`Return` for `~/.config/zilch/macros.json`, read at start-up). |
 | {{read_macros <A-x>g}} | |
 %mode prompt
+// Most terminals send Ctrl+Shift+2 as ^@.
 | {{pr_read_from_user ^@ <C-S-2>}} | |
 
 ## The mouse
@@ -216,6 +256,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{enter_dcl <A-$>}} | |
 | {{enter_calc_mode <A-x>c}} | |
 | {{redraw ^L <A-r>}} | |
+// Some terminals and keyboards have no F1.
 | {{help <F1> <A-?>}} | |
 %mode running
 | {{interrupt ^C}} | Stop a repeat count, keyboard macro or shell command. |
@@ -232,8 +273,9 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{pr_abort ^G <Esc>}} | |
 | {{pr_previous_character ^D <Left>}} | |
 | {{pr_next_character ^F <Right>}} | |
-| {{pr_previous_word <C-Left>}} | |
-| {{pr_next_word <C-Right>}} | |
+// Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
+| {{pr_previous_word <C-Left> <A-Left> <A-b>}} | |
+| {{pr_next_word <C-Right> <A-Right> <A-f>}} | |
 | {{pr_beginning_of_line <Home>}} | |
 | {{pr_end_of_line ^E <End>}} | |
 | {{pr_previous_line ^B <Up>}} | |
@@ -241,7 +283,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{pr_delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{pr_delete_next_character <Delete>}} | |
 | {{pr_delete_previous_word <A-Backspace> <C-Backspace> ^H}} | |
-| {{pr_delete_next_word <A-Delete> <C-Delete>}} | |
+| {{pr_delete_next_word <A-Delete> <C-Delete> <A-(>}} | |
 | {{pr_kill_to_beginning_of_line ^U}} | |
 | {{pr_add_text_before_cursor ^A}} | |
 | {{pr_paste_copied ^V}} | |
