@@ -3,7 +3,7 @@
 
 mod harness;
 
-use harness::Harness;
+use harness::{Harness, without_buttons};
 use zilch_core::Session;
 
 fn files(h: &mut Harness) {
@@ -559,7 +559,7 @@ fn every_window_shows_its_buffer_s_map() {
     h.keys("xvwvb.txt^M");
     let rows = h.rows();
     assert_eq!(
-        (rows[5].as_str(), rows[10].as_str()),
+        (without_buttons(&rows[5]), without_buttons(&rows[10])),
         ("<R> a.txt", "b.txt")
     );
 }

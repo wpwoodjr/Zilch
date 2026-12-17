@@ -2,7 +2,7 @@
 //! Each test names the original routine it reproduces (on `window-last`).
 
 mod harness;
-use harness::{Harness, numbered_lines};
+use harness::{Harness, numbered_lines, without_buttons};
 
 /// 10 rows: 8 text rows, a mode line, and the message line.
 fn ten_rows(text: &str) -> Harness {
@@ -16,7 +16,7 @@ fn shows_the_file_with_a_mode_line() {
     assert_eq!(rows[0], "first");
     assert_eq!(rows[1], "second");
     // The encoding only if it isn't plain UTF-8.
-    assert_eq!(rows[8], "test.txt");
+    assert_eq!(without_buttons(&rows[8]), "test.txt");
     assert_eq!(rows.len(), 10);
     assert_eq!(h.cursor(), (0, 0));
 }
@@ -169,7 +169,7 @@ fn moving_far_recentres_the_window() {
 fn write_round_trips_crlf_and_8_bit_files() {
     let original = b"caf\xe9\r\nna\xefve\r\n".to_vec();
     let mut h = Harness::with_bytes(40, 10, &original);
-    assert!(h.rows()[8].ends_with("Windows-1252 CRLF"));
+    assert!(without_buttons(&h.rows()[8]).ends_with("Windows-1252 CRLF"));
     h.files.clear();
     h.keys("^T");
     assert_eq!(h.files["test.txt"], original);
@@ -186,7 +186,7 @@ fn paste_inserts_text_and_marks_the_buffer_modified() {
     assert!(h.rows()[8].starts_with("test.txt *"));
     h.keys("^T");
     assert_eq!(h.files["test.txt"], b"hello\nworld\n");
-    assert_eq!(h.rows()[8], "test.txt");
+    assert_eq!(without_buttons(&h.rows()[8]), "test.txt");
 }
 
 #[test]

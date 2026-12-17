@@ -3,7 +3,7 @@
 //! (on `window-last`), or says what is new.
 
 mod harness;
-use harness::{Harness, numbered_lines};
+use harness::{Harness, numbered_lines, without_buttons};
 
 /// 10 rows: 8 text rows, a mode line, and the message line.
 fn ten_rows(text: &str) -> Harness {
@@ -303,7 +303,7 @@ fn undo_and_redo_a_command() {
     h.keys("l^Z");
     assert_eq!(h.text(), "abc\n");
     assert_eq!(h.cursor(), (1, 0));
-    assert_eq!(mode_line(&h).trim_end(), "test.txt");
+    assert_eq!(without_buttons(&mode_line(&h)), "test.txt");
     h.keys("^Y");
     assert_eq!(h.text(), "bc\n");
     assert_eq!(h.cursor(), (0, 0));
@@ -515,13 +515,14 @@ fn repeat_count_is_shown() {
 
 #[test]
 fn mode_line_with_wide_characters_in_the_name() {
-    let mut h = Harness::empty(40, 10);
+    let mut h = Harness::empty(60, 10);
     h.files.insert(
         "t\u{eb}st-\u{6587}\u{5b57}-\u{1F642}.txt".into(),
         b"x\xe9\n".to_vec(),
     );
     h.open("t\u{eb}st-\u{6587}\u{5b57}-\u{1F642}.txt");
     let line = mode_line(&h);
+    let line = without_buttons(&line);
     assert!(line.starts_with("t\u{eb}st-\u{6587}\u{5b57}-\u{1F642}.txt"));
     assert!(line.ends_with("Windows-1252"), "{line:?}");
 }

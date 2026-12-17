@@ -914,11 +914,25 @@ fn mode_lines_have_buttons() {
     // Narrower still, the name is cut for them.
     h.editor.handle_resize(14, 24);
     assert_eq!(h.rows()[22], "test  ≡  +  ×");
+    // The other sets have all but the ≡, which opens the menu of Alt keys.
     for set in ["og-zilch", "default"] {
         let mut h = Harness::new(60, 24, "x\n");
         let b = zilch_core::md_bindings::built_in(set).unwrap();
         h.editor.load_markdown_bindings(set, b);
         let bar = h.rows()[22].clone();
-        assert!(bar.trim_end() == "test.txt", "{set}: {bar}");
+        assert!(bar.starts_with("test.txt  "), "{set}: {bar}");
+        assert!(bar.ends_with("  ÷  =  +  ×"), "{set}: {bar}");
+        assert!(!bar.contains('≡'), "{set}: {bar}");
+        let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
+        h.click(22, col('÷'));
+        h.click(22, col('÷'));
+        let rows = mode_rows(&h);
+        assert_eq!(rows.len(), 3, "{set}");
+        h.click(22, col('='));
+        assert_eq!(mode_rows(&h), [7, 15, 22], "{set}");
+        h.click(7, col('+'));
+        assert_ne!(mode_rows(&h), [7, 15, 22], "{set}");
+        h.click(22, col('×'));
+        assert_eq!(mode_rows(&h).len(), 2, "{set}");
     }
 }

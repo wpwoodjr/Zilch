@@ -2,7 +2,7 @@
 
 mod harness;
 
-use harness::Harness;
+use harness::{Harness, without_buttons};
 use zilch_core::{Kind, Style};
 
 const DOC: &str = "\
@@ -36,7 +36,7 @@ fn styled(h: &Harness, row: usize, k: Kind) -> String {
 
 #[test]
 fn help_is_markdown_laid_out() {
-    let mut h = Harness::new(60, 20, "");
+    let mut h = Harness::new(60, 90, "");
     h.keys("?");
     let rows = h.rows();
     let row = rows.iter().position(|r| r == "Moving the cursor").unwrap();
@@ -77,7 +77,7 @@ fn xp_opens_a_preview_below() {
         h.message(),
         "Return goes to this place in the file; q closes the preview."
     );
-    assert_eq!(rows[9], "r.md", "{rows:?}");
+    assert_eq!(without_buttons(&rows[9]), "r.md", "{rows:?}");
     assert_eq!(&rows[10..15], ["Title", "═════", "", "Some bold text.", ""]);
     assert!(rows[19 - 1].starts_with("<R> r.md preview"), "{rows:?}");
     assert_eq!(styled(&h, 10, Kind::Heading), "Title");

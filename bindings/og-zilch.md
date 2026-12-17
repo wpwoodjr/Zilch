@@ -14,6 +14,29 @@ Type `q` or Return to leave this help. Move around it with the usual keys; `/` s
 
 Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are the original Zilch's keys (the `og-zilch` bindings), with a few new ones on keys it left free. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
+## On a Mac
+
+Alt is the Option key. The Mac's own Terminal needs some settings before all the keys here reach Zilch. In Terminal > Settings > Profiles, choose your profile, then Keyboard:
+
+- Turn on "Use Option as Meta key", or Option with a letter, digit or symbol types another symbol instead.
+- Turn on "Scroll alternate screen", or Home, End, Page Up and Page Down do nothing.
+- Add these keys with the `+` button, each with the action Send Text:
+
+// From keys-mac-meta-noscroll.md and keys-mac.md: what Terminal sends for these
+// without the settings is the key without Shift or Ctrl, another key, or nothing.
+| Key | Modifier | Text | For |
+|---|---|---|---|
+| Cursor Up | Shift | `\033[1;2A` | Selecting up a line |
+| Cursor Down | Shift | `\033[1;2B` | Selecting down a line |
+| Home | Shift | `\033[1;2H` | Selecting to the start of the line |
+| End | Shift | `\033[1;2F` | Selecting to the end of the line |
+| Page Up | Shift | `\033[5;2~` | Selecting up a window's height |
+| Page Down | Shift | `\033[6;2~` | Selecting down a window's height |
+| Home | Control | `\033[1;5H` | The top of the file |
+| End | Control | `\033[1;5F` | The end of the file |
+
+macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option+Right move by words without them, and with Shift select; for Ctrl+Up and Ctrl+Down to scroll, turn off Mission Control's shortcuts in System Settings > Keyboard > Keyboard Shortcuts. `zilch --test-keys FILE` shows which keys arrive.
+
 ## Moving the cursor
 
 | | |
@@ -25,8 +48,10 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{next_line j}} | |
 | {{previous_line_and_hug_column i <Up>}} | |
 | {{next_line_and_hug_column u <Down>}} | |
-| {{previous_word o <C-Left>}} | |
-| {{next_word p <C-Right>}} | |
+// The Mac's Terminal sends Option+Left and Option+Right as Alt+B and Alt+F, and
+// nothing for Ctrl+Left and Ctrl+Right.
+| {{previous_word o <C-Left> <A-Left> <A-b>}} | |
+| {{next_word p <C-Right> <A-Right> <A-f>}} | |
 | {{previous_section f}} | |
 | {{next_section v}} | |
 | {{ends_of_line m}} | |
@@ -85,7 +110,8 @@ Control mode moves the cursor and runs commands; insert mode types text. A numbe
 | {{kill_through_end_of_line ^U}} | |
 | {{add_kill_after_cursor ^R}} | |
 | {{macro <F3> <A-Backspace> <C-Backspace> = <Esc><F3>}} | Delete the previous word, in insert mode. |
-| {{macro <F4> <A-Delete> <C-Delete> = <Esc><F4>}} | Delete the next word, in insert mode. |
+// The Mac's Terminal sends Option+Forward Delete as Alt+(.
+| {{macro <F4> <A-Delete> <C-Delete> <A-(> = <Esc><F4>}} | Delete the next word, in insert mode. |
 %mode control readonly
 | {{set_mark1 < ,}} | |
 | {{set_mark2 > .}} | |
@@ -205,12 +231,17 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 | {{select_next_character <S-Right>}} | |
 | {{select_previous_line_and_hug_column <S-Up>}} | |
 | {{select_next_line_and_hug_column <S-Down>}} | |
-| {{select_previous_word <C-S-Left>}} | |
-| {{select_next_word <C-S-Right>}} | |
+// Ctrl+Shift+Left doesn't reach Zilch on the Pixel. The Mac's Terminal sends
+// Option+Shift+Left, and Ctrl+Option+Left, as Esc then Left, which Zilch takes
+// as Alt+Shift+Left on any terminal (and Right the same way).
+| {{select_previous_word <C-S-Left> <A-S-Left>}} | |
+| {{select_next_word <C-S-Right> <A-S-Right>}} | |
 | {{select_beginning_of_text_or_line <S-Home>}} | |
 | {{select_end_of_line <S-End>}} | |
 | {{select_page_up <S-PageUp>}} | |
 | {{select_page_down <S-PageDown>}} | |
+| {{select_previous_section <C-S-Up>}} | |
+| {{select_next_section <C-S-Down>}} | |
 | {{select_goto_beginning_of_file <C-S-Home>}} | |
 | {{select_goto_end_of_file <C-S-End>}} | |
 | {{select_all <A-a>}} | |
@@ -230,8 +261,10 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 | {{select_word <DoubleClick>}} | |
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
-| {{toggle_fill_window <ModeLineDoubleClick>}} | |
-| {{delete_window_at_pointer <ModeLineMiddleClick>}} | |
+| {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
+| {{split_window <SplitClick>}} | |
+| {{equalize_windows <EqualizeClick>}} | |
+| {{delete_window_at_pointer <ModeLineMiddleClick> <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
@@ -275,15 +308,16 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{add_kill_before_cursor ^R}} | |
 | {{add_text_before_cursor ^A}} | |
 | {{delete_previous_word <F3> <A-Backspace> <C-Backspace>}} | |
-| {{delete_next_word <F4> <A-Delete> <C-Delete>}} | |
+| {{delete_next_word <F4> <A-Delete> <C-Delete> <A-(>}} | |
 | {{previous_character ^H <Left>}} | |
 | {{next_character ^L <Right>}} | |
 | {{previous_line ^K}} | |
 | {{next_line ^J}} | |
 | {{previous_line_and_hug_column <Up>}} | |
 | {{next_line_and_hug_column <Down>}} | |
-| {{previous_word ^T <C-Left>}} | |
-| {{next_word ^P <C-Right>}} | |
+// Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
+| {{previous_word ^T <C-Left> <A-Left> <A-b>}} | |
+| {{next_word ^P <C-Right> <A-Right> <A-f>}} | |
 | {{beginning_of_text_or_line <Home>}} | |
 | {{end_of_line <End>}} | |
 | {{goto_beginning_of_file <C-Home>}} | |
@@ -330,13 +364,14 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{delete_next_character <Delete>}} | |
 | {{delete_previous_word <F3> <A-Backspace> <C-Backspace>}} | |
-| {{delete_next_word <F4> <A-Delete> <C-Delete>}} | |
+| {{delete_next_word <F4> <A-Delete> <C-Delete> <A-(>}} | |
 | {{previous_character ^H <Left>}} | |
 | {{next_character ^L <Right>}} | |
 | {{previous_line_and_hug_column ^K <Up>}} | |
 | {{next_line_and_hug_column ^J <Down>}} | |
-| {{previous_word <C-Left>}} | |
-| {{next_word <C-Right>}} | |
+// Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
+| {{previous_word <C-Left> <A-Left> <A-b>}} | |
+| {{next_word <C-Right> <A-Right> <A-f>}} | |
 | {{beginning_of_text_or_line <Home>}} | |
 | {{end_of_line <End>}} | |
 | {{goto_beginning_of_file <C-Home>}} | |
@@ -364,8 +399,9 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{pr_abort ^G <Esc>}} | |
 | {{pr_previous_character ^D <Left>}} | |
 | {{pr_next_character ^F <Right>}} | |
-| {{pr_previous_word <C-Left>}} | |
-| {{pr_next_word <C-Right>}} | |
+// Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
+| {{pr_previous_word <C-Left> <A-Left> <A-b>}} | |
+| {{pr_next_word <C-Right> <A-Right> <A-f>}} | |
 | {{pr_beginning_of_line ^H <Home>}} | |
 | {{pr_end_of_line ^E <End>}} | |
 | {{pr_previous_line ^B <Up>}} | |
@@ -373,7 +409,7 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{pr_delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{pr_delete_next_character <Delete>}} | |
 | {{pr_delete_previous_word <A-Backspace> <C-Backspace>}} | |
-| {{pr_delete_next_word <A-Delete> <C-Delete>}} | |
+| {{pr_delete_next_word <A-Delete> <C-Delete> <A-(>}} | |
 | {{pr_kill_to_beginning_of_line ^U}} | |
 | {{pr_add_text_before_cursor ^A}} | |
 | {{pr_special_character \\}} | |

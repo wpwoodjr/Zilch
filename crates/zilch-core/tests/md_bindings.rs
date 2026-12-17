@@ -624,3 +624,58 @@ fn xv_views_a_file_in_readonly_mode() {
         assert!(h.exited, "{set}");
     }
 }
+
+/// What the Mac's Terminal sends for moving, selecting and deleting by word
+/// does as the Ctrl keys do, in each of the original's modes; and sections
+/// can be selected.
+#[test]
+fn the_mac_s_word_keys_work_in_the_original_s_modes_too() {
+    for set in ["og-zilch", "default"] {
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        for mode in ["", "`", "<Insert>", "xv"] {
+            let after = |keys: &str| {
+                let mut h = with(set, source, "one two three four\n");
+                h.keys(mode);
+                h.keys(keys);
+                let message = h.message();
+                assert!(!message.contains("bound"), "{set} {mode} {keys}: {message}");
+                (h.cursor(), h.text())
+            };
+            let same = |a: &str, b: &str| assert_eq!(after(a), after(b), "{set} {mode} {a}");
+            same("<A-Right><A-Right>", "<C-Right><C-Right>");
+            same("<A-Right><A-Right><A-Left>", "<C-Right><C-Right><C-Left>");
+            same("<A-f><A-f><A-b>", "<C-Right><C-Right><C-Left>");
+            assert_ne!(after("<A-f>").0, after("").0, "{set} {mode}");
+            if mode != "xv" {
+                same(
+                    "<A-S-Right><A-S-Right><A-S-Left>^X",
+                    "<C-S-Right><C-S-Right><C-S-Left>^X",
+                );
+                assert_ne!(after("<A-S-Right>^X").1, after("").1, "{set} {mode}");
+                same("<A-(>", "<C-Delete>");
+                assert_ne!(after("<A-(>").1, after("").1, "{set} {mode}");
+            }
+        }
+        // At a prompt: the answer as typed so far.
+        let answer = |keys: &str| {
+            let mut h = with(set, source, "one\n");
+            h.keys(&format!("/one two{keys}"));
+            h.rows().last().unwrap().clone()
+        };
+        let ctrl = answer("<C-Left><C-Left><C-Delete>x<C-Right>y");
+        for (back, on) in [("<A-b>", "<A-f>"), ("<A-Left>", "<A-Right>")] {
+            let alt = answer(&format!("{back}{back}<A-(>x{on}y"));
+            assert_eq!(alt, ctrl, "{set} {back}");
+            assert!(alt.contains('x') && alt != answer("x"), "{set}: {alt}");
+        }
+        let text = "a\n# One\nb\n# Two\nc\n";
+        let mut h = Harness::empty(60, 24);
+        h.files.insert("a.md".into(), text.into());
+        h.open("a.md");
+        h.editor.load_markdown_bindings(set, source);
+        h.keys("<C-S-Down>");
+        assert_eq!(h.cursor(), (0, 1), "{set}");
+        h.keys("<C-S-Down><C-S-Up>^X");
+        assert_eq!(h.text(), "# One\nb\n# Two\nc\n", "{set}");
+    }
+}
