@@ -177,7 +177,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `enlarge_window` | Enlarge the window by one line. |
 | `shrink_window` | Shrink the window by one line. |
 | `fill_window` | Fit the window to the file's end. |
-| `toggle_fill_window` | Fit the window to the end of the file, or put the sizes back. If it's been scrolled in between, fit it again first. |
+| `toggle_fill_window` | Fit the window to the end of the file, or put the sizes back, if no window has been resized since. |
 | `equalize_windows` | Make all windows the same size. |
 | `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
 | `list_buffers` | List the buffers, to go to one. |

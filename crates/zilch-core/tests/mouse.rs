@@ -660,11 +660,11 @@ fn fitting_a_window_works_in_a_macro() {
     }
 }
 
-/// Scrolling the window after fitting it and double-clicking again fits it
-/// to what it shows now; the next double-click puts back the sizes from
-/// before the first, or does at once if scrolling made no difference.
+/// After fitting a window, a double-click puts the sizes back however it's
+/// been scrolled since, as the button says; the next fits it to what it
+/// shows then.
 #[test]
-fn a_double_click_after_scrolling_fits_the_window_again() {
+fn a_double_click_after_scrolling_puts_the_sizes_back() {
     let start = |lines: usize| {
         let mut h = Harness::empty(40, 23);
         for (name, n) in [("a.txt", lines), ("b.txt", 60)] {
@@ -681,16 +681,23 @@ fn a_double_click_after_scrolling_fits_the_window_again() {
         h.click(row, 5);
         h.click(row, 5);
     };
+    let button = |h: &Harness| {
+        let bar = &h.rows()[top_and_bar(h).1];
+        bar.trim_end().chars().rev().nth(4).unwrap()
+    };
     let mut h = start(15);
     double(&mut h, 1000);
     assert_eq!(top_and_bar(&h), ("line 1".into(), 16));
+    assert_eq!(button(&h), '-');
     h.mouse(ScrollDown, 0, 0);
     h.mouse(ScrollDown, 0, 0);
+    assert_eq!(button(&h), '-', "scrolled");
     double(&mut h, 2000);
-    assert_eq!(top_and_bar(&h), ("line 7".into(), 10), "less of it");
+    assert_eq!(top_and_bar(&h), ("line 7".into(), 10), "as it was");
+    assert_eq!(button(&h), '+');
     h.mouse(ScrollUp, 0, 0);
     double(&mut h, 3000);
-    assert_eq!(top_and_bar(&h), ("line 4".into(), 13), "more of it");
+    assert_eq!(top_and_bar(&h), ("line 4".into(), 13), "from there");
     double(&mut h, 4000);
     assert_eq!(top_and_bar(&h), ("line 4".into(), 10), "as it was");
 
@@ -699,8 +706,26 @@ fn a_double_click_after_scrolling_fits_the_window_again() {
     double(&mut h, 1000);
     assert_eq!(top_and_bar(&h), ("line 1".into(), 19));
     h.mouse(ScrollDown, 0, 0);
+    assert_eq!(button(&h), '-');
     double(&mut h, 2000);
     assert_eq!(top_and_bar(&h), ("line 4".into(), 10));
+
+    // Fitting another window where that changes nothing (it can't grow,
+    // as the first is at its w# size) leaves the first's sizes to be put
+    // back.
+    let mut h = start(15);
+    double(&mut h, 1000);
+    assert_eq!(top_and_bar(&h), ("line 1".into(), 16));
+    h.keys("w#");
+    let other = h.mode_line_rows()[1] as u16;
+    h.tick(2000);
+    h.click(other, 5);
+    h.click(other, 5);
+    assert_eq!(h.mode_line_rows(), [16, 21]);
+    assert!(h.cursor().1 > 16, "the other is current");
+    assert_eq!(button(&h), '-');
+    double(&mut h, 3000);
+    assert_eq!(top_and_bar(&h), ("line 1".into(), 10));
 
     // Moving the cursor without scrolling isn't scrolling.
     let mut h = start(15);
@@ -874,11 +899,10 @@ fn mode_lines_have_buttons() {
     };
     assert_eq!(shows(&h, fitted[0]), (true, false));
     assert_eq!(shows(&h, fitted[1]), (false, true));
-    // Scrolled since, it would fit again.
+    // Scrolled since, it still puts them back.
     h.keys("<C-Down>");
-    assert_eq!(shows(&h, fitted[0]), (false, true));
-    h.keys("<C-Up>");
     assert_eq!(shows(&h, fitted[0]), (true, false));
+    h.keys("<C-Up>");
     // Again: the sizes go back.
     h.click(fitted[0] as u16, max - 1);
     assert_eq!(mode_rows(&h), start, "{}", h.screen());

@@ -4,7 +4,7 @@
 //! bottom; each has its text rows and a mode line. Buffers live until Zilch
 //! exits, whether or not a window shows them.
 
-use crate::buffer::{Buffer, BufferId, LoadState, PosId};
+use crate::buffer::{Buffer, BufferId, LoadState};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Pending};
 use crate::prompt::Purpose;
@@ -35,34 +35,29 @@ pub struct Special {
     current: WindowId,
 }
 
-/// What `toggle_fill_window` did: each window's height before and after, and
-/// the top of the window it fitted, kept in its buffer.
+/// What `toggle_fill_window` did: each window's height before and after.
 #[derive(Debug)]
 pub struct Filled {
     window: WindowId,
-    top: (BufferId, PosId),
     before: Vec<(WindowId, usize)>,
     after: Vec<(WindowId, usize)>,
 }
 
 impl Editor {
+    /// Each window's height, from the top.
+    fn heights(&self) -> Vec<(WindowId, usize)> {
+        let order = self.window_order.iter();
+        order.map(|&w| (w, self.windows[w].height)).collect()
+    }
+
     /// Whether `toggle_fill_window` in a window would put the sizes back:
-    /// it was the last fitted, and nothing has changed since, its sizes or
-    /// where it starts.
+    /// it was the last fitted, and no window's size has changed since.
+    /// Scrolling doesn't matter, so this is the same from the keys as from
+    /// the screen.
     pub(crate) fn would_restore(&self, w: WindowId) -> bool {
-        let Some(f) = &self.filled else {
-            return false;
-        };
-        let win = &self.windows[w];
-        let (b, id) = f.top;
-        let heights = self
-            .window_order
-            .iter()
-            .map(|&v| (v, self.windows[v].height));
-        f.window == w
-            && heights.eq(f.after.iter().copied())
-            && b == win.buffer
-            && self.buffers[b].pos(id) == self.buffers[b].pos(win.top)
+        self.filled
+            .as_ref()
+            .is_some_and(|f| f.window == w && f.after == self.heights())
     }
 }
 
@@ -788,50 +783,31 @@ pub fn fill_window(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-/// New: `fill_window`, then the sizes from before it, if they haven't
-/// changed since. If the window has been scrolled since, it's fitted again
-/// from there first, and the sizes go back the next time (or now, if it
-/// fitted already).
+/// New: `fill_window`, then the sizes from before it, if no window's size
+/// has changed since, however the window has been scrolled: to fit it again
+/// from there, put the sizes back first, or use `fill_window`.
 pub fn toggle_fill_window(e: &mut Editor) -> CommandResult {
     // From the mouse, for the window it's on.
     if e.pointer.is_some_and(|p| p.window.is_some()) {
         e.switch_to_window_at_pointer()?;
     }
-    let heights = |e: &Editor| -> Vec<(WindowId, usize)> {
-        let order = e.window_order.iter();
-        order.map(|&w| (w, e.windows[w].height)).collect()
-    };
-    let now = heights(e);
-    let here = (e.buffer_id(), e.top());
-    let mut before = None;
-    let mut scrolled = true;
-    if let Some(f) = e.filled.take() {
-        let (b, id) = f.top;
-        if let Some(buffer) = e.buffers.get_mut(b) {
-            scrolled = (b, buffer.pos(id)) != here;
-            buffer.remove_position(id);
-        }
-        if f.window == e.current && f.after == now {
-            before = Some(f.before);
-        }
-    }
-    if before.is_none() || scrolled {
-        fill_window(e)?;
-    }
-    let after = heights(e);
-    if after == now {
-        for (w, height) in before.unwrap_or_default() {
+    if e.would_restore(e.current) {
+        for (w, height) in e.filled.take().map(|f| f.before).unwrap_or_default() {
             e.windows[w].height = height;
         }
         return Ok(());
     }
-    let (b, top) = here;
-    e.filled = Some(Filled {
-        window: e.current,
-        top: (b, e.buffers[b].new_position(top)),
-        before: before.unwrap_or(now),
-        after,
-    });
+    let before = e.heights();
+    fill_window(e)?;
+    let after = e.heights();
+    // A fit that changed nothing leaves another window's to be put back.
+    if after != before {
+        e.filled = Some(Filled {
+            window: e.current,
+            before,
+            after,
+        });
+    }
     Ok(())
 }
 
