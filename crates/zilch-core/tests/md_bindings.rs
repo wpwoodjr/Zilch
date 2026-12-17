@@ -625,6 +625,9 @@ fn xv_views_a_file_in_readonly_mode() {
     }
 }
 
+/// Keys typed, and the cursor and text they left.
+type Seen = std::cell::RefCell<std::collections::HashMap<String, ((u16, u16), String)>>;
+
 /// What the Mac's Terminal sends for moving, selecting and deleting by word
 /// does as the Ctrl keys do, in each of the original's modes; and sections
 /// can be selected.
@@ -633,19 +636,29 @@ fn the_mac_s_word_keys_work_in_the_original_s_modes_too() {
     for set in ["og-zilch", "default"] {
         let source = zilch_core::md_bindings::built_in(set).unwrap();
         for mode in ["", "`", "<Insert>", "xv"] {
+            // Each run of keys once: an editor each is slow.
+            let seen = Seen::default();
             let after = |keys: &str| {
+                if let Some(done) = seen.borrow().get(keys) {
+                    return done.clone();
+                }
                 let mut h = with(set, source, "one two three four\n");
                 h.keys(mode);
                 h.keys(keys);
                 let message = h.message();
                 assert!(!message.contains("bound"), "{set} {mode} {keys}: {message}");
-                (h.cursor(), h.text())
+                let done = (h.cursor(), h.text());
+                seen.borrow_mut().insert(keys.to_string(), done.clone());
+                done
             };
             let same = |a: &str, b: &str| assert_eq!(after(a), after(b), "{set} {mode} {a}");
-            same("<A-Right><A-Right>", "<C-Right><C-Right>");
             same("<A-Right><A-Right><A-Left>", "<C-Right><C-Right><C-Left>");
             same("<A-f><A-f><A-b>", "<C-Right><C-Right><C-Left>");
-            assert_ne!(after("<A-f>").0, after("").0, "{set} {mode}");
+            assert_ne!(
+                after("<C-Right><C-Right><C-Left>").0,
+                after("").0,
+                "{set} {mode}"
+            );
             if mode != "xv" {
                 same(
                     "<A-S-Right><A-S-Right><A-S-Left>^X",

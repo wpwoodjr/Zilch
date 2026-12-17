@@ -30,9 +30,21 @@ for the area you're changing, the deviations table and the backlog.
 - Ask before choosing keys: check `bindings/default.md`, `og-zilch.md`
   and the original's `KEY1.BND` for what's taken, and offer free ones.
 
-## Checks before saying something is done
+## Checks
+
+While working on a change, run formatting, clippy and the tests for what
+changed (`cargo test -p zilch-core --test edit`, say):
 
 ```
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+```
+
+Before a commit, all of them once, the release build first, so the user
+can try it while the rest run:
+
+```
+cargo build --release
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test --no-fail-fast          # stops at the first failing file without it
@@ -42,7 +54,8 @@ cargo check --target x86_64-pc-windows-gnu   # type-checks only: no .exe
 
 A push runs CI on Linux (lint, tests, wasm). The real Windows (and macOS)
 test is `gh workflow run ci.yml --ref main`, which runs everything on all
-three; nothing builds release binaries yet (backlog 18).
+three; nothing builds release binaries yet (backlog 18). Keep tests quick:
+one that makes many editors can usually reuse a few.
 
 ## Tests
 

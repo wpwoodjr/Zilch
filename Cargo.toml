@@ -15,3 +15,9 @@ unsafe_code = "forbid"
 # much smaller and quicker to link.
 [profile.dev]
 debug = "line-tables-only"
+
+# The libraries optimized, Zilch's own code not: every editor a test makes
+# compiles the mapping files' regular expressions and parses Markdown, and
+# unoptimized that took the tests from 70 s to 3 minutes.
+[profile.dev.package."*"]
+opt-level = 2

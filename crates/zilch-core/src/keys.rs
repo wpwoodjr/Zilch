@@ -290,7 +290,20 @@ impl Key {
             },
             Base::Char(ch) if c && Key::control_char(ch).is_none() => Some(Key::Mod(mods, base)),
             Base::Char(_) if a && !c && !s => Some(Key::Mod(mods, base)),
+            // New: Shift+Space, where the front end can tell it from Space
+            // (the kitty protocol, Windows): Shift isn't in the character.
+            Base::Char(' ') if s && !c && !a => Some(Key::Mod(mods, base)),
             Base::Char(_) => None,
+        }
+    }
+
+    /// The character a typing key types: its own, or a space for
+    /// Shift+Space.
+    pub fn typed_char(self) -> Option<char> {
+        match self {
+            Key::Char(c) => Some(c),
+            Key::Mod(Mods(Mods::SHIFT), Base::Char(' ')) => Some(' '),
+            _ => None,
         }
     }
 

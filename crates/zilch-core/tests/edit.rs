@@ -234,7 +234,6 @@ fn readonly_and_help() {
         "z",
         "Z",
         "é",
-        "<Space>",
         "<Tab>",
         "<Backspace>",
         "<Delete>",

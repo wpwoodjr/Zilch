@@ -8,7 +8,6 @@ use crate::calc;
 use crate::checkpoint;
 use crate::column::{column_of, pos_at_column};
 use crate::editor::Editor;
-use crate::keys::Key;
 use crate::region;
 use crate::requests::Request;
 use crate::search;
@@ -461,9 +460,9 @@ commands! {
     "display_window_status", Ignore, pages::display_window_status;
 
     // Prompt mode (PROMPT.BND).
-    "pr_self_insert", Ignore, |e| match e.last_key() {
-        Key::Char(c) => e.prompt_insert(c),
-        _ => Err(CommandError::bell()),
+    "pr_self_insert", Ignore, |e| match e.last_key().typed_char() {
+        Some(c) => e.prompt_insert(c),
+        None => Err(CommandError::bell()),
     };
     // New: a paste at a prompt, without its line breaks.
     "pr_paste", Ignore, |e| {
@@ -828,10 +827,7 @@ fn leave_mode(e: &mut Editor, mode: Mode) -> CommandResult {
 }
 
 fn last_char(e: &Editor) -> Result<char, CommandError> {
-    match e.last_key() {
-        Key::Char(c) => Ok(c),
-        _ => Err(CommandError::bell()),
-    }
+    e.last_key().typed_char().ok_or_else(CommandError::bell)
 }
 
 /// The typed character, upper-cased in an upper-case buffer (`w^`).

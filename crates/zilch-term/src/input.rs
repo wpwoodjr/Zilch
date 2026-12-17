@@ -204,6 +204,10 @@ fn character(c: char, mut m: KeyModifiers, reports: Reports) -> Option<Key> {
         // New: a key of its own (`<A-x>`); it was Esc followed by the key,
         // as the original saw it.
         Key::with(Mods(Mods::ALT), Base::Char(c))
+    } else if shift && c == ' ' {
+        // New: Shift+Space, which only the kitty protocol and Windows tell
+        // from Space (Shift isn't in the character, as it is in a capital).
+        Key::with(Mods(Mods::SHIFT), Base::Char(c))
     } else {
         Some(Key::Char(c))
     }
@@ -231,6 +235,22 @@ mod tests {
 
     fn key(code: KeyCode, m: KeyModifiers) -> Vec<Key> {
         convert(KeyEvent::new(code, m), Reports::Keys)
+    }
+
+    /// New: Shift+Space is a key of its own, where it's reported; Shift
+    /// with a character is in the character.
+    #[test]
+    fn shift_space_is_its_own_key() {
+        let shift = KeyModifiers::SHIFT;
+        let space = key(KeyCode::Char(' '), shift);
+        assert_eq!(space, vec![Key::Mod(Mods(Mods::SHIFT), Base::Char(' '))]);
+        assert_eq!(space[0].typed_char(), Some(' '));
+        assert_eq!(Key::from_name("S-Space"), Some(space[0]));
+        assert_eq!(key(KeyCode::Char('A'), shift), vec![Key::Char('A')]);
+        assert_eq!(
+            key(KeyCode::Char(' '), KeyModifiers::NONE),
+            vec![Key::Char(' ')]
+        );
     }
 
     #[test]

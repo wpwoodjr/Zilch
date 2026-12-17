@@ -46,7 +46,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 
 | | |
 |---|---|
-| {{in_self_insert \40-~ <NonASCII>\|Any character}} | |
+| {{in_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
 | {{newline_and_indent <Return> <S-Return>}} | |
 | {{tab_to_indent <Tab>}} | |
 | {{exdent_line_in_place <S-Tab>}} | |
@@ -201,10 +201,14 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 |---|---|
 | {{enter_readonly_mode <A-x>v}} | |
 %mode readonly
-| {{say_readonly \40-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+| {{say_readonly \41-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
 | {{exit_readonly_mode <A-x>v}} | |
 | {{close_view q}} | |
 | {{leave_view <Return> <S-Return>}} | |
+// Space pages down, as in less, and Shift+Space up, as in browsers, where
+// the terminal tells it from Space (the kitty protocol, Windows).
+| {{page_down <Space>}} | |
+| {{page_up <S-Space>}} | |
 
 ## Keyboard macros
 
@@ -267,7 +271,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 | | |
 |---|---|
-| {{pr_self_insert \1-\177 <NonASCII>\|Any character}} | |
+| {{pr_self_insert \1-\177 <NonASCII> <S-Space>\|Any character}} | |
 | {{pr_paste <Paste>}} | |
 | {{exit_prompt_mode <Return> <S-Return>}} | |
 | {{pr_abort ^G <Esc>}} | |
@@ -295,7 +299,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 | | |
 |---|---|
-| {{sr_replace <Space> y}} | |
+| {{sr_replace <Space> <S-Space> y}} | |
 | {{sr_no_replace n}} | |
 | {{sr_replace_all !}} | |
 | {{sr_replace_and_stop .}} | |

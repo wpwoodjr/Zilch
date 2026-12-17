@@ -86,7 +86,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 |---|---|
 %mode control
 | {{enter_insert_mode <Esc> ` <Insert>}} | Insert mode (and back to control mode). |
-| {{macro <Space> = <Esc><Space>}} | Insert mode, typing a space first. |
+| {{macro <Space> <S-Space> = <Esc><Space>}} | Insert mode, typing a space first. |
 | {{delete_and_enter_insert_mode <Backspace>}} | |
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
 | {{delete_white_space ^F}} | |
@@ -97,6 +97,10 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 | {{exit_readonly_mode xv}} | |
 | {{close_view q}} | |
 | {{leave_view_or_exit <Return>}} | |
+// Space pages down, as in less, and Shift+Space up, as in browsers, where
+// the terminal tells it from Space (the kitty protocol, Windows).
+| {{page_down <Space>}} | |
+| {{page_up <S-Space>}} | |
 %mode control readonly
 | {{write_all_modified_files_and_exit ^Q}} | |
 
@@ -303,7 +307,7 @@ For looking without changing: help, previews and the buffer list are in it, and 
 
 | | |
 |---|---|
-| {{in_self_insert \40-~ <NonASCII>\|Any character}} | |
+| {{in_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
 | {{paste <Paste>}} | |
 | {{write_current_buffer ^S}} | |
 | {{exit_insert_mode <Esc> `}} | Back to control mode (or on to a template's next part). |
@@ -358,7 +362,7 @@ For looking without changing: help, previews and the buffer list are in it, and 
 
 | | |
 |---|---|
-| {{overstrike \40-~ <NonASCII> \\\0-\177 \\<NonASCII>\|Any character}} | Typed over the character at the cursor (after `\`, any key as it is). |
+| {{overstrike \40-~ <NonASCII> <S-Space> \\\0-\177 \\<NonASCII>\|Any character}} | Typed over the character at the cursor (after `\`, any key as it is). |
 | {{paste_over <Paste>}} | |
 | {{write_current_buffer ^S}} | |
 | {{exit_overstrike_mode <Esc> ` ^Q}} | Back to control mode. |
@@ -402,7 +406,7 @@ For looking without changing: help, previews and the buffer list are in it, and 
 
 | | |
 |---|---|
-| {{pr_self_insert \1-\177 <NonASCII>\|Any character}} | |
+| {{pr_self_insert \1-\177 <NonASCII> <S-Space>\|Any character}} | |
 | {{pr_paste <Paste>}} | |
 | {{exit_prompt_mode <Return> <S-Return>}} | |
 | {{pr_abort ^G <Esc>}} | |
@@ -430,7 +434,7 @@ For looking without changing: help, previews and the buffer list are in it, and 
 
 | | |
 |---|---|
-| {{sr_replace <Space> y}} | |
+| {{sr_replace <Space> <S-Space> y}} | |
 | {{sr_no_replace n}} | |
 | {{sr_replace_all !}} | |
 | {{sr_replace_and_stop .}} | |

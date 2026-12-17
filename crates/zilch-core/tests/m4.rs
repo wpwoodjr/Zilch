@@ -588,6 +588,58 @@ fn readonly_files_start_so_when_asked() {
     );
 }
 
+/// New: Space pages down in readonly mode, as in `less`, in every set.
+#[test]
+fn space_pages_down_in_readonly_mode() {
+    for (set, readonly) in [("og-zilch", "xv"), ("default", "xv"), ("new", "<A-x>v")] {
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        let text = harness::numbered_lines(100);
+        let by = |keys: &str| {
+            let mut h = Harness::new(40, 12, &text);
+            h.editor.load_markdown_bindings(set, source);
+            h.keys(readonly);
+            h.keys(keys);
+            assert_eq!(h.text(), text, "{set}");
+            assert_eq!(h.message(), "", "{set}");
+            (h.rows(), h.cursor())
+        };
+        let paged = by("<PageDown><PageDown>");
+        assert_ne!(paged, by(""), "{set}");
+        assert_eq!(by("<Space><Space>"), paged, "{set}");
+        // Shift+Space pages up, where the terminal tells it from Space.
+        let back = by("<PageDown><PageDown><PageUp>");
+        assert_ne!(back, paged, "{set}");
+        assert_eq!(by("<Space><Space><S-Space>"), back, "{set}");
+    }
+}
+
+/// New: Shift+Space types a space wherever Space does, so a slip of Shift
+/// while typing capitals still types it.
+#[test]
+fn shift_space_types_a_space() {
+    for (set, keys) in [
+        ("og-zilch", "`A<S-Space>B`<S-Space>C`~<S-Space>"),
+        ("default", "`A<S-Space>B`<S-Space>C`~<S-Space>"),
+        ("new", "A<S-Space>B<Home>"),
+    ] {
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        let mut h = Harness::new(40, 12, "xy\n");
+        h.editor.load_markdown_bindings(set, source);
+        h.keys(keys);
+        // In overstrike mode it types over the `x`.
+        let want = if set == "new" { "A Bxy\n" } else { "A B C y\n" };
+        assert_eq!(h.text(), want, "{set}: {}", h.message());
+        assert_eq!(h.message(), "", "{set}");
+    }
+    // At a prompt, and in query replace, where Space replaces.
+    let mut h = Harness::new(40, 12, "a.b a.b\n");
+    h.keys("/a<S-Space>b");
+    assert!(h.rows().last().unwrap().ends_with("a b"), "{:?}", h.rows());
+    h.keys("^G");
+    h.keys("ca.b<Return>c<Return><S-Space><S-Space>");
+    assert_eq!(h.text(), "c c\n");
+}
+
 /// A file restored in readonly mode shows `<R>` at once, and leaving it
 /// goes back to the map it came from, as saved.
 #[test]
