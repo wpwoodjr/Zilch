@@ -1,0 +1,4 @@
+- When launching help msg says to use + and - to go through pages
+- Alt-C not Ctrl-K
+- Alt-C v v v goes 3 procedures
+- I want to see htop running in a window :)
