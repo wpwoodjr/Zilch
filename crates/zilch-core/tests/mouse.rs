@@ -500,18 +500,16 @@ fn clicks_on_the_mode_line_size_windows() {
             h.click(row, 5);
             assert_eq!(mode_rows(&h), sizes, "{set}");
         }
-        // The middle button closes the window clicked, not the current one;
-        // in the new keys, its ×.
+        // The × closes the window clicked, not the current one; the middle
+        // button doesn't (it did, before the ×).
         h.tick(8500);
-        if set == "new" {
-            let x = h.rows()[6].chars().position(|c| c == '×').unwrap();
-            h.click(6, x as u16);
-        } else {
-            h.mouse_event(zilch_core::Mouse {
-                button: zilch_core::Button::Middle,
-                ..zilch_core::Mouse::left(Press, 6, 5)
-            });
-        }
+        h.mouse_event(zilch_core::Mouse {
+            button: zilch_core::Button::Middle,
+            ..zilch_core::Mouse::left(Press, 6, 5)
+        });
+        assert_eq!(mode_rows(&h), [6, 15, 20], "{set}");
+        let x = h.rows()[6].chars().position(|c| c == '×').unwrap();
+        h.click(6, x as u16);
         assert_eq!(mode_rows(&h), [15, 20], "{set}");
         assert!(h.rows()[15].contains("b.txt"), "{set}");
     }
@@ -815,6 +813,31 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     assert_eq!(rows[3] - rows[2], 2);
 }
 
+/// A window shrinks itself by its own mode line below its `w#` size, which
+/// is only how far other windows push it; those above still hold theirs.
+#[test]
+fn a_window_shrinks_itself_below_its_minimum() {
+    let mut h = Harness::new(40, 24, &numbered_lines(60));
+    h.keys("whwh");
+    let rows = h.mode_line_rows();
+    assert_eq!(rows.len(), 3);
+    // The top two at their sizes as minimums.
+    h.keys("wpw#wpw#");
+    assert_eq!(
+        h.message(),
+        format!("Window size will not be pushed below {} lines.", rows[0])
+    );
+    // The middle one's own mode line, up to the top: it goes to one line,
+    // and the top window stays as it was.
+    drag_bar(&mut h, rows[1] as u16, 0);
+    let after = h.mode_line_rows();
+    assert_eq!(after[0], rows[0], "{after:?}");
+    assert_eq!(after[1], rows[0] + 2, "{after:?}");
+    // The top one's own, to the top: one line.
+    drag_bar(&mut h, rows[0] as u16, 0);
+    assert_eq!(h.mode_line_rows()[0], 1);
+}
+
 /// In the new keys, each mode line has a `+` that fits its window, or puts
 /// the sizes back, a `×` that closes it, a `÷` that splits it and a `=` that
 /// makes all the windows the same size, at its end; the other sets have
@@ -831,7 +854,7 @@ fn mode_lines_have_buttons() {
     let (top, middle) = (start[0] as u16, start[1] as u16);
     let bar = &h.rows()[top as usize];
     assert!(
-        bar.starts_with("test.txt") && bar.ends_with("≡  ÷  =  +  ×") && !bar.contains("UTF"),
+        bar.starts_with("test.txt") && bar.ends_with("≡   ÷   =   +   ×") && !bar.contains("UTF"),
         "{bar}"
     );
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
@@ -847,7 +870,7 @@ fn mode_lines_have_buttons() {
     // Its button now puts the sizes back, and says so; the others' don't.
     let shows = |h: &Harness, row: usize| {
         let bar = &h.rows()[row];
-        (bar.contains(" -  ×"), bar.contains(" +  ×"))
+        (bar.contains(" -   ×"), bar.contains(" +   ×"))
     };
     assert_eq!(shows(&h, fitted[0]), (true, false));
     assert_eq!(shows(&h, fitted[1]), (false, true));
@@ -866,6 +889,24 @@ fn mode_lines_have_buttons() {
     assert_eq!(style(start[0]), Style::ModeLine);
     assert_eq!(style(start[1]), Style::OtherModeLine);
     assert_eq!(style(start[2]), Style::OtherModeLine);
+    // The buttons are blocks of their own, each three columns.
+    // Those touching in one style are one block.
+    let blocks = |row: usize, style: Style| {
+        // (where it ends, its text)
+        let mut blocks: Vec<(usize, String)> = Vec::new();
+        for s in frame.rows[row].spans.iter().filter(|s| s.style == style) {
+            let (col, end) = (s.col as usize, s.col as usize + s.text.chars().count());
+            match blocks.last_mut() {
+                Some(b) if b.0 == col => *b = (end, b.1.clone() + &s.text),
+                _ => blocks.push((end, s.text.clone())),
+            }
+        }
+        blocks.into_iter().map(|b| b.1).collect::<Vec<_>>()
+    };
+    let all = [" ≡ ", " ÷ ", " = ", " + ", " × "];
+    assert_eq!(blocks(start[0], Style::ModeLineButton), all);
+    assert_eq!(blocks(start[1], Style::OtherModeLineButton), all);
+    assert!(blocks(start[1], Style::ModeLineButton).is_empty());
     // Pressed twice in the same place at once: two clicks, not a
     // double-click on the bar that comes under it.
     h.tick(3000);
@@ -901,19 +942,22 @@ fn mode_lines_have_buttons() {
     assert_eq!(mode_rows(&h), [5, 11, 17, 22]);
     assert!((12..17).contains(&h.cursor().1), "still current");
     // Narrow, those two go first, then the encoding.
-    h.editor.handle_resize(24, 24);
+    h.editor.handle_resize(29, 24);
     let bar = h.rows()[22].clone();
-    assert!(bar.ends_with(" ≡  ÷  =  +  ×"), "{bar}");
-    h.editor.handle_resize(23, 24);
+    assert!(bar.ends_with(" ≡   ÷   =   +   ×"), "{bar}");
+    h.editor.handle_resize(28, 24);
     let bar = h.rows()[22].clone();
-    assert!(bar.ends_with(" ≡  +  ×") && !bar.contains('÷'), "{bar}");
+    assert!(bar.ends_with(" ≡   +   ×") && !bar.contains('÷'), "{bar}");
     // Narrow, the buttons stay and the encoding goes.
-    h.editor.handle_resize(20, 24);
+    h.editor.handle_resize(21, 24);
     let bar = h.rows()[22].clone();
-    assert!(bar.ends_with(" +  ×"), "{bar}");
+    assert!(
+        bar.starts_with("test.txt ") && bar.ends_with(" +   ×"),
+        "{bar}"
+    );
     // Narrower still, the name is cut for them.
-    h.editor.handle_resize(14, 24);
-    assert_eq!(h.rows()[22], "test  ≡  +  ×");
+    h.editor.handle_resize(17, 24);
+    assert_eq!(h.rows()[22], "test   ≡   +   ×");
     // The other sets have all but the ≡, which opens the menu of Alt keys.
     for set in ["og-zilch", "default"] {
         let mut h = Harness::new(60, 24, "x\n");
@@ -921,7 +965,7 @@ fn mode_lines_have_buttons() {
         h.editor.load_markdown_bindings(set, b);
         let bar = h.rows()[22].clone();
         assert!(bar.starts_with("test.txt  "), "{set}: {bar}");
-        assert!(bar.ends_with("  ÷  =  +  ×"), "{set}: {bar}");
+        assert!(bar.ends_with("   ÷   =   +   ×"), "{set}: {bar}");
         assert!(!bar.contains('≡'), "{set}: {bar}");
         let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
         h.click(22, col('÷'));

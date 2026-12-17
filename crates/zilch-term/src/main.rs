@@ -1240,6 +1240,22 @@ fn look(style: Style) -> Option<ContentStyle> {
         // out; else the same grey, dimmed.
         Style::OtherModeLine if has_256_colours() => s.on(Color::AnsiValue(236)),
         Style::OtherModeLine => s.on(Color::DarkGrey).attribute(Attribute::Dim),
+        // The buttons on them: bold, on a block a little lighter (245 and
+        // 239), else on the theme's light grey.
+        Style::ModeLineButton if has_256_colours() => {
+            s.on(Color::AnsiValue(245)).attribute(Attribute::Bold)
+        }
+        Style::ModeLineButton => s
+            .with(Color::Black)
+            .on(Color::Grey)
+            .attribute(Attribute::Bold),
+        Style::OtherModeLineButton if has_256_colours() => {
+            s.on(Color::AnsiValue(239)).attribute(Attribute::Bold)
+        }
+        Style::OtherModeLineButton => s
+            .with(Color::Black)
+            .on(Color::Grey)
+            .attribute(Attribute::Dim),
         Style::Selected | Style::MenuSelected => s.attribute(Attribute::Reverse),
         // Between the theme's background and the mode line's grey.
         Style::Menu if has_256_colours() => s.on(Color::AnsiValue(235)),

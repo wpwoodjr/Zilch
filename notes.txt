@@ -114,14 +114,15 @@
 - Check help wording
 - ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
 - wf is a toggle, icons bigger; after a scroll +/- on status bar can indicate + when its really -   b/c the window can't get any bigger; probably the same when it can't get smaller?
-- search efficiency is it using the gap or creating a new rope
+- >search efficiency is it using the gap or creating a new rope
 - search replace >5 remembered; undo, redo help; selected text is put in prompt
-- window can shrink itself via status bar
+- >window can shrink itself via status bar
 - x$ put you in buffer instead of prompting
 - > --defaults setting on command line; --readonly-default option
 - ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
 - what about OG search algorithm?
 - need a file open dialog; what about wild cards?
+- should ^C cancel a prompt?
 
 this is a test of the emergency broadcast system
 
@@ -130,6 +131,9 @@ this is a test of the emergency broadcast system
   - Matching bracket on ^].
   - Its own prompt mode. It uses today's for now.
 
+
+------------ MAC Stuff --------------
+  Ctrl-Home is now bound on test Mac; help needs to tell user to check it doesn't work before adding it (or run test on first startup?)
 
   ● All six changes are now in og-zilch and default, and the ^H note in default is a comment. All 467 tests pass. I also sent the codes a Mac sends for these keys to the release build,
   and they worked in both sets.

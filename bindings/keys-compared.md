@@ -232,7 +232,7 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | select_word | double-click | double-click | double-click |
 | select_line | triple-click | triple-click | triple-click, `Ctrl+L` |
 | switch_to_window_at_pointer | click on the bar | click on the bar | – |
-| delete_window_at_pointer | middle-click on the bar | × on the bar | × on the tab, or middle-click it |
+| delete_window_at_pointer | × on the bar | × on the bar | × on the tab, or middle-click it |
 | move_mode_line | drag the bar | drag the bar | drag the border |
 | scroll_up_at_pointer | wheel up, wheel up on the bar | wheel up, wheel up on the bar | wheel up |
 | scroll_down_at_pointer | wheel down, wheel down on the bar | wheel down, wheel down on the bar | wheel down |

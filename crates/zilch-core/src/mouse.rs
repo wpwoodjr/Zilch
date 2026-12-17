@@ -581,7 +581,9 @@ impl Editor {
     }
 
     /// Moves the mode line of window `i` to `row`, the windows that way
-    /// shrinking to their minimum sizes (`w#`), the nearest first. Those
+    /// shrinking to their minimum sizes (`w#`), the nearest first; window
+    /// `i` itself, shrinking by its own mode line, to one line, as `w#` is
+    /// how far others push it. Those
     /// beyond the nearest get their lines back, the last taken first, when
     /// it comes back, in this drag or a later one; the nearest window on the
     /// other side gets the rest. In a drag, the sizes are worked out from
@@ -618,7 +620,12 @@ impl Editor {
         let mut lines = 0;
         for j in gives {
             let (window, height) = &mut heights[j];
-            let spare = height.saturating_sub(self.windows[*window].min_height.max(1));
+            let least = if j == i {
+                1
+            } else {
+                self.windows[*window].min_height.max(1)
+            };
+            let spare = height.saturating_sub(least);
             let taken = spare.min(wanted);
             if taken > 0 && !nearest.contains(window) {
                 pushed.push(Push {

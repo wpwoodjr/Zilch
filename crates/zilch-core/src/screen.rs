@@ -23,6 +23,10 @@ pub enum Style {
     ModeLine,
     /// The mode lines of the windows other than the current one.
     OtherModeLine,
+    /// A button at the end of a mode line (`≡`, `÷`, `=`, `+`, `×`), in the
+    /// current window's and in the others'.
+    ModeLineButton,
+    OtherModeLineButton,
     Message,
     /// Text being selected with the mouse.
     Selected,

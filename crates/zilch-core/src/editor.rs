@@ -8,7 +8,7 @@ use crate::encoding;
 use crate::keys::{Area, Base, Gesture, Key, Named};
 use crate::prompt::{Prompt, Purpose, Recall, is_yes};
 use crate::requests::{IoError, IoErrorKind, Request, RequestId, Response};
-use crate::screen::{Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row};
+use crate::screen::{Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row, row_of};
 use crate::text::Text;
 use crate::window::{Window, WindowId};
 use slotmap::SlotMap;
@@ -2508,16 +2508,30 @@ impl Editor {
     }
 
     fn mode_line(&self, w: WindowId, width: usize) -> Row {
-        let style = if w == self.current {
-            Style::ModeLine
+        let (style, button) = if w == self.current {
+            (Style::ModeLine, Style::ModeLineButton)
         } else {
-            Style::OtherModeLine
+            (Style::OtherModeLine, Style::OtherModeLineButton)
         };
-        plain_row(&self.mode_line_layout(w, width).0, width, style, true)
+        let (text, buttons) = self.mode_line_layout(w, width);
+        // The buttons are at the end, each a gap and then three columns,
+        // all one column characters.
+        let n = text.chars().count() - buttons.len() * 4;
+        let at = text.char_indices().nth(n).map_or(text.len(), |(i, _)| i);
+        let mut parts = vec![(&text[..at], style)];
+        let mut rest = &text[at..];
+        for _ in &buttons {
+            let (gap, block) = rest.split_at(1);
+            let end = block.char_indices().nth(3).map_or(block.len(), |(i, _)| i);
+            parts.extend([(gap, style), (&block[..end], button)]);
+            rest = &block[end..];
+        }
+        row_of(&parts, width, Some(style))
     }
 
     /// A window's mode line, and where its buttons are: the `≡`, `÷`, `=`,
-    /// `+` (or `-`) and `×` at the end, each with a column either side.
+    /// `+` (or `-`) and `×` at the end, each a block of three columns, the
+    /// symbol in the middle, after a gap.
     pub(crate) fn mode_line_layout(
         &self,
         w: WindowId,
@@ -2556,10 +2570,10 @@ impl Editor {
             .filter(|&(area, _)| self.has_button(b, area))
             .collect();
         // ÷ and = only if there's room for them all.
-        if left.width() + 1 + ends.len() * 3 > width {
+        if left.width() + 1 + ends.len() * 4 > width {
             ends.retain(|(area, _)| !matches!(area, Area::Split | Area::Equalize));
         }
-        let end: String = ends.iter().map(|(_, c)| format!(" {c} ")).collect();
+        let end: String = ends.iter().map(|(_, c)| format!("  {c} ")).collect();
         // Screen columns, not characters: names can hold wide characters.
         // The buttons, if not the file's format, if there's room; for them,
         // the name is cut.
@@ -2576,11 +2590,11 @@ impl Editor {
             }
             None => return (left, Vec::new()),
         };
-        let at = width - (ends.len() * 3);
+        let at = width - (ends.len() * 4);
         let buttons = ends
             .iter()
             .enumerate()
-            .map(|(i, &(area, _))| (area, at + i * 3..at + i * 3 + 3))
+            .map(|(i, &(area, _))| (area, at + i * 4 + 1..at + i * 4 + 4))
             .collect();
         let lw = left.width();
         let text = format!("{left}{}{right}", " ".repeat(width - lw - right.width()));

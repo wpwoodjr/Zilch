@@ -278,7 +278,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
 | {{split_window <SplitClick>}} | |
 | {{equalize_windows <EqualizeClick>}} | |
-| {{delete_window_at_pointer <ModeLineMiddleClick> <CloseClick>}} | |
+| {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |

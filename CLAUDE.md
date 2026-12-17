@@ -24,8 +24,7 @@ for the area you're changing, the deviations table and the backlog.
 
 ## Working with the user
 
-- Commit and push only when asked. Never commit `notes.txt` (the user's
-  personal notes).
+- Commit and push only when asked.
 - Commit messages end with the attribution line the session asks for.
 - Ask before choosing keys: check `bindings/default.md`, `og-zilch.md`
   and the original's `KEY1.BND` for what's taken, and offer free ones.
