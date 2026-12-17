@@ -41,34 +41,83 @@ COMMAND | zilch shows what COMMAND writes, as it arrives, in readonly mode.
 A FILE of - is the same, to open other files with it.
 
 Options:
-  --bindings NAME     Use the built-in key bindings NAME (default; og-zilch,
-                      the original's; or new, still being written), or the
-                      bindings file NAME, instead of ~/.config/zilch/zilch.md or, without that,
-                      default (see bindings/README.md).
-  --no-cross-lines    Deleting and word moves stop at line ends.
-  --recover           Open files from their checkpoints (.~FILE), left by a
-                      session that ended without saving.
-  --session FILE      Restore and save the session in FILE instead.
-  --no-session        Don't restore or save a session.
-  --no-mouse          Leave the mouse to the terminal. (With the mouse, hold
-                      Shift to select text the terminal's way.)
-  --no-popup-menu     Don't pop up menus of the keys that can follow; they
-                      open only when asked for (new's Alt+C, or ≡).
+  --bindings NAME
+        The key bindings: a built-in set (default; og-zilch, the original
+        Zilch's keys; or new, still being written) or a bindings file of
+        your own (see bindings/README.md).
+
+        DEFAULT_BINDINGS
+
+  --cross-lines
+  --no-cross-lines
+        Whether deleting and word moves go on past line ends, or stop at
+        them.
+
+        DEFAULT_CROSS_LINES
+
+  --readonly
+  --no-readonly
+        Whether files that exist start in readonly mode. New files never
+        do, and a session's keep the mode they were left in.
+
+        DEFAULT_READONLY
+
+  --session FILE
+  --no-session
+        Restore and save the session in FILE, or don't restore or save one.
+
+        DEFAULT_SESSION
+
+  --mouse
+  --no-mouse
+        Whether Zilch takes the mouse, or leaves it to the terminal. (With
+        the mouse, hold Shift to select text the terminal's way.)
+
+        DEFAULT_MOUSE
+
+  --popup-menu
+  --no-popup-menu
+        Whether command menus pop up by themselves, or open only when asked
+        for (eg. ≡).
+
+        DEFAULT_POPUP_MENU
+
   --popup-menu-delay MS
-                      Pop them up after MS milliseconds, instead of the
-                      time the bindings give (750 in new).
-  --macros FILE       The keyboard macro file for xw, xg and start-up,
-                      instead of ~/.config/zilch/macros.json.
-  --init FILE         Run the keys in FILE at start-up, written as in a
-                      bindings file: ^M for Return, \\40 for a space,
-                      # for comments.
-  --test-keys FILE    Ask for each key in turn, those the bindings use first,
-                      to find which ones this terminal and system pass on,
-                      keeping the results in FILE. With the same FILE again,
-                      it goes on from there.
-  -h, --help          Show this, and the keys of the bindings Zilch would
-                      start with: with --bindings NAME, that set's.
-  -V, --version       Show the version.
+        Pop them up after MS milliseconds, instead of the time the bindings
+        give.
+
+        DEFAULT_DELAY
+
+  --macros FILE
+        The keyboard macro file for xw, xg and start-up.
+
+        DEFAULT_MACROS
+
+  --init FILE
+        Run the keys in FILE at start-up, written as in a bindings file: ^M
+        for Return, \\40 for a space, # for comments.
+
+        DEFAULT_INIT
+
+  --recover
+        Open files from their checkpoints (.~FILE), left by a session that
+        ended without saving.
+
+  --test-keys FILE
+        Ask for each key in turn, those the bindings use first, to find
+        which ones this terminal and system pass on, keeping the results in
+        FILE. With the same FILE again, it goes on from there.
+
+  --defaults OPTIONS
+        Save OPTIONS as the defaults, then exit; alone, clear them. Zilch
+        reads them before the options given, so those override them.
+
+  -h, --help
+        Show this, and the keys of the bindings Zilch would start with: with
+        --bindings NAME, that set's.
+
+  -V, --version
+        Show the version.
 
 Languages and their templates come from mapping files: built in, and any
 ~/.config/zilch/maps/*.map (see maps/README.md).";
@@ -92,9 +141,15 @@ struct Options {
     init: Option<String>,
     /// Test which keys arrive instead of starting, with the results here.
     test_keys: Option<std::path::PathBuf>,
+    /// Files that exist start in readonly mode (`--readonly`).
+    readonly: bool,
+    /// The options given that `--defaults` can save, each with its value.
+    saveable: Vec<(String, Option<String>)>,
 }
 
-fn parse_args() -> Result<Options, String> {
+/// The options and files in `words`: the saved defaults, then the command
+/// line's, so those given override those saved.
+fn parse_args(words: Vec<String>) -> Result<Options, String> {
     let mut files = Vec::new();
     let mut bindings = None;
     let mut cross_lines = true;
@@ -105,40 +160,95 @@ fn parse_args() -> Result<Options, String> {
     let mut test_keys = None;
     let mut mouse = true;
     let mut menus = MenuPopUp::AsBound;
+    let mut readonly = false;
     let mut help = false;
-    let mut args = std::env::args().skip(1);
+    let mut saveable = Vec::new();
+    let mut args = words.into_iter();
     while let Some(a) = args.next() {
-        match a.as_str() {
+        let mut value = |what: &str| args.next().ok_or(format!("{a} needs {what}"));
+        let given = match a.as_str() {
             // Shown once the bindings are known, as --bindings can follow.
-            "-h" | "--help" => help = true,
+            "-h" | "--help" => {
+                help = true;
+                None
+            }
             "-V" | "--version" => {
                 println!("zilch {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
             }
             "--bindings" => {
-                bindings = Some(args.next().ok_or("--bindings needs a name or a file")?)
+                let name = value("a name or a file")?;
+                bindings = Some(name.clone());
+                Some(Some(name))
             }
-            "--cross-lines" => cross_lines = true,
-            "--no-cross-lines" => cross_lines = false,
-            "--recover" => recover = true,
+            "--cross-lines" | "--no-cross-lines" => {
+                cross_lines = a == "--cross-lines";
+                Some(None)
+            }
+            "--recover" => {
+                recover = true;
+                None
+            }
             "--session" => {
-                session = Some(args.next().ok_or("--session needs a file")?.into());
+                let file = value("a file")?;
+                session = Some(file.clone().into());
+                Some(Some(file))
             }
-            "--no-session" => session = None,
-            "--no-mouse" => mouse = false,
-            "--no-popup-menu" => menus = MenuPopUp::Never,
-            "--popup-menu-delay" => menus = MenuPopUp::After(milliseconds(args.next())?),
-            "--macros" => macros = Some(args.next().ok_or("--macros needs a file")?.into()),
-            "--init" => init = Some(args.next().ok_or("--init needs a file")?),
+            "--no-session" => {
+                session = None;
+                Some(None)
+            }
+            "--mouse" | "--no-mouse" => {
+                mouse = a == "--mouse";
+                Some(None)
+            }
+            "--popup-menu" => {
+                menus = MenuPopUp::AsBound;
+                Some(None)
+            }
+            "--no-popup-menu" => {
+                menus = MenuPopUp::Never;
+                Some(None)
+            }
+            "--popup-menu-delay" => {
+                let ms = args.next();
+                menus = MenuPopUp::After(milliseconds(ms.clone())?);
+                Some(ms)
+            }
+            "--macros" => {
+                let file = value("a file")?;
+                macros = Some(file.clone().into());
+                Some(Some(file))
+            }
+            "--init" => {
+                let file = value("a file")?;
+                init = Some(file.clone());
+                Some(Some(file))
+            }
+            "--readonly" | "--no-readonly" => {
+                readonly = a == "--readonly";
+                Some(None)
+            }
             "--test-keys" => {
-                test_keys = Some(args.next().ok_or("--test-keys needs a file")?.into());
+                test_keys = Some(value("a file")?.into());
+                None
             }
-            "--" => files.extend(args.by_ref()),
+            "--defaults" => return Err("--defaults goes alone or with options to save".into()),
+            "--" => {
+                files.extend(args.by_ref());
+                None
+            }
             // `-` is standard input, and `-,b` that and a file.
             s if s.starts_with('-') && s != "-" && !s.starts_with("-,") => {
                 return Err(format!("unknown option {s}"));
             }
-            _ => files.push(a),
+            _ => {
+                files.push(a);
+                continue;
+            }
+        };
+        if let Some(value) = given {
+            saveable.push((a, value));
         }
     }
     Ok(Options {
@@ -153,7 +263,92 @@ fn parse_args() -> Result<Options, String> {
         test_keys,
         mouse,
         menus,
+        readonly,
+        saveable,
     })
+}
+
+/// The file `--defaults` saves options in.
+fn defaults_path() -> Option<std::path::PathBuf> {
+    config_dir().map(|d| d.join("defaults"))
+}
+
+/// The saved defaults, as words: each line is an option, then its value
+/// if it takes one (the rest of the line). Blank lines and lines starting
+/// with `#` are left out.
+fn read_defaults(text: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        match line.split_once([' ', '\t']) {
+            Some((option, value)) => words.extend([option.to_string(), value.trim().to_string()]),
+            None => words.push(line.to_string()),
+        }
+    }
+    words
+}
+
+/// The defaults file's text for these options: one a line. A file named
+/// is saved with its full path, so it's the same file from any folder.
+fn write_defaults(options: &[(String, Option<String>)]) -> String {
+    let mut text = String::new();
+    for (option, value) in options {
+        text += option;
+        if let Some(value) = value {
+            let is_file = match option.as_str() {
+                "--bindings" => zilch_core::md_bindings::built_in(value).is_none(),
+                "--session" | "--macros" | "--init" => true,
+                _ => false,
+            };
+            let value = match std::path::absolute(value) {
+                Ok(full) if is_file => full.to_string_lossy().into_owned(),
+                _ => value.clone(),
+            };
+            text += &format!(" {value}");
+        }
+        text += "\n";
+    }
+    text
+}
+
+/// `zilch --defaults OPTIONS`: saves the options as the defaults, or with
+/// none clears them, and says what they are now.
+fn save_defaults(words: Vec<String>) -> Result<String, String> {
+    let path = defaults_path().ok_or("there's no configuration folder to save them in")?;
+    let options = parse_args(words)?;
+    if !options.files.is_empty() {
+        return Err(format!(
+            "--defaults saves options, not files: leave out {}",
+            options.files.join(" ")
+        ));
+    }
+    for (given, option) in [
+        (options.help, "--help"),
+        (options.recover, "--recover"),
+        (options.test_keys.is_some(), "--test-keys"),
+    ] {
+        if given {
+            return Err(format!("{option} can't be a default"));
+        }
+    }
+    let shown = path.display();
+    if options.saveable.is_empty() {
+        return match std::fs::remove_file(&path) {
+            Ok(()) => Ok(format!("Cleared the defaults ({shown}).")),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok("There were no defaults.".into()),
+            Err(e) => Err(format!("can't remove {shown}: {e}")),
+        };
+    }
+    let text = write_defaults(&options.saveable);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
+    }
+    std::fs::write(&path, &text).map_err(|e| format!("can't write {shown}: {e}"))?;
+    Ok(format!(
+        "Saved as the defaults, in {shown}; options given override them:\n\n{text}"
+    ))
 }
 
 /// What `--popup-menu-delay` is given.
@@ -162,14 +357,135 @@ fn milliseconds(arg: Option<String>) -> Result<u64, String> {
         .ok_or_else(|| "--popup-menu-delay needs a time in milliseconds, such as 1500".into())
 }
 
-fn main() {
-    let mut options = match parse_args() {
-        Ok(o) => o,
-        Err(e) => {
-            let usage = USAGE.replace("PAGE_KEYS", "the page keys");
-            eprintln!("zilch: {e}\n{usage}");
-            std::process::exit(2);
+/// A path in the home folder as `~/...`, for showing.
+fn tilde(path: &Path) -> String {
+    let home = std::env::var_os("HOME").filter(|_| !cfg!(windows));
+    match home.and_then(|h| path.strip_prefix(h).ok().map(Path::to_path_buf)) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
+/// The settings the help gives defaults for, by their place in it.
+fn settings(o: &Options, menus: &str) -> [(&'static str, String); 9] {
+    let flag = |on: bool, yes: &str, no: &str| if on { yes } else { no }.to_string();
+    let file = |f: Option<String>| f.unwrap_or_else(|| "none".into());
+    let bindings = match (&o.bindings, config_dir()) {
+        (Some(name), _) => name.clone(),
+        (None, Some(dir)) => {
+            let own = tilde(&dir.join("zilch.md"));
+            format!("{own} if there is one, else default")
         }
+        (None, None) => "default".into(),
+    };
+    let session = match &o.session {
+        Some(p) => format!("--session {}", p.display()),
+        None => "--no-session".into(),
+    };
+    let popup = flag(
+        o.menus != MenuPopUp::Never,
+        "--popup-menu",
+        "--no-popup-menu",
+    );
+    let delay = match o.menus {
+        MenuPopUp::After(ms) => format!("{ms} ms"),
+        _ => menus.to_string(),
+    };
+    [
+        ("DEFAULT_BINDINGS", bindings),
+        (
+            "DEFAULT_CROSS_LINES",
+            flag(o.cross_lines, "--cross-lines", "--no-cross-lines"),
+        ),
+        ("DEFAULT_SESSION", session),
+        (
+            "DEFAULT_READONLY",
+            flag(o.readonly, "--readonly", "--no-readonly"),
+        ),
+        ("DEFAULT_MOUSE", flag(o.mouse, "--mouse", "--no-mouse")),
+        ("DEFAULT_POPUP_MENU", popup),
+        ("DEFAULT_DELAY", delay),
+        ("DEFAULT_MACROS", file(o.macros.as_deref().map(tilde))),
+        ("DEFAULT_INIT", file(o.init.clone())),
+    ]
+}
+
+/// A line of the options' help in rows within 80 columns, those after the
+/// first indented as it is (8 columns), breaking between words.
+fn wrap_help(line: &str) -> String {
+    let mut out = String::new();
+    let mut row = 8;
+    for word in line.split(' ') {
+        let n = word.chars().count();
+        if row > 8 && row + 1 + n > 80 {
+            out += "\n        ";
+            row = 8;
+        } else if row > 8 {
+            out.push(' ');
+            row += 1;
+        }
+        out += word;
+        row += n;
+    }
+    out
+}
+
+/// The help for the options, each setting with its default: the one the
+/// saved defaults give, else Zilch's own.
+/// `menus` is the bindings' time for menus to pop up, as the help says it.
+fn usage(page_keys: &str, menus: &str, saved: &[String]) -> String {
+    let own = parse_args(Vec::new()).expect("no options");
+    let saved = parse_args(saved.to_vec()).unwrap_or_else(|_| parse_args(Vec::new()).unwrap());
+    let mut text = USAGE.replace("PAGE_KEYS", page_keys);
+    for ((mark, now), (_, theirs)) in settings(&saved, menus)
+        .into_iter()
+        .zip(settings(&own, menus))
+    {
+        // Zilch's own, and the saved one where it differs.
+        let said = if now == theirs {
+            wrap_help(&format!("Default/Current: {now}"))
+        } else {
+            let (default, current) = (format!("Default: {theirs}"), format!("Current: {now}"));
+            format!("{}\n        {}", wrap_help(&default), wrap_help(&current))
+        };
+        text = text.replace(mark, &said);
+    }
+    text
+}
+
+fn main() {
+    let given: Vec<String> = std::env::args().skip(1).collect();
+    let saved = defaults_path()
+        .and_then(|p| {
+            std::fs::read_to_string(&p)
+                .ok()
+                .map(|t| (p, read_defaults(&t)))
+        })
+        .unwrap_or_default();
+    let fail = |e: String| -> ! {
+        let usage = usage("the page keys", "the time the bindings give", &saved.1);
+        eprintln!("zilch: {e}\n{usage}");
+        std::process::exit(2);
+    };
+    // --defaults, before any `--` (after which all are files).
+    let options_given = given.iter().take_while(|w| *w != "--");
+    if options_given.clone().any(|w| w == "--defaults") {
+        let words = given.into_iter().filter(|w| w != "--defaults").collect();
+        match save_defaults(words) {
+            Ok(said) => print!("{said}{}", if said.ends_with('\n') { "" } else { "\n" }),
+            Err(e) => fail(e),
+        }
+        return;
+    }
+    if let Err(e) = parse_args(saved.1.clone()) {
+        fail(format!(
+            "in {}: {e}; `zilch --defaults` clears them",
+            saved.0.display()
+        ));
+    }
+    let mut options = match parse_args(saved.1.iter().cloned().chain(given).collect()) {
+        Ok(o) => o,
+        Err(e) => fail(e),
     };
     if !options.help {
         take_standard_input(&mut options);
@@ -200,8 +516,19 @@ fn main() {
     if options.help {
         // The page keys of the set chosen.
         let keys = editor.page_keys();
-        let usage = USAGE.replace("PAGE_KEYS", keys.as_deref().unwrap_or("the page keys"));
-        println!("{usage}\n\n{}", editor.help_text(width as usize));
+        let menus = match editor.menu_delay() {
+            Some(ms) => format!("{ms} ms, from the bindings"),
+            None => "none: these bindings' menus don't pop up".into(),
+        };
+        let keys = keys.as_deref().unwrap_or("the page keys");
+        let usage = usage(keys, &menus, &saved.1);
+        let defaults = if saved.1.is_empty() {
+            String::new()
+        } else {
+            let (path, words) = (tilde(&saved.0), saved.1.join(" "));
+            format!("\n\nDefaults, from {path}: {words}")
+        };
+        println!("{usage}{defaults}\n\n{}", editor.help_text(width as usize));
         return;
     }
     if let Some(path) = &options.test_keys {
@@ -413,6 +740,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     let mut screen = Screen::default();
     let mut events = input::Events::default();
     editor.set_cross_lines(options.cross_lines);
+    editor.set_readonly_files(options.readonly);
     editor.set_menu_pop_up(options.menus);
     let now = || start.elapsed().as_millis() as u64;
     let (groups, folders) = file_groups(&options.files, |f| Path::new(f).is_dir());
@@ -741,6 +1069,89 @@ mod tests {
         for bad in [None, Some("soon"), Some("-1"), Some("1.5"), Some("")] {
             assert!(super::milliseconds(bad.map(String::from)).is_err());
         }
+    }
+
+    fn words(s: &str) -> Vec<String> {
+        s.split_whitespace().map(String::from).collect()
+    }
+
+    /// The defaults file: an option a line, with its value after it.
+    #[test]
+    fn defaults_are_read_and_written() {
+        let text = "# mine\n\n--bindings new\n--no-mouse\n  --popup-menu-delay   1500 \n--session /a b/s.zil\n";
+        assert_eq!(
+            super::read_defaults(text),
+            [
+                "--bindings",
+                "new",
+                "--no-mouse",
+                "--popup-menu-delay",
+                "1500",
+                "--session",
+                "/a b/s.zil"
+            ]
+        );
+        let options =
+            super::parse_args(words("--bindings og-zilch --readonly --no-mouse")).unwrap();
+        let text = super::write_defaults(&options.saveable);
+        assert_eq!(text, "--bindings og-zilch\n--readonly\n--no-mouse\n");
+        assert_eq!(
+            super::read_defaults(&text),
+            words("--bindings og-zilch --readonly --no-mouse")
+        );
+        // Files are saved with their full paths.
+        let options = super::parse_args(words("--macros m.json --bindings mine.md")).unwrap();
+        let text = super::write_defaults(&options.saveable);
+        let here = std::env::current_dir().unwrap();
+        let full = |f: &str| here.join(f).to_string_lossy().into_owned();
+        assert_eq!(
+            text,
+            format!(
+                "--macros {}\n--bindings {}\n",
+                full("m.json"),
+                full("mine.md")
+            )
+        );
+        // Not saved: files, and what's only for one run.
+        let options = super::parse_args(words("--recover a.txt --readonly")).unwrap();
+        assert_eq!(options.saveable, [("--readonly".to_string(), None)]);
+        assert_eq!(options.files, ["a.txt"]);
+    }
+
+    /// The help gives each setting's default, and says which are saved.
+    #[test]
+    fn the_help_gives_the_defaults() {
+        let own = super::usage("the page keys", "750 ms", &[]);
+        assert!(!own.contains("DEFAULT_"), "{own}");
+        assert!(
+            own.contains("\n\n        Default/Current: --mouse\n"),
+            "{own}"
+        );
+        assert!(own.contains("Default/Current: --no-readonly\n"), "{own}");
+        let saved = super::usage(
+            "the page keys",
+            "750 ms",
+            &words("--no-mouse --popup-menu-delay 1500"),
+        );
+        assert!(saved.contains("Default: --mouse\n        Current: --no-mouse\n"));
+        assert!(saved.contains("Default: 750 ms\n        Current: 1500 ms\n"));
+        assert!(saved.contains("Default/Current: --popup-menu\n"));
+        assert!(saved.lines().all(|l| l.chars().count() <= 80), "{saved}");
+    }
+
+    /// Options given come after those saved, and override them.
+    #[test]
+    fn options_given_override_the_defaults() {
+        let saved = "--readonly --no-mouse --no-popup-menu --no-cross-lines --no-session";
+        let o = super::parse_args(words(saved)).unwrap();
+        assert!(o.readonly && !o.mouse && !o.cross_lines && o.session.is_none());
+        assert_eq!(o.menus, super::MenuPopUp::Never);
+        let given = " --no-readonly --mouse --popup-menu --cross-lines --session s.zil";
+        let o = super::parse_args(words(&(saved.to_string() + given))).unwrap();
+        assert!(!o.readonly && o.mouse && o.cross_lines);
+        assert_eq!(o.session, Some("s.zil".into()));
+        assert_eq!(o.menus, super::MenuPopUp::AsBound);
+        assert!(super::parse_args(words("--defaults")).is_err());
     }
 
     #[test]

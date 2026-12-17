@@ -262,6 +262,8 @@ pub struct Editor {
     pub(crate) height: u16,
     /// Deleting and word movement cross line boundaries (`/CRoss_lines`).
     cross_lines: bool,
+    /// New: files start in readonly mode when read (`--readonly`).
+    readonly_files: bool,
     exiting: bool,
 }
 
@@ -362,6 +364,7 @@ impl Editor {
             width,
             height,
             cross_lines: true,
+            readonly_files: false,
             exiting: false,
         };
         let (name, source) = crate::md_bindings::BUILT_IN[0];
@@ -604,6 +607,12 @@ impl Editor {
 
     /// The keys for the next and previous pages in the current buffer's
     /// map, as help writes them: "+ and -".
+    /// How long the start map waits before its menus pop up, in
+    /// milliseconds, if they pop up at all (`menu=`), for `--help`.
+    pub fn menu_delay(&self) -> Option<u64> {
+        self.bindings.settings(self.bindings.start).menu
+    }
+
     pub fn page_keys(&self) -> Option<String> {
         let mode = self.map_of(self.windows[self.current].buffer);
         let next = self.key_text(mode, "next_page")?;
@@ -882,6 +891,14 @@ impl Editor {
     /// default; the original's default was off (`/CRoss_lines`).
     pub fn set_cross_lines(&mut self, on: bool) {
         self.cross_lines = on;
+    }
+
+    /// New: whether a file that exists starts in readonly mode (the first
+    /// `nowrite` map) when it's read, as `--readonly` asks. A new file
+    /// doesn't, nor does a file a session brings back, which keeps the mode
+    /// it was left in.
+    pub fn set_readonly_files(&mut self, on: bool) {
+        self.readonly_files = on;
     }
 
     pub(crate) fn cross_lines(&self) -> bool {
@@ -1334,12 +1351,16 @@ impl Editor {
                         let (text, format) = encoding::decode(&bytes);
                         buffer.set_text(&text, format);
                         buffer.load_state = LoadState::Ready;
+                        let readonly = self.readonly_files && buffer.restore.is_none();
                         // No language from its name: perhaps from its
                         // first line (a session's choice still wins).
                         if buffer.language == 0
                             && let Some(lang) = self.language_by_first_line(&self.buffers[b].text)
                         {
                             self.set_language(b, lang);
+                        }
+                        if readonly {
+                            self.start_readonly(b);
                         }
                         self.place_restored(b);
                     }

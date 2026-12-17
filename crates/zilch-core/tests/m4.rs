@@ -533,6 +533,61 @@ fn readonly_files_are_listed_and_restored() {
     assert_eq!(n.text(), "azpple\nalpha\n");
 }
 
+/// New: `--readonly` (`set_readonly_files`). Files that exist start in
+/// readonly mode, named at the start or visited; a new file doesn't; and
+/// a session's files keep the mode they were left in.
+#[test]
+fn readonly_files_start_so_when_asked() {
+    let mut h = Harness::empty(40, 12);
+    h.editor.set_readonly_files(true);
+    files(&mut h);
+    h.files.insert("c.txt".into(), b"cherry\n".to_vec());
+    h.editor
+        .open_file_groups(&[vec!["a.txt".into(), "b.txt".into()]], false);
+    h.service();
+    let marked = |h: &Harness, name: &str| {
+        h.rows()
+            .iter()
+            .any(|r| r.starts_with(&format!("<R> {name}")))
+    };
+    assert!(marked(&h, "a.txt") && marked(&h, "b.txt"), "{:?}", h.rows());
+    h.keys("`");
+    assert_eq!(h.message(), "` isn't bound to anything.");
+    // b.txt taken out of readonly mode, for the session.
+    h.keys("wnxv`z`");
+    assert_eq!(h.text(), "zbanana\nbeta\n");
+    // Visited: an existing file starts readonly; a new one doesn't.
+    h.keys("wpwvc.txt^M");
+    assert!(marked(&h, "c.txt"), "{:?}", h.rows());
+    h.keys("wvnew.txt^M");
+    assert_eq!(h.message(), "New file: new.txt");
+    h.keys("`n`");
+    assert_eq!(h.text(), "n");
+    h.keys("wva.txt^M");
+    // The session's files as they were left, whatever the setting.
+    let session = h.editor.session().unwrap();
+    let mut n = Harness::empty(40, 12);
+    n.editor.set_readonly_files(true);
+    n.files = h.files.clone();
+    n.editor.restore_session(&session, false);
+    n.service();
+    assert!(marked(&n, "a.txt"), "{:?}", n.rows());
+    assert!(
+        n.rows().iter().any(|r| r.starts_with("b.txt")),
+        "{:?}",
+        n.rows()
+    );
+    // Without it, nothing starts readonly.
+    let mut o = Harness::empty(40, 12);
+    files(&mut o);
+    o.open("a.txt");
+    assert!(
+        o.rows().iter().any(|r| r.starts_with("a.txt")),
+        "{:?}",
+        o.rows()
+    );
+}
+
 /// A file restored in readonly mode shows `<R>` at once, and leaving it
 /// goes back to the map it came from, as saved.
 #[test]
