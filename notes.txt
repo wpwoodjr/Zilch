@@ -1,0 +1,193 @@
+# Notes
+
+- its weird that esc puts you into insert mode, I'm used to esc exiting things
+- ESC in window list to exit?
+- Save vs save for save buffer?
+- ^S saves?
+- easy to go to page from wl
+- what page(s) should wl show for a buffer which is visible on more than one page? Should wl show all windows on each page or is it simply a list of buffers?
+- How to open a new page with another file?  EG open README.md in its own page?
+- Search highlight text?
+- Mouse highlight sets ,. then unhighlights, maybe it should stay highlighted until you do something?
+- ^T for writing a file?  Huh?  ^S better  Should work when in insert mode too
+- xp generates a preview but it all gets confusing when you write that buffer out to disk.  Is it still a preview?  Tracking the OG file?  Sounds like a good idea.
+- help buffer can be changed but xp buffers cannot
+- >arrows move in same col?  Is there a key for that already?
+- get rid of insert mode line split?  How would you know if you were in insert mode?
+- file completion when opening files etc
+- buffer styles are cleared on edit so help loses formatting on edit.  Is this a good choice?
+- read-only buffers (is that a thing? should be?) like markdown previews shouldn't allow you to go into insert mode, possibly other operations too. Maybe each buffer could have its own set of allowed keys/ops
+- if its not going to wrap lines it needs to at least scroll them.  Did Zilch do that?
+- carriage-return - enter or return?
+- indicator of some sort that a buffer is not editable, maybe in status line as text and/or coloring
+- when is preview text regened?  If not on current page, no need, right? is there only ever one preview buffer for a given source buffer?  what triggers the preview to regen after the edit is made to the source buffer?
+- does it work like zilch where it doesn't do anything to the screen while there are commands in the queue (type-ahead, macros)?
+- esc cancel out of prompts?  ^G does now but why not ESC?
+- preview window should return to source buffer when you enter insert mode?  Right now it returns when you hit enter...
+- double-click mouse on the buffer name bar should do a wf
+- how does Zilch display the end of file?  Is there a marker like ~
+- how does help get generated for different bindings files?
+- how do you create and activate different bindings files?  Would be great to have a "starter" bindings file you could modify that knows all possible bindings.
+- how are the buffers laid out?  One global memory?
+- line #s? line count in status bar? 4/512
+- word wrap on some? all? files
+- cursor be a bar not a block - specified by mode
+- a subtle highlight in gutter for changed rows since last save?
+- searches should highlight the searched item
+- ^A just use system clipboard, no need for local clipboard?
+- return in a preview returns to source file... ?
+- how to enter non-ascii chars
+- scroll l-r fn
+- scroll bar on status line
+- split window vertically option (with status line activation)
+- re-read files that are changed?
+- reading two files a,b with wv doesn't seem to work
+- moving a status line w/mouse only moves it if the buffer above has room to move.  Should act like "we"
+- with xp, can it it be sync'd so moving in one moves in the other? Or at least jump to same spot when switching to the window - some of this is implemented, need to check
+- need slightly brighter status line
+- >"readonly" mode for readonly buffers
+- j and k to next line, even long ones.  Arrows to beginning of line or in same col?  check vscode.  u and i?
+- ^A etc just use paste buffer?
+- on phone kbd 2 finger scroll just scrolls the top window
+- readonly windows need window events to eg leave a window or delete it
+- xp moves to the preview window automatically
+- ESC to exit readonly?
+- interesting, do wl then open a regular buffer - you can edit it (expected) but return leaves it an wl buffer
+- zilch a, b opens a and b in separate pages, should be two windows on page 0
+- should release remove the highlight? what if you want to delete the selected section?
+- use Zilch's word definitions for movement by word?
+- what new stuff can be backported to og-zilch, eg ^C, ^X, etc
+- >og-zilch should use selections to update save buffer; basically save buffer is a shadow of clipboard.  Or else replace save buffer with system clipboard.
+- what is not using an event now to implement an action/command?
+- o/p examples a=b=(c-d)/4+3.14159 10x
+- why are ^D, ^A, ^E etc bound in readonly mode?
+- Readonly mode should show <R>, and buffer list should put an R in the left col
+- >clicking on a window's status bar should make it the current window
+- ? ends any selection in the window
+- uparrow and i don't work quite like vscode.  on the last line, they don't reset on a second down-arrow
+- what are F3 and F4 keys? should they delete the selection?
+- what is fallout from search not setting the marks?  confusing b/c user thinks since they are selected they are marked? It is nice tho in macros to set mark, then search, then mark 2 and delete or cut or something.  That would require commands in default binding for handling marks and deleting between them, cutting, etc.
+- ^V doesn't work in prompt buffer nor does ^C
+- need to test system paste and focus events
+- > ^X then undo doesn't restore the selection
+- need mode numbers?
+- blinking cursor loses color of text underneath when its dark, so a blue text looks white
+- what to do with kill buffer in default bindings?
+- cursor doesn't blink when mouse is moving
+- > check what happens when xv a modified file
+- need to think about a "run of typing" rule - not at all like vscode; delete from control mode is an undo "group" which is weird
+- when you're in readonly and go to exit zilch, ^M takes you out of readonly which probably isn't what you want; maybe need xv again
+- search should bring highlighted text into the prompt buffer
+- undo and redo no work in prompt
+- need matching bracket? with the cursor on a {, ( or [, it jumps to the one that closes it, and back.
+- check prompt mode bindings too
+- >We bound Alt j/k but Alt-k doesn't work b/c it brings up the kbd.  I did tell it that!
+- ESC exit read mode; Need an alternative to Alt-W; why Alt-K is necessary?
+- select all then arrow down then ctrl-d deletes whole buffer because marks are set - ogz only?
+- select some text, then shift-click to select more doesn't work - terminal issue? is it bound?
+- don't keep switching modes within a section
+- >zilch --help should print correct binding help
+- >return starts under line above like vscode
+- >exit readonly mode (in buffer that was already in readonly mode from program start) with return leaves you in limbo
+- >also need a better way to enter/exit readonly mode; q, esc, return, xv exit readonly mode for help etc; q, esc, xv exit for previews; return switch back to source window for a preview; xv enter/exit when in a file
+- >better messages when typing in a RO buffer
+- >Type carriage-return to exit help - needs an update
+- need a write_all_exit - Alt-Q?
+- how do you tab to current indent
+- It doesn't indent further after a { or :, as VS Code does?
+- why doesn't ESC say it isn't bound in readonly mode?
+- should clicking in the preview move the cursor in source, the way clicking in source moves cursor in preview?  Then we wouldn't need return?  Hmm scrolling source also moves preview if source is current window...
+- should undo also restore the Save buffer?
+- udk_0 - udk_9
+- bar cursor can blink?
+- >remember window tops when putting old sizes back
+- its not always clear which window is active
+- do we need alt-x m when we have alt-x 0?
+- ogz and default can have status bar icons?
+- highlighted italic text (as in md files with >) is not italic
+- >the language mapping should default to current mapping
+- ^ v on status bars? or allow pushing other bars?
+- Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs etc
+- >Change ' ' to ' ' on a 150mb file crashed my terminal session
+- should --recover be the default?  add --norecover?
+- >word movement: ctrl-left / right are bound in vscode (with shift for select), and alt-left / right are not bound. On Pixel, ctrl-left / right are bound (with shift), and alt-left / right sends ctrl-left / right, but shift for select isn't bound with alt.  On Mac, ctrl-left / right sends nothing, and alt-left / right are now bound to word movement.  Correct?
+- Check help wording
+- ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
+- wf is a toggle, icons bigger; after a scroll +/- on status bar can indicate + when its really -   b/c the window can't get any bigger; probably the same when it can't get smaller?
+- search efficiency is it using the gap or creating a new rope
+- search replace >5 remembered; undo, redo help; selected text is put in prompt
+- window can shrink itself via status bar
+- x$ put you in buffer instead of prompting
+- > --defaults setting on command line; --readonly-default option
+- ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
+- what about OG search algorithm?
+- need a file open dialog; what about wild cards?
+
+this is a test of the emergency broadcast system
+
+  Not in it yet, as they need real code:
+  - Templates on ^\. They're filled in with Esc from insert mode now, so Tab needs a new way to step through the parts.
+  - Matching bracket on ^].
+  - Its own prompt mode. It uses today's for now.
+
+
+  ● All six changes are now in og-zilch and default, and the ^H note in default is a comment. All 467 tests pass. I also sent the codes a Mac sends for these keys to the release build,
+  and they worked in both sets.
+
+  ┌──────────────────────┬────────────────────────────────────────────────┐
+  │         What         │                      Keys                      │
+  ├──────────────────────┼────────────────────────────────────────────────┤
+  │ Move by word         │ Alt+Left/Right, Alt+B/F (also at prompts)      │
+  ├──────────────────────┼────────────────────────────────────────────────┤
+  │ Select by word       │ Alt+Shift+Left/Right                           │
+  ├──────────────────────┼────────────────────────────────────────────────┤
+  │ Select by section    │ Ctrl+Shift+Up/Down, to where f and v go        │
+  ├──────────────────────┼────────────────────────────────────────────────┤
+  │ Delete the next word │ Alt+( (also at prompts)                        │
+  ├──────────────────────┼────────────────────────────────────────────────┤
+  │ Status bar buttons   │ ÷ = + × (middle-click still closes a window)   │
+  ├──────────────────────┼────────────────────────────────────────────────┤
+  │ Help                 │ The "On a Mac" section, after the introduction │
+  └──────────────────────┴────────────────────────────────────────────────┘
+
+  Moving, selecting and deleting by word work in control, insert and overstrike modes; moving and selecting work in readonly mode too. Alt+A is as it was.
+
+
+  What still doesn't work
+  - Shift+Up/Down: they arrive without the Shift, so they don't select.
+
+  Keys you can add in the same Keyboard settings
+
+  ┌──────────────────────────┬───────────────────────┐
+  │           Key            │     Text to send      │
+  ├──────────────────────────┼───────────────────────┤
+  │ Shift+Up / Shift+Down*   │ \033[1;2A / \033[1;2B │
+  ├──────────────────────────┼───────────────────────┤
+  │ Ctrl+Home / Ctrl+End*    │ \033[1;5H / \033[1;5F │
+  ├──────────────────────────┼───────────────────────┤
+  │ Option+Forward Delete*   │ \033[3;3~             │
+  └──────────────────────────┴───────────────────────┘
+
+  What still fails
+
+  ┌──────────────────────────────────┬──────────────────────────────────────┬───────────────────────────────────────┐
+  │               Keys               │           What Zilch gets            │                  Fix                  │
+  ├──────────────────────────────────┼──────────────────────────────────────┼───────────────────────────────────────┤
+  │ Home, End, Page Up, Page Down    │ nothing                              │ Mac setting                           │
+  ├──────────────────────────────────┼──────────────────────────────────────┼───────────────────────────────────────┤
+  │ Shift+Up/Down (select)           │ plain Up/Down                        │ Mac setting                           │
+  ├──────────────────────────────────┼──────────────────────────────────────┼───────────────────────────────────────┤
+  │ Ctrl+Home/End (top, end of file) │ nothing                              │ Mac setting                           │
+  └──────────────────────────────────┴──────────────────────────────────────┴───────────────────────────────────────┘
+
+  What you'd do on the Mac
+  1. Turn the alternate screen scrolling setting back on. Home, End, Page Up and Page Down worked in your first run, before you changed it.
+  2. Free the Ctrl+arrows. macOS probably uses them for Mission Control. You can turn that off in System Settings > Keyboard > Keyboard Shortcuts.
+  3. Add four keys in Terminal's Settings > Profiles > Keyboard, each sending this text:
+     - Shift+Up: \033[1;2A
+     - Shift+Down: \033[1;2B
+     - Ctrl+Home: \033[1;5H
+     - Ctrl+End: \033[1;5F
+
+  I can't test a Mac from here, so run the key test again afterwards. Selecting with Shift+Home/End or Shift+Page Up/Down would still not work; those could be added the same way if you want
+  them.
