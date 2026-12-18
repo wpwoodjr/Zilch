@@ -2801,10 +2801,12 @@ impl Editor {
     }
 
     fn mode_line(&self, w: WindowId, width: usize) -> Row {
-        let (style, button) = if w == self.current {
-            (Style::ModeLine, Style::ModeLineButton)
+        let (style, button, off) = if w == self.current {
+            let off = Style::ModeLineButtonOff;
+            (Style::ModeLine, Style::ModeLineButton, off)
         } else {
-            (Style::OtherModeLine, Style::OtherModeLineButton)
+            let off = Style::OtherModeLineButtonOff;
+            (Style::OtherModeLine, Style::OtherModeLineButton, off)
         };
         let (text, buttons) = self.mode_line_layout(w, width);
         // The buttons are at the end, each a gap and then three columns,
@@ -2813,13 +2815,52 @@ impl Editor {
         let at = text.char_indices().nth(n).map_or(text.len(), |(i, _)| i);
         let mut parts = vec![(&text[..at], style)];
         let mut rest = &text[at..];
-        for _ in &buttons {
+        for (area, _) in &buttons {
+            let button = match self.button_works(w, *area) {
+                true => button,
+                false => off,
+            };
             let (gap, block) = rest.split_at(1);
             let end = block.char_indices().nth(3).map_or(block.len(), |(i, _)| i);
             parts.extend([(gap, style), (&block[..end], button)]);
             rest = &block[end..];
         }
         row_of(&parts, width, Some(style))
+    }
+
+    /// Whether a button on `w`'s mode line has anything to do: with one
+    /// window there are no others to size it with, and it can't be closed,
+    /// unless it's the buffer list or help; and one too low can't be split.
+    fn button_works(&self, w: WindowId, area: Area) -> bool {
+        let several = self.window_order.len() > 1;
+        match area {
+            Area::Split => self.windows[w].height >= 3,
+            Area::Equalize | Area::Maximise => several,
+            Area::Close => several || self.closes_special(w),
+            _ => true,
+        }
+    }
+
+    /// The start of a buffer's mode lines: its map's indicator and its name.
+    fn mode_line_name(&self, b: BufferId) -> String {
+        let indicator = self.bindings.settings(self.map_of(b)).indicator;
+        let name = &self.buffers[b].name;
+        match indicator.is_empty() {
+            true => name.clone(),
+            false => format!("{indicator} {name}"),
+        }
+    }
+
+    /// What's at a column of a window's mode line, off its buttons: the
+    /// buffer's name, or the `*` after it, with a column each side.
+    pub(crate) fn mode_line_part(&self, w: WindowId, col: usize) -> Option<Area> {
+        let b = self.windows[w].buffer;
+        let end = self.mode_line_name(b).width();
+        match col.checked_sub(end) {
+            None => Some(Area::Name),
+            Some(0..3) if self.buffers[b].is_modified() => Some(Area::Modified),
+            _ => None,
+        }
     }
 
     /// A window's mode line, and where its buttons are: the `≡`, `÷`, `=`,
@@ -2832,14 +2873,8 @@ impl Editor {
     ) -> (String, Vec<(Area, std::ops::Range<usize>)>) {
         let b = self.windows[w].buffer;
         let buffer = &self.buffers[b];
-        let indicator = self.bindings.settings(self.map_of(b)).indicator;
-        let prefix = if !indicator.is_empty() {
-            format!("{indicator} ")
-        } else {
-            String::new()
-        };
         let modified = if buffer.is_modified() { " *" } else { "" };
-        let mut left = format!("{prefix}{}{modified}", buffer.name);
+        let mut left = format!("{}{modified}", self.mode_line_name(b));
         // New: the encoding only if it isn't plain UTF-8, to stand out.
         let format = if buffer.format.is_plain() {
             String::new()

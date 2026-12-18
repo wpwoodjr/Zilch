@@ -134,8 +134,10 @@
 - after losing focus should first click be ignored?
 - ogz incoporated in new.md with new shiny things including prompt mode
 - menu on status bar is about windows, maybe links to other menus
-- double-click buffer name puts it in/out of readonly mode
-- double-click * (modified indicator) saves file
+- >double-click buffer name puts it in/out of readonly mode
+- >double-click * (modified indicator) saves file
+- >should icons dim when can't do anything, eg when 1 window on screen =, +, X have no purpose (except X in buffer list and help)
+- Save buffer cannot be RO
 
 this is a test of the emergency broadcast system
 

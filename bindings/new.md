@@ -248,6 +248,13 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
+%mode edit
+| {{enter_readonly_mode <NameDoubleClick>}} | |
+%mode readonly
+| {{exit_readonly_mode <NameDoubleClick>}} | |
+%mode edit readonly
+| {{write_current_buffer <ModifiedDoubleClick>}} | |
+%mode edit readonly view
 | {{split_window <SplitClick>}} | |
 | {{equalize_windows <EqualizeClick>}} | |
 | {{delete_window_at_pointer <CloseClick>}} | |

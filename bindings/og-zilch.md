@@ -269,6 +269,13 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
+%mode control insert overstrike
+| {{enter_readonly_mode <NameDoubleClick>}} | |
+%mode readonly
+| {{exit_readonly_mode <NameDoubleClick>}} | |
+%mode control insert overstrike readonly
+| {{write_current_buffer <ModifiedDoubleClick>}} | |
+%mode control insert overstrike readonly view
 | {{split_window <SplitClick>}} | |
 | {{equalize_windows <EqualizeClick>}} | |
 | {{delete_window_at_pointer <CloseClick>}} | |

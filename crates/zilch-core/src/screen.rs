@@ -27,6 +27,9 @@ pub enum Style {
     /// current window's and in the others'.
     ModeLineButton,
     OtherModeLineButton,
+    /// One that would do nothing now, such as `×` on the only window.
+    ModeLineButtonOff,
+    OtherModeLineButtonOff,
     Message,
     /// Text being selected with the mouse.
     Selected,

@@ -11,7 +11,7 @@
 //! on; `<Drag>` then comes each time the pointer reaches another cell, and
 //! `<Release>` when the button is let go. Unbound events do nothing.
 
-use crate::bindings::Mode;
+use crate::bindings::{Lookup, Mode};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::keys::{Area, Base, Gesture, Key, Mods, Named};
@@ -301,8 +301,20 @@ impl Editor {
                 ))
             }
         };
+        let key = |area, g| Key::with(m.mods, Base::Named(Named::Mouse(area, g)));
+        // A click on the name or the `*` is its own, if that's bound.
+        let part = |(area, gesture): (Area, Gesture)| {
+            let w = pointer.window?;
+            if area != Area::ModeLine || !gesture.is_press() {
+                return None;
+            }
+            let part = self.mode_line_part(w, col)?;
+            let found = self.bindings.lookup(self.mode, &[key(part, gesture)?]);
+            matches!(found, Lookup::Found(_)).then_some((part, gesture))
+        };
+        let event = event.map(|e| part(e).unwrap_or(e));
         if let Some((area, gesture)) = event
-            && let Some(key) = Key::with(m.mods, Base::Named(Named::Mouse(area, gesture)))
+            && let Some(key) = key(area, gesture)
         {
             pointer.dragging = gesture == Gesture::Drag;
             self.pointer = Some(pointer);

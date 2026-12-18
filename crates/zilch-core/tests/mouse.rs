@@ -1004,3 +1004,120 @@ fn mode_lines_have_buttons() {
         assert_eq!(mode_rows(&h).len(), 2, "{set}");
     }
 }
+
+/// New: double-clicking a buffer's name on its mode line puts it in readonly
+/// mode or takes it out, and the `*` beside it saves it; the rest of the
+/// line fits the window, as does the name where that's not bound (help).
+#[test]
+fn the_name_and_star_have_double_clicks() {
+    for (set, help, typed) in [
+        ("og-zilch", "?", "`x`"),
+        ("default", "?", "`x`"),
+        ("new", "<F1>", "x"),
+    ] {
+        let mut h = Harness::empty(60, 23);
+        h.editor
+            .load_markdown_bindings(set, zilch_core::md_bindings::built_in(set).unwrap());
+        for name in ["a.txt", "b.txt"] {
+            h.files.insert(name.into(), numbered_lines(4).into_bytes());
+        }
+        let group = ["a.txt", "b.txt"].map(String::from).to_vec();
+        h.editor.open_file_groups(&[group], false);
+        h.service();
+        let mut time = 1000;
+        let mut double = |h: &mut Harness, row: u16, col: u16| {
+            time += 2000;
+            h.tick(time);
+            h.click(row, col);
+            h.click(row, col);
+        };
+        let bars = |h: &Harness| {
+            let rows = h.rows();
+            let bars = h.mode_line_rows();
+            bars.into_iter()
+                .map(|r| (r as u16, rows[r].clone()))
+                .collect::<Vec<_>>()
+        };
+        // The other window's: it becomes current, as with any click there.
+        h.keys(typed);
+        let (row, bar) = bars(&h)[1].clone();
+        assert!(bar.starts_with("b.txt "), "{set} {bar}");
+        double(&mut h, row, 2);
+        assert_eq!(bars(&h)[1].0, row, "{set}: the sizes stay");
+        assert!(bars(&h)[1].1.starts_with("<R> b.txt "), "{set}");
+        // On the `<R>`, then on the name after it.
+        for (col, readonly) in [(1, false), (2, true), (8, false)] {
+            double(&mut h, row, col);
+            let bar = &bars(&h)[1].1;
+            assert_eq!(bar.starts_with("<R> "), readonly, "{set} {col} {bar}");
+        }
+        // The star, with a column each side.
+        let (row, bar) = bars(&h)[0].clone();
+        assert!(bar.starts_with("a.txt * "), "{set} {bar}");
+        for (col, saved) in [(5, true), (6, true), (7, true), (4, false)] {
+            assert!(bars(&h)[0].1.starts_with("a.txt * "), "{set} {col}");
+            h.files.insert("a.txt".into(), Vec::new());
+            double(&mut h, row, col);
+            let bar = &bars(&h)[0].1;
+            assert_eq!(bar.starts_with("a.txt  "), saved, "{set} {col} {bar}");
+            assert_eq!(h.files["a.txt"].starts_with(b"x"), saved, "{set} {col}");
+            if !saved {
+                assert!(bar.starts_with("<R> a.txt * "), "{set} {bar}");
+                double(&mut h, row, 1);
+            } else {
+                h.keys(typed);
+            }
+        }
+        // Just after the name with nothing to save, as the rest: it fits.
+        let row = bars(&h)[0].0;
+        h.keys("^S");
+        double(&mut h, row, 6);
+        assert_ne!(bars(&h)[0].0, row, "{set}");
+        let fitted = bars(&h)[0].0;
+        double(&mut h, fitted, 6);
+        assert_eq!(bars(&h)[0].0, row, "{set}");
+        // In help, the name is the rest too.
+        h.keys(help);
+        let (row, bar) = bars(&h)[0].clone();
+        double(&mut h, row, 5);
+        assert_eq!(bars(&h)[0].1, bar, "{set}");
+    }
+}
+
+/// New: a mode line's button that would do nothing is dim: `=`, `+` and `×`
+/// on the only window (but the `×` of the buffer list and help closes them),
+/// and `÷` on one too low to split.
+#[test]
+fn buttons_with_nothing_to_do_are_dim() {
+    let dim = |h: &Harness| {
+        let frame = h.editor.render();
+        let rows = h.mode_line_rows().into_iter().map(|r| &frame.rows[r]);
+        rows.map(|row| {
+            let off = |s: &&zilch_core::Span| {
+                matches!(
+                    s.style,
+                    Style::ModeLineButtonOff | Style::OtherModeLineButtonOff
+                )
+            };
+            let text: String = row.spans.iter().filter(off).map(|s| &*s.text).collect();
+            text.replace(' ', "")
+        })
+        .collect::<Vec<_>>()
+    };
+    let mut h = Harness::new(60, 12, "one\n");
+    assert_eq!(dim(&h), ["=+×"]);
+    for show in ["wl", "?"] {
+        h.keys(show);
+        assert_eq!(dim(&h), ["=+"], "{show}");
+        h.keys("q");
+    }
+    h.keys("wh");
+    assert_eq!(dim(&h), ["", ""]);
+    // The top one made two lines high.
+    while h.mode_line_rows()[0] > 2 {
+        h.keys("we");
+    }
+    assert_eq!(dim(&h), ["÷", ""]);
+    h.keys("wo");
+    assert_eq!(dim(&h), ["=+×"]);
+}

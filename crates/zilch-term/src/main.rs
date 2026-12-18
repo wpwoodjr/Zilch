@@ -1313,6 +1313,16 @@ fn look(style: Style) -> Option<ContentStyle> {
             .with(Color::Black)
             .on(Color::Grey)
             .attribute(Attribute::Dim),
+        // One with nothing to do: no block, the symbol just showing.
+        Style::ModeLineButtonOff if has_256_colours() => {
+            s.with(Color::AnsiValue(246)).on(Color::AnsiValue(240))
+        }
+        Style::OtherModeLineButtonOff if has_256_colours() => {
+            s.with(Color::AnsiValue(242)).on(Color::AnsiValue(236))
+        }
+        Style::ModeLineButtonOff | Style::OtherModeLineButtonOff => {
+            s.on(Color::DarkGrey).attribute(Attribute::Dim)
+        }
         Style::Selected | Style::MenuSelected => s.attribute(Attribute::Reverse),
         // Between the theme's background and the mode line's grey.
         Style::Menu if has_256_colours() => s.on(Color::AnsiValue(235)),

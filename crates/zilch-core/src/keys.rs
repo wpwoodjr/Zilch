@@ -94,6 +94,11 @@ pub enum Area {
     Equalize,
     Maximise,
     Close,
+    /// The buffer's name on a mode line, with what's before it (`<R>`), and
+    /// the `*` after it when it's changed. What's not bound there is as on
+    /// the rest of the line.
+    Name,
+    Modified,
 }
 
 impl Area {
@@ -134,7 +139,7 @@ impl Gesture {
     }
 }
 
-const AREAS: [(Area, &str); 8] = [
+const AREAS: [(Area, &str); 10] = [
     (Area::ModeLine, "ModeLine"),
     (Area::MessageLine, "MessageLine"),
     (Area::Menu, "Menu"),
@@ -142,6 +147,8 @@ const AREAS: [(Area, &str); 8] = [
     (Area::Equalize, "Equalize"),
     (Area::Maximise, "Maximise"),
     (Area::Close, "Close"),
+    (Area::Name, "Name"),
+    (Area::Modified, "Modified"),
     (Area::Text, ""),
 ];
 

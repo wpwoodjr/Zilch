@@ -216,6 +216,10 @@ becomes current first:
 | {{macro <MenuClick> = ^K}} | The menu of everything on Alt, for that window. |
 ```
 
+`<NameDoubleClick>` and `<ModifiedDoubleClick>` are double-clicks on a mode
+line's buffer name and on the `*` after it; unbound, they're
+`<ModeLineDoubleClick>`, as on the rest of the line.
+
 `<MenuClick>` is a click on the `≡` near the end of a mode line, there when
 it's bound. In the menu, a key that begins longer sequences shows the description
 they share, or else the headings they're under; a `%menu` line gives it a
