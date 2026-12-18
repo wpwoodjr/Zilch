@@ -94,11 +94,12 @@ pub(crate) enum Pending {
     ListFolder {
         path: String,
     },
-    /// `wv` or `wc` answered with wildcards: listing the folder, to open the
-    /// files in it that they match.
-    OpenMatching {
+    /// `wv` or `wc` answered with wildcards or several names: listing their
+    /// folders, the last of `folders` now, to open what they name.
+    OpenNamed {
         answer: String,
         new_window: bool,
+        folders: Vec<(String, Listing)>,
     },
 }
 
@@ -274,6 +275,9 @@ pub struct Editor {
     /// How long after a change a checkpoint is written, in milliseconds.
     pub(crate) checkpoint_interval: u64,
     pub(crate) message: String,
+    /// The message says how many files were opened (and where), so reading
+    /// them adds to it rather than replacing it.
+    pub(crate) opened_several: bool,
     pub(crate) requests: Vec<Request>,
     pub(crate) pending: HashMap<RequestId, Pending>,
     /// The buffer standard input goes to (stdin.rs).
@@ -381,6 +385,7 @@ impl Editor {
             last_input: 0,
             checkpoint_interval: 30_000,
             message: String::new(),
+            opened_several: false,
             requests: Vec::new(),
             pending: HashMap::new(),
             standard_input: None,
@@ -1170,6 +1175,7 @@ impl Editor {
         self.last_key = key;
         let count = self.count.take();
         self.message.clear();
+        self.opened_several = false;
         let result = self.run_action(&action, count);
         self.after_action(&action);
         if let Err(e) = result {
@@ -1426,6 +1432,15 @@ impl Editor {
         id
     }
 
+    /// What's said of the files opened together, to go after a problem with
+    /// one of them.
+    fn opened_note(&self) -> String {
+        match self.opened_several {
+            true => format!(" {}", self.message),
+            false => String::new(),
+        }
+    }
+
     fn resume_pending(&mut self, pending: Pending, outcome: Outcome) {
         match (pending, outcome) {
             (Pending::Load(b), Outcome::Read(result)) => {
@@ -1459,7 +1474,13 @@ impl Editor {
                         ..
                     }) => {
                         buffer.load_state = LoadState::Ready;
-                        self.message = format!("New file: {path}");
+                        self.message = match self.opened_several {
+                            false => format!("New file: {path}"),
+                            true if self.message.contains(" New: ") => {
+                                format!("{}, {path}", self.message)
+                            }
+                            true => format!("{} New: {path}", self.message),
+                        };
                         self.place_restored(b);
                     }
                     Err(IoError {
@@ -1467,13 +1488,15 @@ impl Editor {
                         ..
                     }) => {
                         self.discard_buffer(b);
+                        let opened = self.opened_note();
                         self.fail(CommandError::msg(format!(
-                            "{path} is a folder, not a file."
+                            "{path} is a folder, not a file.{opened}"
                         )));
                     }
                     Err(e) => {
                         buffer.load_state = LoadState::ReadFailed;
-                        self.message = format!("Can't read {path}: {}", e.message);
+                        let (e, opened) = (e.message, self.opened_note());
+                        self.message = format!("Can't read {path}: {e}{opened}");
                         self.request(Request::Bell);
                     }
                 }
@@ -1572,8 +1595,18 @@ impl Editor {
                     self.fail(e);
                 }
             }
-            (Pending::OpenMatching { answer, new_window }, Outcome::Listed(result)) => {
-                if let Err(e) = self.open_matching(&answer, new_window, result) {
+            (
+                Pending::OpenNamed {
+                    answer,
+                    new_window,
+                    mut folders,
+                },
+                Outcome::Listed(result),
+            ) => {
+                if let Some(last) = folders.last_mut() {
+                    last.1 = Some(result);
+                }
+                if let Err(e) = self.open_named(answer, new_window, folders) {
                     self.fail(e);
                 }
                 self.check_focus();
@@ -1833,18 +1866,24 @@ impl Editor {
                 "" => "./".to_string(),
                 f => crate::prompt::tidy(f, &self.current_folder, &self.home_folder),
             };
+            let start = match p.takes_several() {
+                true => crate::prompt::quoted(&start),
+                false => start,
+            };
             p.text = start.chars().collect();
             p.start = Some(start);
             p.end();
             self.record_prompt();
         }
+        self.start_next_name();
         // A name typed that starts over drops what was before it.
         if let Some(p) = &mut self.prompt {
-            let answer = p.answer();
-            let at = crate::prompt::restart_at(&answer);
+            let start = p.last_name(&p.answer()).start;
+            let name: String = p.text[start..].iter().collect();
+            let at = crate::prompt::restart_at(&name);
             if at > 0 {
-                let gone = answer[..at].chars().count();
-                p.text.drain(..gone);
+                let gone = name[..at].chars().count();
+                p.text.drain(start..start + gone);
                 p.cursor = p.cursor.saturating_sub(gone);
             }
         }
@@ -1854,7 +1893,8 @@ impl Editor {
         let Some(p) = &self.prompt else {
             return;
         };
-        let path = crate::prompt::split_path(&p.listed_for()).0.to_string();
+        let name = p.last_name(&p.listed_for()).text;
+        let path = crate::prompt::split_path(&name).0.to_string();
         if p.folder.as_ref().is_some_and(|f| f.path == path) {
             return;
         }
@@ -1871,6 +1911,30 @@ impl Editor {
                 entries: None,
             });
         }
+    }
+
+    /// New: a comma or space typed at `wv` or `wc` starts another name, in
+    /// the folder of the one before.
+    fn start_next_name(&mut self) {
+        let (here, home) = (&self.current_folder, &self.home_folder);
+        let Some(p) = &mut self.prompt else {
+            return;
+        };
+        let Some(before) = p.seen.as_ref().map(|s| s.text.clone()) else {
+            return;
+        };
+        let Some(folder) = p.next_folder(&before, here, home) else {
+            return;
+        };
+        // Undoing takes out the folder first, then the separator.
+        if p.text.len() == before.len() + 1 {
+            self.track_prompt();
+        }
+        if let Some(p) = &mut self.prompt {
+            p.text.extend(folder.chars());
+            p.end();
+        }
+        self.record_prompt();
     }
 
     /// New: notes a change to the answer since it was last looked at as a
@@ -1980,24 +2044,30 @@ impl Editor {
             p.from_user = false;
             return Ok(());
         }
-        let p = self.prompt.take().ok_or_else(CommandError::bell)?;
+        let mut p = self.prompt.take().ok_or_else(CommandError::bell)?;
         self.mode = p.return_mode;
+        p.drop_started(&self.current_folder, &self.home_folder);
         let mut answer = p.answer();
+        let mut file = String::new();
         if accept && p.purpose.asks_for_file() {
-            // Only a folder, as the question started with, is no answer.
-            answer = crate::prompt::effective(&answer).to_string();
-            answer = match answer.ends_with(['/', '\\']) || answer == "~" {
-                true => String::new(),
-                false => {
-                    let answer = crate::prompt::without_dot(&answer);
-                    crate::prompt::tidy(&answer, &self.current_folder, &self.home_folder)
-                }
+            // Several stay as typed, in case they're one file's name.
+            let names = match p.takes_several() {
+                true => self.files_named(&answer).concat(),
+                false => vec![self.file_named(&answer)],
             };
+            file = names.last().cloned().unwrap_or_default();
+            match (p.takes_several(), names.len()) {
+                (false, _) => answer = file.clone(),
+                (true, 0 | 1) if !answer.contains(crate::prompt::SEVERAL) => {
+                    answer = crate::prompt::quoted(&file)
+                }
+                _ => {}
+            }
         }
         if accept {
             self.recall.add(&answer);
-            if p.purpose.asks_for_file() && !answer.is_empty() {
-                let folder = crate::prompt::split_path(&answer).0;
+            if !file.is_empty() {
+                let folder = crate::prompt::split_path(&file).0;
                 self.last_folder =
                     match crate::prompt::tidy(folder, &self.current_folder, &self.home_folder) {
                         f if f == "./" || f == ".\\" => String::new(),
@@ -2009,6 +2079,35 @@ impl Editor {
             self.answered(p.purpose, None)?;
             Err(CommandError::msg("Aborted."))
         }
+    }
+
+    /// A file's name as typed at a question for one, where it last starts
+    /// over, and as short as it can be. Only a folder, as the question
+    /// started with, is no name.
+    pub(crate) fn file_named(&self, name: &str) -> String {
+        let name = crate::prompt::effective(name);
+        if name.ends_with(['/', '\\']) || name == "~" {
+            return String::new();
+        }
+        let name = crate::prompt::without_dot(name);
+        crate::prompt::tidy(&name, &self.current_folder, &self.home_folder)
+    }
+
+    /// The files named in an answer that can be several, by page.
+    pub(crate) fn files_named(&self, answer: &str) -> Vec<Vec<String>> {
+        let mut pages = vec![Vec::new()];
+        for n in crate::prompt::names(answer) {
+            if n.page {
+                pages.push(Vec::new());
+            }
+            let file = self.file_named(&n.text);
+            if let Some(page) = pages.last_mut()
+                && !file.is_empty()
+            {
+                page.push(file);
+            }
+        }
+        pages
     }
 
     fn answered(&mut self, purpose: Purpose, answer: Option<String>) -> CommandResult {
@@ -2060,18 +2159,7 @@ impl Editor {
                 Ok(())
             }
             Purpose::Line => crate::lines::goto_line_answer(self, &answer),
-            Purpose::VisitFile { new_window } => {
-                let (path, name) = crate::prompt::split_path(&answer);
-                if path.contains(['*', '?']) || crate::prompt::is_pattern(name) {
-                    let id = self.new_request_id();
-                    let path = path.to_string();
-                    self.requests.push(Request::ListFolder { id, path });
-                    self.pending
-                        .insert(id, Pending::OpenMatching { answer, new_window });
-                    return Ok(());
-                }
-                self.visit_file_answer(&answer, new_window)
-            }
+            Purpose::VisitFile { new_window } => self.open_named(answer, new_window, Vec::new()),
             Purpose::VisitBuffer { new_window } => self.visit_buffer_answer(&answer, new_window),
             Purpose::ReadFile(b) | Purpose::InsertFile(b) => {
                 if answer.is_empty() {
@@ -2830,13 +2918,16 @@ impl Editor {
 
     /// Whether a button on `w`'s mode line has anything to do: with one
     /// window there are no others to size it with, and it can't be closed,
-    /// unless it's the buffer list or help; and one too low can't be split.
+    /// unless it's the buffer list or help, or there's another page; and one
+    /// too low can't be split.
     fn button_works(&self, w: WindowId, area: Area) -> bool {
         let several = self.window_order.len() > 1;
         match area {
             Area::Split => self.windows[w].height >= 3,
             Area::Equalize | Area::Maximise => several,
-            Area::Close => several || self.closes_special(w),
+            Area::Close => {
+                several || self.closes_special(w) || self.page_after_deleting().is_some()
+            }
             _ => true,
         }
     }
@@ -2963,6 +3054,10 @@ const KEEPS_HUG_COLUMN: &[&str] = &[
     "start_remembering",
     "stop_remembering",
 ];
+
+/// What a folder has in it, or why it can't be read; None while it's being
+/// read.
+pub(crate) type Listing = Option<Result<Vec<FolderEntry>, IoError>>;
 
 enum Outcome {
     Read(Result<Vec<u8>, IoError>),

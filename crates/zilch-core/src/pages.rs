@@ -106,6 +106,39 @@ impl Editor {
         v
     }
 
+    /// The page shown if this one is deleted: the one before, as with
+    /// windows, or after the first. One with a negative number, which `+`
+    /// and `-` skip, only if there's no other. None in the buffer list or
+    /// help, which isn't a page.
+    pub(crate) fn page_after_deleting(&self) -> Option<i64> {
+        if self.special.is_some() {
+            return None;
+        }
+        let nearest = |hidden: bool| {
+            let all = || self.pages.keys().copied().filter(|&n| (n < 0) == hidden);
+            let before = all().filter(|&n| n < self.page).max();
+            before.or_else(|| all().min())
+        };
+        nearest(false).or_else(|| nearest(true))
+    }
+
+    /// New: deletes the page on the screen, with its windows, showing
+    /// another. The other pages keep their numbers.
+    pub(crate) fn delete_page(&mut self) -> CommandResult {
+        let to = self
+            .page_after_deleting()
+            .ok_or_else(|| CommandError::msg("Can't delete window!"))?;
+        let gone = self.page;
+        self.show_page(to);
+        if let Some(page) = self.pages.remove(&gone) {
+            for w in page.windows {
+                self.remove_window(w);
+            }
+        }
+        self.message = format!("Page {gone} is gone; this is page {to}.");
+        Ok(())
+    }
+
     /// The pages showing buffer `b`, this page first.
     pub(crate) fn pages_showing(&self, b: crate::buffer::BufferId) -> Vec<i64> {
         let shows = |ws: &[WindowId]| ws.iter().any(|&w| self.windows[w].buffer == b);

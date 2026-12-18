@@ -135,7 +135,7 @@ fn problems_are_errors_at_the_top_of_help() {
     assert!(mine.contains("| `j` | Redraw the screen. |"), "{mine}");
     assert!(!mine.contains("Split the window"), "{mine}");
     assert!(
-        mine.contains("| `wv` | Visit a file in a new window. "),
+        mine.contains("| `wv` | Visit a file in a new window"),
         "{mine}"
     );
 }

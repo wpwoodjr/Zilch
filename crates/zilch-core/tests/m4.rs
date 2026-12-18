@@ -67,6 +67,40 @@ fn a_new_page_copies_the_current_one() {
     assert_eq!(h.rows()[7], "xbeta");
 }
 
+/// New: deleting the only window on a page deletes the page, if there's
+/// another.
+#[test]
+fn deleting_the_last_window_deletes_the_page() {
+    let mut h = Harness::new(80, 12, "one\n");
+    h.keys("wca b c d<Return>++wh");
+    assert_eq!(h.mode_line_rows().len(), 2);
+    h.keys("wdwd");
+    assert_eq!(h.message(), "Page 2 is gone; this is page 1.");
+    assert!(h.rows()[10].starts_with("b "), "{}", h.screen());
+    // The other pages keep their numbers; the first goes to the next.
+    h.keys("+");
+    assert!(h.rows()[10].starts_with("d "), "{}", h.screen());
+    h.keys("--wd");
+    assert_eq!(h.message(), "Page 0 is gone; this is page 1.");
+    // The buffers stay.
+    h.keys("wl");
+    for name in ["a", "b", "c", "d"] {
+        assert!(
+            h.screen().contains(&format!(" │ {name} ")),
+            "{}",
+            h.screen()
+        );
+    }
+    h.keys("q");
+    // A negative page only if there's no other; then there's nothing to go to.
+    h.keys("#-1<Return>#1<Return>wd");
+    assert_eq!(h.message(), "Page 1 is gone; this is page 3.");
+    h.keys("wd");
+    assert_eq!(h.message(), "Page 3 is gone; this is page -1.");
+    h.keys("wd");
+    assert_eq!(h.message(), "Can't delete window!");
+}
+
 #[test]
 fn negative_pages_are_skipped_by_plus_and_minus() {
     let mut h = two_files();

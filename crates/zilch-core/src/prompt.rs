@@ -118,6 +118,66 @@ pub fn split_path(answer: &str) -> (&str, &str) {
     answer.split_at(at)
 }
 
+/// What an answer that's more than a name has in it: separators or quotes.
+pub const SEVERAL: [char; 4] = [',', ' ', '"', '\''];
+
+/// A name in an answer that can have several.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Name {
+    /// Where it starts, in characters, its quote included.
+    pub start: usize,
+    /// Without its quotes.
+    pub text: String,
+    /// Whether only spaces are between it and the name before, so it starts
+    /// a page.
+    pub page: bool,
+}
+
+/// The names in an answer, as on the command line: a comma, with or without
+/// spaces around it, is between two that share a page, and spaces alone
+/// between two that don't. Quotes, as a shell's, around a name or the end of
+/// its path (`src/"a b.txt"`), keep either in it; one not closed goes on to
+/// the end. Always at least one name; the last is empty after a separator.
+pub fn names(answer: &str) -> Vec<Name> {
+    let mut found = Vec::new();
+    let mut name = Name::default();
+    let mut quote = None;
+    for (i, c) in answer.chars().enumerate() {
+        let starts = name.text.is_empty() || name.text.ends_with(['/', '\\']);
+        match (quote, c) {
+            (Some(q), _) if c == q => quote = None,
+            (Some(_), _) => name.text.push(c),
+            (None, ',' | ' ') => {
+                if name.start < i {
+                    found.push(std::mem::take(&mut name));
+                    name.page = true;
+                }
+                name.start = i + 1;
+                name.page &= c == ' ';
+            }
+            (None, '"' | '\'') if starts => quote = Some(c),
+            (None, _) => name.text.push(c),
+        }
+    }
+    found.push(name);
+    found
+}
+
+/// A name as it goes in an answer that can have several: in quotes if it
+/// has to be. A folder's quote is left open, for the rest of the name.
+pub fn quoted(name: &str) -> String {
+    let quote = |c: char| matches!(c, '"' | '\'');
+    let starts = |part: &str| part.starts_with(quote);
+    if !name.contains([',', ' ']) && !name.split(['/', '\\']).any(starts) {
+        return name.to_string();
+    }
+    let q = if name.contains('"') { '\'' } else { '"' };
+    match name.ends_with(['/', '\\']) {
+        true => format!("{q}{name}"),
+        false => format!("{q}{name}{q}"),
+    }
+}
+
 /// Whether a name has wildcards: `*`, `?`, or `[` with a `]` after it.
 pub fn is_pattern(name: &str) -> bool {
     name.contains(['*', '?'])
@@ -479,9 +539,86 @@ pub struct Step {
 }
 
 impl Prompt {
-    /// Whether the answer can have wildcards, for several files.
-    pub fn takes_wildcards(&self) -> bool {
+    /// Whether the answer can be several files: names separated by commas
+    /// or spaces, and with wildcards.
+    pub fn takes_several(&self) -> bool {
         matches!(self.purpose, Purpose::VisitFile { .. })
+    }
+
+    /// The name in an answer that the list is for: the last, of several.
+    pub fn last_name(&self, answer: &str) -> Name {
+        match self.takes_several() {
+            true => names(answer).pop().unwrap_or_default(),
+            false => Name {
+                text: answer.to_string(),
+                ..Name::default()
+            },
+        }
+    }
+
+    /// The answer with another name in place of that one.
+    pub fn with_name(&self, name: &str) -> String {
+        if !self.takes_several() {
+            return name.to_string();
+        }
+        let start = self.last_name(&self.answer()).start;
+        let before: String = self.text[..start].iter().collect();
+        before + &quoted(name)
+    }
+
+    /// A name after another starts in its folder, as the first does in the
+    /// last used: that folder, given the names. None if there's none
+    /// before the last.
+    fn folder_before(names: &[Name], here: &str, home: &str) -> Option<String> {
+        let name = names.iter().rev().find(|n| !n.text.is_empty())?;
+        let folder = split_path(effective(&name.text)).0;
+        Some(match tidy(folder, here, home) {
+            f if f.is_empty() => "./".to_string(),
+            f => f,
+        })
+    }
+
+    /// Whether nothing has been typed after the folder the last of several
+    /// names started with.
+    pub fn only_started(&self, here: &str, home: &str) -> bool {
+        if !self.takes_several() {
+            return false;
+        }
+        let mut names = names(&self.answer());
+        let last = names.pop().unwrap_or_default();
+        Self::folder_before(&names, here, home).is_some_and(|f| f == last.text)
+    }
+
+    /// Takes out the last name, if only started, and what's before it.
+    pub fn drop_started(&mut self, here: &str, home: &str) {
+        if self.only_started(here, home) {
+            self.text.truncate(self.last_name(&self.answer()).start);
+            while self.text.pop_if(|c| matches!(c, ',' | ' ')).is_some() {}
+            self.end();
+        }
+    }
+
+    /// If a comma or a space has just been typed at the end, `before` being
+    /// the answer without it, the folder the next name starts with, to go
+    /// after it. One typed before anything else is after such a folder goes
+    /// before the folder instead (`src/a, ` and not `src/a,src/ `).
+    pub fn next_folder(&mut self, before: &[char], here: &str, home: &str) -> Option<String> {
+        let (last, rest) = self.text.split_last()?;
+        let typed = matches!(last, ',' | ' ') && rest == before;
+        if !self.takes_several() || !typed || self.cursor != self.text.len() {
+            return None;
+        }
+        let separator = *last;
+        self.text.pop();
+        if self.only_started(here, home) {
+            self.text.truncate(self.last_name(&self.answer()).start);
+        }
+        self.text.push(separator);
+        self.end();
+        let mut names = names(&self.answer());
+        // In quotes it's only a character.
+        names.pop().filter(|n| n.start == self.text.len())?;
+        Self::folder_before(&names, here, home).map(|f| quoted(&f))
     }
 
     /// What the list of files shows of the folder `path`, whose entries
@@ -499,7 +636,7 @@ impl Prompt {
             let begin = names.filter(|n| begins(n, start, here));
             return (begin.cloned().collect(), false);
         }
-        if self.takes_wildcards() {
+        if self.takes_several() {
             let files = wild_files(entries, start, here);
             if !files.is_empty() {
                 return (files, true);
@@ -740,6 +877,38 @@ mod tests {
             wild_files(&entries, "*.rs", "C:\\me"),
             ["lib.RS", "Main.rs"]
         );
+    }
+
+    #[test]
+    fn several_names() {
+        let all = |answer| -> Vec<(usize, String)> {
+            let names = names(answer).into_iter();
+            names.map(|n| (n.start, n.text)).collect()
+        };
+        let one = |at: usize, text: &str| (at, text.to_string());
+        assert_eq!(all(""), [one(0, "")]);
+        assert_eq!(all("my file"), [one(0, "my"), one(3, "file")]);
+        assert_eq!(all("'my file'"), [one(0, "my file")]);
+        assert_eq!(all(", a,,  b,"), [one(2, "a"), one(7, "b"), one(9, "")]);
+        let pages = |answer| -> String {
+            let names = names(answer).into_iter();
+            names.map(|n| if n.page { '|' } else { '-' }).collect()
+        };
+        assert_eq!(pages("a b,c , d ,e  f "), "-|---||");
+        assert_eq!(pages(" a ,"), "--");
+        assert_eq!(
+            all("x, \"a,b\",c"),
+            [one(0, "x"), one(3, "a,b"), one(9, "c")]
+        );
+        assert_eq!(all("src/'a,b'"), [one(0, "src/a,b")]);
+        assert_eq!(all("\"a,b/c"), [one(0, "a,b/c")]);
+        assert_eq!(all("don't,won't"), [one(0, "don't"), one(6, "won't")]);
+        for name in ["a b", "a,b", "'tis", "x/\"a", " a", "don't", "a,\"b"] {
+            assert_eq!(names(&quoted(name))[0].text, name);
+            assert_eq!(names(&quoted(name)).len(), 1);
+        }
+        assert_eq!(quoted("a,b/"), "\"a,b/");
+        assert_eq!(quoted("a b"), "\"a b\"");
     }
 
     #[test]

@@ -11,7 +11,7 @@ use crate::editor::{Editor, Input, Origin};
 use crate::help::{key_label, sequence};
 use crate::keys::{Key, Mods, Named};
 use crate::mouse::{Button, Mouse, MouseKind};
-use crate::prompt::tidy;
+use crate::prompt::{Prompt, tidy};
 use crate::screen::{Row, Style, lay_over, row_of};
 use unicode_width::UnicodeWidthStr;
 
@@ -337,7 +337,8 @@ impl Editor {
             self.pick_again();
             return;
         }
-        let (path, start) = p.purpose.split(&answer);
+        let name = p.last_name(&answer);
+        let (path, start) = p.purpose.split(&name.text);
         let entries = folder.entries.as_deref().unwrap_or_default();
         let (names, wild) = p.files_for(path, entries, start, &self.current_folder);
         if names.is_empty() {
@@ -402,7 +403,8 @@ impl Editor {
         };
         let files = choices.files.as_deref().unwrap_or_default();
         let (here, home) = (&self.current_folder, &self.home_folder);
-        let is_it = |e: &Entry| p.purpose.answer_for(files, &e.text, here, home) == pick;
+        let name = p.last_name(&pick).text;
+        let is_it = |e: &Entry| p.purpose.answer_for(files, &e.text, here, home) == name;
         if let Some(i) = menu.entries.iter().position(is_it) {
             menu.selected = i;
             choices.chose = Some(pick);
@@ -410,7 +412,7 @@ impl Editor {
     }
 
     /// Puts an entry of the list of files in the prompt, after the folder,
-    /// the list staying as it is.
+    /// in place of the name being typed, the list staying as it is.
     fn choose_file(&mut self, entry: usize) {
         let Some(menu) = &mut self.menu else {
             return;
@@ -429,6 +431,7 @@ impl Editor {
             &self.current_folder,
             &self.home_folder,
         );
+        let text = p.with_name(&text);
         p.text = text.chars().collect();
         p.end();
         choices.chose = Some(text);
@@ -527,7 +530,8 @@ impl Editor {
                     .answer_for(&path, name, &self.current_folder, &self.home_folder),
             )
         } else if let Some(folder) = p.folder.as_ref().filter(|f| f.entries.is_some()) {
-            let (path, start) = p.purpose.split(&answer);
+            let name = p.last_name(&answer);
+            let (path, start) = p.purpose.split(&name.text);
             let entries = folder.entries.as_deref().unwrap_or_default();
             let (names, _) = p.files_for(path, entries, start, &self.current_folder);
             let name = picked.or_else(|| names.into_iter().next());
@@ -546,7 +550,7 @@ impl Editor {
             return Err(CommandError::bell());
         };
         if let Some(p) = &mut self.prompt {
-            p.text = text.chars().collect();
+            p.text = p.with_name(&text).chars().collect();
             p.end();
         }
         // Taken, as if typed, so a folder's listed.
@@ -583,7 +587,8 @@ impl Editor {
         if choices.files.is_some() {
             let file = self.prompt.as_ref().filter(|p| p.purpose.asks_for_file());
             // `~` is the home folder, so Return lists it, as Tab does.
-            let home = file.is_some_and(|p| p.answer() == "~");
+            let name = |p: &Prompt| p.last_name(&p.answer()).text;
+            let home = file.is_some_and(|p| name(p) == "~");
             if key == Key::Char('\r') && home {
                 if self.complete_prompt().is_ok() {
                     self.list_folder(true);
@@ -592,10 +597,12 @@ impl Editor {
             }
             // Return on a folder lists it, as Tab does: one picked, or
             // else, as it's listed already, the bell, the question staying;
-            // but the folder the question started with is no answer.
+            // but the folder the question or the name started with is no
+            // answer.
             let folder = file.is_some_and(|p| {
-                p.text.last().is_some_and(|c| matches!(c, '/' | '\\'))
-                    && (picked || p.start.as_ref() != Some(&p.answer()))
+                let started = p.start.as_ref() == Some(&p.answer())
+                    || p.only_started(&self.current_folder, &self.home_folder);
+                name(p).ends_with(['/', '\\']) && (picked || !started)
             });
             if key == Key::Char('\r') && folder {
                 if picked {
@@ -623,9 +630,12 @@ impl Editor {
                 let files = c.files.as_deref().unwrap_or_default();
                 let (here, home) = (&self.current_folder, &self.home_folder);
                 let entry = p.purpose.answer_for(files, &e.text, here, home);
+                let name = p.last_name(&p.answer());
                 match p.purpose.asks_for_buffer() {
                     true => p.text.is_empty() || entry == p.answer(),
-                    false => entry == tidy(&p.answer(), here, home),
+                    // After another name, `./` is where an empty one is.
+                    false if name.start > 0 && name.text.is_empty() => entry == "./",
+                    false => entry == tidy(&name.text, here, home),
                 }
             };
             let to = match key {

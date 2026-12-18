@@ -1085,7 +1085,8 @@ fn the_name_and_star_have_double_clicks() {
 }
 
 /// New: a mode line's button that would do nothing is dim: `=`, `+` and `×`
-/// on the only window (but the `×` of the buffer list and help closes them),
+/// on the only window (but the `×` of the buffer list and help closes them,
+/// and with other pages, the window's page),
 /// and `÷` on one too low to split.
 #[test]
 fn buttons_with_nothing_to_do_are_dim() {
@@ -1119,5 +1120,13 @@ fn buttons_with_nothing_to_do_are_dim() {
     }
     assert_eq!(dim(&h), ["÷", ""]);
     h.keys("wo");
+    assert_eq!(dim(&h), ["=+×"]);
+    // With another page, it closes this one.
+    h.keys("#1<Return>");
+    assert_eq!(dim(&h), ["=+"]);
+    let rows = h.rows();
+    let col = rows[10].chars().position(|c| c == '×').unwrap();
+    h.click(10, col as u16);
+    assert_eq!(h.message(), "Page 1 is gone; this is page 0.");
     assert_eq!(dim(&h), ["=+×"]);
 }

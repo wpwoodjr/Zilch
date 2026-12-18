@@ -165,12 +165,12 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `write_named_file` | Write the buffer under a new name. |
 | `read_named_file` | Read a file in place of the text. |
 | `insert_named_file` | Insert a file at the cursor. |
-| `visit_file` | Visit a file in a new window. With wildcards (`*.rs`, `?`, `[a-c]`), every file that matches, the others on new pages. |
-| `change_file` | Show another file in this window. With wildcards, every file that matches, the others on new pages. |
+| `visit_file` | Visit a file in a new window, or several: after a comma, on the same page; after a space, on a new one. With wildcards (`*.rs`, `?`, `[a-c]`), every file that matches, each after the first on a new page. A name with a space or a comma goes in quotes. |
+| `change_file` | Show another file in this window, or several, separated by commas or spaces, as for visiting; wildcards too. |
 | `visit_buffer` | Visit a buffer in a new window. |
 | `change_buffer` | Show another buffer in this window. |
 | `split_window` | Split the window in two. |
-| `delete_window` | Delete the window. |
+| `delete_window` | Delete the window; the only one on a page, and the page goes too. Its buffer stays. |
 | `delete_other_windows` | Delete all the other windows. |
 | `previous_window` | Previous window. |
 | `next_window` | Next window. |
@@ -217,7 +217,7 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `select_word` | Select the word at the pointer, as moving by words sees words; or a run of spaces, or one other character. In the buffer list, go to the buffer there (in the window showing it, or a new one). |
 | `select_line` | Select the line at the pointer, with its line break. |
 | `switch_to_window_at_pointer` | Make the window whose mode line was clicked current, leaving its cursor and any selection as they were. |
-| `delete_window_at_pointer` | Close the window whose mode line was clicked. Its buffer stays. |
+| `delete_window_at_pointer` | Close the window whose mode line was clicked, and its page if it has no other. Its buffer stays. |
 | `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. When one is at its smallest, it pushes on into those beyond, which get their sizes back when it's dragged back, then or later, unless the sizes have been changed some other way since. |
 | `scroll_up_at_pointer` | Scroll the window under the pointer back a few lines. |
 | `scroll_down_at_pointer` | Scroll the window under the pointer on a few lines. |

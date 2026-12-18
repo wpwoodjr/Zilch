@@ -271,9 +271,9 @@ fn the_start_up_message_names_the_page_keys() {
 }
 
 #[test]
-fn start_up_windows_get_four_lines() {
-    // 11 rows: room for two windows of at least 4 lines and a mode line.
-    let mut h = Harness::empty(40, 12);
+fn start_up_windows_get_three_lines() {
+    // 8 rows: room for two windows of 3 lines and a mode line.
+    let mut h = Harness::empty(40, 9);
     for f in ["a", "b", "c", "d"] {
         h.files
             .insert(format!("{f}.txt"), format!("{f}\n").into_bytes());
@@ -281,14 +281,14 @@ fn start_up_windows_get_four_lines() {
     h.editor
         .open_files(&["a.txt", "b.txt", "c.txt", "d.txt"].map(String::from));
     h.service();
-    assert_eq!(mode_lines(&h), [(5, "a.txt".into()), (10, "b.txt".into())]);
+    assert_eq!(mode_lines(&h), [(3, "a.txt".into()), (7, "b.txt".into())]);
     assert_eq!(
         h.message(),
         "Opened 4 files on 2 pages; + and - go through them."
     );
     // Windows that don't fit go on the next page (BUFFER.RAT:43-63).
     h.keys("+");
-    assert_eq!(mode_lines(&h), [(5, "c.txt".into()), (10, "d.txt".into())]);
+    assert_eq!(mode_lines(&h), [(3, "c.txt".into()), (7, "d.txt".into())]);
 }
 
 #[test]
@@ -554,7 +554,7 @@ fn the_buffer_list_opens_odd_names() {
         h.files.insert(name.into(), name.as_bytes().to_vec());
     }
     h.open("a|b*.txt");
-    h.keys("wc│ - x.txt^Mwl^M");
+    h.keys("wc\"│ - x.txt\"^Mwl^M");
     assert_eq!(h.text(), "a|b*.txt");
     h.keys("wowl^M");
     assert_eq!(h.text(), "│ - x.txt");

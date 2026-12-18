@@ -6,7 +6,7 @@
 
 use crate::buffer::{Buffer, BufferId, LoadState};
 use crate::commands::{CommandError, CommandResult};
-use crate::editor::{Editor, Pending};
+use crate::editor::{Editor, Listing, Pending};
 use crate::prompt::Purpose;
 use crate::requests::Request;
 use crate::stdin::STANDARD_INPUT;
@@ -23,7 +23,7 @@ impl Editor {
 pub(crate) const BUFFER_LIST: &str = "Buffer list";
 
 /// The fewest lines a window gets when the command line names several files.
-pub const MIN_START_LINES: usize = 4;
+pub const MIN_START_LINES: usize = 3;
 const HELP_NAME: &str = "Help";
 
 /// The buffer list or help, shown alone on the screen until Return (the
@@ -393,11 +393,12 @@ impl Editor {
     }
 
     /// Deletes a window; its lines go to the neighbour that becomes current
-    /// (`WINDOW.RAT:203-228`).
+    /// (`WINDOW.RAT:203-228`). The only one on its page goes with the page
+    /// (new), if there's another.
     pub(crate) fn delete_window(&mut self, w: WindowId) -> CommandResult {
         let n = self.window_order.len();
         if n == 1 {
-            return Err(CommandError::msg("Can't delete window!"));
+            return self.delete_page();
         }
         let i = self.index_of(w);
         let buffer = self.windows[w].buffer;
@@ -684,14 +685,14 @@ impl Editor {
             return;
         }
         // Prompt recall starts with the file names (`pr_add_to_recall`).
-        let names: Vec<&str> = all
-            .iter()
-            .copied()
-            .filter(|f| *f != STANDARD_INPUT)
-            .collect();
-        if !names.is_empty() {
-            self.recall.add(&names.join(" "));
-        }
+        let typed = |g: &Vec<String>| -> String {
+            let names = g.iter().filter(|f| *f != STANDARD_INPUT);
+            let names: Vec<_> = names.map(|f| crate::prompt::quoted(f)).collect();
+            names.join(",")
+        };
+        let mut names: Vec<String> = groups.iter().map(typed).collect();
+        names.retain(|n| !n.is_empty());
+        self.recall.add(&names.join(" "));
         let start = self.windows[self.current].buffer;
         let first_page = self.page;
         let max_windows = (self.window_rows() / (MIN_START_LINES + 1)).max(1);
@@ -730,6 +731,7 @@ impl Editor {
         if all.len() > 1 {
             let n = all.len();
             let pages = self.page_count();
+            self.opened_several = true;
             self.message = match self.page_keys() {
                 _ if pages == 1 => format!("Opened {n} files."),
                 Some(keys) => format!("Opened {n} files on {pages} pages; {keys} go through them."),
@@ -934,60 +936,188 @@ impl Editor {
         Ok(())
     }
 
-    /// The answer to `wv` or `wc` with wildcards, its folder listed: the
-    /// files they match, the first as if named alone and each other on a new
-    /// page, staying on this one (`multi_visit_file`, `BUFFER.RAT:65-98`).
-    pub(crate) fn open_matching(
+    /// The answer to `wv` or `wc`: files' names, separated as on the command
+    /// line by commas or, for another page, spaces, perhaps with wildcards
+    /// (`multi_visit_file`, `BUFFER.RAT:65-98`). Their folders are listed
+    /// first, one at a time, unless it's just a name.
+    pub(crate) fn open_named(
         &mut self,
-        answer: &str,
+        answer: String,
         new_window: bool,
-        listed: Result<Vec<crate::requests::FolderEntry>, crate::requests::IoError>,
+        mut folders: Vec<(String, Listing)>,
     ) -> CommandResult {
-        let (path, name) = crate::prompt::split_path(answer);
-        let entries = match listed {
-            Ok(entries) => entries,
-            Err(_) if path.contains(['*', '?']) => {
-                return Err(CommandError::msg(
-                    "Wildcards go in the file's name, not its folder's.",
-                ));
-            }
-            Err(e) => {
-                let e = e.message;
-                return Err(CommandError::msg(format!("Can't list {path}: {e}")));
-            }
-        };
-        // A file or folder of that very name isn't a pattern.
-        if !crate::prompt::is_pattern(name) || entries.iter().any(|e| e.name == name) {
-            return self.visit_file_answer(answer, new_window);
-        }
-        let files = crate::prompt::wild_files(&entries, name, &self.current_folder);
-        let Some((first, rest)) = files.split_first() else {
-            return Err(CommandError::msg(format!("No files match {answer}.")));
-        };
-        // Pages are made of the windows behind help or the buffer list.
-        if !rest.is_empty() {
-            self.leave_special();
-        }
-        self.visit_file_answer(&format!("{path}{first}"), new_window)?;
-        if rest.is_empty() {
+        let pages = self.files_named(&answer);
+        // A file whose name has spaces, commas or quotes is that file.
+        let whole = answer
+            .contains(crate::prompt::SEVERAL)
+            .then(|| self.file_named(&answer));
+        let wild = |n: &&String| crate::prompt::is_pattern(n);
+        let next = whole
+            .iter()
+            .chain(pages.iter().flatten().filter(wild))
+            .map(|n| crate::prompt::split_path(n).0)
+            .find(|f| folders.iter().all(|(listed, _)| listed != f));
+        if let Some(path) = next.map(String::from) {
+            let id = self.new_request_id();
+            folders.push((path.clone(), None));
+            self.requests.push(Request::ListFolder { id, path });
+            let pending = Pending::OpenNamed {
+                answer,
+                new_window,
+                folders,
+            };
+            self.pending.insert(id, pending);
             return Ok(());
         }
-        let here = self.page;
-        let mut page = here;
-        for name in rest {
-            page = self.next_free_page(page);
-            let b = self.file_buffer(&format!("{path}{name}"), false);
-            self.start_page(page, b);
-        }
-        self.show_page(here);
-        let n = files.len();
-        self.message = match self.page_keys() {
-            Some(keys) => {
-                format!("Opened {n} files, the others on new pages; {keys} go through them.")
+        let listing = |path: &str| {
+            let of = folders.iter().find(|(f, _)| f == path);
+            of.and_then(|(_, listing)| listing.as_ref())
+        };
+        let exists = |n: &String| {
+            let (path, name) = crate::prompt::split_path(n);
+            matches!(listing(path), Some(Ok(entries)) if entries.iter().any(|e| e.name == name))
+        };
+        let pages = match whole.filter(exists) {
+            Some(file) => vec![vec![file]],
+            None => pages,
+        };
+        // Those that open, by page, and what's wrong with the rest. The
+        // first a name's wildcards match goes on its page, and the others
+        // have pages of their own after it.
+        let (mut groups, mut problems) = (Vec::new(), Vec::new());
+        for names in pages {
+            let (mut here, mut others) = (Vec::new(), Vec::new());
+            for n in names {
+                let (path, name) = crate::prompt::split_path(&n);
+                // A file or folder of that very name isn't a pattern.
+                if !wild(&&n) || exists(&n) {
+                    here.push(n);
+                    continue;
+                }
+                let entries = match listing(path) {
+                    Some(Ok(entries)) => entries.as_slice(),
+                    Some(Err(_)) if path.contains(['*', '?']) => {
+                        problems.push("Wildcards go in the file's name, not its folder's.".into());
+                        continue;
+                    }
+                    Some(Err(e)) if crate::prompt::is_pattern(name) => {
+                        problems.push(format!("Can't list {path}: {}", e.message));
+                        continue;
+                    }
+                    _ => &[],
+                };
+                let files = crate::prompt::wild_files(entries, name, &self.current_folder);
+                let mut files = files.into_iter().map(|f| format!("{path}{f}"));
+                match files.next() {
+                    Some(first) => here.push(first),
+                    None if name.contains(['*', '?']) => {
+                        problems.push(format!("No files match {n}."));
+                    }
+                    // `[id].tsx` may be a new file's.
+                    None => here.push(n.clone()),
+                }
+                others.extend(files.map(|f| vec![f]));
             }
-            None => format!("Opened {n} files, the others on new pages."),
+            groups.push(here);
+            groups.extend(others);
+        }
+        groups.retain(|g| !g.is_empty());
+        let problems = problems.join(" ");
+        if groups.is_empty() {
+            return match problems.is_empty() {
+                true => Ok(()),
+                false => Err(CommandError::msg(problems)),
+            };
+        }
+        let others = groups.split_off(1);
+        self.open_visited(groups.remove(0), others, new_window)?;
+        if !problems.is_empty() {
+            self.message = format!("{problems} {}", self.message).trim_end().into();
+        }
+        Ok(())
+    }
+
+    /// Opens files for `wv` or `wc`: `here` in windows of the same height,
+    /// the first current, in the room the current window has (and with
+    /// `new_window`, shared with it), those there isn't room for on a new
+    /// page; then each group of `others` on a new page.
+    fn open_visited(
+        &mut self,
+        mut here: Vec<String>,
+        mut others: Vec<Vec<String>>,
+        new_window: bool,
+    ) -> CommandResult {
+        let n = here.len() + others.iter().map(Vec::len).sum::<usize>();
+        let kept = usize::from(new_window);
+        let room = |e: &Editor| {
+            let rows = e.windows[e.current].height + 1;
+            (rows / (MIN_START_LINES + 1)).saturating_sub(kept).max(1)
+        };
+        // Pages are made of the windows behind help or the buffer list.
+        if !others.is_empty() || here.len() > room(self) {
+            self.leave_special();
+        }
+        let over = here.split_off(room(self).min(here.len()));
+        if !over.is_empty() {
+            others.insert(0, over);
+        }
+        let mut shared = vec![self.current];
+        let rows = self.windows[self.current].height + 1;
+        self.visit_file_answer(&here[0], new_window)?;
+        let first = self.current;
+        if new_window {
+            shared.push(first);
+        }
+        for path in &here[1..] {
+            let w = self.pop_up_window()?;
+            let b = self.file_buffer(path, false);
+            self.show_buffer(w, b);
+            shared.push(w);
+            self.share_rows(&shared, rows);
+        }
+        self.current = first;
+        if n == 1 {
+            return Ok(());
+        }
+        let page_here = self.page;
+        let on_new: usize = others.iter().map(Vec::len).sum();
+        let max_windows = (self.window_rows() / (MIN_START_LINES + 1)).max(1);
+        let mut page = page_here;
+        for files in others.iter().flat_map(|g| g.chunks(max_windows)) {
+            page = self.next_free_page(page);
+            for (i, path) in files.iter().enumerate() {
+                let b = self.file_buffer(path, false);
+                if i == 0 {
+                    self.start_page(page, b);
+                } else {
+                    let w = self.pop_up_window()?;
+                    self.show_buffer(w, b);
+                }
+            }
+            self.finish_start_page();
+        }
+        if page != page_here {
+            self.show_page(page_here);
+        }
+        self.opened_several = true;
+        self.message = match self.page_keys() {
+            _ if on_new == 0 => format!("Opened {n} files."),
+            Some(keys) => {
+                format!("Opened {n} files, {on_new} on new pages; {keys} go through them.")
+            }
+            None => format!("Opened {n} files, {on_new} on new pages."),
         };
         Ok(())
+    }
+
+    /// Makes windows the same height, `rows` being theirs with their mode
+    /// lines.
+    fn share_rows(&mut self, windows: &[WindowId], mut rows: usize) {
+        for (i, &w) in windows.iter().enumerate() {
+            let size = rows.div_ceil(windows.len() - i).saturating_sub(1).max(1);
+            self.windows[w].height = size;
+            rows = rows.saturating_sub(size + 1);
+        }
     }
 
     /// The answer to `wb` or `wx`: an existing buffer, or a new empty one.

@@ -1,6 +1,7 @@
 //! `zilch`: the terminal front end (architecture-plan.md section 4).
 
 mod checkpoint;
+mod files;
 mod input;
 mod keytest;
 mod save;
@@ -29,10 +30,15 @@ use zilch_core::{
 
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
 
-FILE,FILE,... share a page, a window each (at least 4 lines; files that
+FILE,FILE,... share a page, a window each (at least 3 lines; files that
 don't fit go on the next page). Each word starts a new page, so zilch *
 puts each file on a page of its own: PAGE_KEYS go through them. Files are
 read when their page is first shown. Folders are skipped.
+
+In zilch keys*,x.x the first file that matches shares its page with x.x, and
+the others have pages of their own. Spaces after a comma don't matter, but
+put it right after the *, or the shell expands that first, and x.x goes with
+the last match. Some shells (zsh) need quotes: 'keys*,x.x'.
 
 With no files, Zilch restores the session saved when it last exited in
 this folder (in .USERNAME.zil).
@@ -601,7 +607,7 @@ fn main() {
 fn take_standard_input(options: &mut Options) {
     let asked = |files: &[String]| {
         let mut words = files.iter().flat_map(|w| w.split(','));
-        words.any(|f| f == zilch_core::STANDARD_INPUT)
+        words.any(|f| f.trim() == zilch_core::STANDARD_INPUT)
     };
     let error = match stdin::take() {
         Ok(Some(input)) => {
@@ -749,7 +755,11 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     editor.set_readonly_files(options.readonly);
     editor.set_menu_pop_up(options.menus);
     let now = || start.elapsed().as_millis() as u64;
-    let (groups, folders) = file_groups(&options.files, |f| Path::new(f).is_dir());
+    let files::Files {
+        groups,
+        folders,
+        unmatched,
+    } = files::file_groups(&options.files, &Disk);
     if let Some(m) = &options.macros {
         editor.set_macro_file(&m.to_string_lossy());
     }
@@ -792,6 +802,14 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
             m => format!("{m} {note}"),
         };
         editor.set_message(&message);
+    }
+    if !unmatched.is_empty() {
+        let note = format!(
+            "No files match {}. {}",
+            unmatched.join(", "),
+            editor.message()
+        );
+        editor.set_message(note.trim_end());
     }
     if !options.recover
         && let Some(f) = groups.iter().flatten().find(|f| checkpoint::exists(f))
@@ -892,35 +910,23 @@ fn list_folder(path: &str) -> std::io::Result<Vec<FolderEntry>> {
     Ok(entries)
 }
 
-/// Command-line words to file groups: commas separate the files of a group,
-/// which share the screen, unless a file of that name exists. (Each group
-/// will be a page: the reverse of the original, `EDIT.RAT:146-165`, as a
-/// shell expands `*` into words.) Folders are left out (`zilch *`); also returns how many.
-fn file_groups(words: &[String], is_folder: impl Fn(&str) -> bool) -> (Vec<Vec<String>>, usize) {
-    let mut folders = 0;
-    let groups = words
-        .iter()
-        .map(|w| {
-            let files: Vec<String> = if Path::new(w).exists() || !w.contains(',') {
-                vec![w.clone()]
-            } else {
-                w.split(',')
-                    .filter(|f| !f.is_empty())
-                    .map(String::from)
-                    .collect()
-            };
-            files
-                .into_iter()
-                .filter(|f| {
-                    let folder = is_folder(f);
-                    folders += usize::from(folder);
-                    !folder
-                })
-                .collect::<Vec<_>>()
-        })
-        .filter(|g| !g.is_empty())
-        .collect();
-    (groups, folders)
+/// The file system, for the command line's files.
+struct Disk;
+
+impl files::Disk for Disk {
+    fn exists(&self, name: &str) -> bool {
+        home(name).exists()
+    }
+    fn is_folder(&self, name: &str) -> bool {
+        home(name).is_dir()
+    }
+    fn list(&self, folder: &str) -> Vec<FolderEntry> {
+        list_folder(folder).unwrap_or_default()
+    }
+    fn here(&self) -> String {
+        let here = std::env::current_dir().unwrap_or_default();
+        here.to_string_lossy().into_owned()
+    }
 }
 
 /// What the terminal, once set up, says about keys.
@@ -1209,32 +1215,6 @@ mod tests {
         assert_eq!(o.session, Some("s.zil".into()));
         assert_eq!(o.menus, super::MenuPopUp::AsBound);
         assert!(super::parse_args(words("--defaults")).is_err());
-    }
-
-    #[test]
-    fn commas_make_groups() {
-        let words = ["a".to_string(), "b,c".to_string(), ",".to_string()];
-        let (groups, folders) = super::file_groups(&words, |_| false);
-        assert_eq!(
-            groups,
-            [
-                vec!["a".to_string()],
-                vec!["b".to_string(), "c".to_string()]
-            ]
-        );
-        assert_eq!(folders, 0);
-    }
-
-    #[test]
-    fn folders_are_skipped() {
-        let words = [
-            "dir".to_string(),
-            "a,dir2,b".to_string(),
-            "dir3,dir4".to_string(),
-        ];
-        let (groups, folders) = super::file_groups(&words, |f| f.starts_with("dir"));
-        assert_eq!(groups, [vec!["a".to_string(), "b".to_string()]]);
-        assert_eq!(folders, 4);
     }
 
     #[test]

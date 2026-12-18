@@ -1616,3 +1616,253 @@ fn a_buffer_picked_is_remembered_by_name() {
     h.keys("wcMakefile<Return>xm");
     assert_eq!(h.text(), "one\n");
 }
+
+/// The names on the mode lines, from the top.
+fn names(h: &Harness) -> Vec<String> {
+    let rows = h.rows();
+    let bars = h.mode_line_rows().into_iter();
+    bars.map(|r| rows[r].split("  ").next().unwrap_or_default().to_string())
+        .collect()
+}
+
+/// `wv` and `wc` take several names. Those separated by commas: windows of the same
+/// height, in the room of the current one, the first file's current. Each
+/// wildcard match after the first has its own page.
+#[test]
+fn several_files_share_the_page() {
+    let mut h = with_files();
+    h.keys("wv^U");
+    h.paste("notes.txt, src/lib.rs ,Makefile");
+    h.keys("<Return>");
+    assert_eq!(names(&h), ["test.txt", "notes.txt", "lib.rs", "Makefile"]);
+    assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
+    assert_eq!(h.text(), "notes\n");
+    assert_eq!(h.message(), "Opened 3 files.");
+    // In place of the current one, the others staying as they are.
+    let mut h = with_files();
+    h.keys("whwc^UMakefile,src/*.rs,<Backspace><Backspace><Backspace><Backspace>notes.txt<Return>");
+    assert_eq!(h.text(), "all:\n");
+    assert_eq!(h.mode_line_rows()[0], 11, "{}", h.screen());
+    let mut h = with_files();
+    h.keys("wc^U");
+    h.paste("Makefile,src/*.rs,notes.txt");
+    h.keys("<Return>");
+    assert_eq!(names(&h), ["Makefile", "lib.rs", "notes.txt"]);
+    let message = h.message();
+    assert!(
+        message.starts_with("Opened 4 files, 1 on new pages;"),
+        "{message}"
+    );
+    h.keys("+");
+    assert_eq!(names(&h), ["main.rs"]);
+    h.keys("-");
+    assert_eq!(h.text(), "all:\n");
+    // Those there's no room for go on a new page, which they share.
+    let mut h = with_files();
+    h.keys("wv^Ua,b,c,d,e,f<Return>");
+    assert_eq!(names(&h), ["test.txt", "a", "b", "c", "d"]);
+    // Reading them adds to the message, as they're new.
+    let message = h.message();
+    assert!(
+        message.starts_with("Opened 6 files, 2 on new pages;"),
+        "{message}"
+    );
+    assert!(message.ends_with(" New: a, b, c, d"), "{message}");
+    h.keys("+");
+    assert_eq!(names(&h), ["e", "f"]);
+    h.keys("-wo");
+    // An empty name is none, nor is a folder; one problem doesn't stop the
+    // rest.
+    h.keys("wc,notes.txt,,*.zip,no/x*,<Return>");
+    assert_eq!(h.text(), "notes\n");
+    let message = h.message();
+    assert!(message.starts_with("No files match *.zip. "), "{message}");
+    assert_eq!(names(&h), ["notes.txt"]);
+    h.keys("wc^U,, <Return>");
+    assert_eq!(names(&h), ["notes.txt"]);
+}
+
+/// Spaces alone start a page, as on the command line.
+#[test]
+fn spaces_start_pages() {
+    let mut h = with_files();
+    h.keys("wve f x y<Return>");
+    assert_eq!(names(&h), ["test.txt", "e"]);
+    let message = h.message();
+    assert!(
+        message.starts_with("Opened 4 files, 3 on new pages;"),
+        "{message}"
+    );
+    for name in ["f", "x", "y"] {
+        h.keys("+");
+        assert_eq!(names(&h), [name]);
+    }
+    // Commas and spaces; each other match is on a page after its name's.
+    let mut h = with_files();
+    h.keys("wca,b no*.txt , c  src/*,d <Return>");
+    for page in [
+        &["a", "b"][..],
+        &["notes.txt", "c"],
+        &["lib.rs", "d"],
+        &["main.rs"],
+    ] {
+        assert_eq!(names(&h), page);
+        h.keys("+");
+    }
+    // Nothing on the first page: the next is this one.
+    let mut h = with_files();
+    h.keys("wc*.zip notes.txt b<Return>");
+    assert_eq!(names(&h), ["notes.txt"]);
+    assert!(h.message().starts_with("No files match *.zip. Opened 2"));
+}
+
+/// Each name starts in the folder of the one before, as the first does in
+/// the last used; with nothing after it, it's no name.
+#[test]
+fn the_next_name_starts_in_the_same_folder() {
+    let mut h = with_files();
+    h.keys("wvsr<Tab>l<Tab> ");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs src/");
+    assert!(listed(&h, &["main.rs"])[0].is_some(), "{}", h.screen());
+    // Separators typed one after another are before the folder.
+    h.keys(", ");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs , src/");
+    h.keys("<Down>");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs , ./");
+    h.keys("^Z^Z^Z^Z^Z");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs");
+    // Undoing, or deleting it, leaves the separator.
+    h.keys(",^Z");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs,");
+    h.keys("^Y^U");
+    h.keys("src/lib.rs,<Backspace><Backspace><Backspace><Backspace>");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs,");
+    h.keys("M<Tab> ");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs,Makefile ./");
+    // `/` and `~/` start over.
+    h.keys("~/a,");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs,Makefile ~/a,~/");
+    h.keys("/etc/x ");
+    assert_eq!(
+        prompt(&h),
+        "Visit file: src/lib.rs,Makefile ~/a,/etc/x /etc/"
+    );
+    h.keys("^Usrc/lib.rs,m<Tab> <Return>");
+    assert_eq!(names(&h), ["test.txt", "lib.rs", "main.rs"]);
+    assert_eq!(h.message(), "Opened 2 files.");
+    // A folder with a space is in quotes, left open for the rest.
+    let mut h = with_files();
+    h.files.insert("my dir/a b.txt".into(), b"ab\n".to_vec());
+    h.files.insert("my dir/c".into(), b"c\n".to_vec());
+    h.keys("wvm<Tab>a<Tab>,");
+    assert_eq!(prompt(&h), "Visit file: \"my dir/a b.txt\",\"my dir/");
+    h.keys("c<Tab><Return>");
+    assert_eq!(names(&h), ["test.txt", "a b.txt", "c"]);
+    h.keys("wv");
+    assert_eq!(prompt(&h), "Visit file: \"my dir/");
+    h.keys("<Return>");
+    assert_eq!(names(&h).len(), 3);
+    // Where only one file will do, a space is only a character.
+    h.keys("wi^Usrc/x y,");
+    assert_eq!(prompt(&h), "Insert file: src/x y,");
+    h.keys("^G");
+}
+
+/// The list, Tab, Up and Down are for the last name, the
+/// names before it staying.
+#[test]
+fn the_list_is_for_the_last_name() {
+    let mut h = with_files();
+    h.files.insert("Smith, John.txt".into(), b"john\n".to_vec());
+    h.keys("wvno<Tab>");
+    assert_eq!(prompt(&h), "Visit file: notes.txt");
+    h.keys(", ");
+    let on = listed(&h, &["./", "Makefile", "src/", "notes.txt"]);
+    assert!(on.iter().all(Option::is_some), "{}", h.screen());
+    // `./` is where it is already.
+    h.keys("<Down>");
+    assert_eq!(prompt(&h), "Visit file: notes.txt, ../");
+    h.keys("^Z");
+    assert_eq!(prompt(&h), "Visit file: notes.txt, ./");
+    h.keys("sr<Tab>");
+    assert_eq!(prompt(&h), "Visit file: notes.txt, src/");
+    assert!(listed(&h, &["lib.rs"])[0].is_some(), "{}", h.screen());
+    h.keys("<Down><Down>");
+    let picked = prompt(&h);
+    h.keys("^Z^Y");
+    assert_eq!(prompt(&h), picked);
+    h.keys("^Zl<Tab>,<Backspace><Backspace><Backspace><Backspace>M<Tab>");
+    assert_eq!(prompt(&h), "Visit file: notes.txt, src/lib.rs,Makefile");
+    // A folder picked is listed by Return; a name starts over by itself.
+    h.keys(",src/..//");
+    assert_eq!(
+        prompt(&h),
+        "Visit file: notes.txt, src/lib.rs,Makefile,/",
+        "{}",
+        h.screen()
+    );
+    h.keys("<Backspace>sr<Down><Return>l");
+    assert!(listed(&h, &["lib.rs"])[0].is_some(), "{}", h.screen());
+    assert!(listed(&h, &["main.rs"])[0].is_none(), "{}", h.screen());
+    h.keys("^U*.txt,src/*");
+    assert!(h.screen().contains("src/ (2 files) "), "{}", h.screen());
+    h.keys("<Return>");
+    assert_eq!(names(&h), ["test.txt", "notes.txt", "lib.rs"]);
+}
+
+/// A name with a comma or a space is quoted when picked; in a macro or a
+/// paste without quotes, it's the file of that name if there is one.
+#[test]
+fn quotes_keep_a_comma_in_a_name() {
+    let mut h = with_files();
+    h.files.insert("Smith, John.txt".into(), b"john\n".to_vec());
+    h.files.insert("a,b/c d.txt".into(), b"deep\n".to_vec());
+    h.files.insert("'tis.txt".into(), b"tis\n".to_vec());
+    h.keys("wcSm<Tab>");
+    assert_eq!(prompt(&h), "Change to file: \"Smith, John.txt\"");
+    h.keys("<Return>");
+    assert_eq!(h.text(), "john\n");
+    h.keys("wca<Tab>");
+    assert_eq!(prompt(&h), "Change to file: \"a,b/");
+    h.keys("c<Tab>");
+    assert_eq!(prompt(&h), "Change to file: \"a,b/c d.txt\"");
+    h.keys(",^Zno<Tab><Return>");
+    assert_eq!(names(&h), ["c d.txt", "notes.txt"]);
+    h.keys("wo");
+    for (typed, text) in [
+        ("Smith, John.txt", "john\n"),
+        ("\"a,b/c d.txt", "deep\n"),
+        ("'tis.txt", "tis\n"),
+        ("a,b/c d.txt", "deep\n"),
+        ("\"notes.txt\"", "notes\n"),
+        ("./'Smith, John.txt'", "john\n"),
+    ] {
+        h.keys("wc^U");
+        h.paste(typed);
+        h.keys("<Return>");
+        assert_eq!(h.text(), text, "{typed} {}", h.message());
+        assert_eq!(names(&h).len(), 1, "{typed}");
+    }
+    // New files.
+    h.keys("wc^U\"x, y.txt\"<Return>");
+    assert_eq!(names(&h), ["x, y.txt"]);
+    h.keys("wc^U[id].tsx<Return>");
+    assert_eq!(names(&h), ["[id].tsx"]);
+    // Where only one file will do, a comma is only a character.
+    h.keys("wi^Ux,no<Tab>");
+    assert_eq!(prompt(&h), "Insert file: x,no");
+    h.keys("^G");
+}
+
+/// In a macro, and from the buffer list.
+#[test]
+fn several_files_in_macros_and_views() {
+    let mut h = with_files();
+    h.keys("[wc^UM<Tab>,no<Tab><Return>]wo");
+    h.keys("wc^Usrc/lib.rs<Return>xm");
+    assert_eq!(names(&h), ["Makefile", "notes.txt"]);
+    let mut h = with_files();
+    h.keys("wlwv^UMakefile,notes.txt<Return>");
+    assert_eq!(names(&h).len(), 3, "{}", h.screen());
+    assert_eq!(h.text(), "all:\n");
+}
