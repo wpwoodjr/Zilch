@@ -349,8 +349,8 @@ fn buffers_start_in_the_first_mode_named() {
     assert!(e.contains("so it can't be running"), "{e}");
 }
 
-/// Map 5, readonly: views start in it when the bindings have it, and
-/// closing them leaves it; a file can be put in it and taken out again.
+/// Map 5, readonly: a file can be put in it and taken out again. Help and
+/// the buffer list have map 8, `view`, much the same.
 #[test]
 fn readonly_mode() {
     let default = zilch_core::md_bindings::built_in("default").expect("default");
@@ -364,15 +364,15 @@ fn readonly_mode() {
         "{:?}",
         h.editor.binding_warnings()
     );
-    // Help is in readonly mode: no insert mode, no pasting, no leaving it.
+    // Help has a map like it: no insert mode, no pasting, no leaving it.
     h.keys("?`");
     assert_eq!(h.message(), "` isn't bound to anything.");
     h.paste("x");
     assert_eq!(h.message(), "Paste isn't bound to anything.");
     // Closing it is back to control mode in the file; the key for taking a
     // file out of readonly mode doesn't.
-    h.keys("<F9>");
-    assert_eq!(h.message(), "q or Return closes help; / searches it.");
+    h.keys("xv");
+    assert_eq!(h.message(), "xv isn't bound to anything.");
     h.keys("q`a`");
     assert_eq!(h.text(), "aone\ntwo\n");
     // The file in readonly mode, and out again.
@@ -381,6 +381,31 @@ fn readonly_mode() {
     h.keys("j<F9>`b`");
     assert_eq!(h.text(), "aone\nbtwo\n");
     assert!(!h.screen().contains("Save file"));
+}
+
+/// Help and the buffer list are in the map that says `views`, or with none
+/// that does, the readonly one, as previews always are.
+#[test]
+fn views_have_their_own_map() {
+    let source = |views: &str| {
+        format!(
+            "%define 0 control\n%define 5 readonly nowrite\n{views}\n\
+             %mode control\n{{{{help ?}}}} {{{{list_buffers l}}}} {{{{preview p}}}}\n\
+             %mode readonly\n{{{{close_view q}}}} {{{{redraw a}}}}\n"
+        )
+    };
+    let own = source("%define 8 look views\n%mode look\n{{close_view z}}");
+    for (bindings, close, other) in [(own, "z", "q"), (source(""), "q", "z")] {
+        let mut h = with("mine.md", &bindings, "# one\n");
+        for show in ["?", "l"] {
+            h.keys(show);
+            h.keys(other);
+            assert_eq!(h.message(), format!("{other} isn't bound to anything."));
+            h.paste("x");
+            h.keys(close);
+            assert_eq!(h.text(), "# one\n");
+        }
+    }
 }
 
 /// A file with no `nowrite` map: views are in the first map, and `exit`

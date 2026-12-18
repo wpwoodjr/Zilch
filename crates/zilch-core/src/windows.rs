@@ -475,7 +475,7 @@ impl Editor {
         if self.special.is_some() {
             return Err(CommandError::msg(format!("Can't enter {what}!")));
         }
-        let message = self.view_message(b);
+        let message = self.view_message(b, true);
         let order = std::mem::take(&mut self.window_order);
         let w = self.full_window(b);
         self.special = Some(Special {
@@ -496,6 +496,16 @@ impl Editor {
         self.special.as_ref().is_some_and(|s| {
             let shows = |w: &WindowId| self.windows[*w].buffer == s.buffer;
             shows(&self.current) || !self.window_order.iter().any(shows)
+        })
+    }
+
+    /// Whether closing window `w` leaves the buffer list or help: it's the
+    /// last showing it, or the last of all.
+    pub(crate) fn closes_special(&self, w: WindowId) -> bool {
+        self.special.as_ref().is_some_and(|s| {
+            let shows = |w: WindowId| self.windows[w].buffer == s.buffer;
+            let mut others = self.window_order.iter().filter(|&&o| o != w);
+            self.window_order.len() == 1 || (shows(w) && !others.any(|&o| shows(o)))
         })
     }
 

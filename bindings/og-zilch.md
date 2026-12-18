@@ -5,6 +5,7 @@
 %define 4 change
 %define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default
 %define 6 calc
+%define 8 view views indicator=<R> insert=nosplit exit=previous cursor=default
 %define 10 running
 %mode control
 
@@ -41,7 +42,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 
 | | |
 |---|---|
-%mode control readonly
+%mode control readonly view
 | {{previous_character h <Left>}} | |
 | {{next_character l <Right>}} | |
 | {{previous_line k}} | |
@@ -93,13 +94,14 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 | {{enter_readonly_mode xv}} | |
 %mode readonly
 | {{exit_readonly_mode xv}} | |
+%mode readonly view
 | {{close_view q}} | |
 | {{leave_view_or_exit <Return>}} | |
 // Space pages down, as in less, and Shift+Space up, as in browsers, where
 // the terminal tells it from Space (the kitty protocol, Windows).
 | {{page_down <Space>}} | |
 | {{page_up <S-Space>}} | |
-%mode control readonly
+%mode control readonly view
 | {{write_all_modified_files_and_exit ^Q}} | |
 
 ## Editing
@@ -116,7 +118,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 | {{macro <F3> <A-Backspace> <C-Backspace> = <Esc><F3>}} | Delete the previous word, in insert mode. |
 // The Mac's Terminal sends Option+Forward Delete as Alt+(.
 | {{macro <F4> <A-Delete> <C-Delete> <A-(> = <Esc><F4>}} | Delete the next word, in insert mode. |
-%mode control readonly
+%mode control readonly view
 | {{set_mark1 < ,}} | |
 | {{set_mark2 > .}} | |
 | {{save_text s}} | |
@@ -124,13 +126,14 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 | {{extract_text ^E}} | |
 | {{delete_text ^D}} | |
 | {{add_text_after_cursor ^A}} | |
-%mode control readonly
+%mode control readonly view
 | {{write_text ^P}} | |
 %mode control
 | {{change_case x\^}} | |
 | {{toggle_buffer_case w\^}} | |
-%mode control readonly
+%mode control readonly view
 | {{change_mappings wm}} | |
+%mode control readonly
 | {{preview xp}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` closes it; in the file, it follows the cursor. |
 %mode control
 | {{indent_line ^B}} | |
@@ -146,14 +149,14 @@ A buffer holds a file, or other text.
 
 | | |
 |---|---|
-%mode control readonly
+%mode control readonly view
 | {{write_current_buffer ^T ^S}} | |
 | {{write_all_modified_files wa}} | |
 | {{write_named_file ww}} | |
 %mode control
 | {{read_named_file wr}} | |
 | {{insert_named_file wi}} | |
-%mode control readonly
+%mode control readonly view
 | {{visit_file wv}} | |
 | {{change_file wc}} | |
 | {{visit_buffer wb}} | |
@@ -197,7 +200,7 @@ A buffer holds a file, or other text.
 
 | | |
 |---|---|
-%mode control readonly
+%mode control readonly view
 | {{execute_dcl_command x$ xdcl}} | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. Just `Return`: a shell whose output also goes to the Session log when you exit it. |
 | {{enter_dcl $ dcl}} | |
 
@@ -230,7 +233,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 
 | | |
 |---|---|
-%mode control insert overstrike readonly
+%mode control insert overstrike readonly view
 | {{select_previous_character <S-Left>}} | |
 | {{select_next_character <S-Right>}} | |
 | {{select_previous_line_and_hug_column <S-Up>}} | |
@@ -259,7 +262,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 
 | | |
 |---|---|
-%mode control insert overstrike readonly
+%mode control insert overstrike readonly view
 | {{move_to_pointer <Click>}} | |
 | {{select_to_pointer <Drag> <S-Click> <S-Drag>}} | |
 | {{select_word <DoubleClick>}} | |
@@ -281,7 +284,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 
 | | |
 |---|---|
-%mode control readonly
+%mode control readonly view
 | {{repeat_count 0-9}} | |
 | {{redraw r}} | |
 | {{help ?}} | |
@@ -290,7 +293,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 
 ## Readonly mode
 
-New: for looking without changing. Help, previews and the buffer list are in it, and `q` or `Return` leaves them, except that in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. `xv` puts a file in it, and takes it out again; `Return` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text.
+New: for looking without changing. Help, previews and the buffer list are in it, and `q` or `Return` leaves them, except that in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. `xv` puts a file in it, and takes it out again; `Return` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text. The buffer list and help have the same keys, but for `xp` and `xv`.
 
 ## Insert mode
 

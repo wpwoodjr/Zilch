@@ -122,7 +122,7 @@ bound, `w` alone can never run, which is reported too.
 | `change` | `4` | Answering query replace |
 | `readonly` | `5` | Looking without changing |
 | `calc` | `6` | The calculator |
-| | `7`, `8`, `9` | Key maps of your own |
+| | `7`, `8`, `9` | Key maps of your own (the built-in sets use `8` for `view`, the buffer list and help, and `new` uses `7` for `edit`) |
 | `running` | `10` | Keys that act while something is running |
 
 Each buffer has its own key map: moving to another window, or another
@@ -140,14 +140,17 @@ command is running, the keys typed wait their turn, except those bound in
 macro couldn't be stopped. Only single keys work there, and when nothing
 is running `^C` is looked up in the current map like any other key.
 
-Help, previews and the buffer list start in the first `nowrite` map
-(below) the file has keys for, `readonly` in both built-in sets, else in the first
-map; they can't leave it for a map that could change them.
+Previews start in the first `nowrite` map (below) the file has keys for,
+`readonly` in the built-in sets, else in the first map. Help and the buffer
+list start in the map that says `views`, which the built-in sets call
+`view`: readonly's keys, less those that make no sense there; with no such
+map, they start where previews do. None of them can leave it for a map that
+could change them.
 `enter_readonly_mode` puts a file in readonly, and `exit_readonly_mode`
 takes it back to the map it came from. Help, previews
 and the buffer list are closed with `close_view` or `leave_view` instead, which
 leave a file in it, or `leave_view_or_exit`, which exits Zilch from a file;
-bind one of them in readonly. `exit` exits Zilch from any of them, but
+bind one of them in readonly, and in the `views` map. `exit` exits Zilch from any of them, but
 in a map with none of these (or `end_selection_or_close`), it closes them.
 
 Zilch enters prompts by itself, so every file needs keys for them (copy
@@ -171,7 +174,8 @@ A line `%define N NAME SETTINGS` says what map N is like:
 
 | Setting | Means |
 |---|---|
-| `nowrite` (or `write`) | Commands can't change the text of a buffer in this map: they fail, saying so. Help and previews start in the first such map |
+| `nowrite` (or `write`) | Commands can't change the text of a buffer in this map: they fail, saying so. Previews and readonly files are in the first such map, and help and the buffer list too, unless a map says `views` |
+| `views` | Help and the buffer list start in this map, which is `nowrite` too |
 | `indicator=<I>` | Shown before the buffer's name on the mode line of each window showing a buffer in this map (nothing after `=`: nothing shown) |
 | `insert=split` (or `nosplit`) | While inserting, the rest of the line shows on the next row, as the original's insert mode did |
 | `exit=previous` or `exit=NAME` | Where `exit_insert_mode`, `exit_overstrike_mode` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |

@@ -256,7 +256,10 @@ fn readonly_and_help() {
         assert!(h.screen().contains("Zilch keys"), "{key}: {}", h.screen());
         // Typing there doesn't close it.
         h.keys("z");
-        assert_eq!(h.message(), "q, Esc or Return closes help; ^F searches it.");
+        assert_eq!(
+            h.message(),
+            "Can't be changed; q, Esc or Return closes help."
+        );
         assert!(h.screen().contains("Zilch keys"), "{key}: {}", h.screen());
         h.keys("<Return>");
         assert!(h.screen().contains("qone"), "{key}: {}", h.screen());
@@ -333,7 +336,7 @@ fn esc_closes_help_lists_and_previews() {
     h.keys("<A-z>lz");
     assert_eq!(
         h.message(),
-        "Return goes to that buffer; q or Esc closes the list; ^F searches it."
+        "Can't be changed; Return goes to that buffer; q or Esc closes the list."
     );
     h.keys("<Esc>");
     let rows = h.rows();
@@ -450,7 +453,7 @@ fn q_closes_help_lists_and_previews() {
         assert!(h.message().contains(" the preview."), "{set}");
         assert_ne!(h.rows()[..10], before[..10], "{set}: still open");
         h.keys(&format!("q{help}{exit}"));
-        assert!(h.message().contains(" closes help; "), "{set}");
+        assert!(h.message().ends_with(" isn't bound to anything."), "{set}");
         assert!(!h.screen().contains("# one"), "{set}: still open");
     }
 }

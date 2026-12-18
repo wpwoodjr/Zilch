@@ -364,10 +364,15 @@ impl Editor {
     }
 
     /// `delete_window_at_pointer`: the window whose mode line (or text) the
-    /// pointer is on; its buffer stays.
+    /// pointer is on; its buffer stays. The buffer list's or help's closes
+    /// it, as does the only window there.
     pub(crate) fn delete_window_at_pointer(&mut self) -> CommandResult {
         let w = self.pointer()?.window.ok_or_else(CommandError::bell)?;
         self.seal_groups();
+        if self.closes_special(w) {
+            self.leave_special();
+            return Ok(());
+        }
         self.delete_window(w)
     }
 

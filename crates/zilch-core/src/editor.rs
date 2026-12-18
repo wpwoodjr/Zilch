@@ -498,10 +498,13 @@ impl Editor {
 
     fn buffer_mode(&self, b: BufferId) -> Mode {
         let buffer = &self.buffers[b];
-        buffer.mode.unwrap_or(match self.bindings.nowrite_start() {
-            Some(m) if buffer.read_only => m,
-            _ => self.bindings.start,
-        })
+        let start = match &buffer.preview {
+            // The buffer list and help.
+            Some(p) if p.source_buffer().is_none() => self.bindings.views_start(),
+            _ if buffer.read_only => self.bindings.nowrite_start(),
+            _ => None,
+        };
+        buffer.mode.or(start).unwrap_or(self.bindings.start)
     }
 
     /// New: each buffer has its own mode. After the current window, or the
@@ -640,12 +643,16 @@ impl Editor {
     /// of readonly mode; in a preview, help or the buffer list, theirs.
     fn readonly_message(&self) -> CommandError {
         let b = self.buffer_id();
-        if let Some(message) = self.view_message(b) {
-            return CommandError::msg(message);
-        }
         let name = &self.buffers[b].name;
-        if self.buffers[b].preview.is_some() {
-            return CommandError::msg(format!("{name} can't be changed."));
+        if let Some(p) = &self.buffers[b].preview {
+            let ways = self.view_message(b, false);
+            return CommandError::msg(match ways {
+                Some(ways) if p.source_buffer().is_some() => ways,
+                // Not just what the list or help said on opening, as it may
+                // still be there.
+                Some(ways) => format!("Can't be changed; {ways}"),
+                None => format!("{name} can't be changed."),
+            });
         }
         CommandError::msg(match self.key_text(self.mode, "exit_readonly_mode") {
             Some(key) => format!("{name} is in readonly mode; {key} leaves it."),
@@ -676,31 +683,16 @@ impl Editor {
 
     /// The keys that matter in `b`, if it's a preview, help or the buffer
     /// list: "Return goes to this place in the file; q closes the preview."
-    pub(crate) fn view_message(&self, b: BufferId) -> Option<String> {
+    /// With `search`, the key for that too, in help or the list.
+    pub(crate) fn view_message(&self, b: BufferId, search: bool) -> Option<String> {
         let mode = self.map_of(b);
         let key = |command| self.key_text(mode, command);
         let buffer = &self.buffers[b];
         let of_buffer = buffer.preview.as_ref()?.source_buffer().is_some();
         let list = buffer.name == crate::windows::BUFFER_LIST;
-        // Return: from a preview to the file, from the buffer list to a
-        // buffer, and closing help. `exit` does it where nothing else does.
-        let leaves = key("leave_view")
-            .or_else(|| key("leave_view_or_exit"))
-            .or_else(|| key("exit").filter(|_| !self.can_leave_views(mode)));
+        let leaves = self.leaving_key(mode);
         let opens = leaves.clone().filter(|_| list);
-        // Each way to close it, by the first key for it.
-        let mut ways: Vec<String> = [key("close_view"), key("end_selection_or_close")]
-            .into_iter()
-            .chain([leaves.clone().filter(|_| !of_buffer && opens.is_none())])
-            .flatten()
-            .collect();
-        let closes = ways.pop().map(|last| {
-            if ways.is_empty() {
-                last
-            } else {
-                format!("{} or {last}", ways.join(", "))
-            }
-        });
+        let closes = self.closing_keys(b);
         let parts = if of_buffer {
             [
                 leaves.map(|k| format!("{k} goes to this place in the file")),
@@ -712,11 +704,42 @@ impl Editor {
             [
                 opens.map(|k| format!("{k} goes to that buffer")),
                 closes.map(|k| format!("{k} closes {what}")),
-                key("search_forward").map(|k| format!("{k} searches it")),
+                key("search_forward")
+                    .filter(|_| search)
+                    .map(|k| format!("{k} searches it")),
             ]
         };
         let parts: Vec<String> = parts.into_iter().flatten().collect();
         (!parts.is_empty()).then(|| format!("{}.", parts.join("; ")))
+    }
+
+    /// Return: from a preview to the file, from the buffer list to a buffer,
+    /// and closing help. `exit` does it where nothing else does.
+    fn leaving_key(&self, mode: Mode) -> Option<String> {
+        let key = |command| self.key_text(mode, command);
+        key("leave_view")
+            .or_else(|| key("leave_view_or_exit"))
+            .or_else(|| key("exit").filter(|_| !self.can_leave_views(mode)))
+    }
+
+    /// Each way to close `b`, a preview, help or the buffer list, by the
+    /// first key for it: "q, Esc or Return".
+    fn closing_keys(&self, b: BufferId) -> Option<String> {
+        let mode = self.map_of(b);
+        let key = |command| self.key_text(mode, command);
+        let buffer = &self.buffers[b];
+        let of_buffer = buffer.preview.as_ref()?.source_buffer().is_some();
+        let list = buffer.name == crate::windows::BUFFER_LIST;
+        let leaves = self.leaving_key(mode).filter(|_| !of_buffer && !list);
+        let mut ways: Vec<String> = [key("close_view"), key("end_selection_or_close"), leaves]
+            .into_iter()
+            .flatten()
+            .collect();
+        let last = ways.pop()?;
+        Some(match ways.is_empty() {
+            true => last,
+            false => format!("{} or {last}", ways.join(", ")),
+        })
     }
 
     /// Leaves `from`, if in it, for where its `exit=` says: a map, or the

@@ -272,15 +272,16 @@ fn the_language_changes_in_readonly_mode() {
         assert!(h.screen().contains("<R> a.md"), "{set}: {}", h.screen());
         assert_eq!(h.text(), "# One\n", "{set}");
     }
-    for (view, name) in [
-        ("<F1>", "Help"),
-        ("^P", "Buffer list"),
-        ("<A-x>p", "a.md preview"),
+    // The buffer list and help have no key for it in `new`.
+    for (set, view, change, name) in [
+        ("og-zilch", "?", "wm", "Help"),
+        ("og-zilch", "wl", "wm", "Buffer list"),
+        ("new", "<A-x>p", "<A-z>m", "a.md preview"),
     ] {
         let mut h = editing("a.md", "# One\n");
-        let source = zilch_core::md_bindings::built_in("new").unwrap();
-        h.editor.load_markdown_bindings("new", source);
-        h.keys(&format!("{view}<A-z>m"));
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        h.keys(&format!("{view}{change}"));
         assert_eq!(
             h.message(),
             format!("The language of {name} can't be changed.")

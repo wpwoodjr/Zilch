@@ -7,6 +7,7 @@
 %define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
 %define 6 calc
 %define 7 edit write indicator= insert=nosplit exit=previous cursor=bar alt=<A-c> ctrl=<C-A-c> menu=750
+%define 8 view views indicator=<R> insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
 %define 10 running
 %menu <A-z> Windows, buffers, files
 %menu <A-x> Macros, shell, calculator and more
@@ -69,7 +70,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 
 ## Moving the cursor
 
-%mode edit readonly
+%mode edit readonly view
 
 | | |
 |---|---|
@@ -135,12 +136,12 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{paste_copied ^V}} | Put in what was copied: at the cursor, or a copied line above the cursor's line. |
 | {{paste <Paste>\|The terminal's paste}} | |
 | {{change_case <A-x>\^}} | Change the selection to the buffer's case. |
-%mode edit readonly prompt change calc
+%mode edit readonly view prompt change calc
 | {{clipboard_may_be_stale <FocusLost>\|The terminal losing focus}} | So `^V` won't put in an old copy. |
 
 ## Finding and replacing
 
-%mode edit readonly
+%mode edit readonly view
 
 | | |
 |---|---|
@@ -154,7 +155,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 
 A buffer holds a file, or other text.
 
-%mode edit readonly
+%mode edit readonly view
 
 | | |
 |---|---|
@@ -162,10 +163,14 @@ A buffer holds a file, or other text.
 | {{write_all_modified_files <A-z>a}} | |
 | {{write_named_file <A-z>w}} | |
 | {{visit_file ^O <A-z>v}} | |
+%mode edit readonly
 | {{change_file <A-z>c}} | |
 | {{change_buffer <A-z>x}} | |
+%mode edit readonly view
 | {{visit_buffer <A-z>b}} | |
+%mode edit readonly
 | {{list_buffers ^P <A-z>l}} | |
+%mode edit readonly view
 | {{split_window <A-z>h}} | |
 | {{delete_window <A-z>d}} | |
 | {{delete_other_windows <A-z>o}} | |
@@ -181,8 +186,10 @@ A buffer holds a file, or other text.
 | {{switch_to_page <A-#>}} | |
 | {{toggle_wrap <A-z>u}} | |
 | {{toggle_line_numbers <A-z>k}} | |
+%mode edit readonly
 | {{change_mappings <A-z>m}} | |
 | {{preview <A-x>p}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
+%mode edit readonly view
 | {{display_window_status <A-%>}} | |
 | {{checkpoint_modified_files <A-!>}} | |
 | {{exit ^Q}} | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all. |
@@ -193,16 +200,18 @@ A buffer holds a file, or other text.
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Return` closes them, except that in a preview `Return` goes to that place in the file, and in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text.
+For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Return` closes them, except that in a preview `Return` goes to that place in the file, and in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode.
 
 %mode edit
 
 | | |
 |---|---|
 | {{enter_readonly_mode <A-x>v}} | |
-%mode readonly
+%mode readonly view
 | {{say_readonly \41-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+%mode readonly
 | {{exit_readonly_mode <A-x>v}} | |
+%mode readonly view
 | {{close_view q}} | |
 | {{leave_view <Return> <S-Return>}} | |
 // Space pages down, as in less, and Shift+Space up, as in browsers, where
@@ -212,7 +221,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## Keyboard macros
 
-%mode edit readonly
+%mode edit readonly view
 
 | | |
 |---|---|
@@ -229,7 +238,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## The mouse
 
-%mode edit readonly
+%mode edit readonly view
 
 | | |
 |---|---|
@@ -251,7 +260,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## Miscellaneous
 
-%mode edit readonly
+%mode edit readonly view
 
 | | |
 |---|---|

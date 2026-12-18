@@ -125,6 +125,8 @@ pub struct MapSettings {
     pub name: String,
     /// Commands can't change the text of a buffer in this map.
     pub nowrite: bool,
+    /// The buffer list and help start in this map (`views`).
+    pub views: bool,
     /// Shown before the buffer's name on the mode line of every window
     /// showing a buffer in this map.
     pub indicator: String,
@@ -149,6 +151,7 @@ impl MapSettings {
         MapSettings {
             name: mode.name(),
             nowrite: false,
+            views: false,
             indicator: String::new(),
             split: false,
             exit: Exit::Previous,
@@ -305,16 +308,27 @@ impl Bindings {
             .or_else(|| Mode::from_name(name))
     }
 
-    /// The map read-only buffers (help, previews) start in: the first
-    /// `nowrite` map with keys, those defined first.
+    /// The map readonly files and previews start in: the first `nowrite`
+    /// map with keys, those defined first, that isn't for the buffer list
+    /// and help.
     pub fn nowrite_start(&self) -> Option<Mode> {
+        self.first_map(|s| s.nowrite && !s.views)
+    }
+
+    /// The map the buffer list and help start in: the one said to be
+    /// theirs, else as readonly files.
+    pub fn views_start(&self) -> Option<Mode> {
+        self.first_map(|s| s.views).or_else(|| self.nowrite_start())
+    }
+
+    fn first_map(&self, is: impl Fn(&MapSettings) -> bool) -> Option<Mode> {
         let defined = self.defined.iter().map(|(m, _)| *m);
         let rest = (0..=10)
             .filter_map(Mode::number)
             .filter(|m| !self.defined.iter().any(|(d, _)| d == m));
         defined
             .chain(rest)
-            .find(|&m| !m.is_fixed() && self.has_mode(m) && self.settings(m).nowrite)
+            .find(|&m| !m.is_fixed() && self.has_mode(m) && is(&self.settings(m)))
     }
 
     /// Whether the file binds any keys in `mode`.

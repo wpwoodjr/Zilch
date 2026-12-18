@@ -473,6 +473,8 @@ fn define(b: &Bindings, arg: &str) -> Result<(Mode, MapSettings), String> {
         match (key, value) {
             ("nowrite", "") => s.nowrite = true,
             ("write", "") => s.nowrite = false,
+            // What they show can't be changed.
+            ("views", "") => (s.views, s.nowrite) = (true, true),
             ("indicator", v) if word.contains('=') => s.indicator = v.to_string(),
             ("insert", "split") => s.split = true,
             ("insert", "nosplit") => s.split = false,

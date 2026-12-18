@@ -783,12 +783,96 @@ fn a_file_beside_the_buffer_list_has_its_own_keys() {
         h.keys(&format!("{open}^Ub.txt^M^M"));
         assert_eq!(shown(&h), set == "new", "{set} {}", h.screen());
         assert!(!h.exited);
-        // In the list's place, the file's `q` goes back, as nothing else
-        // would.
+        // In the list's place, where there are keys for that, the file's
+        // `q` goes back, as nothing else would.
         let mut h = start(set, show);
-        h.keys(&format!("{change}^Ub.txt^M"));
+        h.keys(change);
+        if set != "og-zilch" {
+            assert!(h.message().ends_with(" isn't bound to anything."), "{set}");
+            continue;
+        }
+        h.keys("^Ub.txt^M");
         assert!(shown(&h) && windows(&h) == 1, "{set} {}", h.screen());
         h.keys("q");
         assert!(!shown(&h) && windows(&h) == 1, "{set} {}", h.screen());
+    }
+}
+
+/// New: the `×` of the buffer list or help closes it, and so does that of a
+/// file that has taken its place; a file's beside it closes only the file's
+/// window, whichever the cursor's in.
+#[test]
+fn the_close_button_closes_the_buffer_list() {
+    for (set, show, open) in [
+        ("og-zilch", "wl", "wv"),
+        ("default", "?", "wv"),
+        ("new", "^P", "^O"),
+    ] {
+        let start = || {
+            let mut h = Harness::empty(70, 16);
+            let source = zilch_core::md_bindings::built_in(set).unwrap();
+            h.editor.load_markdown_bindings(set, source);
+            files(&mut h);
+            h.open("a.txt");
+            h.keys(show);
+            h
+        };
+        let close = |h: &mut Harness, window: usize| {
+            let row = h.mode_line_rows()[window];
+            let col = h.rows()[row].chars().position(|c| c == '×').unwrap();
+            h.click(row as u16, col as u16);
+        };
+        let alone = |h: &Harness| h.rows()[14].starts_with("a.txt") && h.text() == "apple\nalpha\n";
+        let mut h = start();
+        close(&mut h, 0);
+        assert!(alone(&h), "{set} {}", h.screen());
+        // The file beside it, then the list; then the list from the file.
+        let mut h = start();
+        h.keys(&format!("{open}^Ub.txt^M"));
+        close(&mut h, 1);
+        assert!(!alone(&h) && h.mode_line_rows().len() == 1, "{set}");
+        h.keys(&format!("{open}^Ub.txt^M"));
+        close(&mut h, 0);
+        assert!(alone(&h), "{set} {}", h.screen());
+        assert_eq!(h.mode_line_rows().len(), 1, "{set}");
+    }
+}
+
+/// In the buffer list, the menus have only what makes sense there.
+#[test]
+fn the_buffer_list_has_its_own_menu() {
+    let menu = |show: &str, key: &str| {
+        let mut h = Harness::empty(90, 34);
+        let source = zilch_core::md_bindings::built_in("new").unwrap();
+        h.editor.load_markdown_bindings("new", source);
+        h.editor.set_readonly_files(true);
+        files(&mut h);
+        h.open("a.txt");
+        h.keys(show);
+        h.tick(1000);
+        h.keys(key);
+        h.tick(5000);
+        h.screen()
+    };
+    for (key, kept, dropped) in [
+        (
+            "<A-z>",
+            ["Visit a file in", "Write"],
+            ["Show another file", "List"],
+        ),
+        (
+            "<A-x>",
+            ["calculator", "shell"],
+            ["Leave readonly", "preview"],
+        ),
+    ] {
+        let (file, list) = (menu("", key), menu("^P", key));
+        for text in kept {
+            assert!(file.contains(text) && list.contains(text), "{text} {list}");
+        }
+        for text in dropped {
+            assert!(file.contains(text), "{text} {file}");
+            assert!(!list.contains(text), "{text} {list}");
+        }
     }
 }

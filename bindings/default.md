@@ -5,6 +5,7 @@
 %define 4 change
 %define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default
 %define 6 calc
+%define 8 view views indicator=<R> insert=nosplit exit=previous cursor=default
 %define 10 running
 %mode control
 
@@ -39,7 +40,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 
 ## Moving the cursor
 
-%mode control readonly
+%mode control readonly view
 
 | | |
 |---|---|
@@ -95,13 +96,14 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 | {{enter_readonly_mode xv}} | |
 %mode readonly
 | {{exit_readonly_mode xv}} | |
+%mode readonly view
 | {{close_view q}} | |
 | {{leave_view_or_exit <Return>}} | |
 // Space pages down, as in less, and Shift+Space up, as in browsers, where
 // the terminal tells it from Space (the kitty protocol, Windows).
 | {{page_down <Space>}} | |
 | {{page_up <S-Space>}} | |
-%mode control readonly
+%mode control readonly view
 | {{write_all_modified_files_and_exit ^Q}} | |
 
 ## Editing
@@ -119,7 +121,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 | {{macro <A-Backspace> <C-Backspace> ^H = <Esc><A-Backspace>}} | Delete the previous word, in insert mode. |
 // The Mac's Terminal sends Option+Forward Delete as Alt+(.
 | {{macro <A-Delete> <C-Delete> <A-(> = <Esc><A-Delete>}} | Delete the next word, in insert mode. |
-%mode control readonly
+%mode control readonly view
 | {{set_mark1 < ,}} | |
 | {{set_mark2 > .}} | |
 | {{save_text s}} | |
@@ -127,7 +129,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 | {{extract_text ^E}} | |
 | {{delete_text ^D}} | |
 | {{add_text_after_cursor ^A}} | |
-%mode control readonly
+%mode control readonly view
 | {{write_text ^P}} | |
 %mode control
 | {{change_case x\^}} | |
@@ -149,18 +151,22 @@ A buffer holds a file, or other text.
 
 | | |
 |---|---|
-%mode control readonly
+%mode control readonly view
 | {{write_current_buffer ^S}} | |
 | {{write_all_modified_files wa}} | |
 | {{write_named_file ww}} | |
 %mode control
 | {{read_named_file wr}} | |
 | {{insert_named_file wi}} | |
-%mode control readonly
+%mode control readonly view
 | {{visit_file wv}} | |
+%mode control readonly
 | {{change_file wc}} | |
+%mode control readonly view
 | {{visit_buffer wb}} | |
+%mode control readonly
 | {{change_buffer wx}} | |
+%mode control readonly view
 | {{split_window wh}} | |
 | {{delete_window wd}} | |
 | {{delete_other_windows wo}} | |
@@ -171,7 +177,9 @@ A buffer holds a file, or other text.
 | {{fill_window wf}} | |
 | {{equalize_windows wq}} | |
 | {{set_minimum_pushed_size_of_window w\#}} | |
+%mode control readonly
 | {{list_buffers wl}} | |
+%mode control readonly view
 | {{toggle_wrap wu}} | |
 | {{toggle_line_numbers wk}} | |
 | {{next_page +}} | |
@@ -199,7 +207,7 @@ A buffer holds a file, or other text.
 
 | | |
 |---|---|
-%mode control readonly
+%mode control readonly view
 | {{execute_dcl_command x$ xdcl}} | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. Just `Return`: a shell whose output also goes to the Session log when you exit it. |
 | {{enter_dcl $ dcl}} | |
 
@@ -207,7 +215,7 @@ A buffer holds a file, or other text.
 
 | | |
 |---|---|
-%mode control readonly
+%mode control readonly view
 | {{enter_calc_mode xc}} | |
 %mode calc
 | {{calc_digit 0-9 .}} | |
@@ -227,7 +235,7 @@ A buffer holds a file, or other text.
 
 ## Selecting
 
-%mode control insert overstrike readonly
+%mode control insert overstrike readonly view
 
 Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Return` or a paste replaces it, and `Backspace` and `Delete`, alone or with Ctrl or Alt, delete it; `^Z` brings it back selected. A search selects what it finds. `Tab` in insert mode, and `^B` and `Shift+Tab`, shift its lines, and `x^` changes its case, keeping it. A selection is marks 1 and 2 too, so the region keys act on it.
 
@@ -255,18 +263,18 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 
 | | |
 |---|---|
-%mode control insert overstrike readonly
+%mode control insert overstrike readonly view
 | {{select_all <A-a>}} | |
 | {{copy ^C}} | |
 %mode control insert overstrike
 | {{cut ^X}} | |
 | {{paste_copied ^V}} | Put in what was copied: at the cursor, or a copied line above the cursor's line. |
-%mode control insert overstrike readonly prompt change calc
+%mode control insert overstrike readonly view prompt change calc
 | {{clipboard_may_be_stale <FocusLost>\|The terminal losing focus}} | So `^V` won't put in an old copy. |
 
 ## The mouse
 
-%mode control insert overstrike readonly
+%mode control insert overstrike readonly view
 
 | | |
 |---|---|
@@ -290,7 +298,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 
 | | |
 |---|---|
-%mode control readonly
+%mode control readonly view
 | {{repeat_count 0-9}} | |
 | {{redraw r}} | |
 | {{help ?}} | |
@@ -299,7 +307,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it, and `q` or `Return` leaves them, except that in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. `xv` puts a file in it, and takes it out again; `Return` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text.
+For looking without changing: help, previews and the buffer list are in it, and `q` or `Return` leaves them, except that in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. `xv` puts a file in it, and takes it out again; `Return` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text. The buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode.
 
 ## Insert mode
 

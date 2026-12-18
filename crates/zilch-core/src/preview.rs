@@ -306,7 +306,7 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
         p.followed = None;
     }
     e.update_previews();
-    if let Some(message) = e.view_message(p) {
+    if let Some(message) = e.view_message(p, true) {
         e.set_message(&message);
     }
     e.current = w;
