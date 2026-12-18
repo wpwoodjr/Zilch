@@ -86,12 +86,6 @@
 - select all then arrow down then ctrl-d deletes whole buffer because marks are set - ogz only?
 - select some text, then shift-click to select more doesn't work - terminal issue? is it bound?
 - don't keep switching modes within a section
-- >zilch --help should print correct binding help
-- >return starts under line above like vscode
-- >exit readonly mode (in buffer that was already in readonly mode from program start) with return leaves you in limbo
-- >also need a better way to enter/exit readonly mode; q, esc, return, xv exit readonly mode for help etc; q, esc, xv exit for previews; return switch back to source window for a preview; xv enter/exit when in a file
-- >better messages when typing in a RO buffer
-- >Type carriage-return to exit help - needs an update
 - need a write_all_exit - Alt-Q?
 - how do you tab to current indent
 - It doesn't indent further after a { or :, as VS Code does?
@@ -99,8 +93,6 @@
 - should clicking in the preview move the cursor in source, the way clicking in source moves cursor in preview?  Then we wouldn't need return?  Hmm scrolling source also moves preview if source is current window...
 - should undo also restore the Save buffer?
 - udk_0 - udk_9
-- >remember window tops when putting old sizes back
-- >its not always clear which window is active
 - do we need alt-x m when we have alt-x 0?
 - ogz and default can have status bar icons?
 - highlighted italic text (as in md files with >) is not italic
@@ -124,6 +116,14 @@
 - what to do about ctrl keys in prompts
 - alt-Q write all files exit? what do other editors do?
 
+- >zilch --help should print correct binding help
+- >return starts under line above like vscode
+- >exit readonly mode (in buffer that was already in readonly mode from program start) with return leaves you in limbo
+- >also need a better way to enter/exit readonly mode; q, esc, return, xv exit readonly mode for help etc; q, esc, xv exit for previews; return switch back to source window for a preview; xv enter/exit when in a file
+- >better messages when typing in a RO buffer
+- >Type carriage-return to exit help - needs an update
+- >remember window tops when putting old sizes back
+- >its not always clear which window is active
 - >word movement: ctrl-left / right are bound in vscode (with shift for select), and alt-left / right are not bound. On Pixel, ctrl-left / right are bound (with shift), and alt-left / right sends ctrl-left / right, but shift for select isn't bound with alt.  On Mac, ctrl-left / right sends nothing, and alt-left / right are now bound to word movement.  Correct?
 - >icons bigger
 - >after a scroll +/- on status bar can indicate + when its really -   b/c the window can't get any bigger; probably the same when it can't get smaller?

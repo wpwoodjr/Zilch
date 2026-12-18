@@ -160,6 +160,8 @@ pub struct Group {
     /// A selection the group began by replacing or deleting (anchor, head),
     /// for undo to select again.
     pub selection: Option<(usize, usize)>,
+    /// The selection its last command kept, for redo to select again.
+    pub kept: Option<(usize, usize)>,
     /// The first match, if it's a query replace's: undo selects it, and redo
     /// what replaced it, so it's plain what changed.
     pub replaced: Option<(usize, usize)>,
@@ -237,6 +239,7 @@ impl UndoLog {
                 before: cursor,
                 after: cursor,
                 selection: None,
+                kept: None,
                 replaced: None,
             });
             self.next_id += 1;
@@ -244,6 +247,7 @@ impl UndoLog {
         }
         self.touched = true;
         let group = self.done.last_mut().expect("open group");
+        group.kept = None;
         group.after = match &edit {
             Edit::Insert { at, text } => at + text.chars().count(),
             Edit::Delete { .. } | Edit::Replace { .. } => edit.at(),
@@ -288,6 +292,15 @@ impl UndoLog {
             && let Some(g) = self.done.last_mut()
         {
             g.selection = Some(selection);
+        }
+    }
+
+    /// The command that made the open group's last edit kept this selection.
+    pub fn select_on_redo(&mut self, selection: Option<(usize, usize)>) {
+        if self.open
+            && let Some(g) = self.done.last_mut()
+        {
+            g.kept = selection;
         }
     }
 

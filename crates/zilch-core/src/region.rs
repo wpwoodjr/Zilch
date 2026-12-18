@@ -173,6 +173,7 @@ pub fn change_case(e: &mut Editor) -> CommandResult {
         e.seal_groups();
         e.replace(start, end, &changed);
         e.select_on_undo(ends);
+        e.select_on_redo();
         e.seal_groups();
     }
     Ok(())

@@ -140,6 +140,37 @@ fn selected_lines_move_together_and_stay_selected() {
     assert_eq!(copied(&mut h), "a\n");
 }
 
+/// Redoing a command that kept the selection selects it again, where the
+/// command left it, as undoing it does where it was.
+#[test]
+fn redo_selects_what_the_command_kept_selected() {
+    let text = "a\nBb\ncc\nd\n";
+    for key in ["<A-Down>", "<A-Up>", "^B", "<A-/>", "x\\^"] {
+        let mut h = open("a.rs", text);
+        h.keys("<C-Home><Down><S-Down><S-Right>");
+        assert_eq!(copied(&mut h), "Bb\nc");
+        h.keys(key);
+        let (after, kept, cursor) = (h.text(), copied(&mut h), h.cursor());
+        assert_ne!(after, text, "{key}");
+        for _ in 0..2 {
+            h.keys("^Z");
+            assert_eq!(h.text(), text, "{key}");
+            assert_eq!(copied(&mut h), "Bb\nc", "{key}");
+            h.keys("^Y");
+            assert_eq!(h.text(), after, "{key}");
+            assert_eq!(
+                (copied(&mut h), h.cursor()),
+                (kept.clone(), cursor),
+                "{key}"
+            );
+        }
+    }
+    // With nothing selected, nothing is.
+    let mut h = open("a.txt", text);
+    h.keys("<Down><A-Down>^Z^Y");
+    assert_eq!(copied(&mut h), "Bb\n");
+}
+
 #[test]
 fn toggle_comment_lines_up_with_the_least_indented() {
     let text = "fn f() {\n    if x {\n\n        y();\n    }\n}\n";

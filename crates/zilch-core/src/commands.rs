@@ -1086,6 +1086,7 @@ fn indent_selection(e: &mut Editor, more: bool) -> Result<bool, CommandError> {
     }
     e.select_on_undo(ends);
     e.cursor_to_selection_head();
+    e.select_on_redo();
     e.seal_groups();
     Ok(true)
 }

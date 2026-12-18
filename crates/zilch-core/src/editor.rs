@@ -2514,7 +2514,11 @@ impl Editor {
             .ok_or_else(|| CommandError::msg("Nothing to redo."))?;
         self.set_dot(dot);
         let group = self.buffers[b].undo.last_done();
+        let kept = group.and_then(|g| g.kept);
         let replaced = group.and_then(|g| Some((g.replacement()?, g.replacements())));
+        if let Some((anchor, head)) = kept {
+            self.select_ends(anchor, head);
+        }
         if let Some((first, n)) = replaced {
             self.show_replaced(first, n, "redone");
         }

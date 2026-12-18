@@ -254,6 +254,13 @@ impl Editor {
         }
     }
 
+    /// The undo step being made keeps the selection as it is now: redoing
+    /// it selects it again. Also before it's sealed.
+    pub(crate) fn select_on_redo(&mut self) {
+        let ends = self.selection_ends();
+        self.current_buffer().undo.select_on_redo(ends);
+    }
+
     /// Deletes text that may be the selection (cut, `^E`, `^D`): if it is,
     /// as one undo step that undo selects again.
     pub(crate) fn delete_region_text(&mut self, start: usize, end: usize) {

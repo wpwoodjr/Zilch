@@ -78,6 +78,7 @@ pub(crate) fn move_lines(e: &mut Editor, down: bool) -> CommandResult {
         Some((anchor, head)) => {
             e.select_on_undo(ends);
             e.select_ends(moved(anchor), moved(head));
+            e.select_on_redo();
         }
         None => e.set_dot(moved(dot)),
     }
@@ -227,6 +228,7 @@ pub(crate) fn toggle_comment(e: &mut Editor) -> CommandResult {
     if ends.is_some() {
         e.select_on_undo(ends);
         e.cursor_to_selection_head();
+        e.select_on_redo();
     }
     e.seal_groups();
     Ok(())
