@@ -125,11 +125,14 @@
 - >need a file open dialog
 - >files in session log should use relative paths, not flatten to absolute paths unless access was via an absolute path
 - >file list should sit just above the prompt area; file list should start with ./ so when you go back to it you are in current dir
+- >wildcards in file list
+- zilch keys*,x.x doesn't match anything
 - ^U in prompt?
-- file list glob
 - why ^B?
 - after wl, then wv, the RO keymap seems different, like its using the wl keymap
 - should ^C cancel a prompt?
+- after losing focus should first click be ignored?
+- ogz incoporated in new.md with new shiny things
 
 this is a test of the emergency broadcast system
 

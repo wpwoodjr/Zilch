@@ -11,7 +11,7 @@ use crate::editor::{Editor, Input, Origin};
 use crate::help::{key_label, sequence};
 use crate::keys::{Key, Mods, Named};
 use crate::mouse::{Button, Mouse, MouseKind};
-use crate::prompt::{join, matching, split_path, tidy};
+use crate::prompt::tidy;
 use crate::screen::{Row, Style, lay_over, row_of};
 use unicode_width::UnicodeWidthStr;
 
@@ -68,6 +68,30 @@ struct Choices {
     /// What picking in the list of files put in the prompt, which it goes
     /// on listing what was typed for.
     chose: Option<String>,
+    /// The list is the files that wildcards match, which Return opens.
+    wild: bool,
+    /// The entry selected before any is picked.
+    first: usize,
+}
+
+impl Choices {
+    /// What a list of files says at its foot.
+    fn hint(&self, n: usize) -> &'static str {
+        match (self.wild && self.chose.is_none(), n) {
+            (true, 1) => " Return opens it ",
+            (true, _) => " Return opens all ",
+            _ => FILES_HINT,
+        }
+    }
+
+    /// What the title says of how many files wildcards match.
+    fn count(&self, n: usize) -> String {
+        match (self.wild, n) {
+            (false, _) => String::new(),
+            (true, 1) => " (1 file)".into(),
+            (true, _) => format!(" ({n} files)"),
+        }
+    }
 }
 
 /// Where the menu is, inside its border: the entries go down the first
@@ -264,6 +288,8 @@ impl Editor {
                     asked: (start, end),
                     files: None,
                     chose: None,
+                    wild: false,
+                    first: 0,
                 }),
             });
             self.place_menu();
@@ -311,8 +337,9 @@ impl Editor {
             self.pick_again();
             return;
         }
-        let (path, start) = split_path(&answer);
-        let names = matching(path, folder.entries.as_deref().unwrap_or_default(), start);
+        let (path, start) = p.purpose.split(&answer);
+        let entries = folder.entries.as_deref().unwrap_or_default();
+        let (names, wild) = p.files_for(path, entries, start, &self.current_folder);
         if names.is_empty() {
             self.menu = None;
             return;
@@ -328,10 +355,16 @@ impl Editor {
             label: String::new(),
             text,
         };
+        // Of all the buffers, the current one, for Up and Down to leave.
+        let current = &self.buffers[self.buffer_behind()].name;
+        let first = match p.purpose.asks_for_buffer() && answer.is_empty() {
+            true => names.iter().position(|n| n == current).unwrap_or(0),
+            false => 0,
+        };
         self.menu = Some(Menu {
             title,
             entries: names.into_iter().map(entry).collect(),
-            selected: 0,
+            selected: first,
             clicked: self.clicked.or(self.menu_clicked),
             hovered: None,
             place: Place::default(),
@@ -341,6 +374,8 @@ impl Editor {
                 asked: p.recorded.unwrap_or_default(),
                 files: Some(folder.path.clone()),
                 chose: None,
+                wild,
+                first,
             }),
         });
         self.pick_again();
@@ -367,7 +402,7 @@ impl Editor {
         };
         let files = choices.files.as_deref().unwrap_or_default();
         let (here, home) = (&self.current_folder, &self.home_folder);
-        let is_it = |e: &Entry| join(files, &e.text, here, home) == pick;
+        let is_it = |e: &Entry| p.purpose.answer_for(files, &e.text, here, home) == pick;
         if let Some(i) = menu.entries.iter().position(is_it) {
             menu.selected = i;
             choices.chose = Some(pick);
@@ -388,7 +423,7 @@ impl Editor {
         };
         menu.selected = entry;
         // After the folder listed, not one picked before.
-        let text = join(
+        let text = p.purpose.answer_for(
             choices.files.as_deref().unwrap_or_default(),
             &e.text,
             &self.current_folder,
@@ -401,13 +436,13 @@ impl Editor {
     }
 
     /// What's in the prompt is taken as typed, so a folder there is listed,
-    /// and the list starts from its top.
+    /// and the list starts again as it was.
     pub(crate) fn forget_pick(&mut self) {
         if let Some(menu) = &mut self.menu
             && let Some(c) = &mut menu.choices
         {
             c.chose = None;
-            menu.selected = 0;
+            menu.selected = c.first;
         }
     }
 
@@ -487,12 +522,19 @@ impl Editor {
         let text = if let (Some(path), Some(name)) = (files, &picked) {
             // The folder listed, which isn't the prompt's if a folder was
             // picked.
-            Some(join(&path, name, &self.current_folder, &self.home_folder))
+            Some(
+                p.purpose
+                    .answer_for(&path, name, &self.current_folder, &self.home_folder),
+            )
         } else if let Some(folder) = p.folder.as_ref().filter(|f| f.entries.is_some()) {
-            let (path, start) = split_path(&answer);
-            let names = matching(path, folder.entries.as_deref().unwrap_or_default(), start);
+            let (path, start) = p.purpose.split(&answer);
+            let entries = folder.entries.as_deref().unwrap_or_default();
+            let (names, _) = p.files_for(path, entries, start, &self.current_folder);
             let name = picked.or_else(|| names.into_iter().next());
-            name.map(|n| join(path, &n, &self.current_folder, &self.home_folder))
+            name.map(|n| {
+                p.purpose
+                    .answer_for(path, &n, &self.current_folder, &self.home_folder)
+            })
         } else if !p.choices.is_empty() {
             let wanted = answer.trim().to_lowercase();
             let begins = |c: &&String| c.to_lowercase().starts_with(&wanted);
@@ -539,8 +581,9 @@ impl Editor {
         // In a list of files, only Up and Down are its, to pick with; the
         // rest are the prompt's.
         if choices.files.is_some() {
+            let file = self.prompt.as_ref().filter(|p| p.purpose.asks_for_file());
             // `~` is the home folder, so Return lists it, as Tab does.
-            let home = self.prompt.as_ref().is_some_and(|p| p.answer() == "~");
+            let home = file.is_some_and(|p| p.answer() == "~");
             if key == Key::Char('\r') && home {
                 if self.complete_prompt().is_ok() {
                     self.list_folder(true);
@@ -550,7 +593,7 @@ impl Editor {
             // Return on a folder lists it, as Tab does: one picked, or
             // else, as it's listed already, the bell, the question staying;
             // but the folder the question started with is no answer.
-            let folder = self.prompt.as_ref().is_some_and(|p| {
+            let folder = file.is_some_and(|p| {
                 p.text.last().is_some_and(|c| matches!(c, '/' | '\\'))
                     && (picked || p.start.as_ref() != Some(&p.answer()))
             });
@@ -569,7 +612,8 @@ impl Editor {
                 return false;
             }
             // The first Down takes the one highlighted, unless the prompt
-            // has it already (`./` and the folder listed).
+            // has it already (`./` and the folder listed), or it's the
+            // current buffer.
             let has = |m: &Menu| {
                 let (Some(e), Some(c), Some(p)) =
                     (m.entries.get(m.selected), &m.choices, &self.prompt)
@@ -578,7 +622,11 @@ impl Editor {
                 };
                 let files = c.files.as_deref().unwrap_or_default();
                 let (here, home) = (&self.current_folder, &self.home_folder);
-                join(files, &e.text, here, home) == tidy(&p.answer(), here, home)
+                let entry = p.purpose.answer_for(files, &e.text, here, home);
+                match p.purpose.asks_for_buffer() {
+                    true => p.text.is_empty() || entry == p.answer(),
+                    false => entry == tidy(&p.answer(), here, home),
+                }
             };
             let to = match key {
                 Key::Named(Named::Down) if !picked && !has(menu) => Some(menu.selected),
@@ -834,10 +882,12 @@ impl Editor {
         if let Some(menu) = &self.menu
             && menu.choices.as_ref().is_some_and(|c| c.files.is_some())
         {
-            let folder = menu
-                .entries
-                .get(entry)
-                .is_some_and(|e| e.text.ends_with('/'));
+            let file = self
+                .prompt
+                .as_ref()
+                .is_some_and(|p| p.purpose.asks_for_file());
+            let picked = menu.entries.get(entry);
+            let folder = file && picked.is_some_and(|e| e.text.ends_with('/'));
             self.choose_file(entry);
             if folder {
                 // Listed at once, as if typed.
@@ -964,14 +1014,13 @@ impl Editor {
         let longest = menu.entries.iter().map(text).max().unwrap_or(0);
         // Answers have no keys, and room for the title, and a list of files
         // for its hint.
-        let hint = match files {
-            true => FILES_HINT.width() + 1,
-            false => 0,
-        };
+        let listed = menu.choices.as_ref().filter(|_| files);
+        let hint = listed.map_or(0, |c| c.hint(n).width().max(FILES_HINT.width()) + 1);
         // A list of files that scrolls says which part shows in its title.
-        let part = match files && n > room {
-            true => format!(" ({n}–{n} of {n})").width(),
-            false => 0,
+        let part = match listed {
+            Some(_) if n > room => format!(" ({n}–{n} of {n})").width(),
+            Some(c) => c.count(n).width(),
+            None => 0,
         };
         let natural = match &menu.choices {
             Some(_) => longest.max(menu.title.width() + part + 2).max(hint) + 2,
@@ -1048,7 +1097,8 @@ impl Editor {
             let last = (first + p.holds()).min(n);
             format!(" ({}–{last} of {n})", first + 1)
         } else {
-            String::new()
+            let count = menu.choices.as_ref().map(|c| c.count(n));
+            count.unwrap_or_default()
         };
         // Without the name, if it doesn't fit.
         let mut title = format!(" {}{part} ", menu.title);
@@ -1093,8 +1143,9 @@ impl Editor {
             parts.push(("│".to_string(), Style::Menu));
             put(p.top + 1 + r, &parts);
         }
-        let hint = if menu.choices.as_ref().is_some_and(|c| c.files.is_some()) {
-            FILES_HINT
+        let files = menu.choices.as_ref().filter(|c| c.files.is_some());
+        let hint = if let Some(c) = files {
+            c.hint(n)
         } else if menu.choices.is_some() {
             ""
         } else if self.prefix.len() > 1 {

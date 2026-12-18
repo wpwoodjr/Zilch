@@ -94,6 +94,12 @@ pub(crate) enum Pending {
     ListFolder {
         path: String,
     },
+    /// `wv` or `wc` answered with wildcards: listing the folder, to open the
+    /// files in it that they match.
+    OpenMatching {
+        answer: String,
+        new_window: bool,
+    },
 }
 
 /// What to do after a successful write.
@@ -278,7 +284,7 @@ pub struct Editor {
     /// Deleting and word movement cross line boundaries (`/CRoss_lines`).
     cross_lines: bool,
     /// New: files start in readonly mode when read (`--readonly`).
-    readonly_files: bool,
+    pub(crate) readonly_files: bool,
     exiting: bool,
 }
 
@@ -440,6 +446,21 @@ impl Editor {
     /// Whether buffer `b` is in a map that can't change it (readonly).
     pub(crate) fn in_nowrite_map(&self, b: BufferId) -> bool {
         self.bindings.settings(self.map_of(b)).nowrite
+    }
+
+    /// Whether `b` is a file not read yet that will be readonly if it
+    /// exists when it is: with `--readonly`, now or in the session it's from.
+    pub(crate) fn readonly_if_exists(&self, b: BufferId) -> bool {
+        let buffer = &self.buffers[b];
+        let unread = matches!(
+            buffer.load_state,
+            LoadState::Unread { .. } | LoadState::Reading
+        );
+        unread
+            && match &buffer.restore {
+                Some(r) => r.readonly_if_exists,
+                None => self.readonly_files,
+            }
     }
 
     /// The map buffer `b` was in before its current one.
@@ -1386,6 +1407,9 @@ impl Editor {
                         buffer.set_text(&text, format);
                         buffer.load_state = LoadState::Ready;
                         let readonly = self.readonly_files && buffer.restore.is_none();
+                        if let Some(r) = &mut buffer.restore {
+                            r.readonly |= r.readonly_if_exists;
+                        }
                         // No language from its name: perhaps from its
                         // first line (a session's choice still wins).
                         if buffer.language == 0
@@ -1515,6 +1539,12 @@ impl Editor {
                 if let Err(e) = self.read_into(buffer, &path, result, true) {
                     self.fail(e);
                 }
+            }
+            (Pending::OpenMatching { answer, new_window }, Outcome::Listed(result)) => {
+                if let Err(e) = self.open_matching(&answer, new_window, result) {
+                    self.fail(e);
+                }
+                self.check_focus();
             }
             // A folder that can't be read lists nothing.
             (Pending::ListFolder { path }, Outcome::Listed(result)) => {
@@ -1735,8 +1765,28 @@ impl Editor {
     /// answer, so in one the folder isn't listed: what the list or `Tab` put
     /// in the prompt is remembered as typed. The first time, an empty
     /// prompt starts with the folder the last file was named in, or `./`
-    /// (but not for a macro file, where nothing means the default).
+    /// (but not for a macro file, where nothing means the default). At a
+    /// question for a buffer, they're listed.
     pub(crate) fn list_folder(&mut self, typed: bool) {
+        if let Some(p) = &self.prompt
+            && p.purpose.asks_for_buffer()
+            && p.folder.is_none()
+            && (typed || p.from_user)
+        {
+            let entry = |&b: &BufferId| crate::requests::FolderEntry {
+                name: self.buffers[b].name.clone(),
+                folder: false,
+            };
+            let mut entries: Vec<_> = self.listed_buffers().iter().map(entry).collect();
+            // By name, as files are.
+            entries.sort_by_key(|e| (e.name.to_lowercase(), e.name.clone()));
+            if let Some(p) = &mut self.prompt {
+                p.folder = Some(crate::prompt::Folder {
+                    path: String::new(),
+                    entries: Some(entries),
+                });
+            }
+        }
         let Some(p) = &mut self.prompt else {
             return;
         };
@@ -1978,7 +2028,18 @@ impl Editor {
                 Ok(())
             }
             Purpose::Line => crate::lines::goto_line_answer(self, &answer),
-            Purpose::VisitFile { new_window } => self.visit_file_answer(&answer, new_window),
+            Purpose::VisitFile { new_window } => {
+                let (path, name) = crate::prompt::split_path(&answer);
+                if path.contains(['*', '?']) || crate::prompt::is_pattern(name) {
+                    let id = self.new_request_id();
+                    let path = path.to_string();
+                    self.requests.push(Request::ListFolder { id, path });
+                    self.pending
+                        .insert(id, Pending::OpenMatching { answer, new_window });
+                    return Ok(());
+                }
+                self.visit_file_answer(&answer, new_window)
+            }
             Purpose::VisitBuffer { new_window } => self.visit_buffer_answer(&answer, new_window),
             Purpose::ReadFile(b) | Purpose::InsertFile(b) => {
                 if answer.is_empty() {

@@ -588,6 +588,81 @@ fn readonly_files_start_so_when_asked() {
     );
 }
 
+/// With `--readonly`, the buffer list marks what isn't readonly, `W`.
+/// Without it, a file from a session with it, not visited yet, is `R`, but
+/// whether it's readonly is decided when it's read, by whether it exists;
+/// the session leaves that undecided too. One that was read stays as it
+/// was, even if it's gone.
+#[test]
+fn unvisited_files_are_undecided() {
+    let start = |readonly: bool| {
+        let mut h = Harness::empty(70, 14);
+        h.editor.set_readonly_files(readonly);
+        files(&mut h);
+        h.editor
+            .open_file_groups(&[vec!["a.txt".into()], vec!["b.txt".into()]], false);
+        h.service();
+        h
+    };
+    let marks = |h: &mut Harness| {
+        h.keys("wl");
+        let rows = h.rows();
+        h.keys("q");
+        let marks = ["a.txt", "b.txt"].map(|n| {
+            let row = rows.iter().find(|r| r.contains(&format!("│ {n}")));
+            row.and_then(|r| r.split(" │").next()).unwrap().to_string()
+        });
+        marks.map(|m| m.trim().to_string())
+    };
+    assert_eq!(marks(&mut start(false)), ["", ""]);
+    let mut h = start(true);
+    assert_eq!(marks(&mut h), ["", ""]);
+    assert!(!h.screen().contains("R: in readonly"));
+    h.keys("xv");
+    assert_eq!(marks(&mut h), ["W", ""]);
+    h.keys("`x`");
+    assert_eq!(marks(&mut h), ["MW", ""]);
+    h.keys("wcnew.txt^M");
+    assert_eq!(marks(&mut h), ["MW", ""]);
+    h.keys("wl");
+    let rows = h.rows();
+    assert!(
+        rows.iter().any(|r| r.starts_with("\u{a0}W │ new.txt")),
+        "{rows:?}"
+    );
+    assert!(h.screen().contains("W: writable"), "{}", h.screen());
+    let h = start(true);
+
+    // Restored without `--readonly`, and decided when read.
+    let restored = |from: &Harness, names: &[&str]| {
+        let mut n = Harness::empty(70, 14);
+        files(&mut n);
+        n.files.retain(|f, _| names.contains(&f.as_str()));
+        n.editor
+            .restore_session(&from.editor.session().unwrap(), false);
+        n.service();
+        n
+    };
+    let n = restored(&h, &["a.txt"]);
+    // Left unread again, it's still undecided.
+    let mut n = restored(&n, &["a.txt"]);
+    assert_eq!(marks(&mut n), ["R", "R"]);
+    n.keys("+");
+    assert_eq!(n.message(), "New file: b.txt");
+    assert_eq!(marks(&mut n), ["R", ""]);
+    let mut n = restored(&h, &["a.txt", "b.txt"]);
+    n.keys("+");
+    assert_eq!(n.text(), "banana\nbeta\n");
+    assert_eq!(marks(&mut n), ["R", "R"]);
+    // Read in that session, so it's readonly though it's gone; and before
+    // it's read, known to be.
+    n.keys("-");
+    let mut o = restored(&n, &["a.txt"]);
+    assert_eq!(marks(&mut o), ["R", "R"]);
+    o.keys("+");
+    assert_eq!(marks(&mut o), ["R", "R"]);
+}
+
 /// New: Space pages down in readonly mode, as in `less`, in every set.
 #[test]
 fn space_pages_down_in_readonly_mode() {

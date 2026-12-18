@@ -1454,3 +1454,165 @@ fn tilde_is_home_before_a_separator() {
     h.keys("wv^U../maps/m<Return>xm");
     assert_eq!(h.text(), "~/~lock\n");
 }
+
+/// `wv` and `wc` take wildcards in a file's name, as the original's did
+/// (`BUFFER.RAT:65-98`): the list is the files they match, and Return opens
+/// them all, the first here and each other on a page of its own.
+#[test]
+fn wildcards_open_every_file_they_match() {
+    let mut h = with_files();
+    for name in ["src/a.rs", "src/b.txt", "src/deep/c.rs", "src/.d.rs"] {
+        h.files
+            .insert(name.into(), format!("{name}\n").into_bytes());
+    }
+    h.keys("wvsrc/*.rs");
+    let on = listed(
+        &h,
+        &["a.rs", "lib.rs", "main.rs", "b.txt", "deep/", "./", ".d.rs"],
+    );
+    assert!(on[..3].iter().all(Option::is_some), "{}", h.screen());
+    assert!(on[3..].iter().all(Option::is_none), "{}", h.screen());
+    assert!(h.screen().contains("src/ (3 files) "), "{}", h.screen());
+    assert!(h.screen().contains(" Return opens all "), "{}", h.screen());
+    h.keys("<Return>");
+    assert_eq!(h.text(), "src/a.rs\n");
+    assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
+    assert!(h.message().starts_with("Opened 3 files"), "{}", h.message());
+    // The others, read when their pages are shown.
+    h.keys("+");
+    assert_eq!(h.text(), "// lib\n");
+    assert_eq!(h.mode_line_rows().len(), 1, "{}", h.screen());
+    h.keys("+");
+    assert_eq!(h.text(), "fn main() {}\n");
+    h.keys("--");
+    assert_eq!(h.text(), "src/a.rs\n");
+
+    // In this window; with one match, only it; a pick is only that one.
+    let mut h = with_files();
+    h.keys("wcM*");
+    assert!(h.screen().contains(" Return opens it "), "{}", h.screen());
+    h.keys("<Return>");
+    assert_eq!(h.text(), "all:\n");
+    assert_eq!(h.mode_line_rows().len(), 1);
+    h.keys("wc^U*.txt<Down><Return>");
+    assert_eq!(h.text(), "notes\n");
+    let here = h.message().to_string();
+    assert!(!here.contains("Opened"), "{here}");
+}
+
+/// What wildcards can't do says so, and a file's own name isn't a pattern.
+#[test]
+fn wildcards_that_open_nothing() {
+    let mut h = with_files();
+    h.files.insert("a[1].txt".into(), b"brackets\n".to_vec());
+    h.files.insert("a1.txt".into(), b"one\n".to_vec());
+    let before = h.text();
+    h.keys("wv*.zip<Return>");
+    assert_eq!(h.message(), "No files match *.zip.");
+    assert_eq!(h.text(), before);
+    assert_eq!(h.mode_line_rows().len(), 1, "{}", h.screen());
+    h.keys("wva[1].txt<Return>");
+    assert_eq!(h.text(), "brackets\n");
+    h.keys("wc^Ua[0-9].txt<Return>");
+    assert_eq!(h.text(), "one\n");
+    // Where only one file will do, they're only characters.
+    h.keys("wi^U*.txt");
+    assert!(!h.screen().contains("Return opens"), "{}", h.screen());
+    h.keys("^G");
+}
+
+/// A macro opens what matches when it runs; from the buffer list, the pages
+/// are of the windows behind it.
+#[test]
+fn wildcards_in_macros_and_views() {
+    let mut h = with_files();
+    h.keys("[wcsrc/*.rs<Return>]");
+    assert_eq!(h.text(), "// lib\n");
+    let mut h = with_files();
+    h.keys("[wc^Usrc/l*<Return>]");
+    h.files.insert("src/la.rs".into(), b"la\n".to_vec());
+    h.keys("xm");
+    assert_eq!(h.text(), "la\n");
+    h.keys("+");
+    assert_eq!(h.text(), "// lib\n");
+
+    let mut h = with_files();
+    h.keys("wlwv^Usrc/*<Return>");
+    assert_eq!(h.text(), "// lib\n");
+    assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
+    h.keys("+");
+    assert_eq!(h.text(), "fn main() {}\n");
+    h.keys("-");
+    assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
+}
+
+/// Case counts in the list of files, as Return opens what's typed, but not
+/// on Windows, whose names ignore it.
+#[test]
+fn case_counts_but_not_on_windows() {
+    let mut h = with_files();
+    h.keys("wvm");
+    assert!(listed(&h, &["Makefile"])[0].is_none(), "{}", h.screen());
+    h.keys("^UM");
+    assert!(listed(&h, &["Makefile"])[0].is_some(), "{}", h.screen());
+    h.keys("^G");
+    h.editor.set_current_folder("C:\\me");
+    h.keys("wv^Um");
+    assert!(listed(&h, &["Makefile"])[0].is_some(), "{}", h.screen());
+    h.keys("<Tab><Return>");
+    assert_eq!(h.text(), "all:\n");
+}
+
+/// New: `wb` and `wx` list the buffers as `wv` does files: what's typed
+/// narrows them, Tab completes, Up and Down pick, moving off the
+/// current one. A name that's none of them is still a new buffer.
+#[test]
+fn a_question_for_a_buffer_lists_them() {
+    let mut h = with_files();
+    h.files.insert("Notes".into(), b"capital\n".to_vec());
+    h.keys("wcnotes.txt<Return>wcMakefile<Return>wcNotes<Return>wb");
+    let all = ["Makefile", "Notes", "notes.txt", "test.txt"];
+    let on = listed(&h, &all);
+    assert!(on.iter().all(Option::is_some), "{}", h.screen());
+    assert!(on.is_sorted(), "{}", h.screen());
+    assert_eq!(prompt(&h), "Visit buffer:");
+    // `Notes` is the current one.
+    for (key, next) in [("<Down>", "notes.txt"), ("<Up>", "Makefile")] {
+        h.keys(key);
+        assert_eq!(prompt(&h), format!("Visit buffer: {next}"));
+        h.keys("^Z");
+        assert_eq!(prompt(&h), "Visit buffer:");
+    }
+    h.keys("n");
+    let on = listed(&h, &all);
+    assert!(on[2].is_some() && on[1].is_none(), "{}", h.screen());
+    h.keys("<Tab>");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt");
+    h.keys("<Return>");
+    assert_eq!(h.text(), "notes\n");
+    assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
+    // In this window.
+    h.keys("wx<Up><Return>");
+    assert_eq!(h.text(), "capital\n");
+    assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
+    h.keys("wx<Return>");
+    assert_eq!(h.text(), "capital\n");
+    // A buffer's name isn't a path: `/` and `~` are only characters.
+    h.keys("wxa/../b/<Return>");
+    assert_eq!(h.text(), "");
+    h.keys("wx~<Return>wxa<Tab>");
+    assert_eq!(prompt(&h), "Change to buffer: a/../b/");
+    h.keys("<Return>");
+    h.keys("wx~<Return>wxtest.txt<Return>");
+    assert_eq!(h.text(), "one\n");
+}
+
+/// A pick from the list of buffers is in the macro by name.
+#[test]
+fn a_buffer_picked_is_remembered_by_name() {
+    let mut h = with_files();
+    h.keys("wcnotes.txt<Return>[wx<Down><Return>]");
+    assert_eq!(h.text(), "one\n");
+    h.keys("wcMakefile<Return>xm");
+    assert_eq!(h.text(), "one\n");
+}

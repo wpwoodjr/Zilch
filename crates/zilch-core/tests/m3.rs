@@ -54,7 +54,7 @@ fn visit_and_change_files() {
     assert_eq!(h.message(), "New file: new.txt");
     assert_eq!(mode_lines(&h)[1].1, "new.txt");
     // wx returns to b.txt where its cursor was (BUFFER.RAT:18-29).
-    h.keys("wxB.TXT^M");
+    h.keys("wxb.txt^M");
     assert_eq!(mode_lines(&h)[1].1, "b.txt");
     assert_eq!(h.cursor(), (0, 7));
     // A file already in a buffer isn't read again.
@@ -354,6 +354,37 @@ fn same_names_are_numbered() {
         [(5, "x.txt".into()), (10, "x.txt<2>".into())]
     );
     assert_eq!(h.message(), "Opened 2 files.");
+}
+
+/// Case counts in buffers' names, as in files', but not on Windows.
+#[test]
+fn names_differing_in_case_are_two_buffers() {
+    let names = |h: &Harness| mode_lines(h).into_iter().map(|m| m.1).collect::<Vec<_>>();
+    let start = |folder: &str| {
+        let mut h = Harness::empty(40, 12);
+        h.editor.set_current_folder(folder);
+        h.files.insert("one/abc".into(), b"1\n".to_vec());
+        h.files.insert("two/ABC".into(), b"2\n".to_vec());
+        h.editor.open_files(&["one/abc".into(), "two/ABC".into()]);
+        h.service();
+        h
+    };
+    let mut h = start("/home/me");
+    assert_eq!(names(&h), ["abc", "ABC"]);
+    h.keys("wxABC^M");
+    assert_eq!(h.text(), "2\n");
+    h.keys("wxabc^M");
+    assert_eq!(h.text(), "1\n");
+    // Saved under a name that differs only in case, it takes it.
+    h.keys("ww^Uone/Abc^M");
+    assert_eq!(names(&h), ["Abc", "ABC"]);
+    h.keys("ww^Uone/ABC^M");
+    assert_eq!(names(&h), ["ABC<2>", "ABC"]);
+
+    let mut h = start("C:\\me");
+    assert_eq!(names(&h), ["abc", "ABC<2>"]);
+    h.keys("wxABC^M");
+    assert_eq!(h.text(), "1\n");
 }
 
 #[test]

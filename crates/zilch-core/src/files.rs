@@ -12,13 +12,9 @@ use crate::windows::name_for_path;
 impl Editor {
     /// After `ww`: the buffer belongs to `path` now, named after it.
     pub(crate) fn rename_to_file(&mut self, b: BufferId, path: &str) {
-        let old_name = std::mem::take(&mut self.buffers[b].name);
-        let base = name_for_path(path);
-        let name = if old_name.to_lowercase() == base.to_lowercase() {
-            old_name
-        } else {
-            self.unique_name(base)
-        };
+        // Its old name is free, so it can keep it.
+        self.buffers[b].name.clear();
+        let name = self.unique_name(name_for_path(path));
         let buffer = &mut self.buffers[b];
         buffer.name = name;
         // The checkpoint was for the old file.

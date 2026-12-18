@@ -128,6 +128,10 @@ pub struct SessionBuffer {
     /// New: a file in readonly mode (`xv`), restored in it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub readonly: bool,
+    /// New: a file never read, opened with `--readonly`: whether it's
+    /// readonly is decided when it's read, by whether it exists.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub readonly_if_exists: bool,
     /// The map it came from, by name, for leaving readonly mode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_map: Option<String>,
@@ -249,6 +253,7 @@ impl Editor {
                     language: Some(self.languages[b.language].name.clone()),
                     wrap: (b.wrap != self.languages[b.language].wrap).then_some(b.wrap),
                     readonly,
+                    readonly_if_exists: self.readonly_if_exists(id),
                     previous_map: readonly
                         .then(|| self.previous_map_of(id))
                         .flatten()

@@ -77,10 +77,34 @@ impl Purpose {
                 | Purpose::WriteAs { .. }
         )
     }
+
+    /// New: whether the answer is a buffer's name, so a list of buffers goes
+    /// with the question: as of files, but with no folders.
+    pub fn asks_for_buffer(self) -> bool {
+        matches!(self, Purpose::VisitBuffer { .. })
+    }
+
+    /// What's typed, split into the folder to list and what narrows the
+    /// list. Buffers have no folders.
+    pub fn split(self, answer: &str) -> (&str, &str) {
+        match self.asks_for_buffer() {
+            true => ("", answer),
+            false => split_path(answer),
+        }
+    }
+
+    /// The answer that a name in the list of `path` gives.
+    pub fn answer_for(self, path: &str, name: &str, here: &str, home: &str) -> String {
+        match self.asks_for_buffer() {
+            true => name.to_string(),
+            false => join(path, name, here, home),
+        }
+    }
 }
 
 /// The folder a question for a file is listing: as typed, and what's in
-/// it, or None while it's being read.
+/// it, or None while it's being read. For a question for a buffer, the
+/// buffers, as if files in a folder with no name.
 #[derive(Clone, Debug)]
 pub struct Folder {
     pub path: String,
@@ -94,16 +118,118 @@ pub fn split_path(answer: &str) -> (&str, &str) {
     answer.split_at(at)
 }
 
-/// What's in the folder `path` that begins with `start`, ignoring case, and
-/// as the list shows them: `./`, the folder itself, and `../` first (but
-/// not at the top, `/` or `C:\`), then folders, ending in `/`, then files, each kind in order. Names
-/// beginning with `.` only if `start` does.
-pub fn matching(path: &str, entries: &[FolderEntry], start: &str) -> Vec<String> {
-    let lower = start.to_lowercase();
+/// Whether a name has wildcards: `*`, `?`, or `[` with a `]` after it.
+pub fn is_pattern(name: &str) -> bool {
+    name.contains(['*', '?'])
+        || name
+            .split_once('[')
+            .is_some_and(|(_, rest)| rest.chars().skip(1).any(|c| c == ']'))
+}
+
+/// Whether a name is what a pattern with wildcards matches, ignoring case or
+/// not: `*` is any characters, `?` is one, and `[a-c]`
+/// one of those (`[!a-c]` or `[^a-c]`, one that isn't).
+fn wild_match(pattern: &str, name: &str, any_case: bool) -> bool {
+    let chars = |s: &str| -> Vec<char> {
+        match any_case {
+            true => s.to_lowercase().chars().collect(),
+            false => s.chars().collect(),
+        }
+    };
+    let (p, n) = (chars(pattern), chars(name));
+    // Where the last `*` was, and how much it has matched so far.
+    let mut star: Option<(usize, usize)> = None;
+    let (mut i, mut j) = (0, 0);
+    while j < n.len() {
+        let one = match p.get(i) {
+            Some('*') => {
+                star = Some((i, j));
+                i += 1;
+                continue;
+            }
+            Some('?') => Some(1),
+            Some('[') => match set(&p[i..]) {
+                Some((len, has)) => has(n[j]).then_some(len),
+                None => (n[j] == '[').then_some(1),
+            },
+            Some(&c) => (c == n[j]).then_some(1),
+            None => None,
+        };
+        match (one, star) {
+            (Some(len), _) => {
+                i += len;
+                j += 1;
+            }
+            // The `*` takes one more.
+            (None, Some((at, upto))) => {
+                star = Some((at, upto + 1));
+                (i, j) = (at + 1, upto + 1);
+            }
+            (None, None) => return false,
+        }
+    }
+    p[i..].iter().all(|&c| c == '*')
+}
+
+/// The `[...]` a pattern starts with: its length, and whether a character is
+/// in it. None if it has no end. A `]` first in it is one of its characters.
+fn set(p: &[char]) -> Option<(usize, impl Fn(char) -> bool)> {
+    let not = matches!(p.get(1), Some('!' | '^'));
+    let from = 1 + usize::from(not);
+    let end = from + 1 + p.get(from + 1..)?.iter().position(|&c| c == ']')?;
+    let inside = p[from..end].to_vec();
+    let has = move |c: char| {
+        let mut i = 0;
+        let mut found = false;
+        while i < inside.len() {
+            let range = inside.get(i + 1) == Some(&'-') && i + 2 < inside.len();
+            let last = if range { i + 2 } else { i };
+            found |= (inside[i]..=inside[last]).contains(&c);
+            i = last + 1;
+        }
+        found != not
+    };
+    Some((end + 1, has))
+}
+
+/// The files in a folder that a name with wildcards stands for, in the order
+/// the list shows them: none if it has no wildcards, or is a file's own name
+/// (`a[1].txt`). Not folders, nor names beginning with `.` unless it does.
+/// Case counts, as in a shell, but not on Windows, which the current folder,
+/// `here`, tells.
+pub fn wild_files(entries: &[FolderEntry], pattern: &str, here: &str) -> Vec<String> {
+    if !is_pattern(pattern) || entries.iter().any(|e| e.name == pattern) {
+        return Vec::new();
+    }
+    let mut found: Vec<String> = entries
+        .iter()
+        .filter(|e| !e.folder && (pattern.starts_with('.') || !e.name.starts_with('.')))
+        .filter(|e| wild_match(pattern, &e.name, windows_like(here)))
+        .map(|e| e.name.clone())
+        .collect();
+    found.sort_by_key(|n| (n.to_lowercase(), n.clone()));
+    found
+}
+
+/// Whether a name begins with what's typed. Case counts, as Return opens
+/// what's typed, but not on Windows, which the current folder, `here`,
+/// tells.
+fn begins(name: &str, start: &str, here: &str) -> bool {
+    match windows_like(here) {
+        true => name.to_lowercase().starts_with(&start.to_lowercase()),
+        false => name.starts_with(start),
+    }
+}
+
+/// What's in the folder `path` that begins with `start`, as the list
+/// shows them: `./`, the folder itself, and `../` first (but not at the top,
+/// `/` or `C:\`), then folders, ending in `/`, then files, each kind in
+/// order. Names beginning with `.` only if `start` does.
+pub fn matching(path: &str, entries: &[FolderEntry], start: &str, here: &str) -> Vec<String> {
     let mut found: Vec<&FolderEntry> = entries
         .iter()
-        .filter(|e| lower.starts_with('.') || !e.name.starts_with('.'))
-        .filter(|e| e.name.to_lowercase().starts_with(&lower))
+        .filter(|e| start.starts_with('.') || !e.name.starts_with('.'))
+        .filter(|e| begins(&e.name, start, here))
         .collect();
     found.sort_by_key(|e| (!e.folder, e.name.to_lowercase(), e.name.clone()));
     let shown = |e: &&FolderEntry| match e.folder {
@@ -251,7 +377,7 @@ fn relative(path: &str, here: &str) -> Option<String> {
 
 /// Whether a folder's name is Windows' (`C:\\...`, `\\\\server\\...`),
 /// where names ignore case.
-fn windows_like(folder: &str) -> bool {
+pub(crate) fn windows_like(folder: &str) -> bool {
     folder.get(1..2) == Some(":") || folder.starts_with('\\')
 }
 
@@ -353,6 +479,35 @@ pub struct Step {
 }
 
 impl Prompt {
+    /// Whether the answer can have wildcards, for several files.
+    pub fn takes_wildcards(&self) -> bool {
+        matches!(self.purpose, Purpose::VisitFile { .. })
+    }
+
+    /// What the list of files shows of the folder `path`, whose entries
+    /// these are, for what's typed after it, and whether it's what wildcards
+    /// there match.
+    pub fn files_for(
+        &self,
+        path: &str,
+        entries: &[FolderEntry],
+        start: &str,
+        here: &str,
+    ) -> (Vec<String>, bool) {
+        if self.purpose.asks_for_buffer() {
+            let names = entries.iter().map(|e| &e.name);
+            let begin = names.filter(|n| begins(n, start, here));
+            return (begin.cloned().collect(), false);
+        }
+        if self.takes_wildcards() {
+            let files = wild_files(entries, start, here);
+            if !files.is_empty() {
+                return (files, true);
+            }
+        }
+        (matching(path, entries, start, here), false)
+    }
+
     pub fn new(label: &str, purpose: Purpose, return_mode: Mode, recall: &Recall) -> Self {
         Prompt {
             label: label.into(),
@@ -549,6 +704,42 @@ mod tests {
         assert!(!is_yes("no", true));
         assert!(is_yes("x", true));
         assert!(!is_yes("x", false));
+    }
+
+    #[test]
+    fn wildcards() {
+        for (pattern, yes, no) in [
+            ("*.rs", "main.rs", "main.rst"),
+            ("M*.rs", "Main.rs", "main.rs"),
+            ("m*n.*", "mean.main.n", "main"),
+            ("?.c", "a.c", "ab.c"),
+            ("a**b", "ab", "abc"),
+            ("[a-c]x", "bx", "dx"),
+            ("[!a-c]x", "dx", "bx"),
+            ("[]x]y", "]y", "ay"),
+            ("[a-]", "-", "b"),
+            ("*[0-9]", "v10", "v10a"),
+            ("*é?", "caféx", "café"),
+        ] {
+            assert!(is_pattern(pattern), "{pattern}");
+            assert!(wild_match(pattern, yes, false), "{pattern} {yes}");
+            assert!(!wild_match(pattern, no, false), "{pattern} {no}");
+        }
+        assert!(!is_pattern("a[1.txt"));
+        assert!(!is_pattern("a[]"));
+        assert!(!is_pattern("notes.txt"));
+        // Nor does a long run of stars take long.
+        assert!(!wild_match(&"*a".repeat(30), &"a".repeat(29), false));
+        // On Windows, names ignore case.
+        let entries = ["Main.rs", "lib.RS"].map(|n| FolderEntry {
+            name: n.into(),
+            folder: false,
+        });
+        assert_eq!(wild_files(&entries, "*.rs", "/home/me"), ["Main.rs"]);
+        assert_eq!(
+            wild_files(&entries, "*.rs", "C:\\me"),
+            ["lib.RS", "Main.rs"]
+        );
     }
 
     #[test]

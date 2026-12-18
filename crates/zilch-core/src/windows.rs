@@ -107,13 +107,15 @@ impl Editor {
             .expect("a free name")
     }
 
-    /// The buffer with this name, ignoring case.
+    /// The buffer with this name. Case counts, as in files' names, but not
+    /// on Windows (the original ignored it, as VMS did, `BUFFER.RAT:196`).
     pub(crate) fn buffer_named(&self, name: &str) -> Option<BufferId> {
-        let name = name.to_lowercase();
-        self.buffers
-            .iter()
-            .find(|(_, b)| b.name.to_lowercase() == name)
-            .map(|(id, _)| id)
+        let any_case = crate::prompt::windows_like(&self.current_folder);
+        let same = |b: &Buffer| match any_case {
+            true => b.name.to_lowercase() == name.to_lowercase(),
+            false => b.name == name,
+        };
+        self.buffers.iter().find(|(_, b)| same(b)).map(|(id, _)| id)
     }
 
     /// The buffer holding this file, or a new one for it, read when a
@@ -506,34 +508,41 @@ impl Editor {
     /// The buffer list, in Markdown (`BUFFER.RAT:355-444`, as a table):
     /// files first, then other buffers, each with its language, size and
     /// every page showing it. As in the original, `M` marks a changed buffer
-    /// (new: `R` one in readonly mode), and `*`
+    /// (new: `R` one in readonly mode, or with `--readonly`, `W` one that
+    /// isn't), and `*`
     /// after this page's number the current window's buffer, whose name is
     /// also in bold. And the buffers, in the order of its rows.
     fn buffer_list_markdown(&self) -> (String, Vec<BufferId>) {
-        let mut ids: Vec<_> = self
-            .buffers
-            .iter()
-            .filter(|(_, b)| b.name != BUFFER_LIST)
-            .map(|(id, b)| (b.path.is_none(), b.serial, id))
-            .collect();
-        ids.sort();
-        let current = match &self.special {
-            Some(s) => self.windows[s.current].buffer,
-            None => self.buffer_id(),
+        let ids = self.listed_buffers();
+        let current = self.buffer_behind();
+        // Marked are the exceptions: readonly buffers, or with
+        // `--readonly`, the ones that can be changed.
+        let mostly_readonly = self.readonly_files && self.bindings.nowrite_start().is_some();
+        let header = match mostly_readonly {
+            true => "MW",
+            false => "MR",
         };
-        let mut s = String::from(
-            "| MR | Name | Language | Size | Pages | File |\n|---|---|---|--:|---|---|\n",
+        let mut s = format!(
+            "| {header} | Name | Language | Size | Pages | File |\n|---|---|---|--:|---|---|\n",
         );
-        for &(_, _, id) in &ids {
+        for &id in &ids {
             let b = &self.buffers[id];
-            // M first and R second, always: a lone R after a no-break
-            // space, which the table doesn't trim.
-            let flag = match (b.is_modified(), self.in_nowrite_map(id)) {
-                (true, true) => "MR",
-                (true, false) => "M",
-                (false, true) => "\u{a0}R",
-                (false, false) => "",
+            // A file not read yet may be going to be readonly, if it exists.
+            let will_be = b.restore.as_ref().is_some_and(|r| r.readonly);
+            let readonly = will_be || self.readonly_if_exists(id) || self.in_nowrite_map(id);
+            let second = match (mostly_readonly, readonly) {
+                (true, false) => "W",
+                (false, true) => "R",
+                _ => "",
             };
+            // M first and the other second, always: alone, it's after a
+            // no-break space, which the table doesn't trim.
+            let first = match (b.is_modified(), second) {
+                (true, _) => "M",
+                (false, "") => "",
+                (false, _) => "\u{a0}",
+            };
+            let flag = format!("{first}{second}");
             let mut name = escape_markdown(&b.name);
             if id == current {
                 name = format!("**{name}**");
@@ -562,11 +571,36 @@ impl Editor {
                 pages.join(", ")
             ));
         }
+        let key = match mostly_readonly {
+            true => "W: writable, as the others aren't.",
+            false => "R: in readonly mode.",
+        };
         s.push_str(&format!(
-            "\nM: changed since it was read or written. R: in readonly mode. \\* after a page, and in bold: the buffer in the current window. This is page {}.\n",
+            "\nM: changed since it was read or written. {key} \\* after a page, and in bold: the buffer in the current window. This is page {}.\n",
             self.page
         ));
-        (s, ids.into_iter().map(|(_, _, id)| id).collect())
+        (s, ids)
+    }
+
+    /// The current buffer, or behind help or the buffer list, the one that
+    /// was.
+    pub(crate) fn buffer_behind(&self) -> BufferId {
+        match &self.special {
+            Some(s) => self.windows[s.current].buffer,
+            None => self.buffer_id(),
+        }
+    }
+
+    /// The buffers as listed, files first, each in the order made.
+    pub(crate) fn listed_buffers(&self) -> Vec<BufferId> {
+        let mut ids: Vec<_> = self
+            .buffers
+            .iter()
+            .filter(|(_, b)| b.name != BUFFER_LIST)
+            .map(|(id, b)| (b.path.is_none(), b.serial, id))
+            .collect();
+        ids.sort();
+        ids.into_iter().map(|(_, _, id)| id).collect()
     }
 
     /// Whether the buffer list is showing.
@@ -874,6 +908,62 @@ impl Editor {
         };
         let b = self.file_buffer(path, false);
         self.show_buffer(w, b);
+        Ok(())
+    }
+
+    /// The answer to `wv` or `wc` with wildcards, its folder listed: the
+    /// files they match, the first as if named alone and each other on a new
+    /// page, staying on this one (`multi_visit_file`, `BUFFER.RAT:65-98`).
+    pub(crate) fn open_matching(
+        &mut self,
+        answer: &str,
+        new_window: bool,
+        listed: Result<Vec<crate::requests::FolderEntry>, crate::requests::IoError>,
+    ) -> CommandResult {
+        let (path, name) = crate::prompt::split_path(answer);
+        let entries = match listed {
+            Ok(entries) => entries,
+            Err(_) if path.contains(['*', '?']) => {
+                return Err(CommandError::msg(
+                    "Wildcards go in the file's name, not its folder's.",
+                ));
+            }
+            Err(e) => {
+                let e = e.message;
+                return Err(CommandError::msg(format!("Can't list {path}: {e}")));
+            }
+        };
+        // A file or folder of that very name isn't a pattern.
+        if !crate::prompt::is_pattern(name) || entries.iter().any(|e| e.name == name) {
+            return self.visit_file_answer(answer, new_window);
+        }
+        let files = crate::prompt::wild_files(&entries, name, &self.current_folder);
+        let Some((first, rest)) = files.split_first() else {
+            return Err(CommandError::msg(format!("No files match {answer}.")));
+        };
+        // Pages are made of the windows behind help or the buffer list.
+        if !rest.is_empty() {
+            self.leave_special();
+        }
+        self.visit_file_answer(&format!("{path}{first}"), new_window)?;
+        if rest.is_empty() {
+            return Ok(());
+        }
+        let here = self.page;
+        let mut page = here;
+        for name in rest {
+            page = self.next_free_page(page);
+            let b = self.file_buffer(&format!("{path}{name}"), false);
+            self.start_page(page, b);
+        }
+        self.show_page(here);
+        let n = files.len();
+        self.message = match self.page_keys() {
+            Some(keys) => {
+                format!("Opened {n} files, the others on new pages; {keys} go through them.")
+            }
+            None => format!("Opened {n} files, the others on new pages."),
+        };
         Ok(())
     }
 

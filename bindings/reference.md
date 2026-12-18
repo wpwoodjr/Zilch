@@ -165,8 +165,8 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `write_named_file` | Write the buffer under a new name. |
 | `read_named_file` | Read a file in place of the text. |
 | `insert_named_file` | Insert a file at the cursor. |
-| `visit_file` | Visit a file in a new window. |
-| `change_file` | Show another file in this window. |
+| `visit_file` | Visit a file in a new window. With wildcards (`*.rs`, `?`, `[a-c]`), every file that matches, the others on new pages. |
+| `change_file` | Show another file in this window. With wildcards, every file that matches, the others on new pages. |
 | `visit_buffer` | Visit a buffer in a new window. |
 | `change_buffer` | Show another buffer in this window. |
 | `split_window` | Split the window in two. |
