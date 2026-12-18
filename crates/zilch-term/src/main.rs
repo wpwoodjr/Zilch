@@ -1405,6 +1405,9 @@ impl Screen {
                     CursorShape::Block => cursor::SetCursorStyle::SteadyBlock,
                     CursorShape::Bar => cursor::SetCursorStyle::SteadyBar,
                     CursorShape::Underline => cursor::SetCursorStyle::SteadyUnderScore,
+                    CursorShape::BlinkingBlock => cursor::SetCursorStyle::BlinkingBlock,
+                    CursorShape::BlinkingBar => cursor::SetCursorStyle::BlinkingBar,
+                    CursorShape::BlinkingUnderline => cursor::SetCursorStyle::BlinkingUnderScore,
                 };
                 queue!(out, style)?;
             }

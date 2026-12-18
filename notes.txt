@@ -95,11 +95,10 @@
 - need a write_all_exit - Alt-Q?
 - how do you tab to current indent
 - It doesn't indent further after a { or :, as VS Code does?
-- why doesn't ESC say it isn't bound in readonly mode?
+- >why doesn't ESC say it isn't bound in readonly mode?
 - should clicking in the preview move the cursor in source, the way clicking in source moves cursor in preview?  Then we wouldn't need return?  Hmm scrolling source also moves preview if source is current window...
 - should undo also restore the Save buffer?
 - udk_0 - udk_9
-- bar cursor can blink?
 - >remember window tops when putting old sizes back
 - >its not always clear which window is active
 - do we need alt-x m when we have alt-x 0?
@@ -109,7 +108,6 @@
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs etc
 - >Change ' ' to ' ' on a 150mb file crashed my terminal session
 - should --recover be the default?  add --norecover?
-- >word movement: ctrl-left / right are bound in vscode (with shift for select), and alt-left / right are not bound. On Pixel, ctrl-left / right are bound (with shift), and alt-left / right sends ctrl-left / right, but shift for select isn't bound with alt.  On Mac, ctrl-left / right sends nothing, and alt-left / right are now bound to word movement.  Correct?
 - Check help wording
 - should ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
 - after losing focus should first click be ignored?
@@ -124,7 +122,9 @@
 - what about OG search algorithm?
 - ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
 - what to do about ctrl keys in prompts
+- alt-Q write all files exit? what do other editors do?
 
+- >word movement: ctrl-left / right are bound in vscode (with shift for select), and alt-left / right are not bound. On Pixel, ctrl-left / right are bound (with shift), and alt-left / right sends ctrl-left / right, but shift for select isn't bound with alt.  On Mac, ctrl-left / right sends nothing, and alt-left / right are now bound to word movement.  Correct?
 - >icons bigger
 - >after a scroll +/- on status bar can indicate + when its really -   b/c the window can't get any bigger; probably the same when it can't get smaller?
 - >search efficiency is it using the gap or creating a new rope
@@ -145,6 +145,7 @@
 - >you should be able to delete a window on a page with only that window open, it removes the page too
 - >zilch command line help should only show command line stuff.  Maybe have another flag for bindings help? Maybe not
 - >search replace >5 remembered; undo, redo help; selected text is put in prompt
+- >bar cursor can blink?
 
 this is a test of the emergency broadcast system
 

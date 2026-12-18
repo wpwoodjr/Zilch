@@ -482,6 +482,9 @@ fn define(b: &Bindings, arg: &str) -> Result<(Mode, MapSettings), String> {
             ("cursor", "block") => s.cursor = CursorShape::Block,
             ("cursor", "bar") => s.cursor = CursorShape::Bar,
             ("cursor", "underline") => s.cursor = CursorShape::Underline,
+            ("cursor", "blinking-block") => s.cursor = CursorShape::BlinkingBlock,
+            ("cursor", "blinking-bar") => s.cursor = CursorShape::BlinkingBar,
+            ("cursor", "blinking-underline") => s.cursor = CursorShape::BlinkingUnderline,
             (what @ ("alt" | "ctrl"), v) if !v.is_empty() => {
                 let key = match parse_notation(v).as_slice() {
                     [k] if !matches!(k, Key::Char(c) if !c.is_control()) => Some(*k),

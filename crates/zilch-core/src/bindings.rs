@@ -108,6 +108,9 @@ pub enum CursorShape {
     Block,
     Bar,
     Underline,
+    BlinkingBlock,
+    BlinkingBar,
+    BlinkingUnderline,
 }
 
 /// Where leaving a map goes (`exit=`).

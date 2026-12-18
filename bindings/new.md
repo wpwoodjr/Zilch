@@ -6,7 +6,7 @@
 %define 4 change
 %define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
 %define 6 calc
-%define 7 edit write indicator= insert=nosplit exit=previous cursor=bar alt=<A-c> ctrl=<C-A-c> menu=750
+%define 7 edit write indicator= insert=nosplit exit=previous cursor=blinking-bar alt=<A-c> ctrl=<C-A-c> menu=750
 %define 8 view views indicator=<R> insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
 %define 10 running
 %menu <A-z> Windows, buffers, files

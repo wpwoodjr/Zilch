@@ -28,7 +28,7 @@ fn selected(h: &Harness) -> String {
 #[test]
 fn typing_goes_in_the_text_from_the_start() {
     let mut h = open("a.txt", "one\ntwo\n");
-    assert_eq!(h.editor.cursor_shape(), CursorShape::Bar);
+    assert_eq!(h.editor.cursor_shape(), CursorShape::BlinkingBar);
     h.keys("wv 5\\\\/`~é^M");
     assert_eq!(h.text(), "wv 5\\/`~é\none\ntwo\n");
     // No indicator, and the rest of the line stays where it is.
