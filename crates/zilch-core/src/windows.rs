@@ -33,6 +33,8 @@ pub struct Special {
     /// The windows to go back to, and which was current.
     order: Vec<WindowId>,
     current: WindowId,
+    /// The list, or help.
+    buffer: BufferId,
 }
 
 /// What `toggle_fill_window` did: each window's height before and after.
@@ -479,11 +481,22 @@ impl Editor {
         self.special = Some(Special {
             order,
             current: self.current,
+            buffer: b,
         });
         self.window_order = vec![w];
         self.current = w;
         self.message = message.unwrap_or_default();
         Ok(())
+    }
+
+    /// Whether the cursor is in the buffer list or help, for the keys that
+    /// close them, rather than in a file opened beside them to look at. If
+    /// that has taken their place, the keys close it all.
+    pub(crate) fn in_special(&self) -> bool {
+        self.special.as_ref().is_some_and(|s| {
+            let shows = |w: &WindowId| self.windows[*w].buffer == s.buffer;
+            shows(&self.current) || !self.window_order.iter().any(shows)
+        })
     }
 
     /// Return in the buffer list or help: back to the windows as they were.

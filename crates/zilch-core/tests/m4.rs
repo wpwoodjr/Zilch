@@ -745,3 +745,50 @@ fn every_window_shows_its_buffer_s_map() {
         ("<R> a.txt", "b.txt")
     );
 }
+
+/// New: a file opened from the buffer list or help, to look at, is beside
+/// it; the keys that close the list do so from the list, not the file, where
+/// they're the file's. Return goes back from both, as in the original.
+#[test]
+fn a_file_beside_the_buffer_list_has_its_own_keys() {
+    let start = |set: &str, show: &str| {
+        let mut h = Harness::empty(70, 16);
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        h.editor.set_readonly_files(true);
+        files(&mut h);
+        h.open("a.txt");
+        h.keys(show);
+        h
+    };
+    let windows = |h: &Harness| h.mode_line_rows().len();
+    let shown = |h: &Harness| h.rows().iter().any(|r| r.starts_with("<R> b.txt"));
+    for (set, show, open, change, next) in [
+        ("og-zilch", "wl", "wv", "wc", "wn"),
+        ("default", "?", "wv", "wc", "wn"),
+        ("new", "^P", "^O", "<A-z>c", "<A-z>n"),
+    ] {
+        let mut h = start(set, show);
+        h.keys(&format!("{open}^Ub.txt^M"));
+        assert_eq!(windows(&h), 2, "{set} {}", h.screen());
+        h.keys("q");
+        assert!(h.message().starts_with("b.txt is in readonly"), "{set}");
+        assert!(shown(&h) && windows(&h) == 2, "{set} {}", h.screen());
+        // From the list or help, back to the windows behind.
+        h.keys(&format!("{next}q"));
+        assert!(!shown(&h) && windows(&h) == 1, "{set} {}", h.screen());
+        assert!(h.rows().iter().any(|r| r.starts_with("<R> a.txt")));
+        // Return in the file.
+        let mut h = start(set, show);
+        h.keys(&format!("{open}^Ub.txt^M^M"));
+        assert_eq!(shown(&h), set == "new", "{set} {}", h.screen());
+        assert!(!h.exited);
+        // In the list's place, the file's `q` goes back, as nothing else
+        // would.
+        let mut h = start(set, show);
+        h.keys(&format!("{change}^Ub.txt^M"));
+        assert!(shown(&h) && windows(&h) == 1, "{set} {}", h.screen());
+        h.keys("q");
+        assert!(!shown(&h) && windows(&h) == 1, "{set} {}", h.screen());
+    }
+}

@@ -570,14 +570,11 @@ impl Editor {
     /// Closes help, the buffer list or the preview the cursor is in. Whether
     /// it was in one.
     pub(crate) fn close_shown(&mut self) -> Result<bool, CommandError> {
-        if self.leave_special() {
-            return Ok(true);
-        }
         if self.in_preview() {
             crate::preview::preview_command(self)?;
             return Ok(true);
         }
-        Ok(false)
+        Ok(self.in_special() && self.leave_special())
     }
 
     /// `close_view`: as `q` in `less`, but only for what Zilch shows; a file
@@ -595,19 +592,31 @@ impl Editor {
     pub(crate) fn leave_view(&mut self) -> CommandResult {
         if self.in_buffer_list() {
             self.open_listed(self.dot())
-        } else if self.leave_special() {
-            Ok(())
         } else if self.in_preview() {
             self.preview_to_source()
+        } else if self.in_special() {
+            self.leave_special();
+            Ok(())
         } else {
             Err(self.not_a_view())
+        }
+    }
+
+    /// For the keys that exit elsewhere: `leave_view`, but in a file beside
+    /// the buffer list or help, back to the windows behind, as the
+    /// original's Return (`KEY1.BND:54-58`).
+    fn go_back(&mut self) -> CommandResult {
+        if self.in_preview() || self.in_special() || !self.leave_special() {
+            self.leave_view()
+        } else {
+            Ok(())
         }
     }
 
     /// `leave_view_or_exit`: `leave_view`, or in a file, `exit`.
     pub(crate) fn leave_view_or_exit(&mut self) -> CommandResult {
         if self.special.is_some() || self.in_preview() {
-            self.leave_view()
+            self.go_back()
         } else {
             self.exit_command()
         }
@@ -1666,7 +1675,7 @@ impl Editor {
     pub(crate) fn exit_command(&mut self) -> CommandResult {
         let in_view = self.special.is_some() || self.in_preview();
         if in_view && !self.can_leave_views(self.mode) {
-            return self.leave_view();
+            return self.go_back();
         }
         self.leave_special();
         let b = self.buffer_exited();
