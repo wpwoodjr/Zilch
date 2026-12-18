@@ -6,10 +6,12 @@
 //! keys and Return, or the mouse (plan section 3.8).
 
 use crate::bindings::{Action, Lookup};
+use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Input, Origin};
 use crate::help::{key_label, sequence};
 use crate::keys::{Key, Mods, Named};
 use crate::mouse::{Button, Mouse, MouseKind};
+use crate::prompt::{join, matching, split_path, tidy};
 use crate::screen::{Row, Style, lay_over, row_of};
 use unicode_width::UnicodeWidthStr;
 
@@ -20,6 +22,8 @@ const TEXT: usize = 48;
 /// The widest keys get by sharing a line, as that narrows the descriptions
 /// of them all.
 const KEYS: usize = 10;
+/// What the list of files says at its foot.
+const FILES_HINT: &str = " Tab completes ";
 
 /// Something that can come next.
 #[derive(Debug)]
@@ -58,6 +62,12 @@ struct Choices {
     no_match: bool,
     /// In a macro being remembered, where the keys that asked start and end.
     asked: (usize, usize),
+    /// New: a list of files, of this folder: what's typed narrows it, and
+    /// it puts what's picked in the prompt, rather than answering.
+    files: Option<String>,
+    /// What picking in the list of files put in the prompt, which it goes
+    /// on listing what was typed for.
+    chose: Option<String>,
 }
 
 /// Where the menu is, inside its border: the entries go down the first
@@ -213,6 +223,11 @@ impl Editor {
     /// the prompt has them, its selection following what's typed. So a macro
     /// that gives the answer itself shows none.
     pub(crate) fn offer_choices(&mut self) {
+        let listed = self.prompt.as_ref().and_then(|p| p.folder.as_ref());
+        if listed.is_some_and(|f| f.entries.is_some()) {
+            self.offer_files();
+            return;
+        }
         let up = self.menu.as_ref().is_some_and(|m| m.choices.is_some());
         let Some(p) = self.prompt.as_ref().filter(|p| !p.choices.is_empty()) else {
             if up {
@@ -247,6 +262,8 @@ impl Editor {
                     typed: String::new(),
                     no_match: false,
                     asked: (start, end),
+                    files: None,
+                    chose: None,
                 }),
             });
             self.place_menu();
@@ -271,6 +288,233 @@ impl Editor {
         menu.selected = found.unwrap_or(menu.selected);
     }
 
+    /// New: the list of files at a question for one, of the folder typed,
+    /// what's typed after it narrowing it; none if nothing matches.
+    fn offer_files(&mut self) {
+        // After `^@` in a macro, the rest of it waits.
+        if self.next_input_index().is_some() {
+            return;
+        }
+        let Some(p) = &self.prompt else {
+            return;
+        };
+        let Some(folder) = &p.folder else {
+            return;
+        };
+        let answer = p.listed_for();
+        if let Some(Menu {
+            choices: Some(c), ..
+        }) = &self.menu
+            && c.files.as_ref() == Some(&folder.path)
+            && (c.typed == answer || c.chose.as_ref() == Some(&answer))
+        {
+            self.pick_again();
+            return;
+        }
+        let (path, start) = split_path(&answer);
+        let names = matching(path, folder.entries.as_deref().unwrap_or_default(), start);
+        if names.is_empty() {
+            self.menu = None;
+            return;
+        }
+        let label = p.label.split(" [").next().unwrap_or_default();
+        let label = label.trim_end().trim_end_matches(':');
+        let title = match path {
+            "" => label.to_string(),
+            _ => format!("{label}: {path}"),
+        };
+        let entry = |text: String| Entry {
+            keys: Vec::new(),
+            label: String::new(),
+            text,
+        };
+        self.menu = Some(Menu {
+            title,
+            entries: names.into_iter().map(entry).collect(),
+            selected: 0,
+            clicked: self.clicked.or(self.menu_clicked),
+            hovered: None,
+            place: Place::default(),
+            choices: Some(Choices {
+                typed: answer,
+                no_match: false,
+                asked: p.recorded.unwrap_or_default(),
+                files: Some(folder.path.clone()),
+                chose: None,
+            }),
+        });
+        self.pick_again();
+        self.place_menu();
+    }
+
+    /// A pick brought back by undoing or redoing is selected in its list
+    /// again, as it was when picked.
+    fn pick_again(&mut self) {
+        let Some(p) = &mut self.prompt else {
+            return;
+        };
+        let Some((_, pick)) = p
+            .repick
+            .take_if(|(_, pick)| *pick == p.text.iter().collect::<String>())
+        else {
+            return;
+        };
+        let Some(menu) = &mut self.menu else {
+            return;
+        };
+        let Some(choices) = &mut menu.choices else {
+            return;
+        };
+        let files = choices.files.as_deref().unwrap_or_default();
+        let (here, home) = (&self.current_folder, &self.home_folder);
+        let is_it = |e: &Entry| join(files, &e.text, here, home) == pick;
+        if let Some(i) = menu.entries.iter().position(is_it) {
+            menu.selected = i;
+            choices.chose = Some(pick);
+        }
+    }
+
+    /// Puts an entry of the list of files in the prompt, after the folder,
+    /// the list staying as it is.
+    fn choose_file(&mut self, entry: usize) {
+        let Some(menu) = &mut self.menu else {
+            return;
+        };
+        let (Some(e), Some(choices)) = (menu.entries.get(entry), &mut menu.choices) else {
+            return;
+        };
+        let Some(p) = &mut self.prompt else {
+            return;
+        };
+        menu.selected = entry;
+        // After the folder listed, not one picked before.
+        let text = join(
+            choices.files.as_deref().unwrap_or_default(),
+            &e.text,
+            &self.current_folder,
+            &self.home_folder,
+        );
+        p.text = text.chars().collect();
+        p.end();
+        choices.chose = Some(text);
+        self.record_prompt();
+    }
+
+    /// What's in the prompt is taken as typed, so a folder there is listed,
+    /// and the list starts from its top.
+    pub(crate) fn forget_pick(&mut self) {
+        if let Some(menu) = &mut self.menu
+            && let Some(c) = &mut menu.choices
+        {
+            c.chose = None;
+            menu.selected = 0;
+        }
+    }
+
+    /// If what's in the prompt was picked from the list of files, what was
+    /// typed when the list was made.
+    pub(crate) fn picked_from(&self) -> Option<String> {
+        // One being brought back by undoing is one already.
+        if let Some(p) = &self.prompt
+            && let Some((typed, pick)) = &p.repick
+            && *pick == p.answer()
+        {
+            return Some(typed.clone());
+        }
+        if !self.file_picked() {
+            return None;
+        }
+        let choices = self.menu.as_ref()?.choices.as_ref()?;
+        Some(choices.typed.clone())
+    }
+
+    /// Whether what's in the prompt was put there by picking in the list of
+    /// files, so a folder there isn't listed until Tab or a click.
+    pub(crate) fn file_picked(&self) -> bool {
+        let answer = self.prompt.as_ref().map(|p| p.answer());
+        let chose = self
+            .menu
+            .as_ref()
+            .and_then(|m| m.choices.as_ref()?.chose.clone());
+        chose.is_some() && chose == answer
+    }
+
+    /// In a macro being remembered, what's in the prompt now, as typed
+    /// after the keys that asked (pasted, so it goes in as it is).
+    pub(crate) fn record_prompt(&mut self) {
+        let (Some(rec), Some(p)) = (&mut self.recording, &self.prompt) else {
+            return;
+        };
+        let Some((_, end)) = p.recorded else {
+            return;
+        };
+        rec.truncate(end);
+        if !p.text.is_empty() {
+            rec.push(Input::Paste(p.answer()));
+        }
+    }
+
+    /// `Tab` at the prompt (new): the answer selected in the list, or else
+    /// the first that begins what's typed, in the prompt. A folder's then
+    /// listed. Without a list, as in the original, it types a tab.
+    pub(crate) fn complete_prompt(&mut self) -> CommandResult {
+        let Some(p) = &self.prompt else {
+            return Err(CommandError::bell());
+        };
+        let answer = p.answer();
+        // A pick just brought back by undoing is taken as it is.
+        if p.listed_for() != answer {
+            if let Some(p) = &mut self.prompt {
+                p.repick = None;
+            }
+            return Ok(());
+        }
+        // The list's selection, if it's of what's in the prompt now (keys
+        // typed ahead don't wait for it).
+        let listed = p.folder.as_ref().map(|f| &f.path);
+        let shown = self.menu.as_ref().filter(|m| {
+            m.choices.as_ref().is_some_and(|c| match &c.files {
+                Some(f) => {
+                    Some(f) == listed && (c.typed == answer || c.chose.as_ref() == Some(&answer))
+                }
+                None => !c.no_match && !p.choices.is_empty() && c.typed == answer,
+            })
+        });
+        let picked = shown
+            .and_then(|m| m.entries.get(m.selected))
+            .map(|e| e.text.clone());
+        let files = shown.and_then(|m| m.choices.as_ref()?.files.clone());
+        let text = if let (Some(path), Some(name)) = (files, &picked) {
+            // The folder listed, which isn't the prompt's if a folder was
+            // picked.
+            Some(join(&path, name, &self.current_folder, &self.home_folder))
+        } else if let Some(folder) = p.folder.as_ref().filter(|f| f.entries.is_some()) {
+            let (path, start) = split_path(&answer);
+            let names = matching(path, folder.entries.as_deref().unwrap_or_default(), start);
+            let name = picked.or_else(|| names.into_iter().next());
+            name.map(|n| join(path, &n, &self.current_folder, &self.home_folder))
+        } else if !p.choices.is_empty() {
+            let wanted = answer.trim().to_lowercase();
+            let begins = |c: &&String| c.to_lowercase().starts_with(&wanted);
+            picked.or_else(|| p.choices.iter().find(begins).cloned())
+        } else {
+            return self.prompt_insert('\t');
+        };
+        let Some(text) = text else {
+            return Err(CommandError::bell());
+        };
+        if let Some(p) = &mut self.prompt {
+            p.text = text.chars().collect();
+            p.end();
+        }
+        // Taken, as if typed, so a folder's listed.
+        if let Some(c) = self.menu.as_mut().and_then(|m| m.choices.as_mut()) {
+            c.chose = None;
+        }
+        self.record_prompt();
+        Ok(())
+    }
+
     /// Closes the menu of answers, and the question with it, quietly; a
     /// macro being remembered forgets it was asked.
     fn cancel_choices(&mut self) {
@@ -285,12 +529,66 @@ impl Editor {
 
     /// A key typed while a menu of answers is up, if it's the menu's.
     fn choice_key(&mut self, key: Key) -> bool {
+        let picked = self.file_picked();
         let Some(menu) = &mut self.menu else {
             return false;
         };
         let Some(choices) = &mut menu.choices else {
             return false;
         };
+        // In a list of files, only Up and Down are its, to pick with; the
+        // rest are the prompt's.
+        if choices.files.is_some() {
+            // `~` is the home folder, so Return lists it, as Tab does.
+            let home = self.prompt.as_ref().is_some_and(|p| p.answer() == "~");
+            if key == Key::Char('\r') && home {
+                if self.complete_prompt().is_ok() {
+                    self.list_folder(true);
+                }
+                return true;
+            }
+            // Return on a folder lists it, as Tab does: one picked, or
+            // else, as it's listed already, the bell, the question staying;
+            // but the folder the question started with is no answer.
+            let folder = self.prompt.as_ref().is_some_and(|p| {
+                p.text.last().is_some_and(|c| matches!(c, '/' | '\\'))
+                    && (picked || p.start.as_ref() != Some(&p.answer()))
+            });
+            if key == Key::Char('\r') && folder {
+                if picked {
+                    if let Some(c) = self.menu.as_mut().and_then(|m| m.choices.as_mut()) {
+                        c.chose = None;
+                    }
+                    self.list_folder(true);
+                } else {
+                    self.requests.push(crate::requests::Request::Bell);
+                }
+                return true;
+            }
+            if !matches!(key, Key::Named(Named::Up | Named::Down)) {
+                return false;
+            }
+            // The first Down takes the one highlighted, unless the prompt
+            // has it already (`./` and the folder listed).
+            let has = |m: &Menu| {
+                let (Some(e), Some(c), Some(p)) =
+                    (m.entries.get(m.selected), &m.choices, &self.prompt)
+                else {
+                    return false;
+                };
+                let files = c.files.as_deref().unwrap_or_default();
+                let (here, home) = (&self.current_folder, &self.home_folder);
+                join(files, &e.text, here, home) == tidy(&p.answer(), here, home)
+            };
+            let to = match key {
+                Key::Named(Named::Down) if !picked && !has(menu) => Some(menu.selected),
+                _ => menu.moved(key),
+            };
+            if let Some(to) = to {
+                self.choose_file(to);
+            }
+            return true;
+        }
         match key {
             Key::Char('\x1b') => self.cancel_choices(),
             // An answer that isn't one of them is the prompt's to refuse.
@@ -531,6 +829,29 @@ impl Editor {
 
     /// Goes on as if the entry's key had been typed.
     fn pick(&mut self, entry: usize) {
+        // From a list of files, a folder is listed, and a file is the
+        // answer.
+        if let Some(menu) = &self.menu
+            && menu.choices.as_ref().is_some_and(|c| c.files.is_some())
+        {
+            let folder = menu
+                .entries
+                .get(entry)
+                .is_some_and(|e| e.text.ends_with('/'));
+            self.choose_file(entry);
+            if folder {
+                // Listed at once, as if typed.
+                if let Some(c) = self.menu.as_mut().and_then(|m| m.choices.as_mut()) {
+                    c.chose = None;
+                }
+                self.list_folder(true);
+            } else {
+                self.input
+                    .push_back(Input::Key(Key::Char('\r'), Origin::Typed));
+            }
+            self.process_input();
+            return;
+        }
         // An answer goes in the prompt, and in a macro being remembered, in
         // full, and then Return.
         if let Some(menu) = self.menu.take_if(|m| m.choices.is_some()) {
@@ -580,7 +901,10 @@ impl Editor {
                 {
                     menu.selected = i;
                     menu.hovered = at;
-                    self.forget_typed();
+                    // A list of files only shows where it is.
+                    if menu.choices.as_ref().is_none_or(|c| c.files.is_none()) {
+                        self.forget_typed();
+                    }
                 } else {
                     menu.hovered = at;
                 }
@@ -594,7 +918,12 @@ impl Editor {
                 // The pointer is on what it was, not on what it's moving
                 // away from.
                 menu.hovered = menu.place_at(m.row as usize, m.col as usize);
-                self.forget_typed();
+                if menu.choices.as_ref().is_some_and(|c| c.files.is_some()) {
+                    let at = menu.selected;
+                    self.choose_file(at);
+                } else {
+                    self.forget_typed();
+                }
             }
             _ => {}
         }
@@ -617,18 +946,35 @@ impl Editor {
         // Not over the message line, and with a border of a row each way.
         let below = (self.height as usize).saturating_sub(1);
         let room = below.saturating_sub(2).max(1);
+        // A list of files sits just above the question, its names under
+        // the answer.
+        let answer_at = self.prompt.as_ref().map(|p| p.label.width());
         let Some(menu) = &mut self.menu else {
             return;
         };
-        let (row, col) = menu
-            .clicked
-            .unwrap_or((cursor_row as usize, cursor_col as usize));
+        let files = menu.choices.as_ref().is_some_and(|c| c.files.is_some());
+        let (row, col) = match answer_at {
+            Some(at) if files => (below, at.saturating_sub(2)),
+            _ => menu
+                .clicked
+                .unwrap_or((cursor_row as usize, cursor_col as usize)),
+        };
         let n = menu.entries.len();
         let text = |e: &Entry| first_sentence(&e.text).width().min(TEXT);
         let longest = menu.entries.iter().map(text).max().unwrap_or(0);
-        // Answers have no keys, and room for the title.
+        // Answers have no keys, and room for the title, and a list of files
+        // for its hint.
+        let hint = match files {
+            true => FILES_HINT.width() + 1,
+            false => 0,
+        };
+        // A list of files that scrolls says which part shows in its title.
+        let part = match files && n > room {
+            true => format!(" ({n}–{n} of {n})").width(),
+            false => 0,
+        };
         let natural = match &menu.choices {
-            Some(_) => longest.max(menu.title.width() + 2) + 2,
+            Some(_) => longest.max(menu.title.width() + part + 2).max(hint) + 2,
             None => menu.keys_width() + longest + 4,
         };
         let inside = across.saturating_sub(2);
@@ -640,7 +986,12 @@ impl Editor {
         };
         type Cost = (bool, bool, usize, usize, usize, bool);
         let mut best: Option<(Cost, Place)> = None;
-        for columns in 1..=(inside / COLUMN).max(1) {
+        // A list of files is one column, read down, scrolling if it must.
+        let most = match files {
+            true => 1,
+            false => (inside / COLUMN).max(1),
+        };
+        for columns in 1..=most {
             let rows = n.div_ceil(columns).min(room);
             let mut place = Place {
                 rows,
@@ -742,7 +1093,9 @@ impl Editor {
             parts.push(("│".to_string(), Style::Menu));
             put(p.top + 1 + r, &parts);
         }
-        let hint = if menu.choices.is_some() {
+        let hint = if menu.choices.as_ref().is_some_and(|c| c.files.is_some()) {
+            FILES_HINT
+        } else if menu.choices.is_some() {
             ""
         } else if self.prefix.len() > 1 {
             " Left goes back, Esc closes "

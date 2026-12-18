@@ -23,8 +23,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use zilch_core::menu::MenuPopUp;
 use zilch_core::{
-    Button, CursorShape, Editor, Frame, IoError, IoErrorKind, Kind, Mouse, MouseKind, Request,
-    Response, Row, Style,
+    Button, CursorShape, Editor, FolderEntry, Frame, IoError, IoErrorKind, Kind, Mouse, MouseKind,
+    Request, Response, Row, Style,
 };
 
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
@@ -492,6 +492,12 @@ fn main() {
     }
     let (width, height) = terminal::size().unwrap_or((80, 24));
     let mut editor = Editor::new(width, height);
+    if let Ok(here) = std::env::current_dir() {
+        editor.set_current_folder(&here.to_string_lossy());
+    }
+    if let Some(dir) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+        editor.set_home_folder(&dir.to_string_lossy());
+    }
     // Bindings: a built-in set by name, or a file, from --bindings; else
     // zilch.md in the config folder; else the built-in default (plan
     // section 3.6).
@@ -868,6 +874,24 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     }
 }
 
+/// What's in a folder (empty: the current one), for the list of files at a
+/// prompt: a link to a folder counts as a folder.
+fn list_folder(path: &str) -> std::io::Result<Vec<FolderEntry>> {
+    let folder = if path.is_empty() {
+        ".".into()
+    } else {
+        home(path)
+    };
+    let mut entries = Vec::new();
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        let folder = std::fs::metadata(entry.path()).is_ok_and(|m| m.is_dir());
+        let name = entry.file_name().to_string_lossy().into_owned();
+        entries.push(FolderEntry { name, folder });
+    }
+    Ok(entries)
+}
+
 /// Command-line words to file groups: commas separate the files of a group,
 /// which share the screen, unless a file of that name exists. (Each group
 /// will be a page: the reverse of the original, `EDIT.RAT:146-165`, as a
@@ -950,6 +974,20 @@ fn handle_event(editor: &mut Editor, screen: &mut Screen, event: Event) {
     }
 }
 
+/// A file's name as the file system takes it: `~` (alone, or before a
+/// separator) is the home folder, which the core leaves as typed.
+pub fn home(path: &str) -> std::path::PathBuf {
+    let rest = match path {
+        "~" => Some(""),
+        _ => path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\")),
+    };
+    let dir = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    match (rest, dir) {
+        (Some(rest), Some(dir)) => std::path::PathBuf::from(dir).join(rest),
+        _ => std::path::PathBuf::from(path),
+    }
+}
+
 /// Carries out the editor's requests. Returns false when it asks to exit.
 fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io::Result<bool> {
     loop {
@@ -960,9 +998,10 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
         for r in requests {
             match r {
                 Request::ReadFile { id, path } => {
+                    let path = home(&path);
                     let result = std::fs::read(&path).map_err(|e| {
                         // Windows says "access denied" for a folder.
-                        if Path::new(&path).is_dir() {
+                        if path.is_dir() {
                             IoError {
                                 kind: IoErrorKind::IsFolder,
                                 message: "is a folder".into(),
@@ -974,7 +1013,7 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                     editor.handle_response(Response::FileRead { id, result });
                 }
                 Request::WriteFile { id, path, bytes } => {
-                    let p = Path::new(&path);
+                    let p = &home(&path);
                     // The config folder for the macro file may not exist yet.
                     if let Some(dir) = config_dir()
                         && p.starts_with(&dir)
@@ -983,6 +1022,10 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                     }
                     let result = save::write_file(p, &bytes).map_err(io_error);
                     editor.handle_response(Response::FileWritten { id, result });
+                }
+                Request::ListFolder { id, path } => {
+                    let result = list_folder(&path).map_err(io_error);
+                    editor.handle_response(Response::FolderListed { id, result });
                 }
                 Request::Redraw => screen.invalidate(),
                 Request::Bell => {
@@ -1062,6 +1105,20 @@ fn base64(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tilde_is_the_home_folder() {
+        use super::home;
+        use std::path::PathBuf;
+        let Some(dir) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) else {
+            return;
+        };
+        let dir = PathBuf::from(dir);
+        assert_eq!(home("~/x/y"), dir.join("x/y"));
+        assert_eq!(home("~"), dir.join(""));
+        assert_eq!(home("~x"), PathBuf::from("~x"));
+        assert_eq!(home("a/~/b"), PathBuf::from("a/~/b"));
+    }
+
     #[test]
     fn menu_delays_are_milliseconds() {
         assert_eq!(super::milliseconds(Some("0".into())), Ok(0));

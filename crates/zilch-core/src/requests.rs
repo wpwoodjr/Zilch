@@ -55,6 +55,13 @@ pub enum Request {
     Shell {
         log: Option<RequestId>,
     },
+    /// List a folder, for the list of files at a prompt that asks for one:
+    /// `path` is the folder as typed, ending in a separator, or empty for
+    /// the folder Zilch started in. Answer with [`Response::FolderListed`].
+    ListFolder {
+        id: RequestId,
+        path: String,
+    },
     /// Put text on the system clipboard (plan 3.10). No answer.
     SetClipboard(String),
     /// Clear and repaint the whole screen.
@@ -72,6 +79,10 @@ pub enum Response {
     FileWritten {
         id: RequestId,
         result: Result<(), IoError>,
+    },
+    FolderListed {
+        id: RequestId,
+        result: Result<Vec<FolderEntry>, IoError>,
     },
     CommandOutput {
         id: RequestId,
@@ -92,6 +103,13 @@ pub enum Response {
         id: RequestId,
         result: Result<Option<i32>, IoError>,
     },
+}
+
+/// What's in a folder: a file, or a folder in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderEntry {
+    pub name: String,
+    pub folder: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -302,7 +302,7 @@ VS Code's boxes take the usual editing keys; it has no separate commands for the
 | pr_next_word | `Ctrl+Right` | `Ctrl+Right` | – |
 | pr_beginning_of_line | `Ctrl+H`, `Home` | `Home` | – |
 | pr_end_of_line | `Ctrl+E`, `End` | `Ctrl+E`, `End` | – |
-| pr_previous_line | `Ctrl+B`, `Up` | `Ctrl+B`, `Up` | – |
+| pr_previous_line | `Ctrl+B`, `Up` | `Up` | – |
 | pr_next_line | `Down` | `Down` | – |
 | pr_delete_previous_character | `Backspace`, `Shift+Backspace` | `Backspace`, `Shift+Backspace` | – |
 | pr_delete_next_character | `Delete` | `Delete` | – |

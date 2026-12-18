@@ -419,7 +419,7 @@ fn exit_saves_a_buffer_with_no_file_too() {
     h.keys("`x`wbnotes^M`z`^M");
     assert_eq!(h.rows()[11], "Save 2 files before exiting [y/n]?");
     h.keys("y^M");
-    assert_eq!(h.rows()[11], "Write buffer notes to file:");
+    assert_eq!(h.rows()[11], "Write buffer notes to file: ./");
     h.keys("^G");
     assert!(!h.exited);
     h.keys("^My^Mn.txt^M");

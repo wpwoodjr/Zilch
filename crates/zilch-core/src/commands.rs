@@ -522,6 +522,9 @@ commands! {
         Ok(())
     };
     "pr_special_character", Ignore, Editor::prompt_quote;
+    "pr_complete", Ignore, Editor::complete_prompt;
+    "pr_undo", Ignore, Editor::prompt_undo;
+    "pr_redo", Ignore, Editor::prompt_redo;
 }
 
 // ---- Movement, after the original's EDFUNC.RAT ----------------------------

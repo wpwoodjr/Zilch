@@ -37,7 +37,7 @@ fn private(path: &Path) -> Option<PathBuf> {
 }
 
 pub fn write(path: &str, bytes: &[u8]) -> io::Result<()> {
-    let path = Path::new(path);
+    let path = &crate::home(path);
     if let Some(ck) = beside(path)
         && fs::write(&ck, bytes).is_ok()
     {
@@ -54,7 +54,7 @@ pub fn write(path: &str, bytes: &[u8]) -> io::Result<()> {
 }
 
 pub fn read(path: &str) -> io::Result<Vec<u8>> {
-    let path = Path::new(path);
+    let path = &crate::home(path);
     let mut last = io::Error::from(io::ErrorKind::NotFound);
     for ck in [beside(path), private(path)].into_iter().flatten() {
         match fs::read(&ck) {
@@ -67,7 +67,7 @@ pub fn read(path: &str) -> io::Result<Vec<u8>> {
 }
 
 pub fn exists(path: &str) -> bool {
-    let path = Path::new(path);
+    let path = &crate::home(path);
     [beside(path), private(path)]
         .into_iter()
         .flatten()
@@ -75,7 +75,7 @@ pub fn exists(path: &str) -> bool {
 }
 
 pub fn delete(path: &str) {
-    let path = Path::new(path);
+    let path = &crate::home(path);
     for ck in [beside(path), private(path)].into_iter().flatten() {
         let _ = fs::remove_file(ck);
     }

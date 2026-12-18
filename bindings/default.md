@@ -408,6 +408,11 @@ For looking without changing: help, previews and the buffer list are in it, and 
 |---|---|
 | {{pr_self_insert \1-\177 <NonASCII> <S-Space>\|Any character}} | |
 | {{pr_paste <Paste>}} | |
+// Tab completes a file's name from the list, or an answer from the menu of
+// them; without either it types a tab, as the original's did everywhere.
+| {{pr_complete <Tab>}} | |
+| {{pr_undo ^Z}} | |
+| {{pr_redo ^Y <C-S-z>}} | |
 | {{exit_prompt_mode <Return> <S-Return>}} | |
 | {{pr_abort ^G <Esc>}} | |
 | {{pr_previous_character ^D <Left>}} | |
@@ -417,7 +422,7 @@ For looking without changing: help, previews and the buffer list are in it, and 
 | {{pr_next_word <C-Right> <A-Right> <A-f>}} | |
 | {{pr_beginning_of_line <Home>}} | |
 | {{pr_end_of_line ^E <End>}} | |
-| {{pr_previous_line ^B <Up>}} | |
+| {{pr_previous_line <Up>}} | |
 | {{pr_next_line <Down>}} | |
 | {{pr_delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{pr_delete_next_character <Delete>}} | |

@@ -178,6 +178,12 @@ impl Harness {
                     Request::DeleteCheckpoint { path } => {
                         self.checkpoints.remove(&path);
                     }
+                    // At once, as a folder is listed quickly.
+                    Request::ListFolder { id, path } => {
+                        let result = Ok(self.list_folder(&path));
+                        self.editor
+                            .handle_response(Response::FolderListed { id, result });
+                    }
                     Request::RunCommand { id, command } => self.commands.push((id, command)),
                     Request::StopCommand { id } => self.stopped.push(id),
                     Request::Shell { log } => {
@@ -191,6 +197,30 @@ impl Harness {
                 }
             }
         }
+    }
+
+    /// What's in a folder, from the files and folders there are: those
+    /// whose names begin with it, and the folders their names go through.
+    fn list_folder(&self, path: &str) -> Vec<zilch_core::FolderEntry> {
+        let path = path.strip_prefix("./").unwrap_or(path);
+        let mut found: Vec<zilch_core::FolderEntry> = Vec::new();
+        let names = self.files.keys().map(|n| (n, false));
+        for (name, folder) in names.chain(self.folders.iter().map(|n| (n, true))) {
+            let Some(rest) = name.strip_prefix(path).filter(|r| !r.is_empty()) else {
+                continue;
+            };
+            let (name, folder) = match rest.split_once('/') {
+                Some((first, _)) => (first, true),
+                None => (rest, folder),
+            };
+            if !found.iter().any(|e| e.name == name) {
+                found.push(zilch_core::FolderEntry {
+                    name: name.to_string(),
+                    folder,
+                });
+            }
+        }
+        found
     }
 
     /// Answers requests held back while `answer_immediately` was false.

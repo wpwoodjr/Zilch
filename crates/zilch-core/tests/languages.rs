@@ -241,7 +241,7 @@ fn a_long_question_shows_the_answer() {
     h.keys("^Et^M");
     assert_eq!(h.message(), "Language is now Rust.");
     // A long answer, from its end to its start.
-    h.keys(&format!("wv{}xyz", "a/".repeat(40)));
+    h.keys(&format!("wv^U{}xyz", "a/".repeat(40)));
     assert!(h.rows()[15].starts_with('…') && h.rows()[15].ends_with("/xyz"));
     assert_eq!(h.cursor(), (59, 15));
     h.keys("<C-Left>".repeat(45).as_str());

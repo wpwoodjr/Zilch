@@ -1,7 +1,9 @@
 //! Session files (architecture-plan.md section 3.12): one per folder,
 //! `.USERNAME.zil` in the folder Zilch starts in, as the original's login
-//! command set up `/SAVE` and `/RESTORE` (`LOGIN.INP`). Files inside the
-//! session's folder are saved relative to it, so the folder can move.
+//! command set up `/SAVE` and `/RESTORE` (`LOGIN.INP`). Files opened by a
+//! relative path are saved relative to the session's folder, even outside
+//! it (`../notes.txt`), so the folders can move together; files opened by
+//! an absolute path stay absolute.
 
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -28,12 +30,14 @@ pub fn load(path: &Path) -> Result<Option<Session>, String> {
     let mut session: Session = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let (dir, cwd) = folders(path);
     map_files(&mut session, |p| from_saved(p, &dir, &cwd));
+    session.folder = map_folder(&session.folder, |p| from_saved(p, &dir, &cwd));
     Ok(Some(session))
 }
 
 pub fn save(path: &Path, mut session: Session) -> io::Result<()> {
     let (dir, cwd) = folders(path);
     map_files(&mut session, |p| to_saved(p, &dir, &cwd));
+    session.folder = map_folder(&session.folder, |p| to_saved(p, &dir, &cwd));
     let mut json =
         compact_arrays(&serde_json::to_string_pretty(&session).map_err(io::Error::other)?);
     json.push('\n');
@@ -109,28 +113,72 @@ fn map_files(session: &mut Session, f: impl Fn(&str) -> String) {
     }
 }
 
-/// A file's path as saved: relative to the session's folder (with `/`) if
-/// it's inside it, else absolute.
+/// The folder the list of files starts in, as a path: the current folder
+/// is `""`, and a folder ends in a separator.
+fn map_folder(folder: &str, f: impl Fn(&str) -> String) -> String {
+    let path = match folder {
+        "" => ".",
+        _ => folder,
+    };
+    match f(path).as_str() {
+        "" | "." => String::new(),
+        p if p.ends_with(['/', std::path::MAIN_SEPARATOR]) => p.to_string(),
+        p => format!("{p}/"),
+    }
+}
+
+/// A file's path as saved: as opened if that was absolute or from `~`,
+/// else relative to the session's folder, with `/`.
 fn to_saved(p: &str, dir: &Path, cwd: &Path) -> String {
+    if p.starts_with('~') {
+        return p.to_string();
+    }
     let abs = normalize(&cwd.join(p));
-    match abs.strip_prefix(dir) {
-        Ok(rel) => rel
+    match relative(&abs, dir) {
+        Some(rel) if !Path::new(p).is_absolute() => rel
             .components()
             .map(|c| c.as_os_str().to_string_lossy().into_owned())
             .collect::<Vec<_>>()
             .join("/"),
-        Err(_) => abs.to_string_lossy().into_owned(),
+        _ => abs.to_string_lossy().into_owned(),
     }
 }
 
-/// A saved path as opened: relative to the current folder if it's inside
-/// it, else absolute.
+/// A saved path as opened: relative to the current folder unless it was
+/// saved absolute.
 fn from_saved(p: &str, dir: &Path, cwd: &Path) -> String {
+    if p.starts_with('~') {
+        return p.to_string();
+    }
     let abs = normalize(&dir.join(p));
-    match abs.strip_prefix(cwd) {
-        Ok(rel) if !rel.as_os_str().is_empty() => rel.to_string_lossy().into_owned(),
+    match relative(&abs, cwd) {
+        Some(rel) if !Path::new(p).is_absolute() => rel.to_string_lossy().into_owned(),
         _ => abs.to_string_lossy().into_owned(),
     }
+}
+
+/// `path` from `base`, both absolute and without `.` or `..`: `..` for
+/// each of `base`'s folders it isn't in. None on another drive.
+fn relative(path: &Path, base: &Path) -> Option<PathBuf> {
+    let (mut p, mut b) = (path.components().peekable(), base.components().peekable());
+    let mut shared = false;
+    while let (Some(x), Some(y)) = (p.peek(), b.peek()) {
+        if x != y {
+            break;
+        }
+        shared = true;
+        p.next();
+        b.next();
+    }
+    if !shared {
+        return None;
+    }
+    let mut out: PathBuf = b.map(|_| Component::ParentDir).collect();
+    out.extend(p);
+    Some(match out.as_os_str().is_empty() {
+        true => PathBuf::from("."),
+        false => out,
+    })
 }
 
 /// Removes `.` and `..` without touching the file system.
@@ -162,11 +210,20 @@ mod tests {
         let (dir, cwd) = (Path::new("/p/proj"), Path::new("/p/proj"));
         assert_eq!(to_saved("src/a.rs", dir, cwd), "src/a.rs");
         assert_eq!(to_saved("./x/../b.txt", dir, cwd), "b.txt");
-        // Saved paths inside the folder always use `/`; others are native.
-        same(to_saved("../other/c.txt", dir, cwd), "/p/other/c.txt");
+        // Relative paths are saved with `/`; absolute ones are native.
+        assert_eq!(to_saved("../other/c.txt", dir, cwd), "../other/c.txt");
         same(to_saved("/etc/hosts", dir, cwd), "/etc/hosts");
+        same(to_saved("/p/proj/src/a.rs", dir, cwd), "/p/proj/src/a.rs");
+        assert_eq!(to_saved("~/notes.txt", dir, cwd), "~/notes.txt");
+        assert_eq!(from_saved("~/notes.txt", dir, cwd), "~/notes.txt");
         same(from_saved("src/a.rs", dir, cwd), "src/a.rs");
+        same(from_saved("../other/c.txt", dir, cwd), "../other/c.txt");
         same(from_saved("/etc/hosts", dir, cwd), "/etc/hosts");
+        // The folder the list of files starts in.
+        let saved = |f| map_folder(f, |p| to_saved(p, dir, cwd));
+        assert_eq!(saved(""), "");
+        assert_eq!(saved("../maps/"), "../maps/");
+        assert_eq!(saved("src/"), "src/");
     }
 
     #[test]
@@ -185,6 +242,11 @@ mod tests {
         // --session /p/proj/s.zil, started in /p.
         let (dir, cwd) = (Path::new("/p/proj"), Path::new("/p"));
         assert_eq!(to_saved("proj/a.rs", dir, cwd), "a.rs");
+        assert_eq!(to_saved("b.rs", dir, cwd), "../b.rs");
         same(from_saved("a.rs", dir, cwd), "proj/a.rs");
+        same(from_saved("../b.rs", dir, cwd), "b.rs");
+        let opened = |f| map_folder(f, |p| from_saved(p, dir, cwd));
+        assert_eq!(opened(""), "proj/");
+        assert_eq!(opened(".."), "");
     }
 }

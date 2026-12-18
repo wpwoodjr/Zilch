@@ -6,8 +6,8 @@ use crate::column;
 use crate::commands::{self, Command, CommandError, CommandResult, CountRule};
 use crate::encoding;
 use crate::keys::{Area, Base, Gesture, Key, Named};
-use crate::prompt::{Prompt, Purpose, Recall, is_yes};
-use crate::requests::{IoError, IoErrorKind, Request, RequestId, Response};
+use crate::prompt::{Prompt, Purpose, Recall, Step, is_yes};
+use crate::requests::{FolderEntry, IoError, IoErrorKind, Request, RequestId, Response};
 use crate::screen::{Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row, row_of};
 use crate::text::Text;
 use crate::window::{Window, WindowId};
@@ -90,6 +90,10 @@ pub(crate) enum Pending {
         buffer: BufferId,
         path: String,
     },
+    /// New: listing a folder for the question for a file at the prompt.
+    ListFolder {
+        path: String,
+    },
 }
 
 /// What to do after a successful write.
@@ -170,6 +174,17 @@ pub struct Editor {
     /// another (`check_focus`).
     focus: Option<(WindowId, BufferId)>,
     pub(crate) recall: Recall,
+    /// New: the folder of the last file named at a question for one, which
+    /// the next question for one starts with (kept in sessions).
+    pub(crate) last_folder: String,
+    /// The folder Zilch started in, absolute, if the front end says
+    /// (`set_current_folder`): paths picked from the list of files are made
+    /// as short as they can be from it.
+    pub(crate) current_folder: String,
+    /// The home folder, absolute, if the front end says
+    /// (`set_home_folder`): what `~` is, to tell when two names are the
+    /// same file.
+    pub(crate) home_folder: String,
     /// The column `u` and `i` keep to while they're repeated (the original's
     /// `hugcol`); `usize::MAX` for the end of the line.
     hug: Option<usize>,
@@ -319,6 +334,9 @@ impl Editor {
             focus: None,
             prompt: None,
             recall: Recall::default(),
+            last_folder: String::new(),
+            current_folder: String::new(),
+            home_folder: String::new(),
             hug: None,
             group_start: None,
             arg: None,
@@ -770,6 +788,7 @@ impl Editor {
         }
         self.last_input = self.now;
         if self.menu.is_some() && self.menu_key(key) {
+            self.track_prompt();
             return;
         }
         self.input.push_back(Input::Key(key, Origin::Typed));
@@ -828,6 +847,7 @@ impl Editor {
         let (id, outcome) = match response {
             Response::FileRead { id, result } => (id, Outcome::Read(result)),
             Response::FileWritten { id, result } => (id, Outcome::Written(result)),
+            Response::FolderListed { id, result } => (id, Outcome::Listed(result)),
             Response::CommandOutput { id, text } => {
                 self.command_output(id, &text);
                 self.update_shown();
@@ -901,6 +921,17 @@ impl Editor {
         self.readonly_files = on;
     }
 
+    /// The folder Zilch started in, absolute, which relative paths are
+    /// from.
+    pub fn set_current_folder(&mut self, folder: &str) {
+        self.current_folder = folder.to_string();
+    }
+
+    /// The home folder, absolute: what `~` is.
+    pub fn set_home_folder(&mut self, folder: &str) {
+        self.home_folder = folder.to_string();
+    }
+
     pub(crate) fn cross_lines(&self) -> bool {
         self.cross_lines
     }
@@ -938,6 +969,7 @@ impl Editor {
             {
                 rec.push(input.clone());
             }
+            let typed = matches!(input, Input::Key(_, Origin::Typed) | Input::Paste(_));
             match input {
                 Input::Key(k, origin) => self.dispatch(k, origin),
                 Input::Paste(text) => {
@@ -982,6 +1014,8 @@ impl Editor {
                 }
             }
             self.check_focus();
+            self.list_folder(typed);
+            self.track_prompt();
         }
         if self.input.is_empty() && !self.prefix.is_empty() && !self.prefix_typed {
             self.macro_left_prefix();
@@ -993,7 +1027,7 @@ impl Editor {
 
     /// Which input to take next. While a prompt is reading from the user in
     /// the middle of a macro (`^@`), only typed input counts.
-    fn next_input_index(&self) -> Option<usize> {
+    pub(crate) fn next_input_index(&self) -> Option<usize> {
         if self.prompt.as_ref().is_some_and(|p| p.from_user) {
             self.input
                 .iter()
@@ -1482,6 +1516,14 @@ impl Editor {
                     self.fail(e);
                 }
             }
+            // A folder that can't be read lists nothing.
+            (Pending::ListFolder { path }, Outcome::Listed(result)) => {
+                if let Some(folder) = self.prompt.as_mut().and_then(|p| p.folder.as_mut())
+                    && folder.path == path
+                {
+                    folder.entries = Some(result.unwrap_or_default());
+                }
+            }
             (Pending::WriteRegion { path }, Outcome::Written(result)) => match result {
                 Ok(()) => self.message = format!("Wrote {path}"),
                 Err(e) => self.fail(CommandError::msg(format!(
@@ -1677,8 +1719,147 @@ impl Editor {
     /// Shows a prompt; the answer goes to [`Self::answered`].
     pub(crate) fn ask(&mut self, label: &str, purpose: Purpose) {
         let mode = self.mode;
-        self.prompt = Some(Prompt::new(label, purpose, mode, &self.recall));
+        let mut prompt = Prompt::new(label, purpose, mode, &self.recall);
+        // A click isn't in the macro.
+        prompt.recorded = self.recording.as_ref().map(|r| match self.clicked {
+            Some(_) => (r.len(), r.len()),
+            None => (self.recorded_before.min(r.len()), r.len()),
+        });
+        self.prompt = Some(prompt);
         self.mode = Mode::Prompt;
+    }
+
+    /// New: after a key typed at a question for a file, or with `^@` in a
+    /// macro, the folder typed is listed if it hasn't been, and keys typed
+    /// ahead wait for it, so `Tab` completes from it. A macro gives its own
+    /// answer, so in one the folder isn't listed: what the list or `Tab` put
+    /// in the prompt is remembered as typed. The first time, an empty
+    /// prompt starts with the folder the last file was named in, or `./`
+    /// (but not for a macro file, where nothing means the default).
+    pub(crate) fn list_folder(&mut self, typed: bool) {
+        let Some(p) = &mut self.prompt else {
+            return;
+        };
+        if !p.purpose.asks_for_file() || !(typed || p.from_user) {
+            return;
+        }
+        if p.folder.is_none()
+            && p.text.is_empty()
+            && !matches!(p.purpose, Purpose::MacroFile { .. })
+        {
+            let start = match self.last_folder.as_str() {
+                "" => "./".to_string(),
+                f => crate::prompt::tidy(f, &self.current_folder, &self.home_folder),
+            };
+            p.text = start.chars().collect();
+            p.start = Some(start);
+            p.end();
+            self.record_prompt();
+        }
+        // A name typed that starts over drops what was before it.
+        if let Some(p) = &mut self.prompt {
+            let answer = p.answer();
+            let at = crate::prompt::restart_at(&answer);
+            if at > 0 {
+                let gone = answer[..at].chars().count();
+                p.text.drain(..gone);
+                p.cursor = p.cursor.saturating_sub(gone);
+            }
+        }
+        if self.file_picked() {
+            return;
+        }
+        let Some(p) = &self.prompt else {
+            return;
+        };
+        let path = crate::prompt::split_path(&p.listed_for()).0.to_string();
+        if p.folder.as_ref().is_some_and(|f| f.path == path) {
+            return;
+        }
+        let id = self.new_request_id();
+        self.requests.push(Request::ListFolder {
+            id,
+            path: path.clone(),
+        });
+        self.pending
+            .insert(id, Pending::ListFolder { path: path.clone() });
+        if let Some(p) = &mut self.prompt {
+            p.folder = Some(crate::prompt::Folder {
+                path,
+                entries: None,
+            });
+        }
+    }
+
+    /// New: notes a change to the answer since it was last looked at as a
+    /// step `pr_undo` takes back. Characters typed in a row are one step,
+    /// and so are moves through one list of files; anything else (a
+    /// deletion, a name starting over) is a step of its own.
+    pub(crate) fn track_prompt(&mut self) {
+        let pick = self.picked_from();
+        let Some(p) = &mut self.prompt else {
+            return;
+        };
+        let mut now = Step {
+            text: p.text.clone(),
+            cursor: p.cursor,
+            pick,
+        };
+        if let Some(old) = p.seen.take() {
+            if old.text != now.text {
+                let at = old.cursor;
+                let typed = now.text.len() == old.text.len() + 1
+                    && now.text[..at] == old.text[..at]
+                    && now.text[at + 1..] == old.text[at..];
+                let same_list = now.pick.is_some() && now.pick == old.pick;
+                let goes_on = (typed && p.typing) || same_list;
+                if !goes_on || !p.redo.is_empty() {
+                    p.undo.push(old);
+                    p.redo.clear();
+                }
+                p.typing = typed;
+            } else {
+                // A pick of what was there already begins no moves.
+                if old.pick.is_none() {
+                    now.pick = None;
+                }
+                p.typing &= old.cursor == now.cursor;
+            }
+        }
+        p.seen = Some(now);
+    }
+
+    /// `pr_undo` and `pr_redo` (new): the answer as it was before the last
+    /// change, or after the last undone.
+    pub(crate) fn prompt_undo(&mut self) -> CommandResult {
+        self.prompt_step(true)
+    }
+
+    pub(crate) fn prompt_redo(&mut self) -> CommandResult {
+        self.prompt_step(false)
+    }
+
+    fn prompt_step(&mut self, back: bool) -> CommandResult {
+        let pick = self.picked_from();
+        let p = self.prompt_mut()?;
+        let (from, to) = match back {
+            true => (&mut p.undo, &mut p.redo),
+            false => (&mut p.redo, &mut p.undo),
+        };
+        let step = from.pop().ok_or_else(CommandError::bell)?;
+        to.push(Step {
+            text: std::mem::replace(&mut p.text, step.text.clone()),
+            cursor: p.cursor,
+            pick,
+        });
+        p.cursor = step.cursor;
+        p.typing = false;
+        p.repick = step.pick.clone().map(|typed| (typed, p.answer()));
+        p.seen = Some(step);
+        // The list follows what's in the prompt now.
+        self.forget_pick();
+        self.record_prompt();
+        Ok(())
     }
 
     pub(crate) fn prompt_mut(&mut self) -> Result<&mut Prompt, CommandError> {
@@ -1719,9 +1900,28 @@ impl Editor {
         }
         let p = self.prompt.take().ok_or_else(CommandError::bell)?;
         self.mode = p.return_mode;
-        let answer = p.answer();
+        let mut answer = p.answer();
+        if accept && p.purpose.asks_for_file() {
+            // Only a folder, as the question started with, is no answer.
+            answer = crate::prompt::effective(&answer).to_string();
+            answer = match answer.ends_with(['/', '\\']) || answer == "~" {
+                true => String::new(),
+                false => {
+                    let answer = crate::prompt::without_dot(&answer);
+                    crate::prompt::tidy(&answer, &self.current_folder, &self.home_folder)
+                }
+            };
+        }
         if accept {
             self.recall.add(&answer);
+            if p.purpose.asks_for_file() && !answer.is_empty() {
+                let folder = crate::prompt::split_path(&answer).0;
+                self.last_folder =
+                    match crate::prompt::tidy(folder, &self.current_folder, &self.home_folder) {
+                        f if f == "./" || f == ".\\" => String::new(),
+                        f => f,
+                    };
+            }
             self.answered(p.purpose, Some(answer))
         } else {
             self.answered(p.purpose, None)?;
@@ -2639,6 +2839,7 @@ const KEEPS_HUG_COLUMN: &[&str] = &[
 enum Outcome {
     Read(Result<Vec<u8>, IoError>),
     Written(Result<(), IoError>),
+    Listed(Result<Vec<FolderEntry>, IoError>),
 }
 
 /// How far a line slid `old` columns left slides to show column `col` in

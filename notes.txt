@@ -112,16 +112,23 @@
 - should --recover be the default?  add --norecover?
 - >word movement: ctrl-left / right are bound in vscode (with shift for select), and alt-left / right are not bound. On Pixel, ctrl-left / right are bound (with shift), and alt-left / right sends ctrl-left / right, but shift for select isn't bound with alt.  On Mac, ctrl-left / right sends nothing, and alt-left / right are now bound to word movement.  Correct?
 - Check help wording
-- ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
-- wf is a toggle, icons bigger; after a scroll +/- on status bar can indicate + when its really -   b/c the window can't get any bigger; probably the same when it can't get smaller?
+- should ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
+- >icons bigger
+- >after a scroll +/- on status bar can indicate + when its really -   b/c the window can't get any bigger; probably the same when it can't get smaller?
 - >search efficiency is it using the gap or creating a new rope
-- search replace >5 remembered; undo, redo help; selected text is put in prompt
-- >window can shrink itself via status bar
-- x$ put you in buffer instead of prompting
-- > --defaults setting on command line; --readonly-default option
-- ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
 - what about OG search algorithm?
-- need a file open dialog; what about wild cards?
+- >window can shrink itself via status bar
+- > --defaults setting on command line; --readonly-default option
+- x$ put you in buffer instead of prompting
+- search replace >5 remembered; undo, redo help; selected text is put in prompt
+- ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
+- >need a file open dialog
+- >files in session log should use relative paths, not flatten to absolute paths unless access was via an absolute path
+- >file list should sit just above the prompt area; file list should start with ./ so when you go back to it you are in current dir
+- ^U in prompt?
+- file list glob
+- why ^B?
+- after wl, then wv, the RO keymap seems different, like its using the wl keymap
 - should ^C cancel a prompt?
 
 this is a test of the emergency broadcast system

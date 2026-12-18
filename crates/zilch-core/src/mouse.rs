@@ -149,6 +149,7 @@ impl Editor {
     pub fn handle_mouse(&mut self, mut m: Mouse) {
         if self.menu.is_some() {
             self.menu_mouse(m);
+            self.track_prompt();
             return;
         }
         // A move with no button held: the button was let go, if a drag

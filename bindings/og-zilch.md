@@ -399,6 +399,14 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 |---|---|
 | {{pr_self_insert \1-\177 <NonASCII> <S-Space>\|Any character}} | |
 | {{pr_paste <Paste>}} | |
+// New: Tab completes a file's name from the list, or an answer from the
+// menu of them; without either it types a tab, as the original's did
+// everywhere.
+| {{pr_complete <Tab>}} | |
+// New: undo and redo at a prompt, on the keys they have when editing. The
+// original's ^Y here redrew the screen and typed a ^Y (PROMPT.BND:122).
+| {{pr_undo ^Z}} | |
+| {{pr_redo ^Y <C-S-z>}} | |
 | {{exit_prompt_mode <Return> <S-Return>}} | |
 | {{pr_abort ^G <Esc>}} | |
 | {{pr_previous_character ^D <Left>}} | |

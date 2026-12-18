@@ -260,6 +260,9 @@ Zilch uses key map 3 while it asks a question; these commands work only there.
 | `pr_add_text_before_cursor` | Put in the saved text. |
 | `pr_paste_copied` | Put in the saved text without its line breaks. |
 | `pr_special_character` | Type the next key as it is. |
+| `pr_complete` | Complete the answer: with the file or answer selected in the list, or else the first that begins what's typed, a folder then being listed. Without a list, type a tab. |
+| `pr_undo` | Take back the last change to the answer: characters typed in a row are one. |
+| `pr_redo` | Put back the change last taken back. |
 | `pr_read_from_user` | In a keyboard macro: you type the answer. |
 
 ## In query replace

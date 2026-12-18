@@ -119,17 +119,22 @@ impl Editor {
     /// The buffer holding this file, or a new one for it, read when a
     /// window first shows it (from its checkpoint if `recover`).
     pub(crate) fn file_buffer(&mut self, path: &str, recover: bool) -> BufferId {
-        if let Some((id, _)) = self
-            .buffers
-            .iter()
-            .find(|(_, b)| b.path.as_deref() == Some(path))
-        {
+        if let Some(id) = self.buffer_for_file(path) {
             return id;
         }
         let name = self.unique_name(name_for_path(path));
         let mut buffer = Buffer::new(name, Some(path.to_string()));
         buffer.load_state = LoadState::Unread { recover };
         self.add_buffer(buffer)
+    }
+
+    /// The buffer of a file, however its name was written: `~/x`, a
+    /// relative name and a full one are the same file (`prompt::full_name`).
+    pub(crate) fn buffer_for_file(&self, path: &str) -> Option<BufferId> {
+        let full = |p: &str| crate::prompt::full_name(p, &self.current_folder, &self.home_folder);
+        let want = full(path);
+        let same = |b: &Buffer| b.path.as_deref().is_some_and(|p| full(p) == want);
+        self.buffers.iter().find(|(_, b)| same(b)).map(|(id, _)| id)
     }
 
     /// Starts reading the files shown on the screen that haven't been read

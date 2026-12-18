@@ -496,7 +496,7 @@ fn a_scratch_buffer_is_offered_for_saving_when_current() {
     let mut h = Harness::empty(40, 10);
     h.keys("`x`^M^M");
     assert!(!h.exited);
-    assert_eq!(h.rows()[9], "Write buffer main to file:");
+    assert_eq!(h.rows()[9], "Write buffer main to file: ./");
     h.keys("new.txt^M");
     assert!(h.exited);
     assert_eq!(h.files["new.txt"], b"x");

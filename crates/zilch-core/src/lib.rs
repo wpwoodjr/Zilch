@@ -45,7 +45,7 @@ pub use bindings::CursorShape;
 pub use editor::Editor;
 pub use keys::{Area, Base, Gesture, Key, Mods, Named};
 pub use mouse::{Button, Mouse, MouseKind};
-pub use requests::{IoError, IoErrorKind, Request, RequestId, Response};
+pub use requests::{FolderEntry, IoError, IoErrorKind, Request, RequestId, Response};
 pub use screen::{Frame, Kind, Row, Span, Style};
 pub use session::Session;
 pub use stdin::STANDARD_INPUT;

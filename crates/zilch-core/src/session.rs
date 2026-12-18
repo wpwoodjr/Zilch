@@ -1,8 +1,9 @@
 //! Sessions (the original's `ed_save_session` and `ed_restore_session`,
 //! `EDIT.RAT:219-370`): the pages and windows, what each shows and where,
-//! each buffer's marks, saved location, case and indent, the search string
-//! and the keyboard macros. Saved as JSON by the front end; the text of
-//! buffers isn't saved (checkpoints cover unsaved changes).
+//! each buffer's marks, saved location, case and indent, the search string,
+//! the keyboard macros and the folder the list of files starts in. Saved as
+//! JSON by the front end; the text of buffers isn't saved (checkpoints cover
+//! unsaved changes).
 //!
 //! Places are a line and a column, both counted from 1, the column in
 //! characters, so a session still lands close if a file has changed.
@@ -44,6 +45,9 @@ pub struct Session {
     /// Line numbers shown (`wk`).
     #[serde(default = "yes")]
     pub line_numbers: bool,
+    /// The folder the list of files starts in.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub folder: String,
 }
 
 fn yes() -> bool {
@@ -273,6 +277,7 @@ impl Editor {
             indent_step: self.indent_step,
             checkpoint_seconds: self.checkpoint_interval / 1000,
             line_numbers: self.line_numbers,
+            folder: self.last_folder.clone(),
         })
     }
 
@@ -289,6 +294,7 @@ impl Editor {
         self.indent_step = session.indent_step.max(1);
         self.checkpoint_interval = session.checkpoint_seconds.max(1) * 1000;
         self.line_numbers = session.line_numbers;
+        self.last_folder = session.folder.clone();
         let mut pages: Vec<&SessionPage> = session
             .pages
             .iter()
@@ -337,18 +343,9 @@ impl Editor {
         self.show_page(current);
         for sb in &session.buffers {
             let found = match &sb.shows {
-                Shows::File(p) => self
-                    .buffers
-                    .iter()
-                    .find(|(_, b)| b.path.as_deref() == Some(p.as_str()))
-                    .map(|(id, _)| id),
+                Shows::File(p) => self.buffer_for_file(p),
                 Shows::Buffer(n) => self.buffer_named(n),
-                Shows::Preview(p) => self
-                    .buffers
-                    .iter()
-                    .find(|(_, b)| b.path.as_deref() == Some(p.as_str()))
-                    .map(|(id, _)| id)
-                    .map(|s| self.preview_buffer(s)),
+                Shows::Preview(p) => self.buffer_for_file(p).map(|s| self.preview_buffer(s)),
             };
             if let Some(b) = found {
                 self.buffers[b].restore = Some(Box::new(sb.clone()));
