@@ -339,12 +339,21 @@ impl Bindings {
     /// The first keys the file binds to a command in `mode`, if they still
     /// are.
     pub fn keys_for(&self, mode: Mode, command: &str) -> Option<&[Key]> {
-        let is = |a: &Action| matches!(a, Action::Command(name) if name == command);
+        self.all_keys_for(mode, command).next()
+    }
+
+    /// All the keys it binds to a command in `mode`, in its order.
+    pub fn all_keys_for<'a>(
+        &'a self,
+        mode: Mode,
+        command: &str,
+    ) -> impl Iterator<Item = &'a [Key]> {
+        let is = move |a: &Action| matches!(a, Action::Command(name) if name == command);
         self.log
             .iter()
-            .filter(|(m, _, a)| *m == mode && is(a))
+            .filter(move |(m, _, a)| *m == mode && is(a))
             .map(|(_, keys, _)| keys.as_slice())
-            .find(|keys| matches!(self.lookup(mode, keys), Lookup::Found(a) if is(a)))
+            .filter(move |keys| matches!(self.lookup(mode, keys), Lookup::Found(a) if is(a)))
     }
 
     /// The name `%menu` gives keys that begin longer sequences, if any.

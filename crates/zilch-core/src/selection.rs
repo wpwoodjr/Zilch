@@ -24,7 +24,8 @@ fn count(n: usize, what: &str) -> String {
 const MOST_PASTED: usize = 1 << 28;
 
 /// Commands that leave the selection as it is: scrolling, windows, modes,
-/// writing files, the help, prompts and the calculator.
+/// writing files, the help, prompts, query replace (whose selection is the
+/// match it's asking about) and the calculator.
 const KEEPS_SELECTION: &[&str] = &[
     "repeat_count",
     "redraw",
@@ -73,6 +74,9 @@ const KEEPS_SELECTION: &[&str] = &[
     "write_macros",
     "enter_calc_mode",
     "exit_prompt_mode",
+    "search_forward",
+    "search_reverse",
+    "query_replace_string",
     "select_to_pointer",
     "select_word",
     "select_line",
@@ -177,7 +181,8 @@ fn grapheme_at(t: &crate::text::Text, pos: usize) -> (usize, usize) {
 
 /// Whether a command leaves the selection as it is.
 pub(crate) fn keeps_selection(name: &str) -> bool {
-    KEEPS_SELECTION.contains(&name) || name.starts_with("calc_") || name.starts_with("pr_")
+    let fixed = ["calc_", "pr_", "sr_"];
+    KEEPS_SELECTION.contains(&name) || fixed.iter().any(|p| name.starts_with(p))
 }
 
 impl Editor {

@@ -464,11 +464,12 @@ commands! {
         Some(c) => e.prompt_insert(c),
         None => Err(CommandError::bell()),
     };
-    // New: a paste at a prompt, without its line breaks.
+    // New: a paste at a prompt.
     "pr_paste", Ignore, |e| {
-        for c in e.pasted().chars().filter(|&c| c != '\n') {
-            e.prompt_insert(c)?;
-        }
+        e.prompt_paste(&e.pasted())?;
+        // What's selected, in a macro made with it selected.
+        let p = e.prompt_mut()?;
+        p.started_selected |= p.answer() == p.selected;
         Ok(())
     };
     "pr_paste_copied", Ignore, region::pr_paste_copied;

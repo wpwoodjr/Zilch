@@ -424,9 +424,10 @@ fn languages_have_a_menu() {
     h.keys("<A-z>mcob<Home>");
     assert_eq!(chosen(&h), "Rust");
     assert_eq!(h.rows()[23], "Language [Python]?");
-    h.keys("^G");
+    // Esc closes it, and the question, quietly.
+    h.keys("<Esc>");
     assert!(!up(&h));
-    assert_eq!(h.message(), "Aborted.");
+    assert_eq!(h.message(), "");
 
     // The mouse: a click picks, and one elsewhere closes it.
     h.keys("<A-z>m");
@@ -1182,12 +1183,12 @@ fn the_mouse_picks_a_file() {
 fn tab_completes_answers_too() {
     let mut h = with_files();
     h.keys("/a<Tab>");
-    // Shown as `?`, as control characters are at the prompt.
-    assert!(prompt(&h).ends_with("a?"), "{}", prompt(&h));
+    // Shown as control characters are at the prompt.
+    assert!(prompt(&h).ends_with("a^I"), "{}", prompt(&h));
     h.keys("^G");
     // og-zilch has no menus, so no menu of languages.
     h.keys("wmru<Tab>");
-    assert!(prompt(&h).ends_with("? ru?"), "{}", prompt(&h));
+    assert!(prompt(&h).ends_with("? ru^I"), "{}", prompt(&h));
     h.keys("^G");
     let mut h = with("new");
     h.keys("<A-z>mru<Tab>");

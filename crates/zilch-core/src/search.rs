@@ -19,6 +19,9 @@ pub fn fold(c: char) -> char {
     }
 }
 
+/// The most characters selected that a question starts with.
+const MOST_SELECTED: usize = 1000;
+
 /// A query replace in progress.
 #[derive(Clone, Debug)]
 pub struct ChangeState {
@@ -78,10 +81,119 @@ fn in_case_of(old: &str, new: &str) -> String {
     out
 }
 
+/// Any other key stops as well; the original named `^G`.
 const CHANGE_HELP: &str =
-    "' 'change '!'change all '.'change&stop 'n'no change '='return here '^G'stop";
+    "' 'change '!'change all '.'change&stop 'n'no change '='return here 'Esc'stop";
+/// The same, shorter, to fit in 80 columns with more.
+const SHORT_HELP: &str = "' 'change '!'all '.'change&stop 'n'no '='back here";
 
 impl Editor {
+    /// The keys, for the message; undo's and redo's (new) while there's
+    /// something for them to do.
+    fn change_help(&self) -> String {
+        let (undo, redo) = self.change.as_ref().map_or((false, false), |c| {
+            let undo = c.steps.last().is_some_and(|s| s.alone);
+            (undo, !c.undone.is_empty())
+        });
+        let more: String = [(undo, "sr_undo", "undo"), (redo, "sr_redo", "redo")]
+            .into_iter()
+            .filter(|(can, ..)| *can)
+            .filter_map(|(_, command, does)| {
+                let key = self.key_text(Mode::Change, command)?;
+                Some(format!(" '{key}'{does}"))
+            })
+            .collect();
+        match more.is_empty() {
+            true => CHANGE_HELP.to_string(),
+            false => format!("{SHORT_HELP}{more} 'Esc'stop"),
+        }
+    }
+
+    /// Asks for what to search for or replace, starting with the text
+    /// selected (new), if it isn't too long.
+    fn ask_for_search(&mut self, label: &str, purpose: Purpose) {
+        let selected = self
+            .selection(self.current)
+            .filter(|(start, end)| end - start <= MOST_SELECTED)
+            .map(|(start, end)| self.text().slice_string(start..end));
+        self.ask(label, purpose);
+        if let (Some(p), Some(s)) = (&mut self.prompt, selected) {
+            p.selected = s;
+        }
+    }
+
+    /// Puts the text selected in a question just asked, if the user asked
+    /// it: a macro gives its own answer.
+    pub(crate) fn start_with_selected(&mut self, typed: bool) {
+        let Some(p) = &mut self.prompt else {
+            return;
+        };
+        if !typed || p.seen.is_some() || p.selected.is_empty() || p.started_selected {
+            return;
+        }
+        p.text = p.selected.chars().collect();
+        p.end();
+        p.started_selected = true;
+        p.fresh = true;
+        self.record_prompt();
+    }
+
+    /// Before a command at a prompt showing the text selected: typing
+    /// replaces it and deleting anything deletes it all, as in other
+    /// editors, and any other leaves it to be edited. Returns whether that's
+    /// all the command does.
+    pub(crate) fn replace_selected(&mut self, command: &str) -> bool {
+        let Some(p) = self.prompt.as_mut().filter(|p| p.fresh) else {
+            return false;
+        };
+        let deletes =
+            command.starts_with("pr_delete_") || command == "pr_kill_to_beginning_of_line";
+        let types = [
+            "pr_self_insert",
+            "pr_paste",
+            "pr_paste_copied",
+            "pr_add_text_before_cursor",
+            "pr_special_character",
+            "pr_complete",
+        ]
+        .contains(&command);
+        // Return needs to know.
+        p.fresh = command == "exit_prompt_mode";
+        if !deletes && !types {
+            return false;
+        }
+        // What's typed next is one step for `pr_undo`, back to this.
+        if command == "pr_self_insert"
+            && let Some(seen) = p.seen.take()
+        {
+            p.undo.push(seen);
+            p.seen = Some(crate::prompt::Step {
+                text: Vec::new(),
+                cursor: 0,
+                pick: None,
+            });
+            p.typing = true;
+        }
+        p.text.clear();
+        p.cursor = 0;
+        p.started_selected = false;
+        // Nor is it in a macro being remembered.
+        if let (Some(rec), Some((_, end))) = (&mut self.recording, p.recorded)
+            && matches!(rec.get(end), Some(crate::editor::Input::Paste(_)))
+        {
+            rec.remove(end);
+        }
+        deletes
+    }
+
+    /// The search string is the text selected: searching begins at its end,
+    /// whichever end the cursor's at.
+    pub(crate) fn search_from_selection(&mut self) {
+        if let Some((_, end)) = self.selection(self.current) {
+            self.set_dot(end);
+        }
+    }
+
     /// Takes a new search string, or keeps the last one if `s` is empty
     /// (`q_sr_get_search_string`).
     pub(crate) fn set_search(&mut self, s: &str) -> CommandResult {
@@ -115,8 +227,12 @@ impl Editor {
         Ok(())
     }
 
-    pub(crate) fn start_change(&mut self, new: String, count: usize) {
+    /// Begins a query replace, at the cursor, or if the old string is the
+    /// text `selected` (new), there, so it's the first.
+    pub(crate) fn start_change(&mut self, new: String, count: usize, selected: bool) {
         let (dot, top) = (self.dot(), self.top());
+        let from = self.selection(self.current).filter(|_| selected);
+        self.end_selection(self.current);
         let b = self.buffer_id();
         let buffer = self.current_buffer();
         let home = (buffer.new_position(dot), buffer.new_position(top));
@@ -133,6 +249,9 @@ impl Editor {
             undone: Vec::new(),
         });
         self.set_mode(Mode::Change);
+        if let Some((start, _)) = from {
+            self.set_dot(start);
+        }
         self.change_next();
     }
 
@@ -144,8 +263,8 @@ impl Editor {
         if c.count != 1 || c.all {
             self.change_rest();
         } else if let Some(at) = self.text().find_forward(&self.search, self.dot(), fold) {
-            self.set_dot(at + self.search.len());
-            self.set_message(CHANGE_HELP);
+            self.select_match(at, at + self.search.len());
+            self.set_message(&self.change_help());
             return;
         }
         self.finish_change();
@@ -164,6 +283,7 @@ impl Editor {
         };
         let mut places = Replacements::default();
         let mut end = 0;
+        let mut first = None;
         for at in self
             .text()
             .matches(&self.search, self.dot(), fold)
@@ -178,12 +298,20 @@ impl Editor {
                 new: &new,
             });
             end = next;
+            first = first.or(Some((at, next)));
         }
         let count = places.count();
-        if self.replace_all(places)
-            && let Some(c) = &mut self.change
-        {
-            c.done += count;
+        let group = self.current_buffer().undo.top();
+        if self.replace_all(places) {
+            if let Some(c) = &mut self.change {
+                c.done += count;
+            }
+            let undo = &mut self.current_buffer().undo;
+            if undo.top() != group
+                && let Some(first) = first
+            {
+                undo.replaced(first);
+            }
         }
     }
 
@@ -209,7 +337,11 @@ impl Editor {
         if return_here {
             self.current_buffer().set_pos(home, new_end);
         }
-        let alone = self.current_buffer().undo.top() != group;
+        let undo = &mut self.current_buffer().undo;
+        let alone = undo.top() != group;
+        if alone {
+            undo.replaced((start, end));
+        }
         if let Some(c) = &mut self.change {
             c.undone.clear();
             c.steps.push(Step {
@@ -234,6 +366,7 @@ impl Editor {
         };
         self.set_message(&msg);
         self.set_mode(c.return_mode);
+        self.end_selection(self.current);
         if self.buffer_id() == c.buffer {
             let b = self.current_buffer();
             let (dot, top) = (b.pos(c.home.0), b.pos(c.home.1));
@@ -264,11 +397,12 @@ impl Editor {
 /// `/`: prompts, then searches forward (`n/` finds the nth).
 pub fn search_forward(e: &mut Editor) -> CommandResult {
     let count = e.count_arg();
-    e.ask(
+    e.ask_for_search(
         "Search for: ",
         Purpose::Search {
             forward: true,
             count,
+            selected: false,
         },
     );
     Ok(())
@@ -277,11 +411,12 @@ pub fn search_forward(e: &mut Editor) -> CommandResult {
 /// `\`: prompts, then searches backward.
 pub fn search_reverse(e: &mut Editor) -> CommandResult {
     let count = e.count_arg();
-    e.ask(
+    e.ask_for_search(
         "Reverse search for: ",
         Purpose::Search {
             forward: false,
             count,
+            selected: false,
         },
     );
     Ok(())
@@ -291,7 +426,8 @@ pub fn search_reverse(e: &mut Editor) -> CommandResult {
 /// asking.
 pub fn query_replace_string(e: &mut Editor) -> CommandResult {
     let count = e.count_arg();
-    e.ask("Old string? ", Purpose::ReplaceOld { count });
+    let selected = false;
+    e.ask_for_search("Old string? ", Purpose::ReplaceOld { count, selected });
     Ok(())
 }
 
@@ -330,10 +466,9 @@ pub fn sr_replace_and_stop(e: &mut Editor) -> CommandResult {
 }
 
 /// An error that leaves the query replace asking: it says so by giving the
-/// keys too, shorter than [`CHANGE_HELP`] to fit in 80 columns.
+/// keys too, the short ones, to fit in 80 columns.
 fn still_asking(error: &str) -> CommandError {
-    let keys = "' 'change '!'all '.'change&stop 'n'no '='return here '^G'stop";
-    CommandError::msg(format!("{error} {keys}"))
+    CommandError::msg(format!("{error} {SHORT_HELP} 'Esc'stop"))
 }
 
 /// `^Z` (new): undo the last one replaced, and ask about it again.
@@ -346,7 +481,7 @@ pub fn sr_undo(e: &mut Editor) -> CommandResult {
     // Not if `=` has been typed somewhere else since.
     let return_here = step.return_here && e.current_buffer().pos(home) == step.new_end;
     e.undo()?;
-    e.set_dot(step.old_end);
+    e.select_match(step.old_end - e.search.len(), step.old_end);
     if return_here {
         e.current_buffer().set_pos(home, step.old_end);
     }
@@ -354,7 +489,7 @@ pub fn sr_undo(e: &mut Editor) -> CommandResult {
         c.done -= 1;
         c.undone.push(step);
     }
-    e.set_message(CHANGE_HELP);
+    e.set_message(&e.change_help());
     Ok(())
 }
 
@@ -389,6 +524,6 @@ pub fn sr_return_here(e: &mut Editor) -> CommandResult {
         b.set_pos(d, dot);
         b.set_pos(t, top);
     }
-    e.set_message(CHANGE_HELP);
+    e.set_message(&e.change_help());
     Ok(())
 }

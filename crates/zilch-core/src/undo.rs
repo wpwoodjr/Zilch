@@ -160,6 +160,33 @@ pub struct Group {
     /// A selection the group began by replacing or deleting (anchor, head),
     /// for undo to select again.
     pub selection: Option<(usize, usize)>,
+    /// The first match, if it's a query replace's: undo selects it, and redo
+    /// what replaced it, so it's plain what changed.
+    pub replaced: Option<(usize, usize)>,
+}
+
+impl Group {
+    /// For a query replace's, what's in place of the first match when it's
+    /// done.
+    pub fn replacement(&self) -> Option<(usize, usize)> {
+        let (start, _) = self.replaced?;
+        let new = match &self.edits[..] {
+            [Edit::Delete { .. }, Edit::Insert { at, text }, ..] if *at == start => text.as_str(),
+            [Edit::Replace { places, .. }, ..] => places.iter().next()?.new,
+            _ => "",
+        };
+        Some((start, start + new.chars().count()))
+    }
+
+    /// How many it replaced.
+    pub fn replacements(&self) -> usize {
+        let rest = self.edits.iter().map(|e| match e {
+            Edit::Delete { .. } => 1,
+            Edit::Replace { places, .. } => places.count(),
+            Edit::Insert { .. } => 0,
+        });
+        self.replaced.map_or(0, |_| rest.sum())
+    }
 }
 
 #[derive(Debug)]
@@ -210,6 +237,7 @@ impl UndoLog {
                 before: cursor,
                 after: cursor,
                 selection: None,
+                replaced: None,
             });
             self.next_id += 1;
             self.open = true;
@@ -263,9 +291,22 @@ impl UndoLog {
         }
     }
 
-    /// The selection the group last undone began by replacing, if any.
-    pub fn undone_selection(&self) -> Option<(usize, usize)> {
-        self.undone.last()?.selection
+    /// The open group is a query replace's, and this was its first match.
+    pub fn replaced(&mut self, first: (usize, usize)) {
+        if self.open
+            && let Some(g) = self.done.last_mut()
+        {
+            g.replaced = Some(first);
+        }
+    }
+
+    /// The group last undone, and last done.
+    pub fn last_undone(&self) -> Option<&Group> {
+        self.undone.last()
+    }
+
+    pub fn last_done(&self) -> Option<&Group> {
+        self.done.last()
     }
 
     /// Takes the last group for undoing.

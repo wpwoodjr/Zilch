@@ -2,7 +2,7 @@
 
 Every command a bindings file can bind, and what it does. A row in a bindings file whose description is left empty takes its description from here, and help ends with the commands a bindings file doesn't bind, listed from here.
 
-These descriptions appear in the help of every bindings file that leaves a description empty, the built-in ones included, so a change here changes how their help reads: reread it there (`zilch --bindings NAME --help`).
+These descriptions appear in the help of every bindings file that leaves a description empty, the built-in ones included, so a change here changes how their help reads: reread it there (`zilch --bindings NAME`, then its help key).
 
 Any command can be bound in any key map. Descriptions never name keys, since every bindings file has its own. Names that share a row are described together.
 
@@ -45,9 +45,9 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 
 | Command | Description |
 |---|---|
-| `search_forward` | Search forward, selecting the match. An empty answer searches for the last string. |
+| `search_forward` | Search forward, selecting the match. The question starts with any text selected; an empty answer searches for the last string. |
 | `search_reverse` | Search backward, selecting the match. |
-| `query_replace_string` | Query replace one string with another. |
+| `query_replace_string` | Query replace one string with another, starting with any text selected. |
 
 ## Typing
 
@@ -241,7 +241,7 @@ Zilch uses key map 3 while it asks a question; these commands work only there.
 | Command | Description |
 |---|---|
 | `pr_self_insert` | Type the key as it is. |
-| `pr_paste` | Type text pasted from the system into the answer, without its line breaks. |
+| `pr_paste` | Type text pasted from the system into the answer, without its line breaks unless it's to search for or replace. |
 | `exit_prompt_mode` | Give the answer. |
 | `pr_abort` | Abort. |
 | `pr_previous_character` | Back one character. |
@@ -258,7 +258,7 @@ Zilch uses key map 3 while it asks a question; these commands work only there.
 | `pr_delete_next_word` | Delete the next word. |
 | `pr_kill_to_beginning_of_line` | Delete back to the start. |
 | `pr_add_text_before_cursor` | Put in the saved text. |
-| `pr_paste_copied` | Put in the saved text without its line breaks. |
+| `pr_paste_copied` | Put in the saved text, without its line breaks unless it's to search for or replace. |
 | `pr_special_character` | Type the next key as it is. |
 | `pr_complete` | Complete the answer: with the file or answer selected in the list, or else the first that begins what's typed, a folder then being listed. Without a list, type a tab. |
 | `pr_undo` | Take back the last change to the answer: characters typed in a row are one. |

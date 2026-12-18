@@ -19,11 +19,12 @@ A file is complete in itself: Zilch doesn't add its own keys to it. To make
 your own, copy `default.md` (or `og-zilch.md`) to `~/.config/zilch/zilch.md`
 and change it.
 
-Press `?`, or run `zilch --help` (with `--bindings NAME` for that file's), to see
-the result. Problems in the file (a misspelt command, a bad
-key, a key bound twice) are listed under "Errors" at the top of help, and
-again when Zilch exits. Help ends with "Unbound commands": everything your
-file doesn't bind, by the name you'd use to bind it.
+Press the key it gives `help` (`?` in those two) to see the result;
+`zilch --bindings NAME` starts with any file. Problems in the file (a
+misspelt command, a bad key, a key bound twice) are listed under "Errors" at
+the top of help, and again when Zilch exits. Help ends with "Unbound
+commands": everything your file doesn't bind, by the name you'd use to bind
+it.
 
 Terminals and systems keep some keys for themselves, and send others as
 something else. `zilch --test-keys FILE` finds out which: it asks for each

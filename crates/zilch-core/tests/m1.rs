@@ -453,7 +453,7 @@ fn prompt_quoting() {
     // PROMPT.BND pr_special_character: \c literally, \@ for NUL, \ooo octal.
     let mut h = ten_rows("abc\n");
     h.keys("`x`^M\\\\101\\\\^Gb");
-    assert_eq!(bottom(&h), "Save file [Y/n]? A?b");
+    assert_eq!(bottom(&h), "Save file [Y/n]? A^Gb");
 }
 
 #[test]

@@ -287,6 +287,25 @@ pub fn columns(g: &str, col: usize) -> usize {
     }
 }
 
+/// An answer at a prompt as the message line shows it (new): a line break as
+/// `<newline>`, and other control characters as in the text (`^G`).
+pub(crate) fn spelled_out(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        match c {
+            '\n' => out += "<newline>",
+            '\x7f' => out += "\\177",
+            c if (c as u32) < 0x20 => {
+                out.push('^');
+                out.push((c as u8 | 0x40) as char);
+            }
+            c if needs_escape(c) => out += &format!("<U+{:04X}>", c as u32),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Characters never sent to the terminal as themselves: C1 controls (some
 /// terminals treat U+009B as the start of a control sequence) and invisible
 /// formatting characters such as bidi overrides.

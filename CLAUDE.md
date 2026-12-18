@@ -78,7 +78,7 @@ one that makes many editors can usually reuse a few.
   (`h.editor.load_markdown_bindings`).
 - Changing a description in `bindings/reference.md` changes the help of
   every built-in set that leaves that description empty: check how it
-  reads there too (`zilch --bindings NAME --help`).
+  reads there too (`zilch --bindings NAME`, then its help key).
 - Big files for trying things by hand are in `testfiles/`.
 - Checking the real terminal through a pty: Zilch first asks for the
   terminal's attributes (`ESC [ c`) and waits; answer with `ESC [ ? 62 c`.

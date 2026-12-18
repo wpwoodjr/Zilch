@@ -283,6 +283,8 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## Prompts
 
+What to search for or replace can be of several lines: `^J` types a line break, shown as `<newline>`.
+
 %mode prompt
 
 | | |
@@ -293,7 +295,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{pr_undo ^Z}} | |
 | {{pr_redo ^Y <C-S-z>}} | |
 | {{exit_prompt_mode <Return> <S-Return>}} | |
-| {{pr_abort ^G <Esc>}} | |
+| {{pr_abort <Esc>}} | |
 | {{pr_previous_character ^D <Left>}} | |
 | {{pr_next_character ^F <Right>}} | |
 // Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.

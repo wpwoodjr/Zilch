@@ -383,12 +383,11 @@ fn exit_exits_from_help_lists_and_previews() {
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
 }
 
+/// For `zilch --help`.
 #[test]
-fn help_text_is_for_the_bindings_loaded() {
+fn the_help_keys_are_all_named() {
     let h = open("a.txt", "");
-    assert!(h.editor.help_text(80).contains("Alt+X"));
-    let plain = zilch_core::Editor::new(80, 24);
-    assert_ne!(h.editor.help_text(80), plain.help_text(80));
+    assert_eq!(h.editor.help_keys().as_deref(), Some("F1 or Alt+?"));
 }
 
 /// A session saved with one set's keys, opened with another's: a readonly

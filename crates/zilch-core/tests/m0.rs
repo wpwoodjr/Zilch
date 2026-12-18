@@ -504,10 +504,12 @@ fn a_paste_does_what_its_mode_binds() {
     h.paste("AB\nX");
     h.keys("^[");
     assert_eq!(h.text(), "qAB\nXdef\nxyz\n");
-    // At a prompt: without its line breaks.
-    h.keys("/");
+    // At a prompt: without its line breaks, but for what to search for.
+    h.keys("wl/");
+    h.paste("e\nl");
+    assert!(h.rows().last().unwrap().ends_with("e<newline>l"));
+    h.keys("<Esc>qwb");
     h.paste("x\nyz");
-    h.keys("^M");
-    // Found "xyz": the search ends after it.
-    assert_eq!(h.cursor(), (3, 2));
+    assert!(h.rows().last().unwrap().ends_with(": xyz"));
+    h.keys("<Esc>");
 }

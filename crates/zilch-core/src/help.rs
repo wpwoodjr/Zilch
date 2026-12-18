@@ -1,4 +1,4 @@
-//! Help (`?`, `zilch --help`): the bindings file loaded, with its keys and
+//! Help (`?`): the bindings file loaded, with its keys and
 //! descriptions filled in (`md_bindings`). Here: how keys are written in it.
 
 use crate::bindings::Lookup;

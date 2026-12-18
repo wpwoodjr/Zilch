@@ -101,26 +101,35 @@
 - udk_0 - udk_9
 - bar cursor can blink?
 - >remember window tops when putting old sizes back
-- its not always clear which window is active
+- >its not always clear which window is active
 - do we need alt-x m when we have alt-x 0?
 - ogz and default can have status bar icons?
 - highlighted italic text (as in md files with >) is not italic
 - >the language mapping should default to current mapping
-- ^ v on status bars? or allow pushing other bars?
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs etc
 - >Change ' ' to ' ' on a 150mb file crashed my terminal session
 - should --recover be the default?  add --norecover?
 - >word movement: ctrl-left / right are bound in vscode (with shift for select), and alt-left / right are not bound. On Pixel, ctrl-left / right are bound (with shift), and alt-left / right sends ctrl-left / right, but shift for select isn't bound with alt.  On Mac, ctrl-left / right sends nothing, and alt-left / right are now bound to word movement.  Correct?
 - Check help wording
 - should ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
+- after losing focus should first click be ignored?
+- ogz incoporated in new.md with new shiny things including prompt mode
+- setting marks? need for macros
+- x$ put you in buffer instead of prompting
+- menu on status bar is about windows, maybe links to other menus
+- should ^C cancel a prompt?
+- ^` for x$ or A-` or alt-` for xdcl or alt-~ for dcl
+- ^/ doesn't do comments?  ^7 does? A-/ does too
+- Alt_ maybe go back a page like alt-, ctrl-pgup/down
+- what about OG search algorithm?
+- ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
+- what to do about ctrl keys in prompts
+
 - >icons bigger
 - >after a scroll +/- on status bar can indicate + when its really -   b/c the window can't get any bigger; probably the same when it can't get smaller?
 - >search efficiency is it using the gap or creating a new rope
-- what about OG search algorithm?
 - >window can shrink itself via status bar
 - > --defaults setting on command line; --readonly-default option
-- search replace >5 remembered; undo, redo help; selected text is put in prompt
-- ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
 - >need a file open dialog
 - >files in session log should use relative paths, not flatten to absolute paths unless access was via an absolute path
 - >file list should sit just above the prompt area; file list should start with ./ so when you go back to it you are in current dir
@@ -128,23 +137,14 @@
 - > ^U in prompt? yes bash uses it
 - >why ^B? - removed from new and default
 - >after wl, then wv, the RO keymap seems different, like its using the wl keymap
-- should ^C cancel a prompt?
-- after losing focus should first click be ignored?
-- ogz incoporated in new.md with new shiny things including prompt mode
 - >double-click buffer name puts it in/out of readonly mode
 - >double-click * (modified indicator) saves file
 - >should icons dim when can't do anything, eg when 1 window on screen =, +, X have no purpose (except X in buffer list and help)
 - >Save buffer cannot be RO; yes it can
 - >zilch keys*,x.x doesn't match anything; try zilch "keys* , x.x"
 - >you should be able to delete a window on a page with only that window open, it removes the page too
-- setting marks? need for macros
-
-- zilch command line help should only show command line stuff.  Maybe have another flag for bindings help? Maybe not
-- x$ put you in buffer instead of prompting
-- menu on status bar is about windows, maybe links to other menus
-- ^` for x$ or A-` or alt-` for xdcl or alt-~ for dcl
-- ^/ doesn't do comments?  ^7 does? A-/ does too
-- Alt_ maybe go back a page like alt-, ctrl-pgup/down
+- >zilch command line help should only show command line stuff.  Maybe have another flag for bindings help? Maybe not
+- >search replace >5 remembered; undo, redo help; selected text is put in prompt
 
 this is a test of the emergency broadcast system
 

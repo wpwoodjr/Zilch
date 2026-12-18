@@ -7,8 +7,9 @@ use crate::editor::Then;
 use crate::requests::FolderEntry;
 use crate::word;
 
-/// Answers remembered for recall (`WOOD/NEW.DOC`, 17-Nov-1986).
-pub const RECALL_LINES: usize = 5;
+/// Answers remembered for recall. (The original remembered 5,
+/// `WOOD/NEW.DOC`, 17-Nov-1986, and in the end 7, `PROMPT.CMN`.)
+pub const RECALL_LINES: usize = 50;
 
 /// What to do with the answer. Holds only IDs, checked again on resuming.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,13 +24,18 @@ pub enum Purpose {
     Search {
         forward: bool,
         count: usize,
+        /// New: the answer is the text selected (`Prompt::selected`), here
+        /// and in query replace.
+        selected: bool,
     },
     /// `c`: the string to replace, then what to replace it with.
     ReplaceOld {
         count: usize,
+        selected: bool,
     },
     ReplaceNew {
         count: usize,
+        selected: bool,
     },
     /// `wv` (in a new window) and `wc`.
     VisitFile {
@@ -64,6 +70,22 @@ pub enum Purpose {
 }
 
 impl Purpose {
+    /// New: whether it's text to search for, or to replace it with, which
+    /// can be of several lines.
+    pub fn is_search(self) -> bool {
+        matches!(
+            self,
+            Purpose::Search { .. } | Purpose::ReplaceOld { .. } | Purpose::ReplaceNew { .. }
+        )
+    }
+
+    /// Notes whether the answer is the text selected.
+    pub fn set_selected(&mut self, is: bool) {
+        if let Purpose::Search { selected, .. } | Purpose::ReplaceOld { selected, .. } = self {
+            *selected = is;
+        }
+    }
+
     /// New: whether the answer is a file's name, so a list of files goes
     /// with the question.
     pub fn asks_for_file(self) -> bool {
@@ -515,6 +537,13 @@ pub struct Prompt {
     pub recorded: Option<(usize, usize)>,
     /// The folder a question for a file started with, if it did.
     pub start: Option<String>,
+    /// New: the text selected when it was asked, for the question to start
+    /// with (empty if none will do), and whether it did; in a macro it
+    /// doesn't, but may have when the macro was made.
+    pub selected: String,
+    pub started_selected: bool,
+    /// It's still as it started, and shown selected: typing replaces it.
+    pub fresh: bool,
     /// New: the answer before each change, for `pr_undo`, and after each
     /// undone, for `pr_redo` (`Editor::track_prompt`).
     pub undo: Vec<Step>,
@@ -659,6 +688,9 @@ impl Prompt {
             folder: None,
             recorded: None,
             start: None,
+            selected: String::new(),
+            started_selected: false,
+            fresh: false,
             undo: Vec::new(),
             redo: Vec::new(),
             seen: None,
@@ -825,12 +857,13 @@ mod tests {
     }
 
     #[test]
-    fn recall_keeps_five() {
+    fn recall_keeps_the_last() {
         let mut r = Recall::default();
-        for s in ["1", "2", "3", "4", "5", "6"] {
-            r.add(s);
+        for i in 0..RECALL_LINES + 2 {
+            r.add(&i.to_string());
         }
-        assert_eq!(r.entries, ["2", "3", "4", "5", "6"]);
+        assert_eq!(r.entries.len(), RECALL_LINES);
+        assert_eq!(r.entries[0], "2");
     }
 
     #[test]

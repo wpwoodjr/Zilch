@@ -295,7 +295,7 @@ VS Code's boxes take the usual editing keys; it has no separate commands for the
 | pr_self_insert | any character | any character | – |
 | pr_paste | terminal's paste | terminal's paste | – |
 | exit_prompt_mode | `Return`, `Shift+Return` | `Return`, `Shift+Return` | – |
-| pr_abort | `Ctrl+G`, `Esc` | `Ctrl+G`, `Esc` | – |
+| pr_abort | `Ctrl+G`, `Esc` | `Esc` | – |
 | pr_previous_character | `Ctrl+D`, `Left` | `Ctrl+D`, `Left` | – |
 | pr_next_character | `Ctrl+F`, `Right` | `Ctrl+F`, `Right` | – |
 | pr_previous_word | `Ctrl+Left` | `Ctrl+Left` | – |

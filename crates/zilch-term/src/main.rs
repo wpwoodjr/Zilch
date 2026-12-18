@@ -119,8 +119,7 @@ Options:
         reads them before the options given, so those override them.
 
   -h, --help
-        Show this, and the keys of the bindings Zilch would start with: with
-        --bindings NAME, that set's.
+        Show this. For the keys, start Zilch and press HELP_KEYS.
 
   -V, --version
         Show the version.
@@ -439,10 +438,12 @@ fn wrap_help(line: &str) -> String {
 /// The help for the options, each setting with its default: the one the
 /// saved defaults give, else Zilch's own.
 /// `menus` is the bindings' time for menus to pop up, as the help says it.
-fn usage(page_keys: &str, menus: &str, saved: &[String]) -> String {
+fn usage(page_keys: &str, help_keys: &str, menus: &str, saved: &[String]) -> String {
     let own = parse_args(Vec::new()).expect("no options");
     let saved = parse_args(saved.to_vec()).unwrap_or_else(|_| parse_args(Vec::new()).unwrap());
-    let mut text = USAGE.replace("PAGE_KEYS", page_keys);
+    let mut text = USAGE
+        .replace("PAGE_KEYS", page_keys)
+        .replace("HELP_KEYS", help_keys);
     for ((mark, now), (_, theirs)) in settings(&saved, menus)
         .into_iter()
         .zip(settings(&own, menus))
@@ -469,7 +470,12 @@ fn main() {
         })
         .unwrap_or_default();
     let fail = |e: String| -> ! {
-        let usage = usage("the page keys", "the time the bindings give", &saved.1);
+        let usage = usage(
+            "the page keys",
+            "the help key",
+            "the time the bindings give",
+            &saved.1,
+        );
         eprintln!("zilch: {e}\n{usage}");
         std::process::exit(2);
     };
@@ -526,21 +532,22 @@ fn main() {
         }
     }
     if options.help {
-        // The page keys of the set chosen.
-        let keys = editor.page_keys();
+        // The keys of the set chosen.
+        let (keys, help) = (editor.page_keys(), editor.help_keys());
+        let help = help.as_deref().unwrap_or("the help key");
         let menus = match editor.menu_delay() {
             Some(ms) => format!("{ms} ms, from the bindings"),
             None => "none: these bindings' menus don't pop up".into(),
         };
         let keys = keys.as_deref().unwrap_or("the page keys");
-        let usage = usage(keys, &menus, &saved.1);
+        let usage = usage(keys, help, &menus, &saved.1);
         let defaults = if saved.1.is_empty() {
             String::new()
         } else {
             let (path, words) = (tilde(&saved.0), saved.1.join(" "));
-            format!("\n\nDefaults, from {path}: {words}")
+            format!("\n\nCurrent configured defaults, from {path}: {words}")
         };
-        println!("{usage}{defaults}\n\n{}", editor.help_text(width as usize));
+        println!("{usage}{defaults}");
         return;
     }
     if let Some(path) = &options.test_keys {
@@ -1184,8 +1191,12 @@ mod tests {
     /// The help gives each setting's default, and says which are saved.
     #[test]
     fn the_help_gives_the_defaults() {
-        let own = super::usage("the page keys", "750 ms", &[]);
+        let own = super::usage("the page keys", "F1 or Alt+?", "750 ms", &[]);
         assert!(!own.contains("DEFAULT_"), "{own}");
+        assert!(
+            own.contains("start Zilch and press F1 or Alt+?.\n"),
+            "{own}"
+        );
         assert!(
             own.contains("\n\n        Default/Current: --mouse\n"),
             "{own}"
@@ -1193,6 +1204,7 @@ mod tests {
         assert!(own.contains("Default/Current: --no-readonly\n"), "{own}");
         let saved = super::usage(
             "the page keys",
+            "F1 or Alt+?",
             "750 ms",
             &words("--no-mouse --popup-menu-delay 1500"),
         );

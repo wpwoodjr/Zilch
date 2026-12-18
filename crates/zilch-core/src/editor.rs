@@ -8,7 +8,9 @@ use crate::encoding;
 use crate::keys::{Area, Base, Gesture, Key, Named};
 use crate::prompt::{Prompt, Purpose, Recall, Step, is_yes};
 use crate::requests::{FolderEntry, IoError, IoErrorKind, Request, RequestId, Response};
-use crate::screen::{Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row, row_of};
+use crate::screen::{
+    Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row, row_of, spelled_out,
+};
 use crate::text::Text;
 use crate::window::{Window, WindowId};
 use slotmap::SlotMap;
@@ -181,6 +183,8 @@ pub struct Editor {
     /// another (`check_focus`).
     focus: Option<(WindowId, BufferId)>,
     pub(crate) recall: Recall,
+    /// New: searches and query replaces have their own.
+    search_recall: Recall,
     /// New: the folder of the last file named at a question for one, which
     /// the next question for one starts with (kept in sessions).
     pub(crate) last_folder: String,
@@ -344,6 +348,7 @@ impl Editor {
             focus: None,
             prompt: None,
             recall: Recall::default(),
+            search_recall: Recall::default(),
             last_folder: String::new(),
             current_folder: String::new(),
             home_folder: String::new(),
@@ -680,8 +685,18 @@ impl Editor {
         Some(format!("{next} and {previous}"))
     }
 
+    /// The keys for help in the current window, for `--help`: "F1 or Alt+?".
+    /// All of them, as a terminal may keep one for itself.
+    pub fn help_keys(&self) -> Option<String> {
+        let mode = self.map_of(self.windows[self.current].buffer);
+        let all = self.bindings.all_keys_for(mode, "help");
+        let mut keys: Vec<String> = all.map(crate::help::sequence).collect();
+        keys.dedup();
+        (!keys.is_empty()).then(|| keys.join(" or "))
+    }
+
     /// The first key bound to a command in `mode`, as help writes it.
-    fn key_text(&self, mode: Mode, command: &str) -> Option<String> {
+    pub(crate) fn key_text(&self, mode: Mode, command: &str) -> Option<String> {
         let keys = self.bindings.keys_for(mode, command)?;
         Some(crate::help::sequence(keys))
     }
@@ -1072,6 +1087,7 @@ impl Editor {
                 }
             }
             self.check_focus();
+            self.start_with_selected(typed);
             self.list_folder(typed);
             self.track_prompt();
         }
@@ -1215,6 +1231,9 @@ impl Editor {
     fn run_action(&mut self, action: &Action, count: Option<usize>) -> CommandResult {
         match action {
             Action::Command(name) => {
+                if self.replace_selected(name) {
+                    return Ok(());
+                }
                 let select = commands::selecting(name);
                 let Some(cmd) = select.or_else(|| commands::find(name)) else {
                     return Err(CommandError::bell());
@@ -1814,7 +1833,11 @@ impl Editor {
     /// Shows a prompt; the answer goes to [`Self::answered`].
     pub(crate) fn ask(&mut self, label: &str, purpose: Purpose) {
         let mode = self.mode;
-        let mut prompt = Prompt::new(label, purpose, mode, &self.recall);
+        let recall = match purpose.is_search() {
+            true => &self.search_recall,
+            false => &self.recall,
+        };
+        let mut prompt = Prompt::new(label, purpose, mode, recall);
         // A click isn't in the macro.
         prompt.recorded = self.recording.as_ref().map(|r| match self.clicked {
             Some(_) => (r.len(), r.len()),
@@ -2017,9 +2040,23 @@ impl Editor {
         Ok(())
     }
 
+    /// Text pasted at a prompt: without its line breaks, except for what to
+    /// search for and replace.
+    pub(crate) fn prompt_paste(&mut self, text: &str) -> CommandResult {
+        let p = self.prompt_mut()?;
+        let lines = p.purpose.is_search();
+        for c in text.chars().filter(|&c| lines || c != '\n') {
+            p.insert(c);
+        }
+        Ok(())
+    }
+
     pub(crate) fn prompt_recall(&mut self, previous: bool) -> CommandResult {
-        let recall = &self.recall;
         let p = self.prompt.as_mut().ok_or_else(CommandError::bell)?;
+        let recall = match p.purpose.is_search() {
+            true => &self.search_recall,
+            false => &self.recall,
+        };
         if previous {
             p.recall_previous(recall);
         } else {
@@ -2034,7 +2071,7 @@ impl Editor {
         Ok(())
     }
 
-    /// Ends the prompt: with the answer (Return), or `None` if aborted (`^G`).
+    /// Ends the prompt: with the answer (Return), or `None` if aborted (Esc).
     pub(crate) fn finish_prompt(&mut self, accept: bool) -> CommandResult {
         if accept
             && let Some(p) = &mut self.prompt
@@ -2064,8 +2101,21 @@ impl Editor {
                 _ => {}
             }
         }
+        let selected = p.started_selected && !answer.is_empty() && answer == p.selected;
+        p.purpose.set_selected(selected);
         if accept {
-            self.recall.add(&answer);
+            // Searching again for what's selected, the last match, perhaps
+            // in other capitals, isn't another answer.
+            let again = selected
+                && answer
+                    .chars()
+                    .map(crate::search::fold)
+                    .eq(self.search.iter().copied());
+            match p.purpose.is_search() {
+                _ if again => {}
+                true => self.search_recall.add(&answer),
+                false => self.recall.add(&answer),
+            }
             if !file.is_empty() {
                 let folder = crate::prompt::split_path(&file).0;
                 self.last_folder =
@@ -2134,21 +2184,28 @@ impl Editor {
                 // Asked again, until it's one or the other, or aborted.
                 _ => self.exit_check_all(),
             },
-            Purpose::Search { forward, count } => {
+            Purpose::Search {
+                forward,
+                count,
+                selected,
+            } => {
                 self.set_search(&answer)?;
+                if selected {
+                    self.search_from_selection();
+                }
                 self.search_repeatedly(forward, count)?;
                 // New: the match is selected (plan section 8).
                 let end = self.dot();
                 self.select_match(end - self.search.len(), end);
                 Ok(())
             }
-            Purpose::ReplaceOld { count } => {
+            Purpose::ReplaceOld { count, selected } => {
                 self.set_search(&answer)?;
-                self.ask("New string? ", Purpose::ReplaceNew { count });
+                self.ask("New string? ", Purpose::ReplaceNew { count, selected });
                 Ok(())
             }
-            Purpose::ReplaceNew { count } => {
-                self.start_change(answer, count);
+            Purpose::ReplaceNew { count, selected } => {
+                self.start_change(answer, count, selected);
                 Ok(())
             }
             Purpose::MacroFile { write } => self.macro_file_answer(&answer, write),
@@ -2435,8 +2492,14 @@ impl Editor {
             .undo()
             .ok_or_else(|| CommandError::msg("Nothing to undo."))?;
         self.set_dot(dot);
-        if let Some((anchor, head)) = self.buffers[b].undo.undone_selection() {
+        let group = self.buffers[b].undo.last_undone();
+        let selection = group.and_then(|g| g.selection);
+        let replaced = group.and_then(|g| Some((g.replaced?, g.replacements())));
+        if let Some((anchor, head)) = selection {
             self.select_ends(anchor, head);
+        }
+        if let Some((first, n)) = replaced {
+            self.show_replaced(first, n, "undone");
         }
         self.group_start = Some((b, self.dot()));
         Ok(())
@@ -2450,8 +2513,26 @@ impl Editor {
             .redo()
             .ok_or_else(|| CommandError::msg("Nothing to redo."))?;
         self.set_dot(dot);
-        self.group_start = Some((b, dot));
+        let group = self.buffers[b].undo.last_done();
+        let replaced = group.and_then(|g| Some((g.replacement()?, g.replacements())));
+        if let Some((first, n)) = replaced {
+            self.show_replaced(first, n, "redone");
+        }
+        self.group_start = Some((b, self.dot()));
         Ok(())
+    }
+
+    /// After undoing or redoing a query replace's step: the first of the `n`
+    /// places changed, selected, without moving the marks.
+    fn show_replaced(&mut self, (start, end): (usize, usize), n: usize, what: &str) {
+        if start < end {
+            self.select_match(start, end);
+        } else {
+            self.set_dot(start);
+        }
+        if n > 1 {
+            self.message = format!("{n} replacements {what}; this is the first.");
+        }
     }
 
     pub(crate) fn mode(&self) -> Mode {
@@ -2677,8 +2758,8 @@ impl Editor {
         match &self.prompt {
             Some(p) => {
                 let before: String = p.text[..p.cursor].iter().collect();
-                let before = format!("{}{before}", p.label);
-                let line = format!("{}{}", p.label, p.answer());
+                let before = format!("{}{}", p.label, spelled_out(&before));
+                let line = format!("{}{}", p.label, spelled_out(&p.answer()));
                 let across = |s: &str| {
                     s.graphemes(true)
                         .fold(0, |col, g| col + columns(g, col).max(1))
@@ -2700,6 +2781,12 @@ impl Editor {
                 } else {
                     start_of(&before)
                 };
+                // The text selected, as the question starts with it.
+                let fresh_at = match p.fresh {
+                    true if start > 0 => p.label.len().saturating_sub(start) + "…".len(),
+                    true => p.label.len(),
+                    false => usize::MAX,
+                };
                 let line = if start > 0 {
                     col = 1 + across(&before[start..]);
                     format!("…{}", &line[start..])
@@ -2707,7 +2794,9 @@ impl Editor {
                     line
                 };
                 cursor = (col.min(last) as u16, self.height.saturating_sub(1));
-                rows.push(plain_row(&line, width, Style::Message, false));
+                let (asked, fresh) = line.split_at(fresh_at.min(line.len()));
+                let parts = [(asked, Style::Message), (fresh, Style::Selected)];
+                rows.push(row_of(&parts, width, None));
             }
             None if self.mode == Mode::Calc => {
                 let line = self.calc_display();

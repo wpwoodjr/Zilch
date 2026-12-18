@@ -12,14 +12,6 @@ use crate::requests::Request;
 use crate::stdin::STANDARD_INPUT;
 use crate::window::{Window, WindowId};
 
-impl Editor {
-    /// The help, with the keys of the bindings loaded, laid out for reading
-    /// in `width` columns (`zilch --help`).
-    pub fn help_text(&self, width: usize) -> String {
-        crate::markdown::layout(&self.help_markdown(), width).text
-    }
-}
-
 pub(crate) const BUFFER_LIST: &str = "Buffer list";
 
 /// The fewest lines a window gets when the command line names several files.

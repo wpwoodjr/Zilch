@@ -279,6 +279,149 @@ fn f1_and_f2_search_again() {
     assert!(h.rows()[8].starts_with("test.txt"));
 }
 
+/// New: a search or query replace starts with the text selected, itself
+/// selected: typing replaces it, deleting deletes it, and any other key
+/// leaves it to be edited.
+#[test]
+fn searches_start_with_the_text_selected() {
+    let selected = |h: &Harness| -> String {
+        let frame = h.editor.render();
+        let row = frame.rows.last().unwrap();
+        let spans = row.spans.iter();
+        let on = spans.filter(|s| s.style == zilch_core::Style::Selected);
+        on.map(|s| &*s.text).collect()
+    };
+    let bottom = |h: &Harness| h.rows().last().unwrap().clone();
+    for (set, find, back, replace) in [
+        ("og-zilch", "/", "\\\\", "c"),
+        ("new", "^F", "<A-\\>", "^R"),
+    ] {
+        let mut h = ten_rows("cat dog cat Cat ox\ncat\n");
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        let word = "<S-Right><S-Right><S-Right>";
+        h.keys(&format!("{word}{find}"));
+        assert_eq!(bottom(&h), "Search for: cat", "{set}");
+        assert_eq!(selected(&h), "cat");
+        h.keys("^M");
+        assert_eq!(h.cursor(), (11, 0), "{set}");
+        // The match is selected, so Return finds the next.
+        h.keys(&format!("{find}^M"));
+        assert_eq!(h.cursor(), (15, 0));
+        // That isn't another answer to recall.
+        h.keys(&format!("{find}<Up>"));
+        assert_eq!(bottom(&h), "Search for: cat");
+        // Nor are other questions' answers in the list, such as the file.
+        h.keys("<Up>");
+        assert_eq!(bottom(&h), "Search for:");
+        h.keys("<Esc>");
+        h.keys(back);
+        assert_eq!(bottom(&h), "Reverse search for: Cat");
+        h.keys("^M");
+        assert_eq!(h.cursor(), (11, 0));
+        // Typing replaces it, in one step, and only once.
+        h.keys(&format!("{find}ox"));
+        assert_eq!(bottom(&h), "Search for: ox");
+        assert_eq!(selected(&h), "");
+        h.keys("^Z");
+        assert_eq!(bottom(&h), "Search for: cat");
+        h.keys("<Backspace>");
+        assert_eq!(bottom(&h), "Search for: ca");
+        // Aborting leaves the text's selection.
+        h.keys(&format!("<Esc>{find}<Backspace>"));
+        assert_eq!(bottom(&h), "Search for:");
+        h.keys(&format!("<Esc>{find}<Left>r<End>s"));
+        assert_eq!(bottom(&h), "Search for: carts");
+        h.keys(&format!("<Esc>{find}"));
+        h.paste("dog");
+        assert_eq!(bottom(&h), "Search for: dog");
+        h.keys("<Esc>");
+        // Selected backwards, it's the next that's found, not itself.
+        h.keys(&format!("<Left><S-Left><S-Right>{find}ox^M"));
+        assert_eq!(h.cursor(), (18, 0));
+        h.keys(&format!(
+            "<C-Home><Right><Right><Right><S-Left><S-Left>{find}^M"
+        ));
+        assert_eq!(h.cursor(), (11, 0), "{set}");
+        // Query replace begins with the one selected.
+        h.keys(&format!("<C-Home>{word}{replace}"));
+        assert_eq!(bottom(&h), "Old string? cat");
+        h.keys("^Memu^M");
+        assert_eq!(h.cursor(), (3, 0));
+        h.keys("y!");
+        assert_eq!(h.text(), "emu dog emu Emu ox\nemu\n");
+        assert_eq!(h.cursor(), (3, 0));
+        // Esc stops it.
+        h.keys(&format!("<C-Home>{replace}emu^Mcat^My<Esc>"));
+        assert_eq!(h.message(), "Replaced 1 occurrence.");
+        assert_eq!(h.text(), "cat dog emu Emu ox\nemu\n");
+    }
+}
+
+/// New: what to search for, and replace it with, can be of several lines:
+/// selected, pasted, or with `^J`; each break shows as `<newline>`.
+#[test]
+fn searches_of_several_lines() {
+    let bottom = |h: &Harness| h.rows().last().unwrap().clone();
+    let mut h = ten_rows("one\ntwo\none\ntwo\none\n");
+    h.keys("<S-Down><S-Right>/");
+    assert_eq!(bottom(&h), "Search for: one<newline>t");
+    assert_eq!(h.cursor(), (25, 9));
+    h.keys("^M");
+    assert_eq!(h.cursor(), (1, 3));
+    h.keys("<C-Home>/one^Jtwo<Left><Left><Left>");
+    assert_eq!(bottom(&h), "Search for: one<newline>two");
+    assert_eq!(h.cursor(), (24, 9));
+    h.keys("<Left>");
+    assert_eq!(h.cursor(), (15, 9));
+    h.keys("^M");
+    assert_eq!(h.cursor(), (3, 1));
+    h.keys("<C-Home>c");
+    h.paste("e\ntwo\n");
+    assert_eq!(bottom(&h), "Old string? e<newline>two<newline>");
+    h.keys("^M-^J^M!");
+    assert_eq!(h.text(), "on-\non-\none\n");
+    // One selected in a macro being made.
+    let mut h = ten_rows("a\nb\na\nb\na\nb\n");
+    h.keys("<S-Down><S-Right>[/^M]");
+    assert_eq!(h.cursor(), (1, 3));
+    h.keys("xm");
+    assert_eq!(h.cursor(), (1, 5));
+    // A copied line goes without its line break, as at other questions,
+    // which leave them all out.
+    let mut h = ten_rows("one\ntwo\none\n");
+    let source = zilch_core::md_bindings::built_in("new").unwrap();
+    h.editor.load_markdown_bindings("new", source);
+    h.keys("^C^F^V");
+    assert_eq!(bottom(&h), "Search for: one");
+    h.keys("<Esc><S-Down><S-Right>^C^F<Backspace>^V");
+    assert_eq!(bottom(&h), "Search for: one<newline>t");
+    h.keys("<Esc><A-z>m");
+    h.paste("x\ny");
+    assert!(bottom(&h).ends_with(" xy"), "{}", bottom(&h));
+}
+
+/// A macro gives its own answer, whatever's selected when it runs; one made
+/// with the text selected has that.
+#[test]
+fn macros_keep_the_text_selected() {
+    let mut h = ten_rows("cat dog cat dog cat\n");
+    h.keys("<S-Right><S-Right><S-Right>[cemu^Mox^M!]");
+    assert_eq!(h.text(), "cat dog cat dog cat\n");
+    let mut h = ten_rows("cat dog cat dog cat\n");
+    h.keys("<S-Right><S-Right><S-Right>[/^M]");
+    assert_eq!(h.cursor(), (11, 0));
+    // `dog` is selected now.
+    h.keys("<Right><S-Right><S-Right><S-Right>xm");
+    assert_eq!(h.cursor(), (19, 0));
+    // Replaced by what's typed, it's not in the macro.
+    h.keys("m[/dog^M]m<S-Right>xm");
+    assert_eq!(h.cursor(), (7, 0));
+    // The search keys still search for the same thing again.
+    h.keys("<S-Right><F2>");
+    assert_eq!(h.cursor(), (15, 0));
+}
+
 #[test]
 fn query_replace() {
     // CHANGE.BND query_replace_string: space or y replaces, n skips, keeping
@@ -292,6 +435,108 @@ fn query_replace() {
     assert_eq!(h.message(), "Replaced 3 occurrences.");
     assert_eq!(h.cursor(), (0, 0));
     assert!(h.rows()[8].starts_with("test.txt"));
+}
+
+/// New: the match it's asking about is selected, as a search's is, without
+/// moving the marks; nothing is at the end.
+#[test]
+fn query_replace_selects_each_match() {
+    let selected = |h: &Harness| -> Vec<(usize, String)> {
+        let frame = h.editor.render();
+        let rows = frame.rows.iter().enumerate();
+        let on = |(i, row): (usize, &zilch_core::Row)| {
+            let spans = row.spans.iter();
+            let on = spans.filter(|s| s.style == zilch_core::Style::Selected);
+            let text: String = on.map(|s| &*s.text).collect();
+            (!text.is_empty()).then_some((i, text))
+        };
+        rows.filter_map(on).collect()
+    };
+    for set in ["og-zilch", "new"] {
+        let mut h = ten_rows("a cat\nCat\nno cat\n");
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        let keys = if set == "new" { "^R" } else { "c" };
+        h.keys(&format!("{keys}cat^Mdogs^M"));
+        assert_eq!(selected(&h), [(0, "cat".to_string())], "{set}");
+        h.keys("y");
+        assert_eq!(selected(&h), [(1, "Cat".to_string())]);
+        h.keys("=n");
+        assert_eq!(selected(&h), [(2, "cat".to_string())]);
+        // Undone, it's the one asked about again.
+        h.keys("^Z");
+        assert_eq!(selected(&h), [(0, "cat".to_string())]);
+        h.keys("^Y");
+        assert_eq!(selected(&h), [(1, "Cat".to_string())]);
+        h.keys("<Esc>");
+        assert_eq!(selected(&h), []);
+        assert_eq!(h.text(), "a dogs\nCat\nno cat\n");
+        h.keys(&format!("{keys}cat^Mox^M!"));
+        assert_eq!(selected(&h), []);
+    }
+}
+
+/// New: undoing a replacement after the query replace selects what came
+/// back, and redoing it what replaced that, the marks staying.
+#[test]
+fn undoing_a_replacement_selects_it() {
+    let selected = |h: &Harness| -> String {
+        let frame = h.editor.render();
+        let spans = frame.rows.iter().flat_map(|r| &r.spans);
+        let on = spans.filter(|s| s.style == zilch_core::Style::Selected);
+        on.map(|s| &*s.text).collect()
+    };
+    let mut h = ten_rows("a cat\nb Cat\nc cat\nd cat\n");
+    h.keys(",ccat^Mox^Mynyq");
+    assert_eq!(h.text(), "a ox\nb Cat\nc ox\nd cat\n");
+    assert_eq!(h.cursor(), (0, 0));
+    h.keys("^Z");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("cat", (5, 2)));
+    h.keys("^Z");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("cat", (5, 0)));
+    assert_eq!(h.message(), "");
+    h.keys("^Y^Y");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("ox", (4, 2)));
+    // Mark 1 is still at the start, so the region is from there.
+    h.keys("l.s/^A");
+    assert!(
+        h.rows()
+            .last()
+            .unwrap()
+            .ends_with(": a ox<newline>b Cat<newline>c ox"),
+        "{}",
+        h.screen()
+    );
+    h.keys("^G^Z^Z");
+    // All of them: the first, and how many.
+    h.keys("gccat^Mox^M!");
+    assert_eq!(h.text(), "a ox\nb Ox\nc ox\nd ox\n");
+    h.keys("^Z");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("cat", (5, 0)));
+    assert_eq!(h.message(), "4 replacements undone; this is the first.");
+    h.keys("^Y");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("ox", (4, 0)));
+    assert_eq!(h.message(), "4 replacements redone; this is the first.");
+    // With a count, and with nothing in its place.
+    h.keys("^Zg3ccat^M^M");
+    assert_eq!(h.text(), "a \nb \nc \nd cat\n");
+    h.keys("^Z");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("cat", (5, 0)));
+    h.keys("^Y");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("", (2, 0)));
+    // In a macro, the step is the macro's.
+    let mut h = ten_rows("a cat\nb cat\n");
+    h.keys("[`x`ccat^Mox^M.]^Z");
+    assert_eq!(h.text(), "xa cat\nb cat\n");
+    let mut h = ten_rows("a cat\nb cat\nc cat\n");
+    h.keys("[`x`ccat^Mox^M.j]^Z^Z");
+    h.keys("xm");
+    assert_eq!(h.text().matches("ox").count(), 1);
+    h.keys("^Z");
+    assert_eq!(
+        (h.text().matches("ox").count(), selected(&h).as_str()),
+        (0, "")
+    );
 }
 
 #[test]
@@ -378,7 +623,16 @@ fn query_replace_undoes_and_goes_on() {
             "{set}"
         );
         assert!(h.message().len() < 80);
-        h.keys("yny^Z");
+        // The message says when there's something to undo or redo.
+        assert!(!h.message().contains("undo "), "{}", h.message());
+        h.keys("yny");
+        assert!(h.message().ends_with(" '^Z'undo 'Esc'stop"), "{set}");
+        h.keys("^Z");
+        assert!(
+            h.message().ends_with(" '^Z'undo '^Y'redo 'Esc'stop"),
+            "{set}"
+        );
+        assert!(h.message().len() <= 80);
         assert_eq!(h.text(), "xyz b a b a b a\n", "{set}");
         assert_eq!(h.cursor(), (11, 0), "{set}");
         assert!(h.message().starts_with("' 'change"), "{}", h.message());

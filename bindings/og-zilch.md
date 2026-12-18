@@ -403,6 +403,8 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 
 ## Prompts
 
+What to search for or replace can be of several lines: `^J` types a line break, shown as `<newline>`.
+
 %mode prompt
 
 | | |
