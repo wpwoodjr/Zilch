@@ -23,6 +23,7 @@ pub mod md_bindings;
 pub mod menu;
 pub mod mouse;
 pub mod pages;
+pub mod paths;
 pub mod preview;
 pub mod prompt;
 pub mod region;

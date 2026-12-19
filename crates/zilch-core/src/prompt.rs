@@ -4,6 +4,7 @@
 use crate::bindings::Mode;
 use crate::buffer::BufferId;
 use crate::editor::Then;
+use crate::paths::{Folders, split_path, windows_like};
 use crate::requests::FolderEntry;
 use crate::word;
 
@@ -116,10 +117,10 @@ impl Purpose {
     }
 
     /// The answer that a name in the list of `path` gives.
-    pub fn answer_for(self, path: &str, name: &str, here: &str, home: &str) -> String {
+    pub fn answer_for(self, path: &str, name: &str, folders: &Folders) -> String {
         match self.asks_for_buffer() {
             true => name.to_string(),
-            false => join(path, name, here, home),
+            false => folders.join(path, name),
         }
     }
 }
@@ -131,13 +132,6 @@ impl Purpose {
 pub struct Folder {
     pub path: String,
     pub entries: Option<Vec<FolderEntry>>,
-}
-
-/// A name typed split into its folder, up to and with the last separator,
-/// and the rest.
-pub fn split_path(answer: &str) -> (&str, &str) {
-    let at = answer.rfind(['/', '\\']).map_or(0, |i| i + 1);
-    answer.split_at(at)
 }
 
 /// What an answer that's more than a name has in it: separators or quotes.
@@ -340,257 +334,6 @@ pub fn matching(path: &str, entries: &[FolderEntry], start: &str, here: &str) ->
         .collect()
 }
 
-/// A name from the list of the folder `path`, after it: `../` after a
-/// folder named goes back out of it, as `cd` does (`src/` and `../` give
-/// `./`, `./` and `../` give `../`), and after `..` or nothing, up another.
-/// `./` is the folder listed itself, so the prompt says which, and a name
-/// after `./` goes without it, as the answer does (`without_dot`). With
-/// the current folder, `here`, and `home`, it's in full (`in_full`), so it
-/// says where it is; the answer is as short as it can be (`tidy`).
-pub fn join(path: &str, name: &str, here: &str, home: &str) -> String {
-    in_full(&joined(path, name), here, home)
-}
-
-fn joined(path: &str, name: &str) -> String {
-    if name == "./" {
-        return match path {
-            "" => "./".to_string(),
-            _ => path.to_string(),
-        };
-    }
-    if name == "../" && !path.ends_with("//") {
-        let (parent, last) = split_path(path.trim_end_matches(['/', '\\']));
-        match last {
-            "." => return format!("{parent}../"),
-            "" | ".." | "~" => {}
-            _ if last.ends_with(':') => {}
-            _ if parent.is_empty() => return "./".to_string(),
-            _ => return parent.to_string(),
-        }
-    }
-    without_dot(&format!("{path}{name}"))
-}
-
-/// Where a file's name starts over, as in Emacs (`substitute-in-file-name`):
-/// a separator right after another (`../maps//etc` is `/etc`), or `~` and
-/// a separator right after one (`../maps/~/x` is `~/x`; `../maps/~lock` is
-/// a file there). Not at the very start, where `//server` and `\\server` are Windows' shared folders.
-/// On Windows, which the current folder, `here`, tells, also at a drive
-/// after a separator (`C:/me/D:/x` is `D:/x`).
-pub fn restart_at(answer: &str, here: &str) -> usize {
-    let chars: Vec<(usize, char)> = answer.char_indices().collect();
-    let sep = |c: char| matches!(c, '/' | '\\');
-    let mut at = 0;
-    for w in 2..chars.len() {
-        let (i, c) = chars[w];
-        if !sep(chars[w - 1].1) {
-            continue;
-        }
-        let home = c == '~' && chars.get(w + 1).is_some_and(|&(_, n)| sep(n));
-        let next = |n: usize| chars.get(w + n).map(|&(_, c)| c);
-        let drive = windows_like(here)
-            && c.is_ascii_alphabetic()
-            && next(1) == Some(':')
-            && next(2).is_some_and(sep);
-        if sep(c) || home || drive {
-            at = i;
-        }
-    }
-    at
-}
-
-/// A file's name from where it last starts over (`restart_at`).
-pub fn effective<'a>(answer: &'a str, here: &str) -> &'a str {
-    &answer[restart_at(answer, here)..]
-}
-
-/// A relative path made as short as it can be from the current folder,
-/// `here` (absolute; or empty, unknown, as on the web): from
-/// `/h/zilch/bindings`, `../../zilch/` is `../`, and `../bindings/x` is
-/// `x`. A name from `~` becomes relative if that's no longer: with `/h`
-/// as `home`, `~/zilch/` is `../`, but `~/other/` stays. Absolute paths do
-/// too, unless the current folder isn't in the home folder, as the question
-/// then starts with one: that's relative if it's shorter. Paths that go
-/// above the top stay as they are. Either separator will do,
-/// as on Windows.
-pub fn tidy(path: &str, here: &str, home: &str) -> String {
-    if let Some(rest) = path.strip_prefix('~') {
-        if home.is_empty() || here.is_empty() || !rest.starts_with(['/', '\\']) {
-            return path.to_string();
-        }
-        return relative(&format!("{home}{rest}"), here)
-            .filter(|r| r.chars().count() <= path.chars().count())
-            .unwrap_or_else(|| path.to_string());
-    }
-    let absolute = path.starts_with(['/', '\\']) || path.get(1..2) == Some(":");
-    if here.is_empty() || path.is_empty() {
-        return path.to_string();
-    }
-    if absolute {
-        return match in_full(here, here, home).starts_with('~') {
-            true => None,
-            false => relative(path, here),
-        }
-        .filter(|r| r.chars().count() <= path.chars().count())
-        .unwrap_or_else(|| path.to_string());
-    }
-    relative(&format!("{here}/{path}"), here).unwrap_or_else(|| path.to_string())
-}
-
-/// The way from `here` to `path`, both absolute, by name only. None if
-/// there's none: above the top, or on another of Windows' drives.
-fn relative(path: &str, here: &str) -> Option<String> {
-    let parts = |p: &str| -> Vec<String> {
-        p.split(['/', '\\'])
-            .filter(|c| !c.is_empty())
-            .map(String::from)
-            .collect()
-    };
-    let from = parts(here);
-    let mut at: Vec<String> = Vec::new();
-    for c in parts(path) {
-        match c.as_str() {
-            "." => {}
-            ".." => {
-                at.pop()?;
-            }
-            _ => at.push(c),
-        }
-    }
-    // Windows' names (`C:\\...`) ignore case.
-    let windows = windows_like(here);
-    let alike = |a: &String, b: &String| match windows {
-        true => a.to_lowercase() == b.to_lowercase(),
-        false => a == b,
-    };
-    let same = from
-        .iter()
-        .zip(&at)
-        .take_while(|(a, b)| alike(a, b))
-        .count();
-    if windows && same == 0 {
-        return None;
-    }
-    let mut out: Vec<&str> = vec![".."; from.len() - same];
-    out.extend(at[same..].iter().map(String::as_str));
-    let out = out.join("/");
-    Some(match path.ends_with(['/', '\\']) {
-        true if out.is_empty() => "./".to_string(),
-        true => format!("{out}/"),
-        false => out,
-    })
-}
-
-/// Whether a folder's name is Windows' (`C:\\...`, `\\\\server\\...`),
-/// where names ignore case.
-pub(crate) fn windows_like(folder: &str) -> bool {
-    folder.get(1..2) == Some(":") || folder.starts_with('\\')
-}
-
-/// A file's name in full, to tell whether two names are the same file:
-/// `~` is the home folder, `home`, a relative name is from the current
-/// folder, `here`, `.` and `..` are gone and separators are `/`; on Windows
-/// case is ignored. Either folder may be empty, unknown (as on the web).
-/// By name only, without asking the file system, so links aren't followed.
-pub fn full_name(path: &str, here: &str, home: &str) -> String {
-    let out = absolute(path, here, home);
-    match windows_like(here) || windows_like(home) {
-        true => out.to_lowercase(),
-        false => out,
-    }
-}
-
-/// A folder in full, as the list's title and its entries have it and the
-/// question starts with it (`in_full`). If the current folder isn't known,
-/// as it was typed.
-pub fn shown_folder(path: &str, here: &str, home: &str) -> String {
-    match path {
-        "" if here.is_empty() => String::new(),
-        "" => in_full("./", here, home),
-        _ => in_full(path, here, home),
-    }
-}
-
-/// A name in full, to say where it is: from `~` if it's in the home folder,
-/// else from the top. A folder's ends in `/`. If the current folder isn't
-/// known, as short as it can be.
-pub fn in_full(path: &str, here: &str, home: &str) -> String {
-    let from_home = path.starts_with("~/") || path.starts_with("~\\");
-    let full = absolute(path, here, home);
-    let whole = full.starts_with('/') || full.get(1..2) == Some(":");
-    if path.is_empty() || !whole || (from_home && home.is_empty()) {
-        return tidy(path, here, home);
-    }
-    // `//server/share` on Windows.
-    let given = if path.starts_with(['/', '\\']) {
-        path
-    } else {
-        here
-    };
-    let shared = given.starts_with("\\\\") || given.starts_with("//");
-    let parts: Vec<&str> = full.split('/').collect();
-    let home = absolute("", home, "");
-    let home: Vec<&str> = home.split('/').collect();
-    let windows = windows_like(here);
-    let alike = |(a, b): (&&str, &&str)| match windows {
-        true => a.to_lowercase() == b.to_lowercase(),
-        false => a == b,
-    };
-    let inside = home.len() > 1
-        && home.last() != Some(&"")
-        && parts.len() >= home.len()
-        && home.iter().zip(&parts).all(alike);
-    let out = match inside {
-        true => [&["~"], &parts[home.len()..]].concat().join("/"),
-        false if shared => format!("/{full}"),
-        false => full,
-    };
-    match path.ends_with(['/', '\\']) && !out.ends_with('/') {
-        true => out + "/",
-        false => out,
-    }
-}
-
-/// A name in full, with `/` as the separator.
-fn absolute(path: &str, here: &str, home: &str) -> String {
-    let expanded = match path.strip_prefix('~') {
-        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with(['/', '\\'])) => {
-            format!("{home}{rest}")
-        }
-        _ => path.to_string(),
-    };
-    let absolute = expanded.starts_with(['/', '\\']) || expanded.get(1..2) == Some(":");
-    let whole = match absolute || here.is_empty() {
-        true => expanded,
-        false => format!("{here}/{expanded}"),
-    };
-    let rooted = whole.starts_with(['/', '\\']);
-    let mut parts: Vec<&str> = Vec::new();
-    for c in whole.split(['/', '\\']).filter(|c| !c.is_empty()) {
-        match c {
-            "." => {}
-            ".." if parts.last().is_some_and(|l| *l != "..") => {
-                parts.pop();
-            }
-            ".." if rooted => {}
-            _ => parts.push(c),
-        }
-    }
-    format!("{}{}", if rooted { "/" } else { "" }, parts.join("/"))
-}
-
-/// A file's name without a leading `./` (or `.\`), as buffers are found by
-/// the name as typed: `./notes.txt` is `notes.txt`. `./` alone stays.
-pub fn without_dot(name: &str) -> String {
-    let mut rest = name;
-    while let Some(r) = rest.strip_prefix("./").or_else(|| rest.strip_prefix(".\\"))
-        && !r.is_empty()
-    {
-        rest = r;
-    }
-    rest.to_string()
-}
-
 #[derive(Clone, Debug)]
 pub struct Prompt {
     pub label: String,
@@ -709,22 +452,43 @@ impl Prompt {
         }
         let start = self.last_name(&self.answer()).start;
         let before: String = self.text[..start].iter().collect();
-        before
-            + &match self.purpose.asks_for_buffer() {
-                true => quoted_whole(name),
-                false => quoted(name),
-            }
+        before + &self.quoted(name)
+    }
+
+    /// A name as it goes in the answer: in quotes if it has to be, where
+    /// there can be several.
+    pub fn quoted(&self, name: &str) -> String {
+        match self.takes_several() {
+            true if self.purpose.asks_for_buffer() => quoted_whole(name),
+            true => quoted(name),
+            false => name.to_string(),
+        }
+    }
+
+    /// Puts an answer in, with the cursor at its end.
+    pub fn set_answer(&mut self, answer: &str) {
+        self.text = answer.chars().collect();
+        self.end();
+    }
+
+    /// The answer as it is now, as a step for `pr_undo`.
+    pub fn step(&self, pick: Option<String>) -> Step {
+        Step {
+            text: self.text.clone(),
+            cursor: self.cursor,
+            pick,
+        }
     }
 
     /// The answer to a question for a file with its names as short as they
     /// can be.
-    pub fn tidied(&self, here: &str, home: &str) -> String {
+    pub fn tidied(&self, folders: &Folders) -> String {
         let answer = self.answer();
         if !self.purpose.asks_for_file() {
             return answer;
         }
         if !self.takes_several() {
-            return tidy(&answer, here, home);
+            return folders.tidy(&answer);
         }
         let names = names(&answer);
         let first = names.first().map_or(self.text.len(), |n| n.start);
@@ -737,7 +501,7 @@ impl Prompt {
                 out += &typed;
                 continue;
             }
-            out += &quoted(&tidy(&n.text, here, home));
+            out += &quoted(&folders.tidy(&n.text));
             if !last {
                 let name = typed.trim_end_matches([',', ' ']);
                 out += &typed[name.len()..];
@@ -749,29 +513,25 @@ impl Prompt {
     /// A name after another starts in its folder, as the first does in the
     /// last used: that folder, given the names. None if there's none
     /// before the last.
-    fn folder_before(names: &[Name], here: &str, home: &str) -> Option<String> {
+    fn folder_before(names: &[Name], folders: &Folders) -> Option<String> {
         let name = names.iter().rev().find(|n| !n.text.is_empty())?;
-        let folder = split_path(effective(&name.text, here)).0;
-        Some(match shown_folder(folder, here, home) {
-            f if f.is_empty() => "./".to_string(),
-            f => f,
-        })
+        Some(folders.folder_in_full(split_path(folders.effective(&name.text)).0))
     }
 
     /// Whether nothing has been typed after the folder the last of several
     /// names started with.
-    pub fn only_started(&self, here: &str, home: &str) -> bool {
+    pub fn only_started(&self, folders: &Folders) -> bool {
         if !self.takes_files() {
             return false;
         }
         let mut names = names(&self.answer());
         let last = names.pop().unwrap_or_default();
-        Self::folder_before(&names, here, home).is_some_and(|f| f == last.text)
+        Self::folder_before(&names, folders).is_some_and(|f| f == last.text)
     }
 
     /// Takes out the last name, if only started, and what's before it.
-    pub fn drop_started(&mut self, here: &str, home: &str) {
-        if self.only_started(here, home) {
+    pub fn drop_started(&mut self, folders: &Folders) {
+        if self.only_started(folders) {
             self.text.truncate(self.last_name(&self.answer()).start);
             while self.text.pop_if(|c| matches!(c, ',' | ' ')).is_some() {}
             self.end();
@@ -782,7 +542,7 @@ impl Prompt {
     /// the answer without it, the folder the next name starts with, to go
     /// after it. One typed before anything else is after such a folder goes
     /// before the folder instead (`src/a, ` and not `src/a,src/ `).
-    pub fn next_folder(&mut self, before: &[char], here: &str, home: &str) -> Option<String> {
+    pub fn next_folder(&mut self, before: &[char], folders: &Folders) -> Option<String> {
         let (last, rest) = self.text.split_last()?;
         let typed = matches!(last, ',' | ' ') && rest == before;
         if !self.takes_files() || !typed || self.cursor != self.text.len() {
@@ -790,7 +550,7 @@ impl Prompt {
         }
         let separator = *last;
         self.text.pop();
-        if self.only_started(here, home) {
+        if self.only_started(folders) {
             self.text.truncate(self.last_name(&self.answer()).start);
         }
         self.text.push(separator);
@@ -798,7 +558,7 @@ impl Prompt {
         let mut names = names(&self.answer());
         // In quotes it's only a character.
         names.pop().filter(|n| n.start == self.text.len())?;
-        Self::folder_before(&names, here, home).map(|f| quoted(&f))
+        Self::folder_before(&names, folders).map(|f| quoted(&f))
     }
 
     /// What the list of files shows of the folder `path`, whose entries
@@ -1093,88 +853,5 @@ mod tests {
         }
         assert_eq!(quoted("a,b/"), "\"a,b/");
         assert_eq!(quoted("a b"), "\"a b\"");
-    }
-
-    #[test]
-    fn names_start_over() {
-        assert_eq!(effective("../maps//etc/hosts", "/h"), "/etc/hosts");
-        assert_eq!(effective("../maps/~/x", "/h"), "~/x");
-        assert_eq!(effective(".//", "/h"), "/");
-        assert_eq!(effective("a/~b/c", "/h"), "a/~b/c");
-        assert_eq!(effective("a/~", "/h"), "a/~");
-        assert_eq!(effective("a/~lock", "/h"), "a/~lock");
-        assert_eq!(effective("//server/x", "/h"), "//server/x");
-        assert_eq!(effective("\\\\server\\x", "/h"), "\\\\server\\x");
-        assert_eq!(effective("x\\\\y", "/h"), "\\y");
-        assert_eq!(effective("a//b//c", "/h"), "/c");
-    }
-
-    #[test]
-    fn full_names() {
-        let (here, home) = ("/h/zilch/bindings", "/h");
-        let full = |p| full_name(p, here, home);
-        assert_eq!(full("notes.txt"), "/h/zilch/bindings/notes.txt");
-        assert_eq!(full("~/zilch/bindings/notes.txt"), full("notes.txt"));
-        assert_eq!(full("/h/zilch/bindings/./notes.txt"), full("notes.txt"));
-        assert_eq!(full("../maps/../bindings/notes.txt"), full("notes.txt"));
-        assert_eq!(full("~x/y"), "/h/zilch/bindings/~x/y");
-        assert_eq!(full("/../etc"), "/etc");
-        assert_eq!(full_name("../x", "", ""), "../x");
-        assert_eq!(full_name("~/x", "", ""), "~/x");
-        let (here, home) = ("C:\\Users\\b\\Zilch", "C:\\Users\\b");
-        assert_eq!(
-            full_name("~\\zilch\\Notes.txt", here, home),
-            full_name("notes.txt", here, home)
-        );
-    }
-
-    #[test]
-    fn folders_shown_in_full() {
-        let (here, home) = ("/h/zilch/bindings", "/h");
-        let shown = |p| shown_folder(p, here, home);
-        assert_eq!(shown(""), "~/zilch/bindings/");
-        assert_eq!(shown("./"), "~/zilch/bindings/");
-        assert_eq!(shown("../maps/"), "~/zilch/maps/");
-        assert_eq!(shown("../../"), "~/");
-        assert_eq!(shown("~/"), "~/");
-        assert_eq!(shown("../../../"), "/");
-        assert_eq!(shown("/etc/"), "/etc/");
-        assert_eq!(shown("/home2/"), "/home2/");
-        // The home folder not known, or the current one.
-        assert_eq!(shown_folder("../", here, ""), "/h/zilch/");
-        assert_eq!(shown_folder("src/", "", ""), "src/");
-        assert_eq!(shown_folder("", "", ""), "");
-        // Root's home may be the top.
-        assert_eq!(shown_folder("", "/etc", "/"), "/etc/");
-        let (here, home) = ("C:\\Users\\b\\Zilch", "c:\\users\\b");
-        assert_eq!(shown_folder("src\\", here, home), "~/Zilch/src/");
-        assert_eq!(shown_folder("..\\..\\..\\", here, home), "C:/");
-        assert_eq!(shown_folder("", "\\\\server\\x", home), "//server/x/");
-    }
-
-    #[test]
-    fn tidy_paths() {
-        let here = "/h/zilch/bindings";
-        assert_eq!(tidy("../../zilch/", here, "/h"), "../");
-        assert_eq!(tidy("../bindings/x.md", here, "/h"), "x.md");
-        assert_eq!(tidy("../../zilch/bindings/", here, "/h"), "./");
-        assert_eq!(tidy("../maps/", here, "/h"), "../maps/");
-        assert_eq!(tidy("/etc/hosts", here, "/h"), "/etc/hosts");
-        // From `~`, whichever is shorter.
-        assert_eq!(tidy("~/x", here, "/h"), "~/x");
-        assert_eq!(tidy("~/", here, "/h"), "~/");
-        assert_eq!(tidy("~/zilch/", here, "/h"), "../");
-        assert_eq!(tidy("~/zilch/bindings/x.md", here, "/h"), "x.md");
-        assert_eq!(tidy("~/other/", here, "/h"), "~/other/");
-        assert_eq!(tidy("~b/zilch/", here, "/h"), "~b/zilch/");
-        assert_eq!(tidy("~/zilch/", here, ""), "~/zilch/");
-        assert_eq!(tidy("../../../../x", here, "/h"), "../../../../x");
-        assert_eq!(tidy("../../zilch/", "", ""), "../../zilch/");
-        let windows = "C:\\Users\\b\\Zilch\\bindings";
-        assert_eq!(tidy("..\\..\\zilch\\", windows, "C:\\Users\\b"), "../");
-        assert_eq!(tidy("../bindings/x.md", windows, "C:\\Users\\b"), "x.md");
-        assert_eq!(tidy("~\\zilch\\", windows, "C:\\Users\\b"), "../");
-        assert_eq!(tidy("~/x", windows, "D:\\b"), "~/x");
-        assert_eq!(tidy("D:\\x", windows, "C:\\Users\\b"), "D:\\x");
     }
 }

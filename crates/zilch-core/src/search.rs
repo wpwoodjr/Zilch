@@ -131,8 +131,7 @@ impl Editor {
         if !typed || p.seen.is_some() || p.selected.is_empty() || p.started_selected {
             return;
         }
-        p.text = p.selected.chars().collect();
-        p.end();
+        p.set_answer(&p.selected.clone());
         p.started_selected = true;
         p.fresh = true;
         self.record_prompt();

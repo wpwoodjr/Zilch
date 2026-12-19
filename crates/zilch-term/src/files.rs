@@ -1,7 +1,8 @@
 //! The files named on the command line.
 
 use zilch_core::FolderEntry;
-use zilch_core::prompt::{is_pattern, split_path, wild_files};
+use zilch_core::paths::split_path;
+use zilch_core::prompt::{is_pattern, wild_files};
 
 /// What names are looked up in: the file system, or a test's.
 pub trait Disk {

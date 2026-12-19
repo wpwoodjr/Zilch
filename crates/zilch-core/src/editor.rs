@@ -6,7 +6,8 @@ use crate::column;
 use crate::commands::{self, Command, CommandError, CommandResult, CountRule};
 use crate::encoding;
 use crate::keys::{Area, Base, Gesture, Key, Named};
-use crate::prompt::{Prompt, Purpose, Recall, Step, is_yes};
+use crate::paths::Folders;
+use crate::prompt::{Prompt, Purpose, Recall, is_yes};
 use crate::requests::{FolderEntry, IoError, IoErrorKind, Request, RequestId, Response};
 use crate::screen::{
     Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row, row_of, spelled_out,
@@ -188,14 +189,11 @@ pub struct Editor {
     /// New: the folder of the last file named at a question for one, which
     /// the next question for one starts with (kept in sessions).
     pub(crate) last_folder: String,
-    /// The folder Zilch started in, absolute, if the front end says
-    /// (`set_current_folder`): paths picked from the list of files are made
-    /// as short as they can be from it.
-    pub(crate) current_folder: String,
-    /// The home folder, absolute, if the front end says
-    /// (`set_home_folder`): what `~` is, to tell when two names are the
-    /// same file.
-    pub(crate) home_folder: String,
+    /// The folder Zilch started in and the home folder, if the front end
+    /// says (`set_current_folder`, `set_home_folder`): names are made as
+    /// short as they can be, or in full, from them, and two are told to be
+    /// the same file.
+    pub(crate) folders: Folders,
     /// The column `u` and `i` keep to while they're repeated (the original's
     /// `hugcol`); `usize::MAX` for the end of the line.
     hug: Option<usize>,
@@ -350,8 +348,7 @@ impl Editor {
             recall: Recall::default(),
             search_recall: Recall::default(),
             last_folder: String::new(),
-            current_folder: String::new(),
-            home_folder: String::new(),
+            folders: Folders::default(),
             hug: None,
             group_start: None,
             arg: None,
@@ -997,12 +994,12 @@ impl Editor {
     /// The folder Zilch started in, absolute, which relative paths are
     /// from.
     pub fn set_current_folder(&mut self, folder: &str) {
-        self.current_folder = folder.to_string();
+        self.folders.here = folder.to_string();
     }
 
     /// The home folder, absolute: what `~` is.
     pub fn set_home_folder(&mut self, folder: &str) {
-        self.home_folder = folder.to_string();
+        self.folders.home = folder.to_string();
     }
 
     pub(crate) fn cross_lines(&self) -> bool {
@@ -1088,7 +1085,7 @@ impl Editor {
             }
             self.check_focus();
             self.start_with_selected(typed);
-            self.list_folder(typed);
+            self.follow_prompt(typed);
             self.track_prompt();
         }
         if self.input.is_empty() && !self.prefix.is_empty() && !self.prefix_typed {
@@ -1849,153 +1846,6 @@ impl Editor {
         self.mode = Mode::Prompt;
     }
 
-    /// New: after a key typed at a question for a file, or with `^@` in a
-    /// macro, the folder typed is listed if it hasn't been, and keys typed
-    /// ahead wait for it, so `Tab` completes from it. A macro gives its own
-    /// answer, so in one the folder isn't listed: what the list or `Tab` put
-    /// in the prompt is remembered as typed. The first time, an empty
-    /// prompt starts with the folder the last file was named in, or `./`
-    /// (but not for a macro file, where nothing means the default). At a
-    /// question for a buffer, they're listed.
-    pub(crate) fn list_folder(&mut self, typed: bool) {
-        if let Some(p) = &self.prompt
-            && p.purpose.asks_for_buffer()
-            && p.folder.is_none()
-            && (typed || p.from_user)
-        {
-            let entry = |&b: &BufferId| crate::requests::FolderEntry {
-                name: self.buffers[b].name.clone(),
-                folder: false,
-            };
-            let mut entries: Vec<_> = self.listed_buffers().iter().map(entry).collect();
-            // By name, as files are.
-            entries.sort_by_key(|e| (e.name.to_lowercase(), e.name.clone()));
-            if let Some(p) = &mut self.prompt {
-                p.folder = Some(crate::prompt::Folder {
-                    path: String::new(),
-                    entries: Some(entries),
-                });
-            }
-        }
-        let Some(p) = &mut self.prompt else {
-            return;
-        };
-        if !p.purpose.asks_for_file() || !(typed || p.from_user) {
-            return;
-        }
-        if p.folder.is_none()
-            && p.text.is_empty()
-            && !matches!(p.purpose, Purpose::MacroFile { .. })
-        {
-            let (here, home) = (&self.current_folder, &self.home_folder);
-            let start = match crate::prompt::shown_folder(&self.last_folder, here, home) {
-                f if f.is_empty() => "./".to_string(),
-                f => f,
-            };
-            let start = match p.takes_several() {
-                true => crate::prompt::quoted(&start),
-                false => start,
-            };
-            p.text = start.chars().collect();
-            p.end();
-            self.record_prompt();
-        }
-        self.start_next_name();
-        self.start_in_folder();
-        // A name typed that starts over drops what was before it.
-        if let Some(p) = &mut self.prompt {
-            let start = p.last_name(&p.answer()).start;
-            let name: String = p.text[start..].iter().collect();
-            let at = crate::prompt::restart_at(&name, &self.current_folder);
-            if at > 0 {
-                let gone = name[..at].chars().count();
-                p.text.drain(start..start + gone);
-                p.cursor = p.cursor.saturating_sub(gone);
-            }
-        }
-        if self.file_picked() {
-            return;
-        }
-        let Some(p) = &self.prompt else {
-            return;
-        };
-        let name = p.last_name(&p.listed_for()).text;
-        let path = crate::prompt::split_path(&name).0.to_string();
-        if p.folder.as_ref().is_some_and(|f| f.path == path) {
-            return;
-        }
-        let id = self.new_request_id();
-        self.requests.push(Request::ListFolder {
-            id,
-            path: crate::prompt::tidy(&path, &self.current_folder, &self.home_folder),
-        });
-        self.pending
-            .insert(id, Pending::ListFolder { path: path.clone() });
-        if let Some(p) = &mut self.prompt {
-            p.folder = Some(crate::prompt::Folder {
-                path,
-                entries: None,
-            });
-        }
-    }
-
-    /// New: a comma or space typed at `wv` or `wc` starts another name, in
-    /// the folder of the one before.
-    fn start_next_name(&mut self) {
-        let (here, home) = (&self.current_folder, &self.home_folder);
-        let Some(p) = &mut self.prompt else {
-            return;
-        };
-        let Some(before) = p.seen.as_ref().map(|s| s.text.clone()) else {
-            return;
-        };
-        let Some(folder) = p.next_folder(&before, here, home) else {
-            return;
-        };
-        // Undoing takes out the folder first, then the separator.
-        if p.text.len() == before.len() + 1 {
-            self.track_prompt();
-        }
-        if let Some(p) = &mut self.prompt {
-            p.text.extend(folder.chars());
-            p.end();
-        }
-        self.record_prompt();
-    }
-
-    /// New: a name typed where there was nothing, as after clearing the
-    /// question, is in the current folder, so that goes before it, as it
-    /// would have been there to start with. Undoing takes both out.
-    fn start_in_folder(&mut self) {
-        let folder = crate::prompt::shown_folder("", &self.current_folder, &self.home_folder);
-        let Some(p) = &self.prompt else {
-            return;
-        };
-        let before = p.seen.as_ref().map(|s| s.text.as_slice());
-        let Some(start) = before.and_then(|b| p.begun_from_nothing(b)) else {
-            return;
-        };
-        if folder.is_empty() {
-            return;
-        }
-        // The character typed is the step, which those typed next go on.
-        self.track_prompt();
-        if let Some(p) = &mut self.prompt {
-            let folder = match p.takes_several() {
-                true => crate::prompt::quoted(&folder),
-                false => folder,
-            };
-            p.text.splice(start..start, folder.chars());
-            p.end();
-            p.seen = Some(crate::prompt::Step {
-                text: p.text.clone(),
-                cursor: p.cursor,
-                pick: None,
-            });
-        }
-        self.record_prompt();
-    }
-
     /// New: notes a change to the answer since it was last looked at as a
     /// step `pr_undo` takes back. Characters typed in a row are one step,
     /// and so are moves through one list of files; anything else (a
@@ -2005,11 +1855,7 @@ impl Editor {
         let Some(p) = &mut self.prompt else {
             return;
         };
-        let mut now = Step {
-            text: p.text.clone(),
-            cursor: p.cursor,
-            pick,
-        };
+        let mut now = p.step(pick);
         if let Some(old) = p.seen.take() {
             if old.text != now.text {
                 let at = old.cursor;
@@ -2047,16 +1893,14 @@ impl Editor {
     fn prompt_step(&mut self, back: bool) -> CommandResult {
         let pick = self.picked_from();
         let p = self.prompt_mut()?;
+        let now = p.step(pick);
         let (from, to) = match back {
             true => (&mut p.undo, &mut p.redo),
             false => (&mut p.redo, &mut p.undo),
         };
         let step = from.pop().ok_or_else(CommandError::bell)?;
-        to.push(Step {
-            text: std::mem::replace(&mut p.text, step.text.clone()),
-            cursor: p.cursor,
-            pick,
-        });
+        to.push(now);
+        p.text = step.text.clone();
         p.cursor = step.cursor;
         p.typing = false;
         p.repick = step.pick.clone().map(|typed| (typed, p.answer()));
@@ -2119,7 +1963,7 @@ impl Editor {
         }
         let mut p = self.prompt.take().ok_or_else(CommandError::bell)?;
         self.mode = p.return_mode;
-        p.drop_started(&self.current_folder, &self.home_folder);
+        p.drop_started(&self.folders);
         let mut answer = p.answer();
         let mut file = String::new();
         if accept && p.purpose.asks_for_file() {
@@ -2153,12 +1997,11 @@ impl Editor {
                 false => self.recall.add(&answer),
             }
             if !file.is_empty() {
-                let folder = crate::prompt::split_path(&file).0;
-                self.last_folder =
-                    match crate::prompt::tidy(folder, &self.current_folder, &self.home_folder) {
-                        f if f == "./" || f == ".\\" => String::new(),
-                        f => f,
-                    };
+                let folder = crate::paths::split_path(&file).0;
+                self.last_folder = match self.folders.tidy(folder) {
+                    f if f == "./" || f == ".\\" => String::new(),
+                    f => f,
+                };
             }
             self.answered(p.purpose, Some(answer))
         } else {
@@ -2171,12 +2014,12 @@ impl Editor {
     /// over, and as short as it can be. Only a folder, as the question
     /// started with, is no name.
     pub(crate) fn file_named(&self, name: &str) -> String {
-        let name = crate::prompt::effective(name, &self.current_folder);
+        let name = self.folders.effective(name);
         if name.ends_with(['/', '\\']) || name == "~" {
             return String::new();
         }
-        let name = crate::prompt::without_dot(name);
-        crate::prompt::tidy(&name, &self.current_folder, &self.home_folder)
+        let name = crate::paths::without_dot(name);
+        self.folders.tidy(&name)
     }
 
     /// The files named in an answer that can be several, by page.

@@ -104,7 +104,7 @@ impl Editor {
     /// The buffer with this name. Case counts, as in files' names, but not
     /// on Windows (the original ignored it, as VMS did, `BUFFER.RAT:196`).
     pub(crate) fn buffer_named(&self, name: &str) -> Option<BufferId> {
-        let any_case = crate::prompt::windows_like(&self.current_folder);
+        let any_case = crate::paths::windows_like(&self.folders.here);
         let same = |b: &Buffer| match any_case {
             true => b.name.to_lowercase() == name.to_lowercase(),
             false => b.name == name,
@@ -125,9 +125,9 @@ impl Editor {
     }
 
     /// The buffer of a file, however its name was written: `~/x`, a
-    /// relative name and a full one are the same file (`prompt::full_name`).
+    /// relative name and a full one are the same file (`Folders::full_name`).
     pub(crate) fn buffer_for_file(&self, path: &str) -> Option<BufferId> {
-        let full = |p: &str| crate::prompt::full_name(p, &self.current_folder, &self.home_folder);
+        let full = |p: &str| self.folders.full_name(p);
         let want = full(path);
         let same = |b: &Buffer| b.path.as_deref().is_some_and(|p| full(p) == want);
         self.buffers.iter().find(|(_, b)| same(b)).map(|(id, _)| id)
@@ -932,7 +932,7 @@ impl Editor {
         let next = whole
             .iter()
             .chain(pages.iter().flatten().filter(wild))
-            .map(|n| crate::prompt::split_path(n).0)
+            .map(|n| crate::paths::split_path(n).0)
             .find(|f| folders.iter().all(|(listed, _)| listed != f));
         if let Some(path) = next.map(String::from) {
             let id = self.new_request_id();
@@ -951,7 +951,7 @@ impl Editor {
             of.and_then(|(_, listing)| listing.as_ref())
         };
         let exists = |n: &String| {
-            let (path, name) = crate::prompt::split_path(n);
+            let (path, name) = crate::paths::split_path(n);
             matches!(listing(path), Some(Ok(entries)) if entries.iter().any(|e| e.name == name))
         };
         let pages = match whole.filter(exists) {
@@ -965,7 +965,7 @@ impl Editor {
         for names in pages {
             let (mut here, mut others) = (Vec::new(), Vec::new());
             for n in names {
-                let (path, name) = crate::prompt::split_path(&n);
+                let (path, name) = crate::paths::split_path(&n);
                 // A file or folder of that very name isn't a pattern.
                 if !wild(&&n) || exists(&n) {
                     here.push(n);
@@ -983,7 +983,7 @@ impl Editor {
                     }
                     _ => &[],
                 };
-                let files = crate::prompt::wild_files(entries, name, &self.current_folder);
+                let files = crate::prompt::wild_files(entries, name, &self.folders.here);
                 let mut files = files.into_iter().map(|f| format!("{path}{f}"));
                 match files.next() {
                     Some(first) => here.push(first),
