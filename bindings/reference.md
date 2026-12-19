@@ -228,7 +228,7 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | Command | Description |
 |---|---|
 | `execute_dcl_command` | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. An empty answer: a shell whose output also goes to the Session log when you exit it. |
-| `session_shell` | Go to the Session log window, where your shell is running, to type commands: `Return` runs what's typed, or on an earlier command copies it to the end to run again. `^C` there, with nothing selected, stops what's running; `exit` ends the shell and closes the window. Programs that take over the whole screen, such as `vim`, don't work in it. (On Windows, for now, it asks for a command instead.) |
+| `session_shell` | Go to the Session log window, where your shell is running, to type commands (as visiting that buffer does): `Return` runs what's typed, or on an earlier command copies it to the end to run again; Up and Down at the prompt go back through the commands typed, those that start with what's there. `^C` there, with nothing selected, stops what's running; `exit` ends the shell and closes the window. Programs that take over the whole screen, such as `vim`, don't work in it. (On Windows, for now, it asks for a command instead.) |
 | `enter_dcl` | A shell, until you type `exit`. |
 | `enter_calc_mode` | The calculator (RPN), with X on the message line. |
 | `repeat_count` | A repeat count for the next command. |

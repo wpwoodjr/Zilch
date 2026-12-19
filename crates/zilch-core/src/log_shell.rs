@@ -16,11 +16,24 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::prompt::Purpose;
 use crate::requests::{Request, RequestId};
+use crate::shell::SESSION_LOG;
 use crate::undo::UndoLog;
 use crate::window::WindowId;
 
 /// `^C`, as a terminal sends it.
 const INTERRUPT: &str = "\x03";
+
+/// Going back through the commands sent, with Up and Down.
+#[derive(Debug)]
+struct Recall {
+    /// What was typed before: only commands that start with it are shown, and
+    /// it comes back after the last.
+    typed: String,
+    /// Which command is shown, and its text: another, or a change to it,
+    /// begins again.
+    index: usize,
+    shown: String,
+}
 
 /// The shell in the log.
 #[derive(Debug)]
@@ -41,7 +54,8 @@ pub(crate) struct LogShell {
     /// It has written something since it was last sent a password.
     heard: bool,
     /// The window and buffer it was last gone to from, to go back to.
-    from: (WindowId, BufferId),
+    from: (Option<WindowId>, Option<BufferId>),
+    recall: Option<Recall>,
 }
 
 /// What the last line becomes when `text` is written at `column` of it: the
@@ -134,6 +148,57 @@ impl Editor {
         }
     }
 
+    /// Whether being in the Session log means having a shell there: there can
+    /// be one, and the bindings have a key for it, so not in `og-zilch`.
+    fn log_has_shell(&self) -> bool {
+        self.shell_in_log
+            && self.log_shell.is_none()
+            && self.command.is_none()
+            && self.current_buffer_ref().name == SESSION_LOG
+            && self
+                .key_text(self.bindings.start, "session_shell")
+                .is_some()
+    }
+
+    /// The log has been visited by its name, or from the buffer list: starts
+    /// a shell if it has none. (Not on just moving into its window, which
+    /// may have been left open to show how one failed.)
+    pub(crate) fn log_visited(&mut self) -> CommandResult {
+        match self.log_has_shell() {
+            true => self.enter_session_shell(),
+            false => Ok(()),
+        }
+    }
+
+    /// The cursor is in another window or buffer: if it's the log of a
+    /// restored session, which is empty as its text isn't saved, starts a
+    /// shell.
+    pub(crate) fn log_restored(&mut self) {
+        let b = self.current_buffer_ref();
+        if b.is_empty() && !b.like_terminal && self.log_has_shell() {
+            // Only refused while a command runs.
+            let _ = self.enter_session_shell();
+        }
+    }
+
+    /// The window and buffer the cursor was in before the log.
+    fn before_log(&self) -> (Option<WindowId>, Option<BufferId>) {
+        let is_log = |b: BufferId| self.buffers.get(b).is_none_or(|b| b.name == SESSION_LOG);
+        let here = (self.current, self.buffer_id());
+        // Already there, if it was visited or is a restored session's.
+        match [Some(here), self.focus]
+            .into_iter()
+            .flatten()
+            .find(|&(w, b)| !is_log(b) && self.window_order.contains(&w))
+        {
+            Some((w, b)) => (Some(w), Some(b)),
+            None => {
+                let recent = [self.recent.0, self.recent.1].into_iter().flatten();
+                (None, recent.into_iter().find(|&b| !is_log(b)))
+            }
+        }
+    }
+
     /// Goes to the Session log, at the end, ready to type, starting a shell
     /// there if there isn't one.
     fn enter_session_shell(&mut self) -> CommandResult {
@@ -149,8 +214,11 @@ impl Editor {
             self.requests.push(Request::StopCommand { id });
             self.log_shell = None;
         }
-        let from = (self.current, self.buffer_id());
-        let w = self.log_window()?;
+        let from = self.before_log();
+        let w = match self.current_buffer_ref().name == SESSION_LOG {
+            true => self.current,
+            false => self.log_window()?,
+        };
         self.current = w;
         self.end_selection(w);
         let b = self.windows[w].buffer;
@@ -176,10 +244,11 @@ impl Editor {
                 hidden: false,
                 heard: false,
                 from,
+                recall: None,
             });
             self.requests.push(Request::StartShell { id, columns });
         } else if let Some(s) = &mut self.log_shell
-            && from.1 != b
+            && from.0.is_some()
         {
             s.from = from;
         }
@@ -214,9 +283,7 @@ impl Editor {
         if dot < t.bol(start) {
             let earlier = self.shell_command_at(dot);
             if let Some(command) = earlier {
-                self.delete(start, len);
-                self.set_dot(start);
-                self.insert_text(&command);
+                self.set_shell_input(&command);
             }
             self.set_dot(self.text().len());
             return true;
@@ -231,10 +298,78 @@ impl Editor {
         if !typed.trim().is_empty() {
             let at = buffer.pos(s.end);
             s.commands.push((buffer.new_position(at), typed.clone()));
+            if self.shell_commands.last() != Some(&typed) {
+                self.shell_commands.push(typed.clone());
+            }
         }
+        s.recall = None;
         buffer.set_pos(s.sent, len);
         buffer.undo = UndoLog::default();
         self.send_to_shell(typed + "\n");
+        true
+    }
+
+    /// Replaces what's typed for the shell, with the cursor after it.
+    fn set_shell_input(&mut self, text: &str) {
+        if let Some(start) = self.shell_input() {
+            self.delete(start, self.text().len());
+            self.set_dot(start);
+            self.insert_text(text);
+        }
+    }
+
+    /// Up or Down at the shell's prompt, as in a terminal: the command sent
+    /// before, or after, that starts with what's typed. Not between the lines
+    /// of something typed of several. Whether it was at the prompt, with
+    /// somewhere to go.
+    pub(crate) fn shell_recall(&mut self, next: bool) -> bool {
+        let Some(start) = self.shell_input().filter(|_| !self.selecting) else {
+            return false;
+        };
+        let recall = self.log_shell.as_mut().and_then(|s| s.recall.take());
+        let t = self.text();
+        let (dot, len) = (self.dot(), t.len());
+        let input = t.slice_string(start..len);
+        let recall = recall.filter(|r| r.shown == input);
+        let on_its_edge = match next {
+            true => recall.is_some() && t.eol(dot) == len,
+            false => t.bol(dot) <= start && dot >= t.bol(start),
+        };
+        if !on_its_edge && (recall.is_none() || dot != len) {
+            return false;
+        }
+        let commands = &self.shell_commands;
+        let Recall { typed, index, .. } = recall.unwrap_or(Recall {
+            typed: input.clone(),
+            index: commands.len(),
+            shown: String::new(),
+        });
+        let fits = |&i: &usize| commands[i].starts_with(&typed) && commands[i] != input;
+        let found = match next {
+            true => (index + 1..commands.len()).find(fits),
+            false => (0..index).rev().find(fits),
+        };
+        let (index, shown) = match found {
+            Some(i) => (i, commands[i].clone()),
+            // Past the last, what was typed; before the first, it stays.
+            None if next => (commands.len(), typed.clone()),
+            None => (index, input.clone()),
+        };
+        if shown != input {
+            self.end_selection(self.current);
+            self.set_shell_input(&shown);
+        } else {
+            self.set_dot(len);
+        }
+        if let Some(s) = &mut self.log_shell
+            && index < self.shell_commands.len()
+        {
+            s.recall = Some(Recall {
+                typed,
+                index,
+                shown,
+            });
+        }
         true
     }
 
@@ -362,16 +497,17 @@ impl Editor {
             return false;
         };
         let (from, buffer) = s.from;
-        if self.window_order.len() == 1 && (self.special.is_some() || self.pages.is_empty()) {
-            // The last window of all: the buffer from before in it.
-            if buffer == s.buffer || !self.buffers.contains_key(buffer) {
-                return false;
-            }
+        let last = self.window_order.len() == 1;
+        if from == Some(w) || last && (self.special.is_some() || self.pages.is_empty()) {
+            // The log took the place of another buffer, or it's the last
+            // window of all.
+            let buffer = buffer.filter(|&b| self.buffers.contains_key(b));
+            let buffer = buffer.unwrap_or_else(|| self.other_buffer(s.buffer));
             self.show_buffer(w, buffer);
         } else if self.delete_window(w).is_err() {
             return false;
         }
-        if here && self.window_order.contains(&from) {
+        if here && let Some(from) = from.filter(|w| self.window_order.contains(w)) {
             self.current = from;
         }
         self.check_focus();

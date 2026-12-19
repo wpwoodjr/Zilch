@@ -574,7 +574,7 @@ fn only_what_is_typed_for_the_shell_can_be_changed() {
         h.message(),
         "What's in the log already can't be changed while its shell runs."
     );
-    h.keys("<Up><Delete>^Xx");
+    h.keys("<C-Home><Delete>^Xx");
     assert_eq!(log_lines(&h), ["$ ls", "a b", "$ x"]);
     // Home, and deleting back to the start of the line, stop after the
     // prompt.
@@ -605,14 +605,14 @@ fn return_on_an_earlier_command_copies_it() {
     let mut h = with_shell("new");
     h.keys("cargo build^M");
     wrote(&mut h, "cargo build\r\nok\r\n$ ");
-    h.keys("x<Up><Up>^M");
+    h.keys("x<C-Home>^M");
     assert_eq!(row(&h), "$ cargo build");
     assert_eq!(h.sent.len(), 1);
     h.keys("^M");
     assert_eq!(h.sent[1], "cargo build\n");
     wrote(&mut h, "cargo build\r\nok\r\n$ ");
     // On a line that isn't one, to the end.
-    h.keys("<Up>^M");
+    h.keys("<C-Home><Down>^M");
     assert_eq!((row(&h), h.sent.len()), ("$".into(), 2));
 }
 
@@ -700,9 +700,11 @@ fn the_log_closes_when_its_shell_ends() {
     // It's in the buffer it went back to that keys go to.
     h.keys("z");
     assert!(h.rows()[0].starts_with('z'));
-    h.keys("<A-z>bSession log^M");
-    assert!(bar(&h).starts_with("<R> Session log"), "{}", bar(&h));
-    h.keys("<A-z>d");
+    h.keys("<A-z>l");
+    let rows = h.rows();
+    let listed = rows.iter().find(|r| r.contains("Session log")).unwrap();
+    assert!(listed.contains("R │ Session"), "{listed}");
+    h.keys("q");
     h.keys("<A-x>$");
     assert_ne!(h.log_shell, Some(first));
     wrote(&mut h, "$ ");
@@ -713,6 +715,133 @@ fn the_log_closes_when_its_shell_ends() {
     h.keys("<A-z>p<A-x>$b");
     assert_eq!(h.log_shell, second);
     assert_eq!(row(&h), "$ ab");
+}
+
+/// Visiting the log starts a shell, where there's a key for one.
+#[test]
+fn visiting_the_log_starts_a_shell() {
+    let editor = |set: &str| {
+        let mut h = two_files();
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        h.editor.set_shell_in_log(true);
+        h
+    };
+    let names = |h: &Harness| -> Vec<String> { mode_lines(h).into_iter().map(|l| l.1).collect() };
+
+    // By name, in a new window or this one, which goes back to its file.
+    let mut h = editor("new");
+    h.keys("<A-z>b\"Session log\"^M");
+    assert_eq!(names(&h), ["a.txt", "Session"]);
+    wrote(&mut h, "$ ");
+    h.keys("exit^M");
+    shell_ended(&mut h);
+    assert_eq!(names(&h), ["a.txt"]);
+    h.log_shell = None;
+    h.keys("<A-z>xSession log^M");
+    assert!(h.log_shell.is_some());
+    assert_eq!(names(&h), ["Session"]);
+    h.keys("exit^M");
+    shell_ended(&mut h);
+    assert_eq!(names(&h), ["a.txt"]);
+
+    // From the buffer list.
+    h.log_shell = None;
+    h.keys("<A-z>l");
+    assert!(h.log_shell.is_none());
+    h.keys("<C-Home><Down><Down><Down>^M");
+    assert!(h.log_shell.is_some(), "{}", h.screen());
+    h.keys("exit^M");
+    shell_ended(&mut h);
+    assert_eq!(names(&h), ["a.txt"]);
+
+    // Not by moving into the window of one that failed.
+    let mut h = with_shell("new");
+    wrote(&mut h, "failed");
+    shell_ended(&mut h);
+    h.log_shell = None;
+    h.keys("<A-z>n<A-z>n");
+    assert!(h.log_shell.is_none());
+
+    // Nor in og-zilch, whose log is for reading.
+    let mut h = editor("og-zilch");
+    h.keys("wb\"Session log\"^M");
+    assert!(h.screen().contains("Session log"));
+    assert!(h.log_shell.is_none());
+}
+
+/// A session's log comes back empty: its shell starts when the cursor goes
+/// there, not before.
+#[test]
+fn a_restored_log_starts_its_shell_when_visited() {
+    let h = {
+        let mut h = with_shell("new");
+        h.keys("ls^M<A-z>p");
+        h
+    };
+    let session = h.editor.session().unwrap();
+    let restored = |session: &Session| {
+        let mut n = Harness::empty(40, 12);
+        files(&mut n);
+        let source = zilch_core::md_bindings::built_in("new").unwrap();
+        n.editor.load_markdown_bindings("new", source);
+        n.editor.set_shell_in_log(true);
+        n.editor.restore_session(session, false);
+        n.service();
+        n
+    };
+    let mut n = restored(&session);
+    assert_eq!(mode_lines(&n).len(), 2);
+    assert!(n.log_shell.is_none());
+    n.keys("<Down>");
+    assert!(n.log_shell.is_none());
+    n.keys("<A-z>n");
+    assert!(n.log_shell.is_some());
+    wrote(&mut n, "$ ");
+    n.keys("ls^M");
+    assert_eq!(n.sent, ["ls\n"]);
+    n.keys("exit^M");
+    shell_ended(&mut n);
+    assert_eq!(mode_lines(&n), [(10, "a.txt".into())]);
+    // With the cursor in it already, at once.
+    let mut h = h;
+    h.keys("<A-z>n");
+    let n = restored(&h.editor.session().unwrap());
+    assert!(n.log_shell.is_some());
+}
+
+/// Up and Down at the prompt go through the commands sent, as in a terminal.
+#[test]
+fn up_and_down_recall_commands() {
+    for set in ["new", "default"] {
+        let mut h = with_shell(set);
+        for c in ["ls", "cargo test", "ls -l", "ls -l"] {
+            h.keys(&format!("{}^M", c.replace('-', "\\-")));
+            wrote(&mut h, &format!("{c}\r\nout\r\n$ "));
+        }
+        let typed = |h: &mut Harness, keys: &str| {
+            h.keys(keys);
+            row(h)[1..].trim_start().to_string()
+        };
+        // The same one twice in a row is there once.
+        assert_eq!(typed(&mut h, "<Up>"), "ls -l", "{set}");
+        assert_eq!(typed(&mut h, "<Up>"), "cargo test", "{set}");
+        assert_eq!(typed(&mut h, "<Up><Up><Up>"), "ls", "{set}");
+        assert_eq!(typed(&mut h, "<Down>"), "cargo test", "{set}");
+        assert_eq!(typed(&mut h, "<Down><Down>"), "", "{set}");
+        assert_eq!(typed(&mut h, "<Down>"), "", "{set}");
+        // Those that start with what's typed, which comes back.
+        assert_eq!(typed(&mut h, "ca<Up>"), "cargo test", "{set}");
+        assert_eq!(typed(&mut h, "<Down>"), "ca", "{set}");
+        // One changed is what's typed now.
+        h.keys("<Up>x");
+        assert_eq!(typed(&mut h, "<Up>"), "cargo testx", "{set}");
+        // Up in the log, they move.
+        h.keys("<PageUp>");
+        let before = h.cursor().1;
+        h.keys("<Down>");
+        assert_eq!(h.cursor().1, before + 1, "{set}");
+    }
 }
 
 /// Back to the window the log was gone to from, of several; with no other
@@ -765,8 +894,7 @@ fn the_prompt_stays_at_the_bottom() {
     assert_eq!((h.cursor().1 + 1, row(&h)), (bar(&h), "$".into()));
     h.keys("<A-z>q");
     assert_eq!(h.cursor().1 + 1, bar(&h));
-    // Up in the log, the cursor's line goes in the middle.
-    h.keys("<Up><Up><Up><Up><Up><Up><Up><Up>");
+    h.keys("<C-Home>");
     assert!(h.cursor().1 + 1 < bar(&h));
     h.keys("<A-x>$");
     assert_eq!((h.cursor().1 + 1, row(&h)), (bar(&h), "$".into()));
@@ -783,7 +911,7 @@ fn progress_is_written_over() {
     wrote(&mut h, "\r100%\r");
     wrote(&mut h, "\n$ ");
     assert_eq!(log_lines(&h), ["$ get", "100%", "$"]);
-    h.keys("<Up><Up><Right>");
+    h.keys("<C-Home><Right>");
     let before = h.cursor();
     wrote(&mut h, "x\r\n$ ");
     assert_eq!(h.cursor(), before);

@@ -180,7 +180,7 @@ pub struct Editor {
     pub(crate) prompt: Option<Prompt>,
     /// The window and buffer the mode belongs to, to notice moving to
     /// another (`check_focus`).
-    focus: Option<(WindowId, BufferId)>,
+    pub(crate) focus: Option<(WindowId, BufferId)>,
     pub(crate) recall: Recall,
     /// New: searches and query replaces have their own.
     search_recall: Recall,
@@ -261,6 +261,8 @@ pub struct Editor {
     /// one.
     pub(crate) log_shell: Option<crate::log_shell::LogShell>,
     pub(crate) shell_in_log: bool,
+    /// What's been typed for it, and for those before it, for Up and Down.
+    pub(crate) shell_commands: Vec<String>,
     /// The calculator's registers (`xc`).
     pub(crate) calc: crate::calc::Calc,
     /// The default macro file.
@@ -361,6 +363,7 @@ impl Editor {
             command: None,
             log_shell: None,
             shell_in_log: false,
+            shell_commands: Vec::new(),
             drag: None,
             line_numbers: true,
             row_cache: Default::default(),
@@ -537,6 +540,7 @@ impl Editor {
             self.focus = Some(now);
             self.mode = self.buffer_mode(now.1);
             self.previous_mode = self.buffers[now.1].previous_mode;
+            self.log_restored();
             return;
         };
         if (ow, ob) == now {
@@ -561,6 +565,7 @@ impl Editor {
         self.previous_mode = self.buffers[nb].previous_mode;
         self.fire(Named::EnterWindow);
         self.focus = Some((self.current, self.windows[self.current].buffer));
+        self.log_restored();
     }
 
     /// `enter_readonly_mode`: map 5, if the bindings have it.
@@ -2142,7 +2147,10 @@ impl Editor {
             }
             Purpose::Line => crate::lines::goto_line_answer(self, &answer),
             Purpose::VisitFile { new_window } => self.open_named(answer, new_window, Vec::new()),
-            Purpose::VisitBuffer { new_window } => self.visit_buffer_answer(&answer, new_window),
+            Purpose::VisitBuffer { new_window } => {
+                self.visit_buffer_answer(&answer, new_window)?;
+                self.log_visited()
+            }
             Purpose::ReadFile(b) | Purpose::InsertFile(b) => {
                 if answer.is_empty() {
                     return Err(CommandError::msg("Aborted."));

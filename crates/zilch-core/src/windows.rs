@@ -190,7 +190,7 @@ impl Editor {
     }
 
     /// The most recently made buffer other than `b`, or a new empty one.
-    fn other_buffer(&mut self, b: BufferId) -> BufferId {
+    pub(crate) fn other_buffer(&mut self, b: BufferId) -> BufferId {
         let other = self
             .buffers
             .iter()
@@ -655,12 +655,12 @@ impl Editor {
             }
             if let Some(w) = showing(self) {
                 self.current = w;
-                return Ok(());
+                return self.log_visited();
             }
         }
         let w = self.pop_up_window()?;
         self.show_buffer(w, b);
-        Ok(())
+        self.log_visited()
     }
 
     // ---- Start-up --------------------------------------------------------------

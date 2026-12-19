@@ -331,6 +331,8 @@ mod tests {
         let id = RequestId(7);
         assert!(run(id, 80).is_none());
         let (mut out, mut hidden) = (String::new(), false);
+        // What's sent here isn't for the user's own history.
+        send(id, "unset HISTFILE\n", 80);
         send(id, "cd /; echo $((40+2))a\n", 80);
         until(&mut out, &mut hidden, "42a");
         send(id, "echo $((40+3))b; sleep 60\n", 80);

@@ -970,6 +970,9 @@ fn overstrike_tab(e: &mut Editor) -> CommandResult {
 /// column for coming back; already there, the column is forgotten, so the
 /// next starts afresh (as VS Code; the original stayed at the column).
 fn hug_move(e: &mut Editor, down: bool) -> CommandResult {
+    if e.shell_recall(down) {
+        return Ok(());
+    }
     let b = e.buffer_id();
     let wrap = e.buffers[b].wrap;
     let dot = e.dot();
