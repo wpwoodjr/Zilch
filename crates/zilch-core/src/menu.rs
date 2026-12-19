@@ -72,6 +72,8 @@ struct Choices {
     wild: bool,
     /// The entry selected before any is picked.
     first: usize,
+    /// It's the current file, with none named.
+    on_current: bool,
 }
 
 impl Choices {
@@ -290,6 +292,7 @@ impl Editor {
                     chose: None,
                     wild: false,
                     first: 0,
+                    on_current: false,
                 }),
             });
             self.place_menu();
@@ -361,17 +364,36 @@ impl Editor {
             label: String::new(),
             text,
         };
-        // Of all the buffers, the one named before, or else the current one,
-        // for Up and Down to leave.
-        let before = crate::prompt::names(&answer).into_iter().rev();
-        let before = before
-            .filter(|n| !n.text.is_empty())
-            .find_map(|n| self.buffer_named(&n.text));
-        let current = &self.buffers[before.unwrap_or(self.buffer_behind())].name;
-        let first = match p.purpose.asks_for_buffer() && name.text.is_empty() {
-            true => names.iter().position(|n| n == current).unwrap_or(0),
-            false => 0,
+        // With no name begun, the one named before, if it's listed, or else
+        // the current buffer or its file, or `./`, for Up and Down to leave.
+        let (here, home) = (&self.current_folder, &self.home_folder);
+        let mut before = match p.takes_several() {
+            true => crate::prompt::names(&answer),
+            false => Vec::new(),
         };
+        before.retain(|n| n.start < name.start && !n.text.is_empty());
+        let mut before = before.iter().rev();
+        let mut on_current = false;
+        let first = if !start.is_empty() {
+            None
+        } else if p.purpose.asks_for_buffer() {
+            let before = before.find_map(|n| self.buffer_named(&n.text));
+            let name = &self.buffers[before.unwrap_or(self.buffer_behind())].name;
+            names.iter().position(|n| n == name)
+        } else {
+            let listed = |n: &String| p.purpose.answer_for(path, n, here, home);
+            let find = |file: &str| {
+                let file = in_full(file, here, home);
+                names.iter().position(|n| listed(n) == file)
+            };
+            let current = self.buffers[self.buffer_behind()].path.as_deref();
+            let named = before.len() > 0;
+            let before = before.find_map(|b| find(&b.text));
+            let current = current.and_then(find);
+            on_current = !named && current.is_some();
+            before.or(current)
+        };
+        let first = first.unwrap_or(0);
         self.menu = Some(Menu {
             title,
             entries: names.into_iter().map(entry).collect(),
@@ -387,6 +409,7 @@ impl Editor {
                 chose: None,
                 wild,
                 first,
+                on_current,
             }),
         });
         self.pick_again();
@@ -609,6 +632,13 @@ impl Editor {
                 }
                 return true;
             }
+            // With the current file highlighted and none named, it's the one
+            // you're in, so Return only ends the question, as it does at one
+            // for a buffer.
+            let in_it = choices.on_current && !picked && menu.selected == choices.first;
+            if key == Key::Char('\r') && in_it {
+                return false;
+            }
             // With nothing there, the folder listed is the current one, so
             // that's what Return is on: it goes in the question.
             let unnamed = file.is_some_and(|p| p.unnamed() && !p.for_user);
@@ -656,12 +686,13 @@ impl Editor {
                 let (here, home) = (&self.current_folder, &self.home_folder);
                 let entry = p.purpose.answer_for(files, &e.text, here, home);
                 let name = p.last_name(&p.answer());
-                match p.purpose.asks_for_buffer() {
-                    true => name.text.is_empty() || entry == name.text,
-                    // After another name, `./` is where an empty one is.
-                    false if name.start > 0 && name.text.is_empty() => e.text == "./",
-                    false => entry == in_full(&name.text, here, home),
-                }
+                // With no name begun, it's only where the list starts.
+                let begun = !p.purpose.split(&name.text).1.is_empty();
+                (!begun && m.selected == c.first)
+                    || match p.purpose.asks_for_buffer() {
+                        true => entry == name.text,
+                        false => entry == in_full(&name.text, here, home),
+                    }
             };
             let to = match key {
                 Key::Named(Named::Down) if !picked && !has(menu) => Some(menu.selected),

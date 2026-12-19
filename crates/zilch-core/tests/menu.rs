@@ -948,12 +948,17 @@ fn a_question_for_a_file_lists_them() {
     h.keys("^G");
 }
 
-/// Up and Down put the one they select in the prompt, the first Down the
-/// one highlighted, the list staying as it is, and Return answers with it.
+/// Up and Down put the one they select in the prompt, the first leaving the
+/// current file, highlighted to start with, the list staying as it is, and Return answers with it.
 #[test]
 fn up_and_down_pick_a_file() {
     let mut h = with_files();
-    h.keys("wv<Down><Down><Down><Down>");
+    h.keys("wv");
+    assert_eq!(
+        (prompt(&h).as_str(), highlighted(&h).as_str()),
+        ("Visit file: ./", "test.txt")
+    );
+    h.keys("<Down><Down><Down><Down><Down>");
     assert_eq!(prompt(&h), "Visit file: notes.txt");
     assert!(
         listed(&h, &["src/", "Makefile"])
@@ -999,7 +1004,7 @@ fn picking_goes_past_folders() {
     assert_eq!(h.text(), "plan\n");
     // Return on a folder lists it, as Tab does, the question staying.
     // The question starts in `../` now.
-    h.keys("wv<Down><Down><Down><Return>");
+    h.keys("wv<Down><Down><Down><Down><Return>");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
     assert!(listed(&h, &["m"])[0].is_some(), "{}", h.screen());
     let bells = h.bells;
@@ -1041,13 +1046,16 @@ fn the_list_of_files_says_where_it_is() {
 
 /// `./` is the folder listed itself, and `../` goes up a folder, or back
 /// out of the one listed, as `cd` does (`src/` then `../` is `./`);
-/// there's no `../` at the top. The first Down goes past `./` when the
-/// prompt has its folder already, as it does to start with.
+/// there's no `../` at the top. The list starts on the current file, if
+/// it's there, or else on `./`, which the first Down goes past.
 #[test]
 fn dot_dot_goes_up() {
     let mut h = with_files();
     h.files.insert("../up.md".into(), b"up\n".to_vec());
     h.keys("wv");
+    assert_eq!(prompt(&h), "Visit file: ./");
+    assert_eq!(highlighted(&h), "test.txt");
+    h.keys("<Down>");
     assert_eq!(prompt(&h), "Visit file: ./");
     h.keys("<Down>");
     assert_eq!(prompt(&h), "Visit file: ../");
@@ -1068,7 +1076,7 @@ fn dot_dot_goes_up() {
     assert_eq!(prompt(&h), "Visit file: ./");
     h.keys("<Return>");
     assert!(listed(&h, &["src/"])[0].is_some(), "{}", h.screen());
-    h.keys("<Down><Down><Down><Down>");
+    h.keys("<Down><Down><Down><Down><Down>");
     assert_eq!(prompt(&h), "Visit file: notes.txt");
     h.keys("^G");
     // A name typed after `./` is answered without it.
@@ -1110,17 +1118,25 @@ fn the_question_starts_where_you_were() {
         h.screen()
     );
     assert!(listed(&h, &["./", "../", "m"]).iter().all(Option::is_some));
-    h.keys("<Down>");
+    h.keys("<Down><Down>");
     assert_eq!(prompt(&h), "Visit file: ../");
     h.keys("<Up>");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
     h.keys("<Down><Down>");
     assert_eq!(prompt(&h), "Visit file: ../maps/m");
     h.keys("^G");
-    // Return on the folder it started with lists it, as on any other; with
-    // nothing there, the one listed is the current one.
+    // Return with the current file highlighted ends the question, as you're
+    // in it already.
     let bells = h.bells;
-    h.keys("wv<Return>");
+    for keys in ["wv<Return>", "wc<Return>", "wvm<Backspace><Return>"] {
+        h.keys(keys);
+        assert!(!h.screen().contains(" Tab completes "), "{}", h.screen());
+        assert_eq!((h.text(), h.bells), ("plan\n".to_string(), bells));
+        assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
+    }
+    // Return on the folder it started with otherwise lists it, as on any
+    // other; with nothing there, the one listed is the current one.
+    h.keys("wxnew<Return>wv<Return>");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
     assert!(listed(&h, &["m"])[0].is_some(), "{}", h.screen());
     h.keys("^U<Return>");
@@ -1128,9 +1144,17 @@ fn the_question_starts_where_you_were() {
     assert!(listed(&h, &["notes.txt"])[0].is_some(), "{}", h.screen());
     h.keys("^Z");
     assert_eq!(prompt(&h), "Visit file:");
+    // So the first Down goes past it.
+    assert_eq!(highlighted(&h), "./");
+    h.keys("<Down>");
+    assert_eq!(
+        (prompt(&h).as_str(), highlighted(&h).as_str()),
+        ("Visit file: ../", "../")
+    );
+    h.keys("^Z");
     h.keys(",<Return>");
     assert_eq!(prompt(&h), "Visit file: ./");
-    assert_eq!((h.text(), h.bells), ("plan\n".to_string(), bells));
+    assert_eq!(h.bells, bells);
     h.keys("^G");
     // For a macro file, nothing means the default.
     h.keys("xg<Return>");
@@ -1183,7 +1207,7 @@ fn macros_answer_with_the_file_named() {
     assert_eq!(h.text(), "fn main() {}\n");
 
     let mut h = with_files();
-    h.keys("[wv<Down><Down><Down><Down><Return>]");
+    h.keys("[wv<Down><Down><Down><Down><Down><Return>]");
     assert_eq!(h.text(), "notes\n");
     h.keys("wcMakefile^M");
     // Down twice now would find another.
@@ -1258,6 +1282,9 @@ fn a_long_list_of_files_is_one_column() {
     }
     h.tick(1000);
     h.keys("wv");
+    // Scrolled to the current file, the last of them.
+    assert!(h.screen().contains(" (28–43 of 43) "), "{}", h.screen());
+    h.keys("<Down>");
     let rows = h.rows();
     let top = rows.iter().position(|r| r.contains("┌─")).unwrap();
     assert_eq!(top, 0, "{}", h.screen());
@@ -1289,7 +1316,8 @@ fn folders_and_picks_are_in_full() {
     assert_eq!(prompt(&h), "Visit file: ~/zilch/bindings/");
     let first = listed(&h, &["./", "../", "src/"]);
     assert!(first.iter().all(Option::is_some), "{}", h.screen());
-    h.keys("<Down>");
+    assert_eq!(highlighted(&h), "test.txt");
+    h.keys("<Down><Down>");
     assert_eq!(prompt(&h), "Visit file: ~/zilch/");
     h.keys("<Down>");
     assert_eq!(prompt(&h), "Visit file: ~/zilch/bindings/src/");
@@ -1437,7 +1465,7 @@ fn a_prompt_has_undo() {
     assert_eq!(prompt(&h), "Visit file: ../maps/ab");
     h.keys("^G");
     // A pick from the list is a change.
-    h.keys("wv<Down>");
+    h.keys("wv<Down><Down>");
     assert_eq!(prompt(&h), "Visit file: ../");
     h.keys("^Z");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
@@ -1673,8 +1701,10 @@ fn a_question_for_a_buffer_lists_them() {
     h.keys("wx<Up><Return>");
     assert_eq!(h.text(), "capital\n");
     assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
+    // Return with none named leaves you in the one you're in.
     h.keys("wx<Return>");
     assert_eq!(h.text(), "capital\n");
+    assert!(!h.screen().contains(" Tab completes "), "{}", h.screen());
     // A buffer's name isn't a path: `/` and `~` are only characters.
     h.keys("wxa/../b/<Return>");
     assert_eq!(h.text(), "");
@@ -1858,7 +1888,7 @@ fn the_next_name_starts_in_the_same_folder() {
     // Separators typed one after another are before the folder.
     h.keys(", ");
     assert_eq!(prompt(&h), "Visit file: src/lib.rs , src/");
-    h.keys("<Down>");
+    h.keys("<Up>");
     assert_eq!(prompt(&h), "Visit file: src/lib.rs , ./");
     h.keys("^Z^Z^Z^Z^Z");
     assert_eq!(prompt(&h), "Visit file: src/lib.rs");
@@ -1892,9 +1922,7 @@ fn the_next_name_starts_in_the_same_folder() {
     h.keys("wv");
     assert_eq!(prompt(&h), "Visit file: \"my dir/");
     h.keys("<Return>");
-    assert_eq!(prompt(&h), "Visit file: \"my dir/");
-    assert!(listed(&h, &["a b.txt"])[0].is_some());
-    h.keys("^G");
+    assert!(!h.screen().contains(" Tab completes "), "{}", h.screen());
     assert_eq!(names(&h).len(), 3);
     // Where only one file will do, a space is only a character.
     h.keys("wi^Usrc/x y,");
@@ -1913,10 +1941,19 @@ fn the_list_is_for_the_last_name() {
     h.keys(", ");
     let on = listed(&h, &["./", "Makefile", "src/", "notes.txt"]);
     assert!(on.iter().all(Option::is_some), "{}", h.screen());
-    // `./` is where it is already.
-    h.keys("<Down>");
-    assert_eq!(prompt(&h), "Visit file: notes.txt, ../");
-    h.keys("^Z");
+    // It starts on the one just named, which Up and Down leave, and Tab
+    // takes, as it does whatever's highlighted.
+    assert_eq!(highlighted(&h), "notes.txt");
+    h.keys("<Tab>");
+    assert_eq!(prompt(&h), "Visit file: notes.txt, notes.txt");
+    h.keys("^Z<Down>");
+    assert_eq!(prompt(&h), "Visit file: notes.txt, \"Smith, John.txt\"");
+    h.keys("^Z<Up>");
+    assert_eq!(prompt(&h), "Visit file: notes.txt, Makefile");
+    // In another folder, on `./`, as ever.
+    h.keys("^Zsrc/");
+    assert_eq!(highlighted(&h), "./");
+    h.keys("<Backspace><Backspace><Backspace><Backspace>");
     assert_eq!(prompt(&h), "Visit file: notes.txt, ./");
     h.keys("sr<Tab>");
     assert_eq!(prompt(&h), "Visit file: notes.txt, src/");
