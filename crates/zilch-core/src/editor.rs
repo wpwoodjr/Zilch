@@ -226,7 +226,7 @@ pub struct Editor {
     /// The window whose mode line a run of clicks started on, as it may
     /// have moved from under the pointer since.
     pub(crate) clicked_mode_line: Option<WindowId>,
-    /// What `toggle_fill_window` did, to undo it.
+    /// What fitting a window did, for `toggle_fill_window` to undo.
     pub(crate) filled: Option<crate::windows::Filled>,
     /// The cell of the last press or drag, while the button is down.
     pub(crate) drag_cell: Option<(u16, u16)>,

@@ -727,6 +727,20 @@ fn a_double_click_after_scrolling_puts_the_sizes_back() {
     double(&mut h, 3000);
     assert_eq!(top_and_bar(&h), ("line 1".into(), 10));
 
+    // `wf` only fits, but the button then puts the sizes back; fitted again
+    // after scrolling, those from before the first.
+    let mut h = start(15);
+    h.keys("wf");
+    assert_eq!(top_and_bar(&h), ("line 1".into(), 16));
+    assert_eq!(button(&h), '-');
+    h.keys("wf");
+    assert_eq!((top_and_bar(&h).1, button(&h)), (16, '-'));
+    h.mouse(ScrollDown, 0, 0);
+    h.keys("wf");
+    assert_eq!((top_and_bar(&h).1, button(&h)), (13, '-'));
+    double(&mut h, 1000);
+    assert_eq!((top_and_bar(&h).1, button(&h)), (10, '+'));
+
     // Moving the cursor without scrolling isn't scrolling.
     let mut h = start(15);
     double(&mut h, 1000);

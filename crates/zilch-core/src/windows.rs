@@ -29,7 +29,7 @@ pub struct Special {
     buffer: BufferId,
 }
 
-/// What `toggle_fill_window` did: each window's height before and after.
+/// What fitting a window did: each window's height before and after.
 #[derive(Debug)]
 pub struct Filled {
     window: WindowId,
@@ -814,9 +814,16 @@ pub fn shrink_window(e: &mut Editor) -> CommandResult {
 }
 
 /// `wf`: just big enough to show the end of the buffer, if there's room,
-/// and still the cursor (`WINDOW.RAT:250-266`).
+/// and still the cursor (`WINDOW.RAT:250-266`). New: the sizes before are
+/// kept, for `toggle_fill_window` to put back; those before the first fit,
+/// if it's fitted again from where it's been scrolled to.
 pub fn fill_window(e: &mut Editor) -> CommandResult {
     let w = e.current;
+    let heights = e.heights();
+    let before = match e.filled.take_if(|f| f.window == w && f.after == heights) {
+        Some(f) => f.before,
+        None => heights.clone(),
+    };
     let height = e.windows[w].height;
     let end = e.text().len();
     while e.window_shows_pos(w, end) && e.windows[w].height > 1 {
@@ -836,6 +843,15 @@ pub fn fill_window(e: &mut Editor) -> CommandResult {
     if e.windows[w].height > height {
         e.set_shrunk_from(w, None);
     }
+    let after = e.heights();
+    // A fit that changed nothing leaves another window's to be put back.
+    if after != before {
+        e.filled = Some(Filled {
+            window: w,
+            before,
+            after,
+        });
+    }
     Ok(())
 }
 
@@ -853,18 +869,7 @@ pub fn toggle_fill_window(e: &mut Editor) -> CommandResult {
         }
         return Ok(());
     }
-    let before = e.heights();
-    fill_window(e)?;
-    let after = e.heights();
-    // A fit that changed nothing leaves another window's to be put back.
-    if after != before {
-        e.filled = Some(Filled {
-            window: e.current,
-            before,
-            after,
-        });
-    }
-    Ok(())
+    fill_window(e)
 }
 
 /// `wq`
