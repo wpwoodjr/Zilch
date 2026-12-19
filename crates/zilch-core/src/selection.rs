@@ -428,6 +428,7 @@ impl Editor {
         if start == end {
             return Err(CommandError::msg("There's no line here to cut."));
         }
+        self.check_shell_text(start)?;
         let mut text = self.text().slice_string(start..end);
         let before = if lines > 0 { self.cut_lines } else { 0 };
         if before > 0 {
@@ -475,6 +476,14 @@ impl Editor {
         }
         let text = text.repeat(count);
         self.seal_groups();
+        // For a shell, a line goes after its prompt, and Return runs it.
+        if self.shell_input().is_some() {
+            self.go_to_shell_input();
+            self.delete_selection();
+            self.insert_text(text.strip_suffix('\n').unwrap_or(&text));
+            self.seal_groups();
+            return Ok(());
+        }
         // Over a selection, a copied line replaces it as it is.
         if !self.delete_selection() && self.save_is_line {
             let dot = self.dot();

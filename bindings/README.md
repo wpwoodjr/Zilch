@@ -138,8 +138,10 @@ While a repeat count, a keyboard macro, keys typed ahead or a shell
 command is running, the keys typed wait their turn, except those bound in
 `running`: they act the moment they arrive. Both built-in sets bind
 `{{interrupt ^C}}` there, and every file needs a key for it, or a runaway
-macro couldn't be stopped. Only single keys work there, and when nothing
-is running `^C` is looked up in the current map like any other key.
+macro couldn't be stopped. They also act in the Session log while it has a
+shell (`session_shell`), unless text is selected there. Only single keys
+work there, and when nothing is running `^C` is looked up in the current map
+like any other key.
 
 Previews start in the first `nowrite` map (below) the file has keys for,
 `readonly` in the built-in sets, else in the first map. Help and the buffer

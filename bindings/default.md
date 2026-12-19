@@ -209,7 +209,8 @@ A buffer holds a file, or other text.
 | | |
 |---|---|
 %mode control readonly view
-| {{execute_dcl_command x$ xdcl}} | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. Just `Return`: a shell whose output also goes to the Session log when you exit it. |
+| {{session_shell x$}} | |
+| {{execute_dcl_command xdcl}} | Run one shell command without leaving the file; its output goes to the Session log window as it arrives. `^C` stops it. Just `Return`: a shell whose output also goes to the Session log when you exit it. |
 | {{enter_dcl $ dcl}} | |
 
 ## The calculator
@@ -311,7 +312,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{redraw r}} | |
 | {{help ?}} | |
 %mode running
-| {{interrupt ^C}} | Stop a repeat count, keyboard macro or shell command. |
+| {{interrupt ^C}} | Stop a repeat count, keyboard macro or shell command; in the Session log, what its shell is running. |
 
 ## Readonly mode
 

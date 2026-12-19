@@ -5,7 +5,7 @@
 //! `DCL.RAT:54-114`, `IOBUFFER.RAT:318-345`); with no command, it starts an
 //! interactive shell whose output is shown and also goes to the log
 //! (`DCL.RAT:84-104`). `dcl` hands the terminal to an interactive shell
-//! (`DCL.RAT:8-52`).
+//! (`DCL.RAT:8-52`). The shell in the log itself is in `log_shell.rs`.
 
 use crate::buffer::{Buffer, BufferId};
 use crate::commands::{CommandError, CommandResult};
@@ -32,6 +32,11 @@ impl Editor {
         if self.command.is_some() {
             return Err(CommandError::msg(
                 "A command is still running; ^C stops it.",
+            ));
+        }
+        if self.log_shell.is_some() {
+            return Err(CommandError::msg(
+                "A shell is running in the Session log: type commands there.",
             ));
         }
         let start = self.current;
@@ -73,7 +78,7 @@ impl Editor {
     /// A window on this page showing the Session log, else a new one
     /// (`BUFFER.RAT:116-130`). New: the log starts in readonly mode, and stays
     /// in the mode it's put in after that.
-    fn log_window(&mut self) -> Result<WindowId, CommandError> {
+    pub(crate) fn log_window(&mut self) -> Result<WindowId, CommandError> {
         if let Some(&w) = self
             .window_order
             .iter()
@@ -127,6 +132,10 @@ impl Editor {
     }
 
     pub(crate) fn command_finished(&mut self, id: RequestId, result: Result<Option<i32>, IoError>) {
+        let error = result.as_ref().err().map(|e| e.message.as_str());
+        if self.shell_finished(id, error) {
+            return;
+        }
         let Some(r) = self.command.filter(|r| r.id == id) else {
             return;
         };

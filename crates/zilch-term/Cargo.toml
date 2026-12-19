@@ -15,9 +15,11 @@ zilch-core = { path = "../zilch-core" }
 crossterm = "0.29"
 serde_json = "1"
 
-# Putting the terminal back on standard input when something is piped in.
-# (crossterm uses it too.)
+# pty-process: the pseudo-terminal of the shell in the Session log. rustix:
+# putting the terminal back on standard input when something is piped in.
+# (crossterm and pty-process use it too.)
 [target.'cfg(unix)'.dependencies]
+pty-process = "0.5"
 rustix = { version = "1", features = ["fs", "stdio", "termios"] }
 
 [lints]

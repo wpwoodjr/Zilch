@@ -12,7 +12,7 @@ use crate::region;
 use crate::requests::Request;
 use crate::search;
 use crate::word;
-use crate::{files, macros, mappings, pages, shell, windows};
+use crate::{files, log_shell, macros, mappings, pages, shell, windows};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CommandError(pub String);
@@ -183,6 +183,7 @@ commands! {
     "paste", Ignore, |e| {
         e.seal_groups();
         let text = e.pasted();
+        e.go_to_shell_input();
         e.delete_selection();
         e.insert_text(&text);
         e.seal_groups();
@@ -213,6 +214,7 @@ commands! {
     // Overstrike mode (KEY1.BND).
     "overstrike", Repeat, |e| {
         let c = typed(e)?;
+        e.go_to_shell_input();
         if e.delete_selection() {
             e.insert_text(&c);
         } else {
@@ -225,6 +227,7 @@ commands! {
     "paste_over", Ignore, |e| {
         e.seal_groups();
         let text = e.pasted();
+        e.go_to_shell_input();
         if e.delete_selection() {
             e.insert_text(&text);
             e.seal_groups();
@@ -246,6 +249,9 @@ commands! {
         Ok(())
     };
     "newline", Repeat, |e| {
+        if e.shell_return() {
+            return Ok(());
+        }
         e.delete_selection();
         // A Return begins a run of typing, one undo step with what's typed
         // after it (Editor::dispatch).
@@ -400,6 +406,8 @@ commands! {
     // Shell commands (DCL.RAT).
     "execute_dcl_command", Ignore, shell::execute_dcl_command;
     "enter_dcl", Ignore, shell::enter_dcl;
+    // New.
+    "session_shell", Ignore, log_shell::session_shell;
 
     // The calculator (CALC.BND).
     "enter_calc_mode", Ignore, calc::enter_calc_mode;
@@ -581,6 +589,10 @@ fn beginning_of_line(e: &mut Editor) {
 /// New: Home in many editors. The line's first character that isn't a
 /// space or tab, or its start if already there.
 fn beginning_of_text_or_line(e: &mut Editor) -> CommandResult {
+    if let Some(start) = e.shell_line_start() {
+        e.set_dot(start);
+        return Ok(());
+    }
     let t = e.text();
     let (dot, bol, eol) = (e.dot(), t.bol(e.dot()), t.eol(e.dot()));
     let mut first = bol;
@@ -847,6 +859,7 @@ fn typed(e: &Editor) -> Result<String, CommandError> {
 
 fn self_insert(e: &mut Editor) -> CommandResult {
     let s = typed(e)?;
+    e.go_to_shell_input();
     e.delete_selection();
     e.insert_text(&s);
     Ok(())
@@ -872,7 +885,7 @@ fn delete_white_space(e: &mut Editor) {
 /// (`EDFUNC.RAT:337-344`).
 fn kill_to_beginning_of_line(e: &mut Editor) -> CommandResult {
     let dot = e.dot();
-    let bol = e.text().bol(dot);
+    let bol = e.shell_line_start().unwrap_or(e.text().bol(dot));
     e.kill(bol, dot);
     Ok(())
 }
@@ -881,6 +894,9 @@ fn kill_to_beginning_of_line(e: &mut Editor) -> CommandResult {
 /// blanks that line starts with, up to the cursor. A line of only blanks is
 /// left empty, so Return on an indented empty line leaves none behind.
 fn newline_and_indent(e: &mut Editor) -> CommandResult {
+    if e.shell_return() {
+        return Ok(());
+    }
     e.delete_selection();
     let dot = e.dot();
     let t = e.text();

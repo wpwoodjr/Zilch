@@ -44,9 +44,6 @@
 - reading two files a,b with wv doesn't seem to work
 - moving a status line w/mouse only moves it if the buffer above has room to move.  Should act like "we"
 - with xp, can it it be sync'd so moving in one moves in the other? Or at least jump to same spot when switching to the window - some of this is implemented, need to check
-- need slightly brighter status line
-- >"readonly" mode for readonly buffers
-- j and k to next line, even long ones.  Arrows to beginning of line or in same col?  check vscode.  u and i?
 - ^A etc just use paste buffer?
 - on phone kbd 2 finger scroll just scrolls the top window
 - readonly windows need window events to eg leave a window or delete it
@@ -113,6 +110,8 @@
 - ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
 - what to do about ctrl keys in prompts
 
+- need slightly brighter status line
+- j and k to next line, even long ones.  Arrows to beginning of line or in same col?  check vscode.  u and i?
 - x$ put you in buffer instead of prompting
 - >alt-Q write all files exit? what do other editors do?
 - >wf should set the +/- button's status
@@ -153,6 +152,7 @@
 - >bar cursor can blink?
 
 - >ogz and default can have status bar icons?
+- >"readonly" mode for readonly buffers
 
 this is a test of the emergency broadcast system
 

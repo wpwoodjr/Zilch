@@ -461,7 +461,7 @@ fn a_window_at_the_end_of_the_log_follows_the_output() {
 fn the_log_is_readonly_until_the_user_says_otherwise() {
     for (set, run, edit) in [
         ("og-zilch", "x$", "xv"),
-        ("default", "x$", "xv"),
+        ("default", "xdcl", "xv"),
         ("new", "<A-x>$", "<A-x>v"),
     ] {
         let mut h = two_files();
@@ -493,6 +493,300 @@ fn the_log_is_readonly_until_the_user_says_otherwise() {
         finished(&mut h, Some(0));
         assert!(!bar(&h).contains("<R>"), "{set}: {}", bar(&h));
     }
+}
+
+/// An editor that can have a shell in the Session log, with the keys `set`,
+/// and that shell started.
+fn with_shell(set: &str) -> Harness {
+    let mut h = two_files();
+    let source = zilch_core::md_bindings::built_in(set).unwrap();
+    h.editor.load_markdown_bindings(set, source);
+    h.editor.set_shell_in_log(true);
+    h.keys(if set == "new" { "<A-x>$" } else { "x$" });
+    wrote(&mut h, "$ ");
+    h
+}
+
+fn wrote_hidden(h: &mut Harness, text: &str, hidden: bool) {
+    let id = h.log_shell.unwrap();
+    h.editor.handle_response(Response::ShellOutput {
+        id,
+        text: text.into(),
+        hidden,
+    });
+    h.service();
+}
+
+fn wrote(h: &mut Harness, text: &str) {
+    wrote_hidden(h, text, false);
+}
+
+/// The log's lines, to the last that isn't empty.
+fn log_lines(h: &Harness) -> Vec<String> {
+    let mut lines = log_text(h);
+    let last = lines.iter().rposition(|l| !l.is_empty());
+    lines.truncate(last.map_or(0, |i| i + 1));
+    lines
+}
+
+fn row(h: &Harness) -> String {
+    let (_, y) = h.cursor();
+    h.rows()[y as usize].trim_end().to_string()
+}
+
+/// New: `x$` goes to the Session log, where a shell is running.
+#[test]
+fn a_shell_runs_in_the_session_log() {
+    for set in ["new", "default"] {
+        let mut h = with_shell(set);
+        assert_eq!(row(&h), "$", "{set}");
+        h.keys("ls -l");
+        assert_eq!(row(&h), "$ ls -l", "{set}");
+        assert!(h.sent.is_empty());
+        h.keys("^M");
+        assert_eq!(h.sent, ["ls -l\n"], "{set}");
+        // It stays until the shell repeats it, and isn't there twice.
+        assert_eq!(row(&h), "$ ls -l", "{set}");
+        wrote(&mut h, "ls -l\r\na\r\nb\r\n$ ");
+        assert_eq!(log_lines(&h), ["$ ls -l", "a", "b", "$"], "{set}");
+        assert_eq!((h.cursor().0, row(&h)), (2, "$".into()), "{set}");
+        // Typed while a command runs: after what it writes.
+        h.keys("sleep 1^M");
+        wrote(&mut h, "sleep 1\r\n");
+        h.keys("ec");
+        wrote(&mut h, "more\r\n$ ");
+        h.keys("ho");
+        assert_eq!(row(&h), "$ echo", "{set}");
+        h.keys("^M");
+        assert_eq!(h.sent.last().unwrap(), "echo\n", "{set}");
+        assert_eq!(h.commands.len(), 0, "{set}");
+    }
+}
+
+/// What the shell wrote can't be changed, and typing there goes to the end.
+#[test]
+fn only_what_is_typed_for_the_shell_can_be_changed() {
+    let mut h = with_shell("new");
+    h.keys("ls^M");
+    wrote(&mut h, "ls\r\na b\r\n$ ");
+    h.keys("<Backspace>");
+    assert_eq!(
+        h.message(),
+        "What's in the log already can't be changed while its shell runs."
+    );
+    h.keys("<Up><Delete>^Xx");
+    assert_eq!(log_lines(&h), ["$ ls", "a b", "$ x"]);
+    // Home, and deleting back to the start of the line, stop after the
+    // prompt.
+    h.keys("y<Home>");
+    assert_eq!(h.cursor().0, 2);
+    h.keys("w");
+    assert_eq!(row(&h), "$ wxy");
+    // At the prompt itself, typing is after it.
+    h.keys("<Left><Left><Left>-");
+    assert_eq!(row(&h), "$ -wxy");
+    // Over a selection with some of the output in it: it stays.
+    h.keys("<C-Home><S-C-End>!");
+    assert_eq!(log_lines(&h), ["$ ls", "a b", "$ -wxy!"]);
+    // Undo goes back to what the shell last wrote, and no further.
+    for _ in 0..9 {
+        h.keys("^Z");
+    }
+    assert_eq!(log_lines(&h), ["$ ls", "a b", "$"]);
+    // A line cut elsewhere and pasted goes after the prompt, to be run by
+    // Return.
+    h.keys("<A-z>p^X<A-z>n^V");
+    assert!(log_lines(&h)[2].starts_with("$ a"), "{:?}", log_lines(&h));
+}
+
+/// Return on an earlier command puts it after the prompt, to run again.
+#[test]
+fn return_on_an_earlier_command_copies_it() {
+    let mut h = with_shell("new");
+    h.keys("cargo build^M");
+    wrote(&mut h, "cargo build\r\nok\r\n$ ");
+    h.keys("x<Up><Up>^M");
+    assert_eq!(row(&h), "$ cargo build");
+    assert_eq!(h.sent.len(), 1);
+    h.keys("^M");
+    assert_eq!(h.sent[1], "cargo build\n");
+    wrote(&mut h, "cargo build\r\nok\r\n$ ");
+    // On a line that isn't one, to the end.
+    h.keys("<Up>^M");
+    assert_eq!((row(&h), h.sent.len()), ("$".into(), 2));
+}
+
+/// `^C` in the log is the shell's, but copies what's selected; elsewhere it
+/// copies.
+#[test]
+fn c_in_the_log_goes_to_the_shell() {
+    let mut h = with_shell("new");
+    h.keys("foo^C");
+    assert_eq!(h.sent, ["\x03"]);
+    wrote(&mut h, "^C\r\n$ ");
+    assert_eq!(log_lines(&h), ["$ foo^C", "$"]);
+    h.keys("bar<S-Left><S-Left>^C");
+    assert_eq!(h.clipboard.as_deref(), Some("ar"));
+    assert_eq!(h.sent.len(), 1);
+    h.keys("<C-Home><A-z>p^C");
+    assert_eq!(h.sent.len(), 1, "{}", h.message());
+    assert_ne!(h.clipboard.as_deref(), Some("ar"));
+}
+
+/// A password is asked for on the message line, where it isn't shown.
+#[test]
+fn a_password_is_not_shown() {
+    let mut h = with_shell("new");
+    h.keys("sudo ls^M");
+    wrote(&mut h, "sudo ls\r\n");
+    wrote_hidden(&mut h, "[sudo] password: ", true);
+    h.keys("pw1");
+    let last = |h: &Harness| h.rows().last().unwrap().trim_end().to_string();
+    assert_eq!(last(&h), "[sudo] password: •••");
+    h.keys("^M");
+    assert_eq!(h.sent.last().unwrap(), "pw1\n");
+    // Wrong: asked again, though it never stopped hiding.
+    wrote_hidden(&mut h, "\r\n", true);
+    assert_eq!(last(&h), "");
+    wrote_hidden(&mut h, "Sorry.\r\n[sudo] password: ", true);
+    assert_eq!(last(&h), "[sudo] password:");
+    // What was typed isn't there to recall; Esc stops what asked.
+    h.keys("<Up>");
+    assert!(!last(&h).contains('•'), "{}", last(&h));
+    h.keys("<Esc>");
+    assert_eq!(h.sent.last().unwrap(), "\x03");
+    wrote(&mut h, "\r\n$ ");
+    assert!(!h.screen().contains("pw1"));
+    // It gave up waiting: what's typed next isn't a password.
+    wrote_hidden(&mut h, "Again: ", true);
+    h.keys("pw2");
+    wrote(&mut h, "\r\nTimed out\r\n$ ");
+    h.keys("ls");
+    assert_eq!(row(&h), "$ ls");
+    assert!(!h.screen().contains("pw2"));
+}
+
+fn shell_ended(h: &mut Harness) {
+    let id = h.log_shell.unwrap();
+    h.editor.handle_response(Response::CommandFinished {
+        id,
+        result: Ok(Some(0)),
+    });
+    h.service();
+}
+
+/// When the shell ends, its window closes, back to the one before; the log
+/// is readonly again, and unmodified; `x$` starts another.
+#[test]
+fn the_log_closes_when_its_shell_ends() {
+    let mut h = with_shell("new");
+    h.keys("ls");
+    let bar = |h: &Harness| {
+        let rows = h.rows();
+        let bar = rows.iter().find(|r| r.contains("Session log")).unwrap();
+        bar.trim_end().to_string()
+    };
+    assert!(!bar(&h).contains('*'), "{}", bar(&h));
+    h.keys("<Backspace><Backspace>exit^M");
+    let first = h.log_shell.unwrap();
+    wrote(&mut h, "exit\r\n");
+    shell_ended(&mut h);
+    assert_eq!(
+        h.message(),
+        "The shell has ended; its output is in the Session log."
+    );
+    assert_eq!(mode_lines(&h), [(10, "a.txt".into())]);
+    assert_eq!(h.cursor(), (0, 0));
+    // It's in the buffer it went back to that keys go to.
+    h.keys("z");
+    assert!(h.rows()[0].starts_with('z'));
+    h.keys("<A-z>bSession log^M");
+    assert!(bar(&h).starts_with("<R> Session log"), "{}", bar(&h));
+    h.keys("<A-z>d");
+    h.keys("<A-x>$");
+    assert_ne!(h.log_shell, Some(first));
+    wrote(&mut h, "$ ");
+    h.keys("a");
+    assert_eq!(log_lines(&h), ["$ exit", "$ a"]);
+    // From another window, back to it; it's the same shell.
+    let second = h.log_shell;
+    h.keys("<A-z>p<A-x>$b");
+    assert_eq!(h.log_shell, second);
+    assert_eq!(row(&h), "$ ab");
+}
+
+/// Back to the window the log was gone to from, of several; with no other
+/// window, to the buffer. One that ends by itself stays, with what it said.
+#[test]
+fn closing_the_log_goes_back() {
+    let mut h = with_shell("new");
+    h.keys("<A-z>p<A-z>vb.txt^M");
+    let bars = mode_lines(&h);
+    h.keys("<A-x>$exit^M");
+    shell_ended(&mut h);
+    let left: Vec<_> = mode_lines(&h).into_iter().map(|(_, n)| n).collect();
+    assert_eq!((bars.len(), left.len()), (3, 2), "{left:?}");
+    h.keys("z");
+    let rows = h.rows();
+    let b = rows.iter().position(|r| r.starts_with("b.txt *")).unwrap();
+    assert!(rows[..b].iter().any(|r| r.starts_with('z')), "{rows:?}");
+
+    let mut h = with_shell("new");
+    h.keys("<A-z>p<A-z>d");
+    assert_eq!(mode_lines(&h).len(), 1);
+    h.keys("exit^M");
+    shell_ended(&mut h);
+    assert_eq!(mode_lines(&h), [(10, "a.txt".into())]);
+
+    let mut h = with_shell("new");
+    wrote(&mut h, "no such terminal");
+    shell_ended(&mut h);
+    assert_eq!(h.message(), "The shell has ended; Alt+X $ starts another.");
+    assert_eq!(log_lines(&h), ["$ no such terminal"]);
+}
+
+/// The shell's last line stays at the bottom of the window once the text
+/// reaches it, as in a terminal, whatever size the window is.
+#[test]
+fn the_prompt_stays_at_the_bottom() {
+    let mut h = with_shell("new");
+    let bar = |h: &Harness| {
+        let rows = h.rows();
+        rows.iter().position(|r| r.contains("Session log")).unwrap() as u16
+    };
+    // At first it's at the top.
+    assert_eq!(log_text(&h)[0], "$");
+    for n in 1..20 {
+        h.keys("x^M");
+        wrote(&mut h, &format!("x\r\n{n}\r\n$ "));
+    }
+    assert_eq!(h.cursor().1 + 1, bar(&h));
+    h.keys("<A-z>f");
+    assert_eq!((h.cursor().1 + 1, row(&h)), (bar(&h), "$".into()));
+    h.keys("<A-z>q");
+    assert_eq!(h.cursor().1 + 1, bar(&h));
+    // Up in the log, the cursor's line goes in the middle.
+    h.keys("<Up><Up><Up><Up><Up><Up><Up><Up>");
+    assert!(h.cursor().1 + 1 < bar(&h));
+    h.keys("<A-x>$");
+    assert_eq!((h.cursor().1 + 1, row(&h)), (bar(&h), "$".into()));
+}
+
+/// A window showing the output stays where it is, as does the shell's line
+/// when it's written over.
+#[test]
+fn progress_is_written_over() {
+    let mut h = with_shell("new");
+    h.keys("get^M");
+    wrote(&mut h, "get\r\n 10%");
+    wrote(&mut h, "\r 50%");
+    wrote(&mut h, "\r100%\r");
+    wrote(&mut h, "\n$ ");
+    assert_eq!(log_lines(&h), ["$ get", "100%", "$"]);
+    h.keys("<Up><Up><Right>");
+    let before = h.cursor();
+    wrote(&mut h, "x\r\n$ ");
+    assert_eq!(h.cursor(), before);
 }
 
 #[test]

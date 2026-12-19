@@ -48,6 +48,22 @@ pub enum Request {
     StopCommand {
         id: RequestId,
     },
+    /// Start a shell for the Session log, its output `columns` wide, if
+    /// [`Editor::set_shell_in_log`](crate::Editor::set_shell_in_log) said
+    /// there can be one. It keeps running between commands. Answer with
+    /// [`Response::ShellOutput`] as it writes, then
+    /// [`Response::CommandFinished`] when it ends or if it can't start.
+    StartShell {
+        id: RequestId,
+        columns: usize,
+    },
+    /// What's typed for that shell (a line break is Return, `\x03` is `^C`),
+    /// and how wide its output is from now on.
+    ShellInput {
+        id: RequestId,
+        text: String,
+        columns: usize,
+    },
     /// Hand the terminal to an interactive shell until it exits. With
     /// `log`, the shell's output is also kept: answer with
     /// [`Response::CommandOutput`] and [`Response::CommandFinished`] for
@@ -87,6 +103,14 @@ pub enum Response {
     CommandOutput {
         id: RequestId,
         text: String,
+    },
+    /// The shell in the Session log wrote something, without escape
+    /// sequences, or started or stopped reading a line `hidden`, as for a
+    /// password.
+    ShellOutput {
+        id: RequestId,
+        text: String,
+        hidden: bool,
     },
     /// More of standard input, for [`STANDARD_INPUT`](crate::STANDARD_INPUT)
     /// among the files opened: whole lines, but for the last.

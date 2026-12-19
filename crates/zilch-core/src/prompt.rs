@@ -58,6 +58,9 @@ pub enum Purpose {
     Language,
     /// `xdcl`: a shell command.
     ShellCommand,
+    /// New: a password a command in the Session log's shell is waiting for:
+    /// not shown, nor kept to recall or in a macro.
+    ShellPassword,
     /// `xw` and `xg`: the macro file.
     MacroFile {
         write: bool,
@@ -635,6 +638,19 @@ impl Prompt {
             seen: None,
             typing: false,
             repick: None,
+        }
+    }
+
+    /// Whether the answer isn't to be shown or kept: a password.
+    pub fn hides(&self) -> bool {
+        matches!(self.purpose, Purpose::ShellPassword)
+    }
+
+    /// Some of the answer, as the message line shows it.
+    pub fn shown(&self, text: &str) -> String {
+        match self.hides() {
+            true => "•".repeat(text.chars().count()),
+            false => crate::screen::spelled_out(text),
         }
     }
 

@@ -9,9 +9,7 @@ use crate::keys::{Area, Base, Gesture, Key, Named};
 use crate::paths::Folders;
 use crate::prompt::{Prompt, Purpose, Recall, is_yes};
 use crate::requests::{FolderEntry, IoError, IoErrorKind, Request, RequestId, Response};
-use crate::screen::{
-    Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row, row_of, spelled_out,
-};
+use crate::screen::{Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row, row_of};
 use crate::text::Text;
 use crate::window::{Window, WindowId};
 use slotmap::SlotMap;
@@ -259,6 +257,10 @@ pub struct Editor {
     pub(crate) pointer: Option<crate::mouse::Pointer>,
     /// The shell command running (`xdcl`).
     pub(crate) command: Option<crate::shell::Running>,
+    /// New: the shell in the Session log, and whether the front end can run
+    /// one.
+    pub(crate) log_shell: Option<crate::log_shell::LogShell>,
+    pub(crate) shell_in_log: bool,
     /// The calculator's registers (`xc`).
     pub(crate) calc: crate::calc::Calc,
     /// The default macro file.
@@ -357,6 +359,8 @@ impl Editor {
             macro_file: None,
             calc: Default::default(),
             command: None,
+            log_shell: None,
+            shell_in_log: false,
             drag: None,
             line_numbers: true,
             row_cache: Default::default(),
@@ -847,7 +851,7 @@ impl Editor {
     pub fn handle_key(&mut self, key: Key) {
         // While something runs, the `running` map's keys act at once, ahead
         // of the keys waiting (the interrupt key, `^C`).
-        if (self.is_busy() || self.command_running())
+        if (self.is_busy() || self.command_running() || self.interrupts_shell())
             && let Lookup::Found(action) = self.bindings.lookup(Mode::Running, &[key])
         {
             let action = action.clone();
@@ -883,7 +887,11 @@ impl Editor {
         if self.is_busy() {
             return Err(CommandError::msg("Interrupted."));
         }
-        self.stop_command();
+        if self.interrupts_shell() {
+            self.interrupt_shell();
+        } else {
+            self.stop_command();
+        }
         Ok(())
     }
 
@@ -920,6 +928,11 @@ impl Editor {
             Response::FolderListed { id, result } => (id, Outcome::Listed(result)),
             Response::CommandOutput { id, text } => {
                 self.command_output(id, &text);
+                self.update_shown();
+                return;
+            }
+            Response::ShellOutput { id, text, hidden } => {
+                self.shell_output(id, &text, hidden);
                 self.update_shown();
                 return;
             }
@@ -1034,7 +1047,10 @@ impl Editor {
                 }
             }
             if let Some(rec) = &mut self.recording
-                && !self.prompt.as_ref().is_some_and(|p| p.from_user)
+                && !self
+                    .prompt
+                    .as_ref()
+                    .is_some_and(|p| p.from_user || p.hides())
                 && matches!(input, Input::Key(_, Origin::Typed) | Input::Paste(_))
             {
                 rec.push(input.clone());
@@ -1953,6 +1969,9 @@ impl Editor {
 
     pub(crate) fn prompt_recall(&mut self, previous: bool) -> CommandResult {
         let p = self.prompt.as_mut().ok_or_else(CommandError::bell)?;
+        if p.hides() {
+            return Err(CommandError::bell());
+        }
         let recall = match p.purpose.is_search() {
             true => &self.search_recall,
             false => &self.recall,
@@ -2012,7 +2031,7 @@ impl Editor {
                     .map(crate::search::fold)
                     .eq(self.search.iter().copied());
             match p.purpose.is_search() {
-                _ if again => {}
+                _ if again || p.hides() => {}
                 true => self.search_recall.add(&answer),
                 false => self.recall.add(&answer),
             }
@@ -2061,6 +2080,9 @@ impl Editor {
 
     fn answered(&mut self, purpose: Purpose, answer: Option<String>) -> CommandResult {
         let Some(answer) = answer else {
+            if matches!(purpose, Purpose::ShellPassword) {
+                self.shell_password_answer(None);
+            }
             return Ok(());
         };
         match purpose {
@@ -2109,6 +2131,10 @@ impl Editor {
             }
             Purpose::MacroFile { write } => self.macro_file_answer(&answer, write),
             Purpose::ShellCommand => self.shell_command_answer(&answer),
+            Purpose::ShellPassword => {
+                self.shell_password_answer(Some(&answer));
+                Ok(())
+            }
             Purpose::Language => self.language_answer(&answer),
             Purpose::Page => {
                 self.switch_to_page(crate::pages::page_number(&answer));
@@ -2240,6 +2266,14 @@ impl Editor {
             self.fail(e);
             return false;
         }
+        let (start, changes) = match change {
+            Change::Insert { at, .. } => (at, true),
+            Change::Delete { start, end } => (start, start < end),
+        };
+        if changes && let Err(e) = self.check_shell_text(start) {
+            self.fail(e);
+            return false;
+        }
         let cursor = self.command_start();
         self.current_buffer().apply(&change, cursor);
         true
@@ -2257,6 +2291,11 @@ impl Editor {
     /// Returns whether it could.
     pub(crate) fn replace_all(&mut self, places: crate::undo::Replacements) -> bool {
         if let Err(e) = self.check_changeable() {
+            self.fail(e);
+            return false;
+        }
+        let first = places.iter().next().map_or(0, |p| p.gap);
+        if let Err(e) = self.check_shell_text(first) {
             self.fail(e);
             return false;
         }
@@ -2661,8 +2700,8 @@ impl Editor {
         match &self.prompt {
             Some(p) => {
                 let before: String = p.text[..p.cursor].iter().collect();
-                let before = format!("{}{}", p.label, spelled_out(&before));
-                let line = format!("{}{}", p.label, spelled_out(&p.answer()));
+                let before = format!("{}{}", p.label, p.shown(&before));
+                let line = format!("{}{}", p.label, p.shown(&p.answer()));
                 let across = |s: &str| {
                     s.graphemes(true)
                         .fold(0, |col, g| col + columns(g, col).max(1))

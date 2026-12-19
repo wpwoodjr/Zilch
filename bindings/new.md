@@ -273,14 +273,14 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | | |
 |---|---|
 | {{repeat_count <A-0>-<A-9>}} | |
-| {{execute_dcl_command <A-x>$}} | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. Just `Return`: a shell whose output also goes to the Session log when you exit it. |
+| {{session_shell <A-x>$}} | |
 | {{enter_dcl <A-$>}} | |
 | {{enter_calc_mode <A-x>c}} | |
 | {{redraw ^L <A-r>}} | |
 // Some terminals and keyboards have no F1.
 | {{help <F1> <A-?>}} | |
 %mode running
-| {{interrupt ^C}} | Stop a repeat count, keyboard macro or shell command. |
+| {{interrupt ^C}} | Stop a repeat count or keyboard macro; in the Session log, stop what the shell is running. |
 
 ## Prompts
 

@@ -4,6 +4,8 @@ mod checkpoint;
 mod files;
 mod input;
 mod keytest;
+#[cfg(unix)]
+mod log_shell;
 mod save;
 mod session;
 mod shell;
@@ -759,6 +761,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     let mut screen = Screen::default();
     let mut events = input::Events::default();
     editor.set_cross_lines(options.cross_lines);
+    editor.set_shell_in_log(cfg!(unix));
     editor.set_readonly_files(options.readonly);
     editor.set_menu_pop_up(options.menus);
     let now = || start.elapsed().as_millis() as u64;
@@ -859,9 +862,10 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
             .next_wakeup()
             .map(|t| Duration::from_millis(t.saturating_sub(now())));
         // A command's output, and what's piped in, is looked for 20 times a
-        // second; at once if there was more of it than fits between keys.
-        if shell::running() || stdin::reading() {
-            let poll = Duration::from_millis(if more { 0 } else { 50 });
+        // second or so; at once if there was more piped in than fits between
+        // keys.
+        let reading = stdin::reading().then_some(Duration::from_millis(if more { 0 } else { 50 }));
+        if let Some(poll) = shell::wait().into_iter().chain(reading).min() {
             timeout = Some(timeout.map_or(poll, |t| t.min(poll)));
         }
         let ready = match timeout {
@@ -1051,6 +1055,17 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                     }
                 }
                 Request::StopCommand { id } => shell::stop(id),
+                #[cfg(unix)]
+                Request::StartShell { id, columns } => {
+                    if let Some(r) = log_shell::run(id, columns) {
+                        editor.handle_response(r);
+                    }
+                }
+                #[cfg(unix)]
+                Request::ShellInput { id, text, columns } => log_shell::send(id, &text, columns),
+                // The editor is told there's none (`set_shell_in_log`).
+                #[cfg(not(unix))]
+                Request::StartShell { .. } | Request::ShellInput { .. } => {}
                 Request::Shell { log } => {
                     out.flush()?;
                     restore_terminal();

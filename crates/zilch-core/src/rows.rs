@@ -362,6 +362,10 @@ impl Editor {
     /// soon as it has grown enough to show the cursor from there, unless
     /// it's been scrolled since. Every change of size comes through here
     /// once the commands waiting have run, so none of them sees to it.
+    ///
+    /// New: with the cursor on the last line of a shell's log, that line goes
+    /// at the bottom of the window, as in a terminal, and stays there as the
+    /// window grows.
     pub(crate) fn place_window(&mut self, w: WindowId) {
         let win = &self.windows[w];
         let (b, height, placed) = (win.buffer, win.height, win.placed);
@@ -383,11 +387,13 @@ impl Editor {
             top = back;
             before = None;
         }
-        if !shows(top, height) {
+        let last_line = buffer.like_terminal && buffer.text.eol(dot) == buffer.len();
+        if !shows(top, height) || (last_line && height > placed) {
             let shrank = height < placed && shows(top, placed);
             before = shrank.then(|| before.unwrap_or(top));
             top = start(dot);
-            for _ in 0..height.saturating_sub(1) / 2 {
+            let above = height.saturating_sub(1);
+            for _ in 0..if last_line { above } else { above / 2 } {
                 match self.previous_row(b, top) {
                     Some(p) => top = p,
                     None => break,

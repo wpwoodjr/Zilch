@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 use zilch_core::{IoError, IoErrorKind, RequestId, Response};
 
 enum Event {
@@ -117,8 +118,12 @@ pub fn run(id: RequestId, line: &str) -> Option<Response> {
     None
 }
 
-/// Stops a command and everything it started.
+/// Stops a command and everything it started, or the shell in the log.
 pub fn stop(id: RequestId) {
+    #[cfg(unix)]
+    if crate::log_shell::stop(id) {
+        return;
+    }
     COMMANDS.with_borrow_mut(|c| {
         if let Some(r) = c.running.get_mut(&id) {
             r.stopped = true;
@@ -154,13 +159,24 @@ pub fn stop_all() {
     });
 }
 
-pub fn running() -> bool {
-    COMMANDS.with_borrow(|c| !c.running.is_empty())
+/// How long to wait before looking for output again, if something's running:
+/// for a command, a twentieth of a second.
+pub fn wait() -> Option<Duration> {
+    let command = COMMANDS.with_borrow(|c| !c.running.is_empty());
+    let command = command.then_some(Duration::from_millis(50));
+    #[cfg(unix)]
+    {
+        let shell = crate::log_shell::wait();
+        command.into_iter().chain(shell).min()
+    }
+    #[cfg(not(unix))]
+    command
 }
 
 /// Output that has arrived, and commands that have finished.
 pub fn poll() -> Vec<Response> {
-    COMMANDS.with_borrow_mut(|c| {
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut responses = COMMANDS.with_borrow_mut(|c| {
         let mut responses: Vec<Response> = Vec::new();
         while let Ok(event) = c.rx.try_recv() {
             match event {
@@ -202,10 +218,13 @@ pub fn poll() -> Vec<Response> {
             }
         }
         responses
-    })
+    });
+    #[cfg(unix)]
+    crate::log_shell::poll(&mut responses);
+    responses
 }
 
-fn user_shell() -> std::ffi::OsString {
+pub fn user_shell() -> std::ffi::OsString {
     if cfg!(windows) {
         std::env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into())
     } else {
@@ -327,7 +346,7 @@ pub fn strip_escapes(text: &str) -> String {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     fn collect(id: RequestId) -> (String, Result<Option<i32>, IoError>) {
         let mut out = String::new();
@@ -360,7 +379,7 @@ mod tests {
         let (out, result) = collect(id);
         assert!(out.contains("one\n") && out.contains("two\n"), "{out:?}");
         assert_eq!(result, Ok(Some(3)));
-        assert!(!running());
+        assert!(wait().is_none());
     }
 
     #[test]

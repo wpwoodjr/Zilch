@@ -76,6 +76,11 @@ pub struct Buffer {
     pub styles: Vec<(Range<usize>, Kind)>,
     /// Edits are refused: the text is made by Zilch (a preview).
     pub read_only: bool,
+    /// New: the log of a shell that's running, so never a change to save.
+    pub shell: bool,
+    /// New: its last line goes at the bottom of a window, not the middle, as
+    /// in a terminal.
+    pub like_terminal: bool,
     /// New: the key map it was left in (`None`: never shown since the
     /// bindings were loaded, so the map buffers start in).
     pub mode: Option<crate::bindings::Mode>,
@@ -124,6 +129,8 @@ impl Buffer {
             restore: None,
             styles: Vec::new(),
             read_only: false,
+            shell: false,
+            like_terminal: false,
             mode: None,
             previous_mode: None,
             wrap: false,
@@ -192,7 +199,7 @@ impl Buffer {
     /// Whether the text differs from the file (or, for a buffer with no file,
     /// from empty). Undoing back to the saved state makes it unmodified.
     pub fn is_modified(&self) -> bool {
-        self.undo.is_modified()
+        !self.shell && self.undo.is_modified()
     }
 
     /// Replaces the whole text, as when a file is read. Every position moves
@@ -282,6 +289,35 @@ impl Buffer {
             at: self.len(),
             text: text.to_string(),
         });
+    }
+
+    /// Replaces `start..tail` without it being a change of the user's, every
+    /// position from `tail` on going along with the text after it, except
+    /// those that `stay` where the new text goes. The undo history no longer
+    /// fits the text after this.
+    pub fn replace_before(&mut self, start: usize, tail: usize, new: &str, stay: &[PosId]) {
+        let after: Vec<(PosId, usize)> = self
+            .positions
+            .iter()
+            .filter(|&(id, &p)| p >= tail && !stay.contains(&id))
+            .map(|(id, &p)| (id, p - tail))
+            .collect();
+        for edit in [
+            self.edit_for(&Change::Delete { start, end: tail }),
+            self.edit_for(&Change::Insert {
+                at: start,
+                text: new.to_string(),
+            }),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            self.apply_edit(&edit);
+        }
+        let tail = start + new.chars().count();
+        for (id, past) in after {
+            self.set_pos(id, tail + past);
+        }
     }
 
     fn apply_edit(&mut self, edit: &Edit) {

@@ -32,6 +32,9 @@ pub struct Harness {
     pub commands: Vec<(zilch_core::RequestId, String)>,
     pub stopped: Vec<zilch_core::RequestId>,
     pub shells: usize,
+    /// The shell asked for in the Session log, and what's been sent to it.
+    pub log_shell: Option<zilch_core::RequestId>,
+    pub sent: Vec<String>,
 }
 
 impl Harness {
@@ -59,6 +62,8 @@ impl Harness {
             commands: Vec::new(),
             stopped: Vec::new(),
             shells: 0,
+            log_shell: None,
+            sent: Vec::new(),
         }
     }
 
@@ -186,6 +191,8 @@ impl Harness {
                     }
                     Request::RunCommand { id, command } => self.commands.push((id, command)),
                     Request::StopCommand { id } => self.stopped.push(id),
+                    Request::StartShell { id, .. } => self.log_shell = Some(id),
+                    Request::ShellInput { text, .. } => self.sent.push(text),
                     Request::Shell { log } => {
                         self.shells += 1;
                         if let Some(id) = log {
