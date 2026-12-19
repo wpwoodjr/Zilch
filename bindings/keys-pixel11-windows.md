@@ -5,8 +5,8 @@
 - Keys come by: control characters and escape sequences
 - Bindings: new
 
-Keys `new` uses: 87 work, of 101 tried (there are 101).
-Other keys: 134 work, of 196 tried (there are 196).
+Keys `new` uses: 91 work, of 108 tried (there are 108).
+Other keys: 130 work, of 190 tried (there are 190).
 
 These it uses don't work here:
 
@@ -23,14 +23,16 @@ These it uses don't work here:
 - Ctrl+Backspace arrives as Ctrl+H (Delete the previous word)
 - Alt+Up arrives as Ctrl+Up (Move the line, or the selection's lines, above the line before)
 - Alt+Down arrives as Ctrl+Down (Move the line, or the selection's lines, below the line after)
+- Alt+Left arrives as Ctrl+Left (Back a word)
+- Alt+Right arrives as Ctrl+Right (Forward a word)
 - Ctrl+Shift+Left sends nothing (Back a word)
+- Shift+Space sends nothing (Up a window's height)
 
 ## Keys `new` uses: Ctrl with a character
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Ctrl+A | works |  | Select the whole file, the cursor staying where it is |
-| Ctrl+B | works |  | Recall an earlier answer |
 | Ctrl+C | works |  | Copy the selection, or with nothing selected the cursor's line |
 | Ctrl+D | works |  | Delete the line |
 | Ctrl+E | works |  | End of the answer |
@@ -40,10 +42,10 @@ These it uses don't work here:
 | Ctrl+J | works |  | Scroll the text up one line |
 | Ctrl+K | works |  | Scroll the text down one line |
 | Ctrl+L | works |  | Redraw the screen |
-| Ctrl+O | works |  | Visit a file in a new window |
+| Ctrl+O | works |  | Visit a file in a new window, or several: after a comma, on the same page; after a space, on a new one |
 | Ctrl+P | works |  | List the buffers, to go to one |
 | Ctrl+Q | works |  | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all |
-| Ctrl+R | works |  | Query replace one string with another |
+| Ctrl+R | works |  | Query replace one string with another, starting with any text selected |
 | Ctrl+S | works |  | Write the current file |
 | Ctrl+U | works |  | Delete back to the start |
 | Ctrl+V | works |  | Put in what was copied: at the cursor, or a copied line above the cursor's line |
@@ -58,7 +60,9 @@ These it uses don't work here:
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
+| Alt+B | works |  | Back a word |
 | Alt+C | works |  | Then a key: that key with Alt |
+| Alt+F | works |  | Forward a word |
 | Alt+R | works |  | Redraw the screen |
 | Alt+X | works |  | Macros, shell, calculator and more |
 | Alt+Z | works |  | Windows, buffers, files |
@@ -87,6 +91,7 @@ These it uses don't work here:
 | Alt+% | works |  | Show buffer information |
 | Alt+^ | works |  | Go to the saved location |
 | Alt+* | works |  | Go to the saved location and save the current one |
+| Alt+( | works |  | Delete the next word |
 | Alt++ | works |  | Next page |
 | Alt+< | works |  | Back to a procedure, with the comments above it |
 | Alt+> | works |  | Forward to a procedure, with the comments above it |
@@ -143,6 +148,8 @@ These it uses don't work here:
 | Ctrl+Backspace | arrives as Ctrl+H | Char('h') with Control | Delete the previous word |
 | Alt+Up | arrives as Ctrl+Up | Up with Control | Move the line, or the selection's lines, above the line before |
 | Alt+Down | arrives as Ctrl+Down | Down with Control | Move the line, or the selection's lines, below the line after |
+| Alt+Left | arrives as Ctrl+Left | Left with Control | Back a word |
+| Alt+Right | arrives as Ctrl+Right | Right with Control | Forward a word |
 | Alt+Delete | works |  | Delete the next word |
 | Alt+Backspace | works |  | Delete the previous word |
 | Ctrl+Shift+Up | works |  | Back to a procedure, with the comments above it |
@@ -153,6 +160,9 @@ These it uses don't work here:
 | Ctrl+Shift+End | works |  | The very end of the file |
 | Alt+Shift+Up | works |  | Move the line, or the selection's lines, above the line before |
 | Alt+Shift+Down | works |  | Move the line, or the selection's lines, below the line after |
+| Alt+Shift+Left | works |  | Back a word |
+| Alt+Shift+Right | works |  | Forward a word |
+| Shift+Space | sends nothing |  | Up a window's height |
 
 ## Keys `new` uses: Function keys
 
@@ -165,6 +175,7 @@ These it uses don't work here:
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
+| Ctrl+B | works |  |  |
 | Ctrl+N | works |  |  |
 | Ctrl+T | works |  |  |
 | Ctrl+W | works |  |  |
@@ -177,10 +188,8 @@ These it uses don't work here:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Alt+A | works |  |  |
-| Alt+B | works |  |  |
 | Alt+D | sends nothing |  |  |
 | Alt+E | works |  |  |
-| Alt+F | works |  |  |
 | Alt+G | works |  |  |
 | Alt+H | works |  |  |
 | Alt+I | sends nothing |  |  |
@@ -243,7 +252,6 @@ These it uses don't work here:
 | Alt+` | works |  |  |
 | Alt+@ | works |  |  |
 | Alt+& | works |  |  |
-| Alt+( | works |  |  |
 | Alt+) | works |  |  |
 | Alt+_ | works |  |  |
 | Alt+{ | works |  |  |
@@ -323,8 +331,6 @@ These it uses don't work here:
 | Ctrl+Insert | sends nothing |  |  |
 | Ctrl+Return | arrives as Return | Enter |  |
 | Ctrl+Tab | sends nothing |  |  |
-| Alt+Left | arrives as Ctrl+Left | Left with Control |  |
-| Alt+Right | arrives as Ctrl+Right | Right with Control |  |
 | Alt+Home | works |  |  |
 | Alt+End | works |  |  |
 | Alt+Page Up | arrives as Page Up | PageUp |  |
@@ -338,8 +344,6 @@ These it uses don't work here:
 | Ctrl+Shift+Backspace | arrives as Ctrl+H | Char('h') with Control |  |
 | Ctrl+Shift+Return | arrives as Return | Enter |  |
 | Ctrl+Shift+Tab | sends nothing |  |  |
-| Alt+Shift+Left | works |  |  |
-| Alt+Shift+Right | works |  |  |
 | Alt+Shift+Home | works |  |  |
 | Alt+Shift+End | works |  |  |
 | Alt+Shift+Page Up | sends nothing |  |  |
@@ -396,8 +400,3 @@ These it uses don't work here:
 | Ctrl+F10 | works |  |  |
 | Ctrl+F11 | works |  |  |
 | Ctrl+F12 | works |  |  |
-
-## The last things received
-
-- asked for Alt+;, after 0 ms: FocusGained
-- asked for Alt+;, after 15151 ms: Char(';') with Alt
