@@ -445,6 +445,25 @@ impl Prompt {
         }
     }
 
+    /// The names in it before that one.
+    pub fn names_before(&self, answer: &str) -> Vec<Name> {
+        if !self.takes_several() {
+            return Vec::new();
+        }
+        let mut names = names(answer);
+        names.pop();
+        names
+    }
+
+    /// Takes one of those out, with what's between it and the next.
+    pub fn take_out(&mut self, name: &Name) {
+        let names = names(&self.answer());
+        if let Some(next) = names.iter().find(|n| n.start > name.start) {
+            self.text.drain(name.start..next.start);
+            self.end();
+        }
+    }
+
     /// The answer with another name in place of that one.
     pub fn with_name(&self, name: &str) -> String {
         if !self.takes_several() {
@@ -540,25 +559,34 @@ impl Prompt {
 
     /// If a comma or a space has just been typed at the end, `before` being
     /// the answer without it, the folder the next name starts with, to go
-    /// after it. One typed before anything else is after such a folder goes
-    /// before the folder instead (`src/a, ` and not `src/a,src/ `).
+    /// after it (nothing, for a buffer). One typed before anything else is
+    /// after such a folder takes the place of the one before it.
     pub fn next_folder(&mut self, before: &[char], folders: &Folders) -> Option<String> {
         let (last, rest) = self.text.split_last()?;
         let typed = matches!(last, ',' | ' ') && rest == before;
-        if !self.takes_files() || !typed || self.cursor != self.text.len() {
+        if !self.takes_several() || !typed || self.cursor != self.text.len() {
             return None;
         }
         let separator = *last;
         self.text.pop();
-        if self.only_started(folders) {
-            self.text.truncate(self.last_name(&self.answer()).start);
+        let answer = self.answer();
+        let started = match self.takes_files() {
+            true => self.only_started(folders),
+            false => !answer.is_empty() && self.last_name(&answer).text.is_empty(),
+        };
+        if started {
+            self.text.truncate(self.last_name(&answer).start);
+            while self.text.pop_if(|c| matches!(c, ',' | ' ')).is_some() {}
         }
         self.text.push(separator);
         self.end();
         let mut names = names(&self.answer());
         // In quotes it's only a character.
         names.pop().filter(|n| n.start == self.text.len())?;
-        Self::folder_before(&names, folders).map(|f| quoted(&f))
+        match self.takes_files() {
+            true => Self::folder_before(&names, folders).map(|f| quoted(&f)),
+            false => Some(String::new()),
+        }
     }
 
     /// What the list of files shows of the folder `path`, whose entries

@@ -5,6 +5,7 @@ mod harness;
 
 use harness::Harness;
 use zilch_core::MouseKind::{Move, Press, Release, ScrollDown, ScrollUp};
+use zilch_core::keys::Mods;
 use zilch_core::menu::MenuPopUp;
 use zilch_core::{Button, Mouse, Style, md_bindings};
 
@@ -881,7 +882,12 @@ fn prompt(h: &Harness) -> String {
 /// The rows the list's entries are on, in order, by what they show.
 fn listed(h: &Harness, names: &[&str]) -> Vec<Option<usize>> {
     let rows = h.rows();
-    let on = |name: &str| rows.iter().position(|r| r.contains(&format!("│ {name} ")));
+    // With or without the mark of those named.
+    let is_on = |r: &str, name: &str| {
+        let r = r.replace("│•", "│ ");
+        r.contains(&format!("│ {name} "))
+    };
+    let on = |name: &str| rows.iter().position(|r| is_on(r, name));
     names.iter().map(|n| on(n)).collect()
 }
 
@@ -889,8 +895,9 @@ fn listed(h: &Harness, names: &[&str]) -> Vec<Option<usize>> {
 fn highlighted(h: &Harness) -> String {
     let frame = h.editor.render();
     let spans = frame.rows.iter().flat_map(|r| &r.spans);
-    let mut on = spans.filter(|s| s.style == Style::MenuSelected);
-    on.next().map_or(String::new(), |s| s.text.trim().into())
+    let on = spans.filter(|s| s.style == Style::MenuSelected);
+    let text: String = on.map(|s| s.text.as_str()).collect();
+    text.trim_matches([' ', '•']).into()
 }
 
 /// New: a question for a file lists the folder typed at once, `../` then
@@ -1729,17 +1736,17 @@ fn several_buffers_at_once() {
         h
     };
     let mut h = start();
-    h.keys("wbno<Tab>, ");
+    h.keys("wbno<Tab>,");
     assert_eq!(prompt(&h), "Visit buffer: notes.txt,");
     let all = ["Makefile", "my notes", "notes.txt", "test.txt"];
     assert!(listed(&h, &all).iter().all(Option::is_some));
     h.keys("my<Tab>");
-    assert_eq!(prompt(&h), "Visit buffer: notes.txt, \"my notes\"");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt,\"my notes\"");
     // The one just named is highlighted, and Down and Up leave it.
     h.keys(",");
     assert_eq!(highlighted(&h), "my notes");
     h.keys("<Down>");
-    let named = "Visit buffer: notes.txt, \"my notes\",";
+    let named = "Visit buffer: notes.txt,\"my notes\",";
     assert_eq!(prompt(&h), format!("{named}notes.txt"));
     h.keys("^Z<Up>");
     assert_eq!(prompt(&h), format!("{named}Makefile"));
@@ -1860,7 +1867,9 @@ fn spaces_start_pages() {
     }
     // Commas and spaces; each other match is on a page after its name's.
     let mut h = with_files();
-    h.keys("wca,b no*.txt , c  src/*,d <Return>");
+    h.keys("wc");
+    h.paste("a,b no*.txt , c  src/*,d ");
+    h.keys("<Return>");
     for page in [
         &["a", "b"][..],
         &["notes.txt", "c"],
@@ -1885,11 +1894,13 @@ fn the_next_name_starts_in_the_same_folder() {
     h.keys("wvsr<Tab>l<Tab> ");
     assert_eq!(prompt(&h), "Visit file: src/lib.rs src/");
     assert!(listed(&h, &["main.rs"])[0].is_some(), "{}", h.screen());
-    // Separators typed one after another are before the folder.
-    h.keys(", ");
-    assert_eq!(prompt(&h), "Visit file: src/lib.rs , src/");
+    // Another separator takes its place.
+    h.keys(",");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs,src/");
+    h.keys(" ");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs src/");
     h.keys("<Up>");
-    assert_eq!(prompt(&h), "Visit file: src/lib.rs , ./");
+    assert_eq!(prompt(&h), "Visit file: src/lib.rs ./");
     h.keys("^Z^Z^Z^Z^Z");
     assert_eq!(prompt(&h), "Visit file: src/lib.rs");
     // Undoing, or deleting it, leaves the separator.
@@ -1938,37 +1949,37 @@ fn the_list_is_for_the_last_name() {
     h.files.insert("Smith, John.txt".into(), b"john\n".to_vec());
     h.keys("wvno<Tab>");
     assert_eq!(prompt(&h), "Visit file: notes.txt");
-    h.keys(", ");
+    h.keys(",");
     let on = listed(&h, &["./", "Makefile", "src/", "notes.txt"]);
     assert!(on.iter().all(Option::is_some), "{}", h.screen());
     // It starts on the one just named, which Up and Down leave, and Tab
     // takes, as it does whatever's highlighted.
     assert_eq!(highlighted(&h), "notes.txt");
     h.keys("<Tab>");
-    assert_eq!(prompt(&h), "Visit file: notes.txt, notes.txt");
+    assert_eq!(prompt(&h), "Visit file: notes.txt,notes.txt");
     h.keys("^Z<Down>");
-    assert_eq!(prompt(&h), "Visit file: notes.txt, \"Smith, John.txt\"");
+    assert_eq!(prompt(&h), "Visit file: notes.txt,\"Smith, John.txt\"");
     h.keys("^Z<Up>");
-    assert_eq!(prompt(&h), "Visit file: notes.txt, Makefile");
+    assert_eq!(prompt(&h), "Visit file: notes.txt,Makefile");
     // In another folder, on `./`, as ever.
     h.keys("^Zsrc/");
     assert_eq!(highlighted(&h), "./");
     h.keys("<Backspace><Backspace><Backspace><Backspace>");
-    assert_eq!(prompt(&h), "Visit file: notes.txt, ./");
+    assert_eq!(prompt(&h), "Visit file: notes.txt,./");
     h.keys("sr<Tab>");
-    assert_eq!(prompt(&h), "Visit file: notes.txt, src/");
+    assert_eq!(prompt(&h), "Visit file: notes.txt,src/");
     assert!(listed(&h, &["lib.rs"])[0].is_some(), "{}", h.screen());
     h.keys("<Down><Down>");
     let picked = prompt(&h);
     h.keys("^Z^Y");
     assert_eq!(prompt(&h), picked);
     h.keys("^Zl<Tab>,<Backspace><Backspace><Backspace><Backspace>M<Tab>");
-    assert_eq!(prompt(&h), "Visit file: notes.txt, src/lib.rs,Makefile");
+    assert_eq!(prompt(&h), "Visit file: notes.txt,src/lib.rs,Makefile");
     // A folder picked is listed by Return; a name starts over by itself.
     h.keys(",src/..//");
     assert_eq!(
         prompt(&h),
-        "Visit file: notes.txt, src/lib.rs,Makefile,/",
+        "Visit file: notes.txt,src/lib.rs,Makefile,/",
         "{}",
         h.screen()
     );
@@ -2036,4 +2047,119 @@ fn several_files_in_macros_and_views() {
     h.keys("wlwv^UMakefile,notes.txt<Return>");
     assert_eq!(names(&h).len(), 3, "{}", h.screen());
     assert_eq!(h.text(), "all:\n");
+}
+
+/// A click with Ctrl on an entry of the list.
+fn ctrl_click(h: &mut Harness, name: &str) {
+    let rows = h.rows();
+    let on = |r: &String| {
+        [" ", "•"]
+            .iter()
+            .any(|m| r.contains(&format!("│{m}{name} ")))
+    };
+    let row = rows.iter().position(on).expect(name) as u16;
+    let col = rows[row as usize]
+        .chars()
+        .position(|c| c == '│')
+        .expect("a list");
+    h.mouse_event(Mouse {
+        mods: Mods(Mods::CTRL),
+        ..Mouse::left(Press, row, col as u16 + 3)
+    });
+    h.finish_work();
+}
+
+/// The entries of the list that are marked.
+fn marked(h: &Harness) -> Vec<String> {
+    let rows = h.rows();
+    let marked = rows.iter().filter_map(|r| r.split_once("│•"));
+    marked
+        .map(|(_, r)| r.split('│').next().unwrap_or("").trim().to_string())
+        .collect()
+}
+
+#[test]
+fn ctrl_click_names_several() {
+    let mut h = with_files();
+    h.editor.set_current_folder("/h/zilch");
+    h.editor.set_home_folder("/h");
+    h.files.insert("a b".into(), b"ab\n".to_vec());
+    h.keys("wv");
+    ctrl_click(&mut h, "notes.txt");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/notes.txt,~/zilch/");
+    assert_eq!(marked(&h), ["notes.txt"]);
+    assert_eq!(highlighted(&h), "notes.txt");
+    ctrl_click(&mut h, "a b");
+    let both = "Visit file: ~/zilch/notes.txt,\"~/zilch/a b\",~/zilch/";
+    assert_eq!(prompt(&h), both);
+    assert_eq!(marked(&h), ["a b", "notes.txt"]);
+    // Again takes it out, and each is a step for undo.
+    ctrl_click(&mut h, "notes.txt");
+    assert_eq!(prompt(&h), "Visit file: \"~/zilch/a b\",~/zilch/");
+    assert_eq!(marked(&h), ["a b"]);
+    h.keys("^Z");
+    assert_eq!(prompt(&h), both);
+    assert_eq!(marked(&h), ["a b", "notes.txt"]);
+    h.keys("^Z^Z");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/");
+    assert!(marked(&h).is_empty());
+    h.keys("^Y^Y<Return>");
+    assert_eq!(names(&h), ["test.txt", "notes.txt", "a b"]);
+
+    // A folder's only listed, and a click opens them all.
+    let mut h = with_files();
+    h.keys("wc");
+    ctrl_click(&mut h, "Makefile");
+    ctrl_click(&mut h, "src/");
+    assert_eq!(prompt(&h), "Change to file: Makefile,src/");
+    ctrl_click(&mut h, "lib.rs");
+    assert_eq!(prompt(&h), "Change to file: Makefile,src/lib.rs,src/");
+    let row = listed(&h, &["main.rs"])[0].expect("listed") as u16;
+    h.click(row, 20);
+    h.finish_work();
+    assert_eq!(names(&h), ["Makefile", "lib.rs", "main.rs"]);
+
+    // Buffers, and in a macro.
+    let mut h = with_files();
+    h.keys("wcnotes.txt<Return>wcMakefile<Return>[wb");
+    ctrl_click(&mut h, "notes.txt");
+    ctrl_click(&mut h, "test.txt");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt,test.txt,");
+    assert_eq!(marked(&h), ["notes.txt", "test.txt"]);
+    h.keys("<Return>]");
+    assert_eq!(names(&h), ["Makefile", "notes.txt", "test.txt"]);
+    h.keys("wowcMakefile<Return>xm");
+    assert_eq!(names(&h), ["Makefile", "notes.txt", "test.txt"]);
+
+    // A space typed takes the place of the comma, and a comma of a space.
+    h.keys("wowb");
+    ctrl_click(&mut h, "notes.txt");
+    h.keys(" ");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt");
+    ctrl_click(&mut h, "test.txt");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt test.txt,");
+    h.keys(" ,");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt test.txt,");
+    h.keys("^Gwbno<Tab>, ");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt");
+    h.keys("^Z");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt,");
+    h.keys("^Gwc");
+    ctrl_click(&mut h, "src/");
+    ctrl_click(&mut h, "lib.rs");
+    h.keys(" ");
+    assert_eq!(prompt(&h), "Change to file: src/lib.rs src/");
+    assert_eq!(marked(&h), ["lib.rs"]);
+    h.keys(",");
+    assert_eq!(prompt(&h), "Change to file: src/lib.rs,src/");
+    h.keys("^Z");
+    assert_eq!(prompt(&h), "Change to file: src/lib.rs src/");
+    h.keys("m<Tab>, ");
+    assert_eq!(prompt(&h), "Change to file: src/lib.rs src/main.rs src/");
+    h.keys("^G");
+
+    // Where only one will do, it's a click.
+    h.keys("wi");
+    ctrl_click(&mut h, "notes.txt");
+    assert!(h.text().starts_with("notes\n"), "{}", h.text());
 }

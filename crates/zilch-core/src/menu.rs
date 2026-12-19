@@ -586,7 +586,11 @@ impl Editor {
                 self.last_press = None;
                 self.drag = None;
                 match entry {
-                    Some(i) if m.button == Button::Left => self.pick(i),
+                    Some(i) if m.button == Button::Left => {
+                        if !m.mods.has(Mods::CTRL) || !self.add_file(i) {
+                            self.pick(i);
+                        }
+                    }
                     _ if menu.choices.is_some() => self.cancel_choices(),
                     _ => self.cancel_prefix(),
                 }
@@ -783,7 +787,9 @@ impl Editor {
                 if menu.choices.is_some() {
                     let shown = fit(&e.text, p.width.saturating_sub(2));
                     let pad = " ".repeat(p.width.saturating_sub(shown.width() + 1));
-                    parts.push((format!(" {shown}{pad}"), text));
+                    let named = menu.files().is_some_and(|f| f.is_named(i));
+                    let mark = if named { '•' } else { ' ' };
+                    parts.push((format!("{mark}{shown}{pad}"), text));
                     continue;
                 }
                 let pad = " ".repeat(keys - e.label.width());

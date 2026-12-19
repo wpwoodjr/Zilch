@@ -9,7 +9,7 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Input, Origin, Pending};
 use crate::keys::{Key, Named};
 use crate::paths::split_path;
-use crate::prompt::{Folder, Prompt, Purpose, names};
+use crate::prompt::{Folder, Name, Prompt, Purpose};
 use crate::requests::{FolderEntry, Request};
 use unicode_width::UnicodeWidthStr;
 
@@ -29,6 +29,9 @@ pub(super) struct FileList {
     /// The entry highlighted before any is picked, and what it is.
     first: usize,
     starts: Starts,
+    /// The entries already named, before the name being typed, in the order
+    /// they were.
+    named: Vec<usize>,
 }
 
 /// What the list starts on.
@@ -44,6 +47,11 @@ enum Starts {
 }
 
 impl FileList {
+    /// Whether an entry is named already, for the list to mark it.
+    pub(super) fn is_named(&self, entry: usize) -> bool {
+        self.named.contains(&entry)
+    }
+
     /// What it says at its foot, for `n` files.
     pub(super) fn hint(&self, n: usize) -> &'static str {
         match (self.wild && self.chose.is_none(), n) {
@@ -80,6 +88,7 @@ impl Editor {
         };
         if p.purpose.asks_for_buffer() {
             self.list_buffers();
+            self.start_next_name();
         } else if p.purpose.asks_for_file() {
             self.start_question();
             self.start_next_name();
@@ -248,8 +257,22 @@ impl Editor {
             self.menu = None;
             return;
         }
-        let (first, starts) = match start {
-            "" => self.start_of_list(p, &answer, path, &names),
+        let before = p.names_before(&answer);
+        let find = |name: String| {
+            let is_it = |n: &String| p.purpose.answer_for(path, n, &self.folders) == name;
+            names.iter().position(is_it)
+        };
+        let named = before
+            .iter()
+            .filter_map(|n| find(self.name_listed(p, &n.text)));
+        let named: Vec<usize> = named.collect();
+        let (first, starts) = match (start, named.last()) {
+            // With no name begun, only a place for Up and Down to leave.
+            ("", Some(&i)) => (i, Starts::Place),
+            ("", None) => match self.current_listed(p).and_then(find) {
+                Some(i) if before.is_empty() => (i, Starts::Current),
+                i => (i.unwrap_or(0), Starts::Place),
+            },
             _ => (0, Starts::Match),
         };
         let entry = |text: String| Entry {
@@ -272,6 +295,7 @@ impl Editor {
                     wild,
                     first,
                     starts,
+                    named,
                 }),
                 typed: answer,
                 no_match: false,
@@ -292,44 +316,23 @@ impl Editor {
         }
     }
 
-    /// Where the list starts with no name begun, for Up and Down to leave:
-    /// on the one named before, if it's listed, or else the current buffer
-    /// or its file, or the first (`./`).
-    fn start_of_list(
-        &self,
-        p: &Prompt,
-        answer: &str,
-        path: &str,
-        listed: &[String],
-    ) -> (usize, Starts) {
-        let buffers = p.purpose.asks_for_buffer();
-        let find = |wanted: String| {
-            let is_it = |n: &String| p.purpose.answer_for(path, n, &self.folders) == wanted;
-            listed.iter().position(is_it)
-        };
-        let name_of = |b: BufferId| self.buffers[b].name.clone();
-        let mut before = match p.takes_several() {
-            true => names(answer),
-            false => Vec::new(),
-        };
-        before.pop();
-        before.retain(|n| !n.text.is_empty());
-        let named = before.iter().rev().find_map(|n| match buffers {
-            true => self.buffer_named(&n.text).map(name_of).and_then(find),
-            false => find(self.folders.in_full(&n.text)),
-        });
-        let behind = self.buffer_behind();
-        let current = match buffers {
-            true => Some(name_of(behind)),
-            false => {
-                let file = self.buffers[behind].path.as_deref();
-                file.map(|f| self.folders.in_full(f))
-            }
-        };
-        match (named, current.and_then(find)) {
-            (Some(i), _) => (i, Starts::Place),
-            (None, Some(i)) if before.is_empty() => (i, Starts::Current),
-            (None, i) => (i.unwrap_or(0), Starts::Place),
+    /// A name in an answer as picking it would put it there.
+    fn name_listed(&self, p: &Prompt, name: &str) -> String {
+        match p.purpose.asks_for_buffer() {
+            true => match self.buffer_named(name) {
+                Some(b) => self.buffers[b].name.clone(),
+                None => name.to_string(),
+            },
+            false => self.folders.in_full(name),
+        }
+    }
+
+    /// The same for the current buffer or its file.
+    fn current_listed(&self, p: &Prompt) -> Option<String> {
+        let current = &self.buffers[self.buffer_behind()];
+        match p.purpose.asks_for_buffer() {
+            true => Some(current.name.clone()),
+            false => current.path.as_deref().map(|f| self.folders.in_full(f)),
         }
     }
 
@@ -380,6 +383,42 @@ impl Editor {
                 .push_back(Input::Key(Key::Char('\r'), Origin::Typed));
         }
         self.process_input();
+    }
+
+    /// Ctrl+click on an entry, where several can be named: it's added, as if
+    /// picked and a comma typed, or if it's named already, taken out. False
+    /// if it can't be, so it's only a click.
+    pub(super) fn add_file(&mut self, entry: usize) -> bool {
+        let (Some(menu), Some(mut p)) = (&self.menu, self.prompt.clone()) else {
+            return false;
+        };
+        let (Some(files), Some(e)) = (menu.files(), menu.entries.get(entry)) else {
+            return false;
+        };
+        let buffers = p.purpose.asks_for_buffer();
+        if !p.takes_several() || (e.text.ends_with('/') && !buffers) {
+            return false;
+        }
+        let name = p.purpose.answer_for(&files.folder, &e.text, &self.folders);
+        if files.is_named(entry) {
+            let before = p.names_before(&p.answer());
+            let is_it = |n: &&Name| self.name_listed(&p, &n.text) == name;
+            if let Some(found) = before.iter().find(is_it).cloned() {
+                p.take_out(&found);
+            }
+        } else {
+            let folder = match buffers {
+                true => String::new(),
+                false => p.quoted(&self.folders.folder_in_full(&files.folder)),
+            };
+            p.set_answer(&format!("{},{folder}", p.with_name(&name)));
+        }
+        self.prompt = Some(p);
+        self.track_prompt();
+        self.record_prompt();
+        self.follow_prompt(true);
+        self.process_input();
+        true
     }
 
     /// Whether what's in the prompt was put there by picking, so a folder
