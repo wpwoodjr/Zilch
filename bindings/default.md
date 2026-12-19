@@ -103,7 +103,8 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 // the terminal tells it from Space (the kitty protocol, Windows).
 | {{page_down <Space>}} | |
 | {{page_up <S-Space>}} | |
-%mode control readonly view
+| {{leave_view_or_write_all_and_exit ^Q}} | |
+%mode control
 | {{write_all_modified_files_and_exit ^Q}} | |
 
 ## Editing

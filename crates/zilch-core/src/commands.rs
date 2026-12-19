@@ -147,6 +147,7 @@ commands! {
     "write_all_modified_files", Ignore, |e| e.write_all_modified(false);
     // The original's ^Z, now ^Q (architecture-plan.md section 8).
     "write_all_modified_files_and_exit", Ignore, |e| e.write_all_modified(true);
+    "leave_view_or_write_all_and_exit", Ignore, Editor::leave_view_or_write_all_and_exit;
     // New.
     "goto_line", Ignore, crate::lines::goto_line;
     "move_lines_up", Repeat, |e| crate::lines::move_lines(e, false);

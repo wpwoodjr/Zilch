@@ -1708,12 +1708,25 @@ impl Editor {
     /// Writes every modified file, one after another (`wa`, and `^Q` with
     /// `exit`). A failed write stops it.
     pub(crate) fn write_all_modified(&mut self, exit: bool) -> CommandResult {
-        // In the buffer list or help, ^Q only goes back (`KEY1.BND:42`).
-        if exit && self.leave_special() {
-            return Ok(());
+        // From help or the buffer list, as `exit` does.
+        if exit && self.special.is_some() {
+            let only_back = !self.can_leave_views(self.mode);
+            self.leave_special();
+            if only_back {
+                return Ok(());
+            }
         }
         self.written = 0;
         self.write_next_modified(exit)
+    }
+
+    /// `leave_view_or_write_all_and_exit`: in the buffer list or help, or
+    /// beside them, only goes back, as the original's `^Z` (`KEY1.BND:42`).
+    pub(crate) fn leave_view_or_write_all_and_exit(&mut self) -> CommandResult {
+        match self.leave_special() {
+            true => Ok(()),
+            false => self.write_all_modified(true),
+        }
     }
 
     fn write_next_modified(&mut self, exit: bool) -> CommandResult {
@@ -1724,8 +1737,15 @@ impl Editor {
             .map(|(id, _)| id);
         match next {
             Some(b) => self.write_buffer(b, Then::WriteAll { exit }),
+            // As in the original, whose exit then asked about the current
+            // buffer, which has no file (`EDIT.RAT:192`).
             None if exit => {
-                self.finish_exit();
+                let b = self.buffer_exited();
+                if self.buffers[b].is_modified() {
+                    self.ask("Save file [Y/n]? ", Purpose::ExitSave(b));
+                } else {
+                    self.finish_exit();
+                }
                 Ok(())
             }
             None => {

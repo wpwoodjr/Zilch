@@ -188,6 +188,11 @@ fn help_keeps_its_place() {
     h.keys("^Q");
     assert!(!h.exited);
     assert_eq!(h.text(), "apple\nalpha\n");
+    // And from a file beside the buffer list.
+    h.keys("wlwca.txt^M^Q");
+    assert!(!h.exited);
+    h.keys("^Q");
+    assert!(h.exited);
 }
 
 #[test]

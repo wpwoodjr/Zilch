@@ -477,6 +477,11 @@ fn control_q_writes_everything_and_exits() {
     h.keys("`x`^Q");
     assert_eq!(h.files["test.txt"], b"xabc\n");
     assert!(h.exited);
+    // Text with no file, here, is asked about (EDIT.RAT:192).
+    let mut h = ten_rows("abc\n");
+    h.keys("wbnotes^M`x`^Q");
+    assert_eq!(bottom(&h), "Save file [Y/n]?");
+    assert!(!h.exited);
 }
 
 #[test]

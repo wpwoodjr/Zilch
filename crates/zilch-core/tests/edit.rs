@@ -383,24 +383,53 @@ fn exit_exits_from_help_lists_and_previews() {
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
 }
 
-/// Alt+Q writes every changed file and exits, without asking; from help it
-/// only goes back, as the original's did (`KEY1.BND:42`).
+/// Alt+Q writes every changed file and exits, without asking, from help and
+/// the buffer list too.
 #[test]
 fn alt_q_writes_everything_and_exits() {
-    for (key, back) in [("", false), ("<F1>", true), ("<A-x>v", false)] {
+    for key in ["", "<F1>", "<A-z>l", "<A-x>v"] {
         let mut h = open("a.md", "one\n");
         h.files.insert("b.md".into(), b"two\n".to_vec());
         h.keys("x^Ob.md<Return>y");
         h.keys(key);
         h.keys("<A-q>");
-        assert_eq!(h.exited, !back, "{key}");
-        if back {
-            h.keys("<A-q>");
-        }
         assert!(h.exited, "{key}: {}", h.screen());
         assert_eq!(h.files["a.md"], b"xone\n", "{key}");
         assert_eq!(h.files["b.md"], b"ytwo\n", "{key}");
     }
+}
+
+/// Text with no file is asked about, if it's the current buffer, once the
+/// files are written, as in the original (`EDIT.RAT:192`).
+#[test]
+fn writing_everything_asks_about_text_with_no_file() {
+    for key in ["", "<F1>"] {
+        let start = || {
+            let mut h = open("a.md", "one\n");
+            h.keys("x<A-z>bnotes<Return>two");
+            h.keys(key);
+            h.keys("<A-q>");
+            assert!(!h.exited, "{key}");
+            assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
+            assert_eq!(h.files["a.md"], b"xone\n", "{key}");
+            h
+        };
+        let mut h = start();
+        h.keys("<Esc>");
+        assert!(!h.exited);
+        assert_eq!(h.text(), "two");
+        let mut h = start();
+        h.keys("n<Return>");
+        assert!(h.exited);
+        let mut h = start();
+        h.keys("<Return>n.txt<Return>");
+        assert!(h.exited, "{}", h.screen());
+        assert!(h.files["n.txt"].starts_with(b"two"));
+    }
+    // Not if it isn't the current one.
+    let mut h = open("a.md", "one\n");
+    h.keys("<A-z>bnotes<Return>two<A-z>p<A-q>");
+    assert!(h.exited, "{}", h.screen());
 }
 
 /// For `zilch --help`.

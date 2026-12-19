@@ -94,7 +94,6 @@
 - should undo also restore the Save buffer?
 - udk_0 - udk_9
 - do we need alt-x m when we have alt-x 0?
-- ogz and default can have status bar icons?
 - highlighted italic text (as in md files with >) is not italic
 - >the language mapping should default to current mapping
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs etc
@@ -105,7 +104,6 @@
 - after losing focus should first click be ignored?
 - ogz incoporated in new.md with new shiny things including prompt mode
 - setting marks? need for macros
-- x$ put you in buffer instead of prompting
 - menu on status bar is about windows, maybe links to other menus
 - should ^C cancel a prompt?
 - ^` for x$ or A-` or alt-` for xdcl or alt-~ for dcl
@@ -115,6 +113,7 @@
 - ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
 - what to do about ctrl keys in prompts
 
+- x$ put you in buffer instead of prompting
 - >alt-Q write all files exit? what do other editors do?
 - >wf should set the +/- button's status
 - >when you are at another dir in wv (maybe from a previous visit), how to easily get back to current dir - ^U
@@ -152,6 +151,8 @@
 - >zilch command line help should only show command line stuff.  Maybe have another flag for bindings help? Maybe not
 - >search replace >5 remembered; undo, redo help; selected text is put in prompt
 - >bar cursor can blink?
+
+- >ogz and default can have status bar icons?
 
 this is a test of the emergency broadcast system
 

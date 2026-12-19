@@ -191,7 +191,8 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `display_window_status` | Show buffer information. |
 | `checkpoint_modified_files` | Write checkpoints (`.~FILE`) of changed files now; after a number *n*, write them *n* seconds after a change (normally 30). `zilch --recover FILE` reads one. |
 | `exit` | Exit Zilch, asking whether to save the file if it's changed; or if others are, whether to save them all. |
-| `write_all_modified_files_and_exit` | Write all changed files and exit. |
+| `write_all_modified_files_and_exit` | Write all changed files and exit, asking first about the text here if it's changed and has no file. |
+| `leave_view_or_write_all_and_exit` | Close help or the buffer list; elsewhere, write all changed files and exit. |
 
 ## Keyboard macros
 
