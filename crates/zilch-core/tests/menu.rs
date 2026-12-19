@@ -885,6 +885,14 @@ fn listed(h: &Harness, names: &[&str]) -> Vec<Option<usize>> {
     names.iter().map(|n| on(n)).collect()
 }
 
+/// The entry of the menu that's highlighted, or nothing.
+fn highlighted(h: &Harness) -> String {
+    let frame = h.editor.render();
+    let spans = frame.rows.iter().flat_map(|r| &r.spans);
+    let mut on = spans.filter(|s| s.style == Style::MenuSelected);
+    on.next().map_or(String::new(), |s| s.text.trim().into())
+}
+
 /// New: a question for a file lists the folder typed at once, `../` then
 /// folders first, without hidden files unless a `.` is typed; what's typed narrows
 /// it, and Tab completes with the one selected, listing a folder.
@@ -989,8 +997,7 @@ fn picking_goes_past_folders() {
     h.keys("^G");
     h.keys("wv../<Down><Down><Down><Down><Down><Down><Return>");
     assert_eq!(h.text(), "plan\n");
-    // Return on a folder lists it, as Tab does; on the one listed, it
-    // rings the bell, the question staying.
+    // Return on a folder lists it, as Tab does, the question staying.
     // The question starts in `../` now.
     h.keys("wv<Down><Down><Down><Return>");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
@@ -998,9 +1005,38 @@ fn picking_goes_past_folders() {
     let bells = h.bells;
     h.keys("<Return>");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
-    assert_eq!(h.bells, bells + 1);
+    assert_eq!(h.bells, bells);
+    assert!(listed(&h, &["m"])[0].is_some(), "{}", h.screen());
     h.keys("m<Return>");
     assert_eq!(h.text(), "plan\n");
+}
+
+/// The list's title says which folder it is in full, however it's typed;
+/// its end, if it's too long.
+#[test]
+fn the_list_of_files_says_where_it_is() {
+    let mut h = with_files();
+    h.files.insert("../up.md".into(), b"up\n".to_vec());
+    h.editor.set_current_folder("/h/zilch/bindings");
+    h.editor.set_home_folder("/h");
+    h.keys("wv");
+    let says = |h: &Harness, title: &str| {
+        assert!(h.screen().contains(title), "{title}: {}", h.screen());
+    };
+    says(&h, "─ Visit file: ~/zilch/bindings/ ─");
+    h.keys("src/");
+    says(&h, "─ Visit file: ~/zilch/bindings/src/ ─");
+    h.keys("^U");
+    says(&h, "─ Visit file: ~/zilch/bindings/ ─");
+    h.keys("../");
+    says(&h, "─ Visit file: ~/zilch/ ─");
+    h.keys("^G");
+    let long = "a-long-name/".repeat(8);
+    h.editor.set_current_folder(&format!("/h/{long}last"));
+    h.keys("wv");
+    says(&h, "─ Visit file: …/");
+    says(&h, "/last/ ─");
+    h.keys("^G");
 }
 
 /// `./` is the folder listed itself, and `../` goes up a folder, or back
@@ -1081,10 +1117,23 @@ fn the_question_starts_where_you_were() {
     h.keys("<Down><Down>");
     assert_eq!(prompt(&h), "Visit file: ../maps/m");
     h.keys("^G");
-    // Return on the folder it started with is no answer, as nothing was.
+    // Return on the folder it started with lists it, as on any other; with
+    // nothing there, the one listed is the current one.
     let bells = h.bells;
     h.keys("wv<Return>");
+    assert_eq!(prompt(&h), "Visit file: ../maps/");
+    assert!(listed(&h, &["m"])[0].is_some(), "{}", h.screen());
+    h.keys("^U<Return>");
+    assert_eq!(prompt(&h), "Visit file: ./");
+    assert!(listed(&h, &["notes.txt"])[0].is_some(), "{}", h.screen());
+    h.keys("^Z");
+    assert_eq!(prompt(&h), "Visit file:");
+    h.keys(",<Return>");
+    assert_eq!(prompt(&h), "Visit file: ./");
     assert_eq!((h.text(), h.bells), ("plan\n".to_string(), bells));
+    h.keys("^G");
+    // For a macro file, nothing means the default.
+    h.keys("xg<Return>");
     assert!(!h.screen().contains(" Tab completes "), "{}", h.screen());
     h.keys("wv^U");
     assert_eq!(prompt(&h), "Visit file:");
@@ -1143,7 +1192,9 @@ fn macros_answer_with_the_file_named() {
     assert_eq!(h.text(), "notes\n");
 
     let mut h = with_files();
+    // While it's remembered, Return ends the question without an answer.
     h.keys("[wv^@^M]");
+    assert!(!h.screen().contains(" Tab completes "), "{}", h.screen());
     h.keys("^G");
     h.keys("xm");
     assert!(h.screen().contains(" Tab completes "), "{}", h.screen());
@@ -1224,31 +1275,77 @@ fn a_long_list_of_files_is_one_column() {
     h.keys("^G");
 }
 
-/// Paths picked are as short as they can be from the folder Zilch started
-/// in: going back up from elsewhere to it, or past it, doesn't name it.
+/// What Zilch puts in the question is in full, as the list's title has it:
+/// the folder it starts with, and names picked. The files are still named
+/// as shortly as they can be, from the folder Zilch started in.
 #[test]
-fn picked_paths_are_as_short_as_they_can_be() {
+fn folders_and_picks_are_in_full() {
     let mut h = with_files();
     h.editor.set_current_folder("/h/zilch/bindings");
-    for name in ["../../asteroids/index.html", "../../zilch/x.md"] {
-        h.files.insert(name.into(), b"x\n".to_vec());
-    }
-    h.keys("wv^U../../asteroids/index.html<Return>");
-    assert_eq!(h.text(), "x\n");
+    h.editor.set_home_folder("/h");
+    h.files.insert("../maps/m".into(), b"plan\n".to_vec());
+    h.files.insert("~/asteroids/a".into(), b"x\n".to_vec());
     h.keys("wv");
-    assert_eq!(prompt(&h), "Visit file: ../../asteroids/");
-    h.keys("<Down><Return>");
-    assert_eq!(prompt(&h), "Visit file: ../../");
-    assert!(listed(&h, &["zilch/"])[0].is_some(), "{}", h.screen());
-    h.keys("<Down><Down><Down>");
-    assert_eq!(prompt(&h), "Visit file: ../");
-    h.keys("^G");
-    // So is a name typed, and the folder remembered.
-    h.keys("wv^U../../zilch/bindings/notes.txt<Return>");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/bindings/");
+    let first = listed(&h, &["./", "../", "src/"]);
+    assert!(first.iter().all(Option::is_some), "{}", h.screen());
+    h.keys("<Down>");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/");
+    h.keys("<Down>");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/bindings/src/");
+    h.keys("^Zno<Tab>");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/bindings/notes.txt");
+    h.keys(",");
+    assert_eq!(
+        prompt(&h),
+        "Visit file: ~/zilch/bindings/notes.txt,~/zilch/bindings/"
+    );
+    h.keys("<Return>");
     assert_eq!(h.text(), "notes\n");
-    h.keys("wv");
-    assert_eq!(prompt(&h), "Visit file: ./");
+    let path = |h: &Harness| format!("{:?}", h.editor.session().unwrap());
+    assert!(path(&h).contains("\"notes.txt\""), "{}", path(&h));
+    assert!(!path(&h).contains("~/zilch"), "{}", path(&h));
+    // Cleared, the folder comes back with the first character typed, the
+    // two undone together; `/`, `~` and `..` are as ever.
+    h.keys("wv^Uno");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/bindings/no");
+    assert!(listed(&h, &["notes.txt"])[0].is_some(), "{}", h.screen());
+    h.keys("^Z");
+    assert_eq!(prompt(&h), "Visit file:");
+    h.keys("^Y");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/bindings/no");
+    h.keys("^U/e");
+    assert_eq!(prompt(&h), "Visit file: /e");
+    h.keys("^U~/a");
+    assert_eq!(prompt(&h), "Visit file: ~/a");
+    h.keys("^U../maps/m<Return>");
+    assert_eq!(h.text(), "plan\n");
+    // What's typed may be short; completed, it's in full.
+    h.keys("wv../ma<Tab>");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/maps/");
+    h.keys("m<Return>wv");
+    assert_eq!(h.text(), "plan\n");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/maps/");
+    h.keys("^U~/asteroids/a<Return>wv");
+    assert_eq!(prompt(&h), "Visit file: ~/asteroids/");
     h.keys("^G");
+    // A macro has the short name, so it does the same in another folder.
+    h.keys("[wv^U../bindings/no<Tab><Return>]");
+    assert_eq!(h.text(), "notes\n");
+    h.keys("wc~/asteroids/a<Return>");
+    h.editor.set_current_folder("/h/elsewhere");
+    h.keys("xm");
+    assert_eq!(h.text(), "notes\n");
+
+    // Outside the home folder, from the top.
+    let mut h = with_files();
+    h.editor.set_current_folder("/srv/x");
+    h.editor.set_home_folder("/h");
+    h.keys("wv");
+    assert_eq!(prompt(&h), "Visit file: /srv/x/");
+    h.keys("no<Tab><Return>");
+    assert_eq!(h.text(), "notes\n");
+    assert!(path(&h).contains("\"notes.txt\""), "{}", path(&h));
 }
 
 /// As in Emacs, a name starts over at a separator typed right after one,
@@ -1358,12 +1455,6 @@ fn a_prompt_has_undo() {
 /// again in its list. A folder that was listed is a step.
 #[test]
 fn undo_does_not_list_folders_gone_past() {
-    fn selected(h: &Harness) -> String {
-        let frame = h.editor.render();
-        let spans = frame.rows.iter().flat_map(|r| &r.spans);
-        let mut on = spans.filter(|s| s.style == Style::MenuSelected);
-        on.next().map_or(String::new(), |s| s.text.trim().into())
-    }
     let mut h = with_files();
     for name in ["crates/in-crates", "maps/in-maps", "plan.md"] {
         h.files.insert(format!("../{name}"), b"x\n".to_vec());
@@ -1382,14 +1473,14 @@ fn undo_does_not_list_folders_gone_past() {
     outside(&h);
     h.keys("^Y");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
-    assert_eq!(selected(&h), "maps/");
+    assert_eq!(highlighted(&h), "maps/");
     outside(&h);
     // On from there, and back to it: the pick, in its list.
     h.keys("^U");
     assert!(listed(&h, &["notes.txt"])[0].is_some(), "{}", h.screen());
     h.keys("^Z");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
-    assert_eq!(selected(&h), "maps/");
+    assert_eq!(highlighted(&h), "maps/");
     outside(&h);
     // Listed with Tab, it's a step: back to it, then to before the list.
     h.keys("<Tab><Down><Down>");
@@ -1400,25 +1491,6 @@ fn undo_does_not_list_folders_gone_past() {
     h.keys("^Z");
     assert_eq!(prompt(&h), typed);
     outside(&h);
-    h.keys("^G");
-}
-
-/// The folder the question starts with is the shorter of the two ways to
-/// name it, from `~` or from the folder Zilch started in, even if it was
-/// named from `~`.
-#[test]
-fn the_folder_from_home_is_shortened() {
-    let mut h = with_files();
-    h.editor.set_current_folder("/h/zilch/bindings");
-    h.editor.set_home_folder("/h");
-    h.keys("wv^U~/zilch/plan.md<Return>wv");
-    assert_eq!(prompt(&h), "Visit file: ../");
-    h.keys("^G");
-    h.keys("wv^U~/asteroids/index.html<Return>wv");
-    assert_eq!(prompt(&h), "Visit file: ~/asteroids/");
-    h.keys("^G");
-    h.keys("wv^U~/zilch/bindings/new.md<Return>wv");
-    assert_eq!(prompt(&h), "Visit file: ./");
     h.keys("^G");
 }
 
@@ -1559,7 +1631,12 @@ fn case_counts_but_not_on_windows() {
     h.keys("^G");
     h.editor.set_current_folder("C:\\me");
     h.keys("wv^Um");
+    assert_eq!(prompt(&h), "Visit file: C:/me/m");
     assert!(listed(&h, &["Makefile"])[0].is_some(), "{}", h.screen());
+    // A drive starts over.
+    h.keys("^UD:/x");
+    assert_eq!(prompt(&h), "Visit file: D:/x");
+    h.keys("^Um");
     h.keys("<Tab><Return>");
     assert_eq!(h.text(), "all:\n");
 }
@@ -1606,6 +1683,59 @@ fn a_question_for_a_buffer_lists_them() {
     h.keys("<Return>");
     h.keys("wx~<Return>wxtest.txt<Return>");
     assert_eq!(h.text(), "one\n");
+}
+
+/// New: `wb` and `wx` take several names, as `wv` and `wc` do: after a comma
+/// on the same page, after a space on a new one, in quotes if they have
+/// either; the list is for the last. A buffer's whole name needs no quotes.
+#[test]
+fn several_buffers_at_once() {
+    let start = || {
+        let mut h = with_files();
+        h.keys("wcnotes.txt<Return>wcMakefile<Return>wx");
+        h.paste("\"my notes\"");
+        h.keys("<Return>wctest.txt<Return>");
+        assert_eq!(h.text(), "one\n");
+        h
+    };
+    let mut h = start();
+    h.keys("wbno<Tab>, ");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt,");
+    let all = ["Makefile", "my notes", "notes.txt", "test.txt"];
+    assert!(listed(&h, &all).iter().all(Option::is_some));
+    h.keys("my<Tab>");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt, \"my notes\"");
+    // The one just named is highlighted, and Down and Up leave it.
+    h.keys(",");
+    assert_eq!(highlighted(&h), "my notes");
+    h.keys("<Down>");
+    let named = "Visit buffer: notes.txt, \"my notes\",";
+    assert_eq!(prompt(&h), format!("{named}notes.txt"));
+    h.keys("^Z<Up>");
+    assert_eq!(prompt(&h), format!("{named}Makefile"));
+    h.keys("^ZMa<Tab><Return>");
+    assert_eq!(names(&h), ["test.txt", "notes.txt", "my notes", "Makefile"]);
+    assert_eq!(h.text(), "notes\n");
+    assert_eq!(h.message(), "Opened 3 buffers.");
+    // Spaces: each on a new page, this one staying. A trailing separator is
+    // nothing.
+    let mut h = start();
+    h.keys("wxnotes.txt Makefile,new ,<Return>");
+    assert_eq!(names(&h), ["notes.txt"]);
+    assert!(
+        h.message().starts_with("Opened 3 buffers, 2 on new pages;"),
+        "{}",
+        h.message()
+    );
+    h.keys("+");
+    assert_eq!(names(&h), ["Makefile", "new"]);
+    // The whole answer is a buffer's name.
+    let mut h = start();
+    h.keys("wxmy notes<Return>");
+    assert_eq!(names(&h), ["my notes"]);
+    assert_eq!(h.message(), "");
+    h.keys("wx,<Return>");
+    assert_eq!(names(&h), ["my notes"]);
 }
 
 /// A pick from the list of buffers is in the macro by name.
@@ -1762,6 +1892,9 @@ fn the_next_name_starts_in_the_same_folder() {
     h.keys("wv");
     assert_eq!(prompt(&h), "Visit file: \"my dir/");
     h.keys("<Return>");
+    assert_eq!(prompt(&h), "Visit file: \"my dir/");
+    assert!(listed(&h, &["a b.txt"])[0].is_some());
+    h.keys("^G");
     assert_eq!(names(&h).len(), 3);
     // Where only one file will do, a space is only a character.
     h.keys("wi^Usrc/x y,");

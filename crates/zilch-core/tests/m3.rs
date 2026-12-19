@@ -200,7 +200,13 @@ fn write_to_a_new_name() {
     assert_eq!(mode_lines(&h)[0].1, "c.txt");
     h.keys("`y`^T");
     assert_eq!(h.files["c.txt"], b"xyapple\nalpha\n");
+    // The question starts in a folder, which Return only lists, as it does
+    // the current one with nothing there.
     h.keys("ww^M");
+    assert!(h.screen().contains("Tab completes"), "{}", h.screen());
+    h.keys("^U^M");
+    assert!(h.screen().contains("Tab completes"), "{}", h.screen());
+    h.keys("^G");
     assert_eq!(h.message(), "Aborted.");
 }
 

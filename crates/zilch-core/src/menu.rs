@@ -11,7 +11,7 @@ use crate::editor::{Editor, Input, Origin};
 use crate::help::{key_label, sequence};
 use crate::keys::{Key, Mods, Named};
 use crate::mouse::{Button, Mouse, MouseKind};
-use crate::prompt::{Prompt, tidy};
+use crate::prompt::{Prompt, in_full, shown_folder};
 use crate::screen::{Row, Style, lay_over, row_of};
 use unicode_width::UnicodeWidthStr;
 
@@ -347,18 +347,28 @@ impl Editor {
         }
         let label = p.label.split(" [").next().unwrap_or_default();
         let label = label.trim_end().trim_end_matches(':');
-        let title = match path {
+        // Which folder it is, in full: the question may only say `../`.
+        let shown = match p.purpose.asks_for_buffer() {
+            true => String::new(),
+            false => shown_folder(path, &self.current_folder, &self.home_folder),
+        };
+        let title = match shown.as_str() {
             "" => label.to_string(),
-            _ => format!("{label}: {path}"),
+            _ => format!("{label}: {shown}"),
         };
         let entry = |text: String| Entry {
             keys: Vec::new(),
             label: String::new(),
             text,
         };
-        // Of all the buffers, the current one, for Up and Down to leave.
-        let current = &self.buffers[self.buffer_behind()].name;
-        let first = match p.purpose.asks_for_buffer() && answer.is_empty() {
+        // Of all the buffers, the one named before, or else the current one,
+        // for Up and Down to leave.
+        let before = crate::prompt::names(&answer).into_iter().rev();
+        let before = before
+            .filter(|n| !n.text.is_empty())
+            .find_map(|n| self.buffer_named(&n.text));
+        let current = &self.buffers[before.unwrap_or(self.buffer_behind())].name;
+        let first = match p.purpose.asks_for_buffer() && name.text.is_empty() {
             true => names.iter().position(|n| n == current).unwrap_or(0),
             false => 0,
         };
@@ -488,7 +498,11 @@ impl Editor {
         };
         rec.truncate(end);
         if !p.text.is_empty() {
-            rec.push(Input::Paste(p.answer()));
+            // As short as it can be, as the answer will be, so the macro can
+            // do the same in another folder.
+            rec.push(Input::Paste(
+                p.tidied(&self.current_folder, &self.home_folder),
+            ));
         }
     }
 
@@ -595,24 +609,35 @@ impl Editor {
                 }
                 return true;
             }
-            // Return on a folder lists it, as Tab does: one picked, or
-            // else, as it's listed already, the bell, the question staying;
-            // but the folder the question or the name started with is no
-            // answer.
+            // With nothing there, the folder listed is the current one, so
+            // that's what Return is on: it goes in the question.
+            let unnamed = file.is_some_and(|p| p.unnamed() && !p.for_user);
+            if key == Key::Char('\r') && unnamed {
+                let here = shown_folder("./", &self.current_folder, &self.home_folder);
+                if let Some(p) = &mut self.prompt {
+                    p.text = match p.takes_several() {
+                        true => crate::prompt::quoted(&here).chars().collect(),
+                        false => here.chars().collect(),
+                    };
+                    p.end();
+                }
+                self.record_prompt();
+                self.list_folder(true);
+                return true;
+            }
+            // Return on a folder lists it, as Tab does, the question
+            // staying, also the one it started with; but the one that
+            // another name after a comma or space started with is no name,
+            // and after `^@` in a macro being remembered there needn't be one.
             let folder = file.is_some_and(|p| {
-                let started = p.start.as_ref() == Some(&p.answer())
-                    || p.only_started(&self.current_folder, &self.home_folder);
+                let started = p.for_user || p.only_started(&self.current_folder, &self.home_folder);
                 name(p).ends_with(['/', '\\']) && (picked || !started)
             });
             if key == Key::Char('\r') && folder {
-                if picked {
-                    if let Some(c) = self.menu.as_mut().and_then(|m| m.choices.as_mut()) {
-                        c.chose = None;
-                    }
-                    self.list_folder(true);
-                } else {
-                    self.requests.push(crate::requests::Request::Bell);
+                if let Some(c) = self.menu.as_mut().and_then(|m| m.choices.as_mut()) {
+                    c.chose = None;
                 }
+                self.list_folder(true);
                 return true;
             }
             if !matches!(key, Key::Named(Named::Up | Named::Down)) {
@@ -620,7 +645,7 @@ impl Editor {
             }
             // The first Down takes the one highlighted, unless the prompt
             // has it already (`./` and the folder listed), or it's the
-            // current buffer.
+            // current buffer, or the one named before.
             let has = |m: &Menu| {
                 let (Some(e), Some(c), Some(p)) =
                     (m.entries.get(m.selected), &m.choices, &self.prompt)
@@ -632,10 +657,10 @@ impl Editor {
                 let entry = p.purpose.answer_for(files, &e.text, here, home);
                 let name = p.last_name(&p.answer());
                 match p.purpose.asks_for_buffer() {
-                    true => p.text.is_empty() || entry == p.answer(),
+                    true => name.text.is_empty() || entry == name.text,
                     // After another name, `./` is where an empty one is.
-                    false if name.start > 0 && name.text.is_empty() => entry == "./",
-                    false => entry == tidy(&name.text, here, home),
+                    false if name.start > 0 && name.text.is_empty() => e.text == "./",
+                    false => entry == in_full(&name.text, here, home),
                 }
             };
             let to = match key {
@@ -1110,11 +1135,18 @@ impl Editor {
             let count = menu.choices.as_ref().map(|c| c.count(n));
             count.unwrap_or_default()
         };
-        // Without the name, if it doesn't fit.
+        // Without the name, if it doesn't fit; a folder, only its end.
         let mut title = format!(" {}{part} ", menu.title);
         if title.width() + 3 > across {
-            let keys = menu.title.split(": ").next().unwrap_or_default();
-            title = format!(" {keys}{part} ");
+            let (keys, name) = menu.title.split_once(": ").unwrap_or((&menu.title, ""));
+            let files = menu.choices.as_ref().is_some_and(|c| c.files.is_some());
+            let room = across.saturating_sub(keys.width() + part.width() + 8);
+            let ends = name.char_indices().filter(|(_, c)| *c == '/');
+            let end = ends.map(|(i, _)| &name[i..]).find(|e| e.width() <= room);
+            title = match end {
+                Some(end) if files && end.len() > 1 => format!(" {keys}: …{end}{part} "),
+                _ => format!(" {keys}{part} "),
+            };
         }
         put(p.top, &border('┌', &title, '┐', across));
         let keys = menu.keys_width();

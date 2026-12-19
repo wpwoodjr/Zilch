@@ -1427,8 +1427,10 @@ impl Editor {
     /// then too, and remembered the answer and its Return).
     pub(crate) fn prompt_from_user(&mut self) -> CommandResult {
         let typed = self.prefix_typed;
+        let remembering = self.recording.is_some();
         let p = self.prompt_mut()?;
         p.from_user = !typed;
+        p.for_user = typed && remembering;
         Ok(())
     }
 
@@ -1885,25 +1887,26 @@ impl Editor {
             && p.text.is_empty()
             && !matches!(p.purpose, Purpose::MacroFile { .. })
         {
-            let start = match self.last_folder.as_str() {
-                "" => "./".to_string(),
-                f => crate::prompt::tidy(f, &self.current_folder, &self.home_folder),
+            let (here, home) = (&self.current_folder, &self.home_folder);
+            let start = match crate::prompt::shown_folder(&self.last_folder, here, home) {
+                f if f.is_empty() => "./".to_string(),
+                f => f,
             };
             let start = match p.takes_several() {
                 true => crate::prompt::quoted(&start),
                 false => start,
             };
             p.text = start.chars().collect();
-            p.start = Some(start);
             p.end();
             self.record_prompt();
         }
         self.start_next_name();
+        self.start_in_folder();
         // A name typed that starts over drops what was before it.
         if let Some(p) = &mut self.prompt {
             let start = p.last_name(&p.answer()).start;
             let name: String = p.text[start..].iter().collect();
-            let at = crate::prompt::restart_at(&name);
+            let at = crate::prompt::restart_at(&name, &self.current_folder);
             if at > 0 {
                 let gone = name[..at].chars().count();
                 p.text.drain(start..start + gone);
@@ -1924,7 +1927,7 @@ impl Editor {
         let id = self.new_request_id();
         self.requests.push(Request::ListFolder {
             id,
-            path: path.clone(),
+            path: crate::prompt::tidy(&path, &self.current_folder, &self.home_folder),
         });
         self.pending
             .insert(id, Pending::ListFolder { path: path.clone() });
@@ -1956,6 +1959,39 @@ impl Editor {
         if let Some(p) = &mut self.prompt {
             p.text.extend(folder.chars());
             p.end();
+        }
+        self.record_prompt();
+    }
+
+    /// New: a name typed where there was nothing, as after clearing the
+    /// question, is in the current folder, so that goes before it, as it
+    /// would have been there to start with. Undoing takes both out.
+    fn start_in_folder(&mut self) {
+        let folder = crate::prompt::shown_folder("", &self.current_folder, &self.home_folder);
+        let Some(p) = &self.prompt else {
+            return;
+        };
+        let before = p.seen.as_ref().map(|s| s.text.as_slice());
+        let Some(start) = before.and_then(|b| p.begun_from_nothing(b)) else {
+            return;
+        };
+        if folder.is_empty() {
+            return;
+        }
+        // The character typed is the step, which those typed next go on.
+        self.track_prompt();
+        if let Some(p) = &mut self.prompt {
+            let folder = match p.takes_several() {
+                true => crate::prompt::quoted(&folder),
+                false => folder,
+            };
+            p.text.splice(start..start, folder.chars());
+            p.end();
+            p.seen = Some(crate::prompt::Step {
+                text: p.text.clone(),
+                cursor: p.cursor,
+                pick: None,
+            });
         }
         self.record_prompt();
     }
@@ -2135,7 +2171,7 @@ impl Editor {
     /// over, and as short as it can be. Only a folder, as the question
     /// started with, is no name.
     pub(crate) fn file_named(&self, name: &str) -> String {
-        let name = crate::prompt::effective(name);
+        let name = crate::prompt::effective(name, &self.current_folder);
         if name.ends_with(['/', '\\']) || name == "~" {
             return String::new();
         }

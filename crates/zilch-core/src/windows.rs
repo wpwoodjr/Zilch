@@ -913,21 +913,6 @@ pub fn change_buffer(e: &mut Editor) -> CommandResult {
 }
 
 impl Editor {
-    /// The answer to `wv` or `wc`.
-    pub(crate) fn visit_file_answer(&mut self, path: &str, new_window: bool) -> CommandResult {
-        if path.is_empty() {
-            return Ok(());
-        }
-        let w = if new_window {
-            self.pop_up_window()?
-        } else {
-            self.current
-        };
-        let b = self.file_buffer(path, false);
-        self.show_buffer(w, b);
-        Ok(())
-    }
-
     /// The answer to `wv` or `wc`: files' names, separated as on the command
     /// line by commas or, for another page, spaces, perhaps with wildcards
     /// (`multi_visit_file`, `BUFFER.RAT:65-98`). Their folders are listed
@@ -1022,14 +1007,16 @@ impl Editor {
             };
         }
         let others = groups.split_off(1);
-        self.open_visited(groups.remove(0), others, new_window)?;
+        let file = |e: &mut Editor, path: &str| e.file_buffer(path, false);
+        self.open_visited(groups.remove(0), others, new_window, "files", file)?;
         if !problems.is_empty() {
             self.message = format!("{problems} {}", self.message).trim_end().into();
         }
         Ok(())
     }
 
-    /// Opens files for `wv` or `wc`: `here` in windows of the same height,
+    /// Opens files for `wv` or `wc`, or buffers for `wb` or `wx` (`what`
+    /// they are, and `buffer` the one with a name): `here` in windows of the same height,
     /// the first current, in the room the current window has (and with
     /// `new_window`, shared with it), those there isn't room for on a new
     /// page; then each group of `others` on a new page.
@@ -1038,6 +1025,8 @@ impl Editor {
         mut here: Vec<String>,
         mut others: Vec<Vec<String>>,
         new_window: bool,
+        what: &str,
+        buffer: fn(&mut Editor, &str) -> BufferId,
     ) -> CommandResult {
         let n = here.len() + others.iter().map(Vec::len).sum::<usize>();
         let kept = usize::from(new_window);
@@ -1055,14 +1044,18 @@ impl Editor {
         }
         let mut shared = vec![self.current];
         let rows = self.windows[self.current].height + 1;
-        self.visit_file_answer(&here[0], new_window)?;
-        let first = self.current;
+        let first = match new_window {
+            true => self.pop_up_window()?,
+            false => self.current,
+        };
+        let b = buffer(self, &here[0]);
+        self.show_buffer(first, b);
         if new_window {
             shared.push(first);
         }
         for path in &here[1..] {
             let w = self.pop_up_window()?;
-            let b = self.file_buffer(path, false);
+            let b = buffer(self, path);
             self.show_buffer(w, b);
             shared.push(w);
             self.share_rows(&shared, rows);
@@ -1078,7 +1071,7 @@ impl Editor {
         for files in others.iter().flat_map(|g| g.chunks(max_windows)) {
             page = self.next_free_page(page);
             for (i, path) in files.iter().enumerate() {
-                let b = self.file_buffer(path, false);
+                let b = buffer(self, path);
                 if i == 0 {
                     self.start_page(page, b);
                 } else {
@@ -1093,11 +1086,11 @@ impl Editor {
         }
         self.opened_several = true;
         self.message = match self.page_keys() {
-            _ if on_new == 0 => format!("Opened {n} files."),
+            _ if on_new == 0 => format!("Opened {n} {what}."),
             Some(keys) => {
-                format!("Opened {n} files, {on_new} on new pages; {keys} go through them.")
+                format!("Opened {n} {what}, {on_new} on new pages; {keys} go through them.")
             }
-            None => format!("Opened {n} files, {on_new} on new pages."),
+            None => format!("Opened {n} {what}, {on_new} on new pages."),
         };
         Ok(())
     }
@@ -1112,22 +1105,35 @@ impl Editor {
         }
     }
 
-    /// The answer to `wb` or `wx`: an existing buffer, or a new empty one.
-    pub(crate) fn visit_buffer_answer(&mut self, name: &str, new_window: bool) -> CommandResult {
-        if name.is_empty() {
+    /// The answer to `wb` or `wx`: buffers' names, separated as files' are
+    /// at `wv`. Each is an existing buffer, or a new empty one.
+    pub(crate) fn visit_buffer_answer(&mut self, answer: &str, new_window: bool) -> CommandResult {
+        let mut groups: Vec<Vec<String>> = vec![Vec::new()];
+        // A buffer whose name has spaces, commas or quotes is that buffer.
+        if self.buffer_named(answer).is_some() {
+            groups[0].push(answer.to_string());
+        } else {
+            for n in crate::prompt::names(answer) {
+                if n.page {
+                    groups.push(Vec::new());
+                }
+                if let Some(page) = groups.last_mut()
+                    && !n.text.is_empty()
+                {
+                    page.push(n.text);
+                }
+            }
+        }
+        groups.retain(|g| !g.is_empty());
+        if groups.is_empty() {
             return Ok(());
         }
-        let w = if new_window {
-            self.pop_up_window()?
-        } else {
-            self.current
-        };
-        let b = match self.buffer_named(name) {
+        let others = groups.split_off(1);
+        let buffer = |e: &mut Editor, name: &str| match e.buffer_named(name) {
             Some(b) => b,
-            None => self.add_buffer(Buffer::new(name, None)),
+            None => e.add_buffer(Buffer::new(name, None)),
         };
-        self.show_buffer(w, b);
-        Ok(())
+        self.open_visited(groups.remove(0), others, new_window, "buffers", buffer)
     }
 }
 
