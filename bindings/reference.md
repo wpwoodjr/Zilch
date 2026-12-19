@@ -165,10 +165,10 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `write_named_file` | Write the buffer under a new name. |
 | `read_named_file` | Read a file in place of the text. |
 | `insert_named_file` | Insert a file at the cursor. |
-| `visit_file` | Visit a file in a new window, or several: after a comma, on the same page; after a space, on a new one. With wildcards (`*.rs`, `?`, `[a-c]`), every file that matches, each after the first on a new page. A name with a space or a comma goes in quotes. |
-| `change_file` | Show another file in this window, or several, separated by commas or spaces, as for visiting; wildcards too. |
-| `visit_buffer` | Visit a buffer in a new window, or several: after a comma, on the same page; after a space, on a new one. A name with a space or a comma goes in quotes. |
-| `change_buffer` | Show another buffer in this window, or several, separated by commas or spaces, as for visiting. |
+| `visit_file` | Visit a file in a new window, or several: after a comma, on the same page; after a space, on a new one. In the list, Ctrl+click adds one, or takes it out again. With wildcards (`*.rs`, `?`, `[a-c]`), every file that matches, each after the first on a new page. A name with a space or a comma goes in quotes. |
+| `change_file` | Show another file in this window, or several, separated by commas or spaces or added with Ctrl+click, as for visiting; wildcards too. |
+| `visit_buffer` | Visit a buffer in a new window, or several: after a comma, on the same page; after a space, on a new one. In the list, Ctrl+click adds one, or takes it out again. A name with a space or a comma goes in quotes. |
+| `change_buffer` | Show another buffer in this window, or several, separated by commas or spaces or added with Ctrl+click, as for visiting. |
 | `split_window` | Split the window in two. |
 | `delete_window` | Delete the window; the only one on a page, and the page goes too. Its buffer stays. |
 | `delete_other_windows` | Delete all the other windows. |

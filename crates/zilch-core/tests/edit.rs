@@ -93,8 +93,8 @@ fn alt_c_stands_for_alt() {
     let mut h = open("a.txt", "one\n");
     h.keys("<A-c>");
     assert_eq!(h.message(), "");
-    h.keys("q");
-    assert_eq!(h.message(), "Alt+C q isn't bound to anything.");
+    h.keys("j");
+    assert_eq!(h.message(), "Alt+C j isn't bound to anything.");
     assert_eq!(h.text(), "one\n");
 }
 
@@ -381,6 +381,26 @@ fn exit_exits_from_help_lists_and_previews() {
     h.keys("<A-z>mmarkdown<Return><A-x>p^Q");
     assert!(!h.exited);
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
+}
+
+/// Alt+Q writes every changed file and exits, without asking; from help it
+/// only goes back, as the original's did (`KEY1.BND:42`).
+#[test]
+fn alt_q_writes_everything_and_exits() {
+    for (key, back) in [("", false), ("<F1>", true), ("<A-x>v", false)] {
+        let mut h = open("a.md", "one\n");
+        h.files.insert("b.md".into(), b"two\n".to_vec());
+        h.keys("x^Ob.md<Return>y");
+        h.keys(key);
+        h.keys("<A-q>");
+        assert_eq!(h.exited, !back, "{key}");
+        if back {
+            h.keys("<A-q>");
+        }
+        assert!(h.exited, "{key}: {}", h.screen());
+        assert_eq!(h.files["a.md"], b"xone\n", "{key}");
+        assert_eq!(h.files["b.md"], b"ytwo\n", "{key}");
+    }
 }
 
 /// For `zilch --help`.

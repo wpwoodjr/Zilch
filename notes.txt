@@ -114,13 +114,12 @@
 - what about OG search algorithm?
 - ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
 - what to do about ctrl keys in prompts
-- alt-Q write all files exit? what do other editors do?
-- multiple select on files and buffers
-- wf should set the +/- button's status
-- ^P should be visit buffer like vscode; maybe not
 
+- >alt-Q write all files exit? what do other editors do?
+- >wf should set the +/- button's status
 - >when you are at another dir in wv (maybe from a previous visit), how to easily get back to current dir - ^U
 - >wb,wx should allow multiple buffers like wv
+- >multiple select on files and buffers - ctrl-click
 - >what is the point of ./ - sometimes it exits wv, sometimes it doesn't, but it doesn't change anything?
 
 - >zilch --help should print correct binding help

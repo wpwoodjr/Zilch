@@ -193,6 +193,7 @@ A buffer holds a file, or other text.
 | {{display_window_status <A-%>}} | |
 | {{checkpoint_modified_files <A-!>}} | |
 | {{exit ^Q}} | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all. |
+| {{write_all_modified_files_and_exit <A-q>}} | |
 %mode edit
 | {{read_named_file <A-z>r}} | |
 | {{insert_named_file <A-z>i}} | |
