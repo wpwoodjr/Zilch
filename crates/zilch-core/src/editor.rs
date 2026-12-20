@@ -231,11 +231,11 @@ pub struct Editor {
     pub(crate) drag_cell: Option<(u16, u16)>,
     /// The windows' heights when the button went down, for a mode line.
     pub(crate) drag_sizes: crate::mouse::WindowSizes,
-    /// The heights as dragging a mode line last left them.
-    pub(crate) dragged_sizes: crate::mouse::WindowSizes,
-    /// A squashed window whose mode line was pressed: it has one line until
-    /// the button's let go, unless it's dragged.
-    pub(crate) opening: Option<WindowId>,
+    /// How many times lines have been taken from windows (sizes.rs).
+    pub(crate) squeezes: u64,
+    /// A window whose mode line was pressed, to become current when the
+    /// button's let go, and whether it's been dragged instead.
+    pub(crate) pressed_mode_line: Option<(WindowId, bool)>,
     /// What `Save` holds was a whole line, copied or cut with nothing
     /// selected: `paste_copied` puts it in as a line.
     pub(crate) save_is_line: bool,
@@ -315,8 +315,7 @@ impl Editor {
             dot,
             top,
             height: 1,
-            open_height: 0,
-            squashed_by_screen: false,
+            squeezed: Vec::new(),
             min_height: 0,
             restore: None,
             slide: 0,
@@ -379,8 +378,8 @@ impl Editor {
             filled: None,
             drag_cell: None,
             drag_sizes: Default::default(),
-            dragged_sizes: Default::default(),
-            opening: None,
+            squeezes: 0,
+            pressed_mode_line: None,
             drag_mods: crate::keys::Mods(0),
             save_is_line: false,
             listed: Vec::new(),
@@ -2969,9 +2968,8 @@ impl Editor {
         match area {
             // A squashed one is opened first.
             Area::Split => {
-                let win = &self.windows[w];
-                let height = match win.height {
-                    0 => win.open_height,
+                let height = match self.windows[w].height {
+                    0 => self.own_height(w),
                     h => h,
                 };
                 height >= 3 && self.new_windows_fit(w) > 0

@@ -9,9 +9,11 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Listing, Pending};
 use crate::prompt::Purpose;
 use crate::requests::Request;
-use crate::session::SessionFit;
+use crate::session::{SessionFit, session_squeezes, squeezes_of};
+use crate::sizes::Squeeze;
 use crate::stdin::STANDARD_INPUT;
 use crate::window::{Window, WindowId};
+use std::collections::HashMap;
 
 pub(crate) const BUFFER_LIST: &str = "Buffer list";
 
@@ -30,22 +32,25 @@ pub struct Special {
     buffer: BufferId,
 }
 
-/// What fitting a window did: each window's height before and after.
+/// What fitting a window did: each window's height before, with what had been
+/// taken from it, and after.
 #[derive(Clone, Debug)]
 pub struct Filled {
     window: WindowId,
-    before: Vec<(WindowId, usize)>,
+    before: Vec<(WindowId, usize, Vec<Squeeze>)>,
     after: Vec<(WindowId, usize)>,
 }
 
 impl Filled {
-    /// For a copy of the page: `copy` is its copy of `w`.
-    pub(crate) fn rename(&mut self, w: WindowId, copy: WindowId) {
-        let heights = self.before.iter_mut().chain(&mut self.after);
-        for id in heights.map(|h| &mut h.0).chain([&mut self.window]) {
-            if *id == w {
-                *id = copy;
-            }
+    /// For a copy of the page, with its windows' copies.
+    pub(crate) fn rename(&mut self, copies: &HashMap<WindowId, WindowId>) {
+        let before = self.before.iter_mut().map(|b| &mut b.0);
+        let after = self.after.iter_mut().map(|a| &mut a.0);
+        for id in before.chain(after).chain([&mut self.window]) {
+            *id = copies.get(id).copied().unwrap_or(*id);
+        }
+        for (_, _, squeezed) in &mut self.before {
+            crate::sizes::rename(squeezed, copies);
         }
     }
 }
@@ -69,8 +74,9 @@ impl Editor {
 
     /// The sizes from before the last fit, if `would_restore` says so.
     fn put_sizes_back(&mut self) {
-        for (w, height) in self.filled.take().map(|f| f.before).unwrap_or_default() {
-            self.windows[w].height = height;
+        for (w, height, squeezed) in self.filled.take().map(|f| f.before).unwrap_or_default() {
+            let win = &mut self.windows[w];
+            (win.height, win.squeezed) = (height, squeezed);
         }
     }
 
@@ -114,6 +120,11 @@ impl Editor {
         Some(SessionFit {
             window: windows.iter().position(|&w| w == f.window)?,
             before: f.before.iter().map(|b| b.1).collect(),
+            squeezed: f
+                .before
+                .iter()
+                .map(|b| session_squeezes(&b.2, windows))
+                .collect(),
         })
     }
 
@@ -126,10 +137,14 @@ impl Editor {
             && fit.before.iter().sum::<usize>() == rows
             && let Some(&(window, _)) = after.get(fit.window)
         {
-            let before = after.iter().zip(&fit.before);
+            let before = after.iter().zip(&fit.before).enumerate();
+            let before = before.map(|(i, (&(w, _), &height))| {
+                let squeezed = fit.squeezed.get(i).map_or(&[][..], |s| s);
+                (w, height, squeezes_of(squeezed, &self.window_order))
+            });
             self.filled = Some(Filled {
                 window,
-                before: before.map(|(&(w, _), &height)| (w, height)).collect(),
+                before: before.collect(),
                 after,
             });
         }
@@ -290,11 +305,11 @@ impl Editor {
     // ---- Windows and the buffers they show ------------------------------------
 
     /// Rows for windows and their mode lines: all but the message line.
-    fn window_rows(&self) -> usize {
+    pub(crate) fn window_rows(&self) -> usize {
         (self.height as usize).saturating_sub(1).max(2)
     }
 
-    fn used_rows(&self) -> usize {
+    pub(crate) fn used_rows(&self) -> usize {
         self.window_order
             .iter()
             .map(|&w| self.windows[w].height + 1)
@@ -340,8 +355,7 @@ impl Editor {
             dot,
             top,
             height,
-            open_height: 0,
-            squashed_by_screen: false,
+            squeezed: Vec::new(),
             min_height: 0,
             restore: None,
             slide: 0,
@@ -405,6 +419,7 @@ impl Editor {
             return Err(CommandError::msg("Can't split window!"));
         }
         self.windows[cur].height = s / 2;
+        self.sized(cur);
         let b = self.windows[cur].buffer;
         let w = self.new_window(b, (s - 1) / 2);
         // What it shows is what a window this high did.
@@ -432,7 +447,7 @@ impl Editor {
     /// near as the others can spare, and one at least.
     pub(crate) fn open_window(&mut self, w: WindowId, most: usize) {
         if self.windows[w].height == 0 {
-            self.grow_window(w, self.windows[w].open_height.min(most).max(1));
+            self.grow_window(w, self.own_height(w).min(most).max(1));
         }
     }
 
@@ -448,8 +463,9 @@ impl Editor {
         let others: Vec<WindowId> = above.iter().rev().chain(below).copied().collect();
         let take = |e: &mut Editor, x: WindowId, spare: usize, height: usize| {
             let taken = spare.min(height.saturating_sub(e.windows[w].height));
-            e.windows[x].height -= taken;
-            e.windows[w].height += taken;
+            // Not as by `w`, whose mode line, dragged back, would return them.
+            e.take_lines(x, taken, Some(WindowId::default()));
+            e.give_lines(w, taken);
         };
         for blank in [true, false] {
             for &x in &others {
@@ -469,8 +485,8 @@ impl Editor {
             let mut with = others.iter().filter(has_line);
             let nearest = with.clone().next();
             if let Some(&x) = with.find(|&&x| Some(x) == from).or(nearest) {
-                self.squash_for_screen(x);
-                self.windows[w].height = 1;
+                self.take_lines(x, 1, None);
+                self.give_lines(w, 1);
             }
         }
     }
@@ -525,8 +541,9 @@ impl Editor {
             .or_else(|| others().find(can_give));
         match donor {
             Some(d) => {
-                self.windows[d].height -= 1;
+                self.take_lines(d, 1, Some(w));
                 self.windows[w].height += 1;
+                self.sized(w);
                 true
             }
             None => false,
@@ -534,28 +551,28 @@ impl Editor {
     }
 
     /// One line less for `w`, given to the window below, else above
-    /// (`WINDOW.RAT:155-181`); new: not to one that's squashed, if another
-    /// isn't.
+    /// (`WINDOW.RAT:155-181`); new: first to one that's been squeezed, and not
+    /// to one that's squashed, if another isn't.
     pub(crate) fn shrink_window(&mut self, w: WindowId) -> bool {
         let i = self.index_of(w);
         if self.windows[w].height <= 1 || self.window_order.len() == 1 {
             return false;
         }
         let (above, below) = (&self.window_order[..i], &self.window_order[i + 1..]);
-        let others = || below.iter().chain(above.iter().rev()).copied();
-        let to = others()
-            .find(|&x| self.windows[x].height > 0)
-            .or_else(|| others().next())
-            .expect("another window");
+        let others: Vec<WindowId> = below.iter().chain(above.iter().rev()).copied().collect();
+        let open = others.iter().find(|&&x| self.windows[x].height > 0);
+        let to = *open.unwrap_or(&others[0]);
         self.windows[w].height -= 1;
-        self.windows[to].height += 1;
+        self.sized(w);
+        let left = self.free_lines(1, Some(w), &others, false);
+        self.give_lines(to, left);
         true
     }
 
     /// Deletes a window; its lines go to the neighbour that becomes current
     /// (`WINDOW.RAT:203-228`); new: or would, if it were current, unless
-    /// that's squashed, then to the nearest that isn't; and if it's fitted,
-    /// the lines it took go back first. The only one on its page goes with the page
+    /// that's squashed, then to the nearest that isn't; and first to those that
+    /// have been squeezed, or if it's fitted, as they were before. The only one on its page goes with the page
     /// (new), if there's another.
     pub(crate) fn delete_window(&mut self, w: WindowId) -> CommandResult {
         let n = self.window_order.len();
@@ -579,7 +596,16 @@ impl Editor {
                 prev
             }
         };
-        let lines = self.windows[w].height + 1;
+        let mut lines = self.windows[w].height + 1;
+        if self.current == w && self.windows[heir].height == 0 {
+            // About to be gone into.
+            let opened = self.own_height(heir).clamp(1, lines);
+            self.give_lines(heir, opened);
+            lines -= opened;
+        }
+        let mut others = self.window_order.clone();
+        others.retain(|&x| x != w);
+        let lines = self.free_lines(lines, Some(w), &others, false);
         let mut to = heir;
         if self.current != w && self.windows[heir].height == 0 {
             let order = self.window_order.iter().enumerate();
@@ -588,7 +614,7 @@ impl Editor {
                 .min_by_key(|(j, _)| j.abs_diff(i))
                 .map_or(heir, |(_, &x)| x);
         }
-        self.windows[to].height += lines;
+        self.give_lines(to, lines);
         self.remove_window(w);
         if self.current == w {
             self.current = heir;
@@ -601,9 +627,10 @@ impl Editor {
     pub(crate) fn equalize_windows(&mut self) {
         let mut ss = self.window_rows();
         let mut nw = self.window_order.len();
-        for &w in &self.window_order {
+        for w in self.window_order.clone() {
             let size = (ss / nw + (ss % nw).min(1)).saturating_sub(1).max(1);
             self.windows[w].height = size;
+            self.sized(w);
             ss = ss.saturating_sub(size + 1);
             nw -= 1;
         }
@@ -615,7 +642,7 @@ impl Editor {
     pub(crate) fn equalize_open_windows(&mut self) {
         let order = self.window_order.iter().copied();
         let open: Vec<_> = order
-            .filter(|&w| self.windows[w].height > 0 || self.windows[w].squashed_by_screen)
+            .filter(|&w| self.windows[w].height > 0 || self.squashed_by_screen(w))
             .collect();
         let squashed = self.window_order.len() - open.len();
         self.share_rows(&open, self.window_rows().saturating_sub(squashed));
@@ -624,8 +651,8 @@ impl Editor {
     /// After a resize: the bottom window takes up the difference; on a
     /// smaller screen, windows shrink from the bottom, and those that can't
     /// fit go (their buffers stay). New: before any go, all but the current
-    /// one are squashed, from the bottom, and get a line again when there's
-    /// room; those squashed by dragging stay so.
+    /// one are squashed, from the bottom; and on a larger one, those that had
+    /// been squeezed have their lines back first, the last taken first.
     pub(crate) fn fit_windows(&mut self) {
         let rows = self.window_rows();
         let last = |e: &Editor, height: fn(usize) -> bool, or_current: bool| {
@@ -636,35 +663,21 @@ impl Editor {
         };
         while self.used_rows() > rows {
             if let Some(w) = last(self, |h| h > 1, true) {
-                self.windows[w].height -= 1;
+                self.take_lines(w, 1, None);
             } else if let Some(w) = last(self, |h| h == 1, false) {
-                self.squash_for_screen(w);
+                self.take_lines(w, 1, None);
             } else if let Some(w) = last(self, |_| true, false) {
                 self.remove_window(w);
             } else {
                 break;
             }
         }
-        let mut spare = rows.saturating_sub(self.used_rows());
-        for &w in self.window_order.iter().rev() {
-            let win = &mut self.windows[w];
-            if spare > 0 && win.height == 0 && win.squashed_by_screen {
-                win.height = 1;
-                spare -= 1;
-            }
-        }
+        let spare = rows.saturating_sub(self.used_rows());
+        let spare = self.free_lines(spare, None, &self.window_order.clone(), false);
         if spare > 0 {
             let w = last(self, |h| h > 0, true).unwrap_or(self.current);
-            self.windows[w].height += spare;
+            self.give_lines(w, spare);
         }
-    }
-
-    /// Takes the only line of a window there's no room for.
-    fn squash_for_screen(&mut self, w: WindowId) {
-        let win = &mut self.windows[w];
-        win.height = 0;
-        win.open_height = 1;
-        win.squashed_by_screen = true;
     }
 
     // ---- The buffer list and help ---------------------------------------------
@@ -1030,12 +1043,21 @@ pub fn fill_window(e: &mut Editor) -> CommandResult {
     let heights = e.heights();
     let before = match e.filled.take_if(|f| f.window == w && f.after == heights) {
         Some(f) => f.before,
-        None => heights.clone(),
+        None => {
+            let squeezed = |w: WindowId| e.windows[w].squeezed.clone();
+            heights.iter().map(|&(w, h)| (w, h, squeezed(w))).collect()
+        }
     };
     let height = e.windows[w].height;
+    e.sized(w);
     e.go_back_to_top_before_shrinking(w);
     let end = e.text().len();
-    while e.window_shows_pos(w, end) && e.windows[w].height > 1 {
+    let would_show = |e: &Editor, height| {
+        let win = &e.windows[w];
+        let top = e.buffers[win.buffer].pos(win.top);
+        e.rows_down(win.buffer, top, end, height).is_some()
+    };
+    while would_show(e, e.windows[w].height.saturating_sub(1)) {
         if !e.shrink_window(w) {
             break;
         }
@@ -1048,21 +1070,13 @@ pub fn fill_window(e: &mut Editor) -> CommandResult {
     if !e.window_shows_pos(w, e.dot()) {
         e.enlarge_squashing(w, 0);
     }
-    // As high as they were, when they're opened.
-    for &(x, before) in &heights {
-        let win = &mut e.windows[x];
-        if win.height == 0 && before > 0 {
-            win.open_height = before;
-            win.squashed_by_screen = false;
-        }
-    }
     // The size is for this top, so growing doesn't bring back an older one.
     if e.windows[w].height > height {
         e.set_shrunk_from(w, &[]);
     }
     let after = e.heights();
     // A fit that changed nothing leaves another window's to be put back.
-    if after != before {
+    if after != before.iter().map(|b| (b.0, b.1)).collect::<Vec<_>>() {
         e.filled = Some(Filled {
             window: w,
             before,
@@ -1324,6 +1338,7 @@ impl Editor {
         for (i, &w) in windows.iter().enumerate() {
             let size = rows.div_ceil(windows.len() - i).saturating_sub(1).max(1);
             self.windows[w].height = size;
+            self.sized(w);
             rows = rows.saturating_sub(size + 1);
         }
     }

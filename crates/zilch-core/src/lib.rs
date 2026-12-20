@@ -36,6 +36,7 @@ pub mod search;
 pub mod selection;
 pub mod session;
 mod shell;
+pub mod sizes;
 pub mod stdin;
 pub mod text;
 pub mod undo;

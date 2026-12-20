@@ -4,6 +4,7 @@
 //! so they move with every edit (plan section 3.3).
 
 use crate::buffer::{BufferId, PosId};
+use crate::sizes::Squeeze;
 use slotmap::new_key_type;
 
 new_key_type! {
@@ -22,11 +23,9 @@ pub struct Window {
     /// squashed by dragging another's mode line, so only its own shows. The
     /// current window always has one (`Editor::open_current_window`).
     pub height: usize,
-    /// Its height before it was squashed, for opening it again.
-    pub open_height: usize,
-    /// Whether it was the screen getting smaller that squashed it, so it
-    /// opens again when there's room.
-    pub squashed_by_screen: bool,
+    /// What's been taken from its height since the user last sized it, the
+    /// oldest first, to have back when there are lines free (sizes.rs).
+    pub squeezed: Vec<Squeeze>,
     /// Other windows growing don't push this one below this size (`w#`), if
     /// it's been set; or else 0: below one line only by dragging.
     pub min_height: usize,

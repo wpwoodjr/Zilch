@@ -354,6 +354,50 @@ fn a_different_screen_equalizes_the_windows() {
     );
 }
 
+/// What's been taken from windows is kept, for when there are lines free, or
+/// the screen's larger next time.
+#[test]
+fn a_session_keeps_what_was_taken_from_windows() {
+    use zilch_core::MouseKind::{Drag, Press, Release};
+    let rows = |h: &Harness| h.mode_line_rows();
+    let mut h = two_files();
+    h.keys("wvb.txt^Mwvc.txt^Mwqwpwp");
+    assert_eq!(rows(&h), [3, 7, 10]);
+    h.mouse(Press, 3, 10);
+    h.mouse(Drag, 9, 10);
+    h.mouse(Release, 9, 10);
+    assert_eq!(rows(&h), [8, 9, 10]);
+    let mut n = round_trip(&round_trip(&h, 40, 12), 40, 12);
+    assert_eq!(rows(&n), [8, 9, 10]);
+    n.keys("5ws");
+    assert_eq!(rows(&n), [3, 7, 10]);
+
+    // Saved on a smaller screen: as before that, on the one they were on.
+    h.keys("wq");
+    h.editor.handle_resize(40, 7);
+    h.service();
+    assert_eq!(rows(&h).len(), 3);
+    assert_ne!(rows(&h), [3, 7, 10]);
+    assert_eq!(rows(&round_trip(&h, 40, 12)), [3, 7, 10]);
+    // On one larger than that, all the same height.
+    assert_eq!(rows(&round_trip(&h, 40, 25)), [7, 15, 23]);
+
+    // Restored on a smaller one, the highest give up their lines, and have
+    // them back when it grows.
+    h.editor.handle_resize(40, 24);
+    h.keys("wq");
+    h.mouse(Press, 7, 10);
+    h.mouse(Drag, 11, 10);
+    h.mouse(Release, 11, 10);
+    assert_eq!(rows(&h), [11, 15, 22]);
+    let mut n = round_trip(&h, 40, 14);
+    let small = rows(&n);
+    assert_eq!(small, [4, 8, 12]);
+    n.editor.handle_resize(40, 24);
+    n.service();
+    assert_eq!(rows(&n), [11, 15, 22]);
+}
+
 #[test]
 fn no_session_without_a_file() {
     let h = Harness::empty(40, 12);

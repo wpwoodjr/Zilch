@@ -6,8 +6,10 @@
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::prompt::Purpose;
+use crate::sizes::rename;
 use crate::window::{Window, WindowId};
 use crate::windows::Filled;
+use std::collections::HashMap;
 
 /// A page that isn't on the screen.
 #[derive(Clone, Debug)]
@@ -51,10 +53,19 @@ impl Editor {
                     if w == from.current {
                         copy.current = c;
                     }
-                    if let Some(f) = &mut copy.filled {
-                        f.rename(w, c);
-                    }
                     copy.windows.push(c);
+                }
+                let copies = from
+                    .windows
+                    .iter()
+                    .copied()
+                    .zip(copy.windows.iter().copied());
+                let copies: HashMap<_, _> = copies.collect();
+                for &c in &copy.windows {
+                    rename(&mut self.windows[c].squeezed, &copies);
+                }
+                if let Some(f) = &mut copy.filled {
+                    f.rename(&copies);
                 }
                 copy
             }
@@ -71,7 +82,7 @@ impl Editor {
     fn copy_window(&mut self, w: WindowId) -> WindowId {
         let win = &self.windows[w];
         let (b, height, min_height) = (win.buffer, win.height, win.min_height);
-        let (open_height, squashed_by_screen) = (win.open_height, win.squashed_by_screen);
+        let squeezed = win.squeezed.clone();
         let (restore, placed) = (win.restore.clone(), win.placed);
         let buffer = &mut self.buffers[b];
         let (dot, top) = (buffer.pos(win.dot), buffer.pos(win.top));
@@ -86,8 +97,7 @@ impl Editor {
             dot,
             top,
             height,
-            open_height,
-            squashed_by_screen,
+            squeezed,
             min_height,
             restore,
             slide: 0,

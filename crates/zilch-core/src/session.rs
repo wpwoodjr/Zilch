@@ -12,6 +12,7 @@ use crate::bindings::{parse_notation, to_notation};
 use crate::buffer::{Buffer, BufferId, LoadState};
 use crate::editor::{Editor, Input, Origin};
 use crate::search::fold;
+use crate::sizes::Squeeze;
 use crate::text::Text;
 use crate::window::WindowId;
 use serde::{Deserialize, Serialize};
@@ -92,6 +93,46 @@ pub struct SessionPage {
 pub struct SessionFit {
     pub window: usize,
     pub before: Vec<usize>,
+    /// What had been taken from each before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub squeezed: Vec<Vec<SessionSqueeze>>,
+}
+
+/// Lines taken from a window since the user last sized it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionSqueeze {
+    pub lines: usize,
+    /// Which of the page's windows took them, if it's still there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<usize>,
+    /// Whether it was the screen getting smaller that did.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_screen: bool,
+    /// For the order they were taken in.
+    pub when: u64,
+}
+
+pub(crate) fn session_squeezes(squeezed: &[Squeeze], page: &[WindowId]) -> Vec<SessionSqueeze> {
+    let squeezes = squeezed.iter().map(|s| SessionSqueeze {
+        lines: s.lines,
+        by: s.by.and_then(|by| page.iter().position(|&w| w == by)),
+        by_screen: s.by.is_none(),
+        when: s.when,
+    });
+    squeezes.collect()
+}
+
+pub(crate) fn squeezes_of(squeezed: &[SessionSqueeze], page: &[WindowId]) -> Vec<Squeeze> {
+    let squeezes = squeezed.iter().map(|s| Squeeze {
+        lines: s.lines,
+        by: match s.by_screen {
+            true => None,
+            // One that's gone is no window.
+            false => Some(s.by.and_then(|i| page.get(i)).copied().unwrap_or_default()),
+        },
+        when: s.when,
+    });
+    squeezes.collect()
 }
 
 /// What a window or buffer entry is about: a file (its path, which a front
@@ -110,12 +151,13 @@ pub struct SessionWindow {
     #[serde(flatten)]
     pub shows: Shows,
     pub height: usize,
-    /// Its height before it was squashed, if it is.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    /// What's been taken from its height since the user last sized it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub squeezed: Vec<SessionSqueeze>,
+    /// In sessions saved before those were kept: the height of a squashed
+    /// window before it was.
+    #[serde(default, skip_serializing)]
     pub open_height: usize,
-    /// Whether the screen getting smaller squashed it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub squashed_by_screen: bool,
     /// Its `w#` size, if that's been set.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub smallest: usize,
@@ -256,8 +298,8 @@ impl Editor {
                 ws.push(SessionWindow {
                     shows: shows(self, b),
                     height: win.height,
-                    open_height: if win.height == 0 { win.open_height } else { 0 },
-                    squashed_by_screen: win.height == 0 && win.squashed_by_screen,
+                    squeezed: session_squeezes(&win.squeezed, windows),
+                    open_height: 0,
                     smallest: win.min_height,
                     min_height: 0,
                     cursor: places.cursor,
@@ -357,8 +399,6 @@ impl Editor {
                 let b = self.session_buffer(&sw.shows, recover);
                 let w = self.new_window(b, sw.height);
                 let win = &mut self.windows[w];
-                win.open_height = sw.open_height;
-                win.squashed_by_screen = sw.squashed_by_screen;
                 win.min_height = match sw.min_height {
                     0 | 1 => sw.smallest,
                     old => old,
@@ -380,13 +420,26 @@ impl Editor {
             self.page = page.number;
             self.current = ws[page.current_window.min(ws.len() - 1)];
             self.window_order = ws;
+            for (sw, w) in page.windows.iter().zip(self.window_order.clone()) {
+                let mut squeezed = squeezes_of(&sw.squeezed, &self.window_order);
+                if sw.height == 0 && squeezed.is_empty() {
+                    squeezed.push(Squeeze {
+                        lines: sw.open_height.max(1),
+                        by: Some(WindowId::default()),
+                        when: 0,
+                    });
+                }
+                let last = squeezed.iter().map(|s| s.when).max();
+                self.squeezes = self.squeezes.max(last.unwrap_or(0));
+                self.windows[w].squeezed = squeezed;
+            }
             if same_screen {
                 if let Some(fit) = &page.fitted {
                     self.restore_fit(fit);
                 }
                 self.fit_windows();
             } else {
-                self.equalize_open_windows();
+                self.fit_to_new_screen(session.rows);
             }
         }
         let current = if pages.iter().any(|p| p.number == session.current_page) {

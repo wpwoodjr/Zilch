@@ -16,6 +16,7 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::keys::{Area, Base, Gesture, Key, Mods, Named};
 use crate::screen::columns;
+use crate::sizes::Squeeze;
 use crate::window::WindowId;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -92,8 +93,8 @@ pub(crate) struct WindowSizes {
     heights: Vec<(WindowId, usize)>,
     /// How many rows each has after the end of its file.
     blank: Vec<usize>,
-    /// What mode lines have taken from windows, oldest first.
-    pushed: Vec<Push>,
+    /// What's been taken from each (sizes.rs).
+    squeezed: Vec<Vec<Squeeze>>,
 }
 
 impl WindowSizes {
@@ -103,15 +104,6 @@ impl WindowSizes {
         let rows = |s: &WindowSizes| s.heights.iter().map(|h| h.1).sum::<usize>();
         windows(self) == windows(other) && rows(self) == rows(other)
     }
-}
-
-/// Lines taken from a window by dragging a mode line.
-#[derive(Clone, Copy, Debug)]
-struct Push {
-    /// The window the mode line belongs to.
-    bar: WindowId,
-    window: WindowId,
-    lines: usize,
 }
 
 /// A row of a window: the text it shows, from `start` to `end`, after
@@ -198,7 +190,7 @@ impl Editor {
         match kind {
             MouseKind::Press => {
                 self.drag_mods = m.mods;
-                self.opening = None;
+                self.pressed_mode_line = None;
                 self.drag_repeat = None;
                 self.drag_scrolled = None;
             }
@@ -327,7 +319,7 @@ impl Editor {
             self.drag = None;
             self.drag_cell = None;
             self.drag_repeat = None;
-            self.finish_opening();
+            self.finish_mode_line_click();
         }
         self.check_focus();
         self.update_shown();
@@ -413,11 +405,20 @@ impl Editor {
     /// were.
     pub(crate) fn switch_to_window_at_pointer(&mut self) -> CommandResult {
         let w = self.pointer()?.window.ok_or_else(CommandError::bell)?;
-        if w != self.current {
-            self.seal_groups();
-            self.current = w;
-            self.open_current_window();
+        if w == self.current {
+            return Ok(());
         }
+        // A press on a mode line may be to drag it, which doesn't change the
+        // window: a click is known when the button's let go.
+        if let Some(Drag::ModeLine(i)) = self.drag
+            && self.window_order.get(i) == Some(&w)
+        {
+            self.pressed_mode_line = Some((w, false));
+            return Ok(());
+        }
+        self.seal_groups();
+        self.current = w;
+        self.open_current_window();
         Ok(())
     }
 
@@ -611,26 +612,38 @@ impl Editor {
 
     /// Moves the mode line of window `i` to `row`. The windows that way give
     /// it lines: window `i` itself first, shrinking by its own mode line, to
-    /// one line; then the others, those after the end of their files, then
+    /// nothing (the current window to one line); then the others, those after the end of their files, then
     /// any, down to their `w#` sizes, which are how far others push them, or
     /// else to nothing but their mode lines (the current window to one line),
     /// the nearest first each time. They get them back, the last taken first,
     /// when it comes back, in this drag or a later one; the nearest window on
-    /// the other side gets the rest. In a drag, the sizes are worked out from
-    /// those it began with, so going back undoes it.
+    /// the other side gets the rest, rather than any others have squeezed, as
+    /// its edge is what's being dragged. If the mode line is a squashed
+    /// window's, that stays squashed, if it was others that squashed it and
+    /// one above it isn't. In a drag, the sizes are worked out
+    /// from those it began with, so going back undoes it.
     fn move_mode_line(&mut self, i: usize, row: usize) {
-        let now = self.window_sizes();
         // The screen's size or the windows changed: from here.
+        let now = self.window_sizes();
         if !self.drag_sizes.same_screen(&now) {
             self.drag_sizes = now;
         }
         let WindowSizes {
-            mut heights,
+            heights,
             blank,
-            mut pushed,
+            squeezed,
         } = self.drag_sizes.clone();
-        let bar = heights[i].0;
+        for (&(w, height), squeezed) in heights.iter().zip(squeezed) {
+            let win = &mut self.windows[w];
+            (win.height, win.squeezed) = (height, squeezed);
+        }
         let at = heights[..=i].iter().map(|h| h.1).sum::<usize>() + i;
+        if row == at {
+            return;
+        }
+        if let Some((_, dragged)) = &mut self.pressed_mode_line {
+            *dragged = true;
+        }
         // Each side of the mode line, the nearest window first.
         let above: Vec<usize> = (0..=i).rev().collect();
         let below: Vec<usize> = (i + 1..heights.len()).collect();
@@ -639,15 +652,14 @@ impl Editor {
         } else {
             (above, below)
         };
-        // The sizes of those on each side of it are as dragged, whatever other
-        // mode lines took from them.
-        let nearest = [heights[i].0, heights[i + 1].0];
-        pushed.retain(|p| p.bar == bar || !nearest.contains(&p.window));
-        // What it pushed on the side it's leaving.
-        let gaining: Vec<WindowId> = gets.iter().map(|&j| heights[j].0).collect();
-        let (mut owed, mut pushed): (Vec<Push>, Vec<Push>) = pushed
-            .into_iter()
-            .partition(|p| p.bar == bar && gaining.contains(&p.window));
+        let bar = heights[i].0;
+        let squashed = heights[i].1 == 0;
+        let last = self.windows[bar].squeezed.last();
+        let by_others = squashed && last.is_none_or(|s| s.by != Some(bar));
+        // Its own mode line squashes it too, if it isn't current.
+        if !squashed {
+            self.sized(bar);
+        }
         let mut wanted = row.abs_diff(at);
         let mut lines = 0;
         // Itself, then what hides nothing, then the rest.
@@ -655,106 +667,66 @@ impl Editor {
         let blanks = gives.iter().map(|&j| (j, blank[j]));
         let rest = gives.iter().map(|&j| (j, usize::MAX));
         for (j, most) in itself.chain(blanks).chain(rest) {
-            let (window, height) = &mut heights[j];
-            let min = self.windows[*window].min_height;
-            let least = match *window {
-                _ if j == i => 1,
+            let w = heights[j].0;
+            let (height, min) = (self.windows[w].height, self.windows[w].min_height);
+            let least = match w {
+                _ if w == bar => usize::from(w == self.current),
                 w if w == self.current => min.max(1),
+                _ if most < usize::MAX => min.max(1),
                 _ => min,
             };
-            let least = if most < usize::MAX {
-                least.max(1)
-            } else {
-                least
-            };
-            let spare = height.saturating_sub(least).min(most);
-            let taken = spare.min(wanted);
-            if taken > 0 {
-                pushed.push(Push {
-                    bar,
-                    window: *window,
-                    lines: taken,
-                });
+            let taken = height.saturating_sub(least).min(most).min(wanted);
+            match w == bar {
+                true => self.windows[w].height -= taken,
+                false => self.take_lines(w, taken, Some(bar)),
             }
-            *height -= taken;
             wanted -= taken;
             lines += taken;
         }
-        while lines > 0
-            && let Some(p) = owed.last_mut()
-        {
-            let back = p.lines.min(lines);
-            if let Some(h) = heights.iter_mut().find(|h| h.0 == p.window) {
-                h.1 += back;
-                lines -= back;
-            }
-            p.lines -= back;
-            if p.lines == 0 {
-                owed.pop();
-            }
+        if !squashed && self.windows[bar].height == 0 {
+            // By the user, so it's only to be as high when it's opened.
+            self.windows[bar].height = heights[i].1;
+            self.take_lines(bar, heights[i].1, Some(bar));
         }
-        heights[gets[0]].1 += lines;
-        pushed.extend(owed);
-        for (&(w, height), &(_, before)) in heights.iter().zip(&self.drag_sizes.heights) {
-            let win = &mut self.windows[w];
-            win.height = height;
-            if height == 0 && before > 0 {
-                win.open_height = before;
-                win.squashed_by_screen = false;
-            }
+        let gets: Vec<WindowId> = gets.iter().map(|&j| heights[j].0).collect();
+        let left = self.free_lines(lines, Some(bar), &gets, true);
+        // Its own mode line opens a window it squashed, but not one others
+        // did, if there's an open one beyond it.
+        let open = gets.iter().find(|&&w| self.windows[w].height > 0);
+        match open {
+            Some(&w) if by_others && gets[0] == bar => self.give_lines(w, left),
+            _ => self.give_lines(gets[0], left),
         }
-        self.dragged_sizes = WindowSizes {
-            heights,
-            blank,
-            pushed,
-        };
+        if self.windows[bar].height > 0 {
+            self.sized(bar);
+        }
     }
 
     /// The current window always has a line: opens it if it's squashed,
     /// however it became current (`check_focus` sees to it after every key).
-    /// If its mode line is being pressed, which may be to drag it, it has
-    /// one line until the button's let go.
     pub(crate) fn open_current_window(&mut self) {
-        let w = self.current;
-        if self.windows[w].height > 0 {
-            return;
-        }
-        let pressed = match self.drag {
-            Some(Drag::ModeLine(i)) => self.window_order.get(i) == Some(&w),
-            _ => false,
-        };
-        self.open_window(w, if pressed { 1 } else { usize::MAX });
-        if pressed {
-            self.opening = Some(w);
-            self.drag_sizes = self.window_sizes();
-        }
+        self.open_window(self.current, usize::MAX);
     }
 
-    /// The button let go on the mode line of a squashed window that wasn't
-    /// dragged: the rest of its lines.
-    fn finish_opening(&mut self) {
-        if let Some(w) = self.opening.take()
-            && w == self.current
-            && self.window_sizes().heights == self.drag_sizes.heights
+    /// The button let go after a press on a mode line: if it wasn't dragged,
+    /// its window becomes current, opened if it's squashed.
+    fn finish_mode_line_click(&mut self) {
+        if let Some((w, false)) = self.pressed_mode_line.take()
+            && self.window_order.contains(&w)
         {
-            self.grow_window(w, self.windows[w].open_height);
+            self.seal_groups();
+            self.current = w;
+            self.open_current_window();
         }
     }
 
-    /// Each window's height, from the top, and what dragging mode lines
-    /// has pushed, unless the sizes have changed since.
+    /// Each window's height, from the top, and what's been taken from it.
     fn window_sizes(&self) -> WindowSizes {
-        let order = self.window_order.iter();
-        let heights: Vec<_> = order.map(|&w| (w, self.windows[w].height)).collect();
-        let pushed = match heights == self.dragged_sizes.heights {
-            true => self.dragged_sizes.pushed.clone(),
-            false => Vec::new(),
-        };
-        let order = self.window_order.iter();
+        let order = || self.window_order.iter().copied();
         WindowSizes {
-            heights,
-            blank: order.map(|&w| self.blank_rows(w)).collect(),
-            pushed,
+            heights: order().map(|w| (w, self.windows[w].height)).collect(),
+            blank: order().map(|w| self.blank_rows(w)).collect(),
+            squeezed: order().map(|w| self.windows[w].squeezed.clone()).collect(),
         }
     }
 }
