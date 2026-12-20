@@ -4,8 +4,8 @@
 //! splitting it, making them all the same, or fitting it. Lines others have
 //! taken from it since (another window growing, or the screen getting
 //! smaller) are kept as a list of [`Squeeze`]s, so that when the window that
-//! took them closes or shrinks, or the screen grows, they go back, the last
-//! taken first. The rest go where the original gives them, whatever else has
+//! took them closes or shrinks, they go back, the nearest window's first, or
+//! when the screen grows, the last taken first. The rest go where the original gives them, whatever else has
 //! been squeezed, so that what happens doesn't depend on other windows' past.
 //! Closing one of two neighbours onto the same buffer joins them: the other
 //! has all the lines, and what it owes.
@@ -14,6 +14,7 @@
 
 use crate::editor::Editor;
 use crate::window::WindowId;
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 /// Lines taken from a window by another, or by the screen.
@@ -21,7 +22,8 @@ use std::collections::HashMap;
 pub struct Squeeze {
     pub lines: usize,
     /// The window that took them: itself, if its own mode line was dragged to
-    /// squash it, which is only for when it's opened again; or another, which
+    /// squash it or to push those above it, which is only for when it's opened
+    /// again or the mode line's dragged back; or another, which
     /// may be gone, or no window
     /// (`WindowId::default()`); none if the screen got smaller.
     pub by: Option<WindowId>,
@@ -69,8 +71,10 @@ impl Editor {
         }
     }
 
-    /// Gives lines back to those of `windows` that `by` took them from, the
-    /// last taken first. How many are left.
+    /// Gives lines back to those of `windows` that `by` took them from, in
+    /// that order (the nearest first), so that what opens is next to the mode
+    /// line that's moved; or if it was the screen, the last taken first. How
+    /// many are left.
     pub(crate) fn free_lines(
         &mut self,
         mut lines: usize,
@@ -78,10 +82,11 @@ impl Editor {
         windows: &[WindowId],
     ) -> usize {
         while lines > 0 {
-            let squeezes = windows.iter().flat_map(|&w| {
+            let squeezes = windows.iter().enumerate().flat_map(|(n, &w)| {
                 let squeezed = self.windows[w].squeezed.iter().enumerate();
                 let by_it = squeezed.filter(move |(_, s)| s.by == by && s.by != Some(w));
-                by_it.map(move |(i, s)| (s.when, w, i))
+                let place = by.map(|_| Reverse(n));
+                by_it.map(move |(i, s)| ((place, s.when), w, i))
             });
             let Some((_, w, i)) = squeezes.max_by_key(|s| s.0) else {
                 break;
@@ -96,6 +101,28 @@ impl Editor {
             }
         }
         lines
+    }
+
+    /// How many lines `w` lost to its own mode line, dragged up as far as it
+    /// goes; none left, if it has them back, but those above that were pushed
+    /// next haven't.
+    pub(crate) fn squeezed_itself(&self, w: WindowId) -> Option<usize> {
+        let squeezed = self.windows[w].squeezed.iter();
+        let by_it = squeezed.filter(|s| s.by == Some(w)).map(|s| s.lines);
+        by_it.reduce(|a, b| a + b)
+    }
+
+    /// Gives `w` back as many of `lines` as it lost that way. How many.
+    pub(crate) fn give_back_to_itself(&mut self, w: WindowId, lines: usize) -> usize {
+        let win = &mut self.windows[w];
+        let mut left = lines;
+        for s in win.squeezed.iter_mut().filter(|s| s.by == Some(w)) {
+            let back = s.lines.min(left);
+            s.lines -= back;
+            left -= back;
+        }
+        win.height += lines - left;
+        lines - left
     }
 
     /// What `w` has taken from the page's other windows since `when` is

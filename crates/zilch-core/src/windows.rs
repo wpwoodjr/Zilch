@@ -613,6 +613,8 @@ impl Editor {
         }
         let mut others = self.window_order.clone();
         others.retain(|&x| x != w);
+        // The nearest first.
+        others.sort_by_key(|&x| self.index_of(x).abs_diff(i));
         let joins = self.windows[heir].buffer == buffer && self.windows[heir].height > 0;
         if joins {
             self.hand_over(w, heir, 0);

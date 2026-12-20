@@ -617,12 +617,13 @@ impl Editor {
     /// nothing (the current window to one line); then the others, those after the end of their files, then
     /// any, down to their `w#` sizes, which are how far others push them, or
     /// else to nothing but their mode lines (the current window to one line),
-    /// the nearest first each time. They get them back, the last taken first,
+    /// the nearest first each time. They get them back, the nearest first,
     /// when it comes back, in this drag or a later one; the nearest window on
     /// the other side gets the rest, rather than any others have squeezed, as
     /// its edge is what's being dragged. If the mode line is a squashed
-    /// window's, that stays squashed, if it was others that squashed it and
-    /// one above it isn't. In a drag, the sizes are worked out
+    /// window's, and it was others that squashed it, it stays squashed, and
+    /// all this is as if the mode line were that of the nearest open window
+    /// above, if there is one, but for its `w#` size, which holds. In a drag, the sizes are worked out
     /// from those it began with, so going back undoes it.
     fn move_mode_line(&mut self, i: usize, row: usize) {
         // The screen's size or the windows changed: from here.
@@ -646,33 +647,45 @@ impl Editor {
         if let Some((_, dragged)) = &mut self.pressed_mode_line {
             *dragged = true;
         }
+        // The window whose mode line it is; but a squashed one that others
+        // squashed just goes along with that of the nearest open one above.
+        let last = self.windows[heights[i].0].squeezed.last();
+        let by_others = heights[i].1 == 0 && last.is_none_or(|s| s.by != Some(heights[i].0));
+        let open = (0..i).rev().find(|&j| by_others && heights[j].1 > 0);
+        let owner = open.unwrap_or(i);
+        let (bar, height) = heights[owner];
+        let squashed = height == 0;
         // Each side of the mode line, the nearest window first.
-        let above: Vec<usize> = (0..=i).rev().collect();
         let below: Vec<usize> = (i + 1..heights.len()).collect();
-        let (gives, gets) = if row > at {
+        let above: Vec<usize> = (0..=owner).rev().collect();
+        let grows = row > at;
+        let (gives, gets) = if grows {
             (below, above)
         } else {
             (above, below)
         };
-        let bar = heights[i].0;
-        let squashed = heights[i].1 == 0;
-        let last = self.windows[bar].squeezed.last();
-        let by_others = squashed && last.is_none_or(|s| s.by != Some(bar));
-        // Its own mode line squashes it too, if it isn't current.
+        // Whether it's been made smaller in pushing those above it, and that
+        // hasn't all been undone.
+        let pushed = self.squeezed_itself(bar).is_some();
         if !squashed {
-            self.sized(bar);
+            let squeezed = &mut self.windows[bar].squeezed;
+            squeezed.retain(|s| s.by == Some(bar));
         }
         let mut wanted = row.abs_diff(at);
         let mut lines = 0;
         // Itself, then what hides nothing, then the rest.
-        let itself = gives.iter().filter(|&&j| j == i).map(|&j| (j, usize::MAX));
+        let itself = gives
+            .iter()
+            .filter(|&&j| j == owner)
+            .map(|&j| (j, usize::MAX));
         let blanks = gives.iter().map(|&j| (j, blank[j]));
         let rest = gives.iter().map(|&j| (j, usize::MAX));
         for (j, most) in itself.chain(blanks).chain(rest) {
             let w = heights[j].0;
             let (height, min) = (self.windows[w].height, self.windows[w].min_height);
             let least = match w {
-                _ if w == bar => usize::from(w == self.current),
+                // Its own mode line can make it less than its `w#` size.
+                _ if w == bar && owner == i => usize::from(w == self.current),
                 w if w == self.current => min.max(1),
                 _ if most < usize::MAX => min.max(1),
                 _ => min,
@@ -685,26 +698,33 @@ impl Editor {
             wanted -= taken;
             lines += taken;
         }
-        if !squashed && self.windows[bar].height == 0 {
-            // By the user, so it's only to be as high when it's opened.
-            self.windows[bar].height = heights[i].1;
-            self.take_lines(bar, heights[i].1, Some(bar));
+        let itself = height - self.windows[bar].height;
+        if itself > 0 && (pushed || itself < lines || itself == height) {
+            // By the user, so it's only to be as high when it's opened, or
+            // the mode line's dragged back.
+            self.windows[bar].height = height;
+            self.take_lines(bar, itself, Some(bar));
         }
         let gets: Vec<WindowId> = gets.iter().map(|&j| heights[j].0).collect();
-        // Down, its own window grows, unless it's as low as it goes, when the
-        // mode line may have pushed those above it.
-        let left = match gets[0] == bar && heights[i].1 > 1 {
-            true => lines,
-            false => self.free_lines(lines, Some(bar), &gets),
+        // Down, its own window grows; but if the mode line was dragged up as
+        // far as the window goes, and pushed those above, that's undone first:
+        // its own window, the nearest, then those.
+        let left = if grows && height > 1 && !pushed {
+            lines
+        } else {
+            let left = match grows {
+                true => lines - self.give_back_to_itself(bar, lines),
+                false => lines,
+            };
+            self.free_lines(left, Some(bar), &gets)
         };
-        // Its own mode line opens a window it squashed, but not one others
-        // did, if there's an open one beyond it.
-        let open = gets.iter().find(|&&w| self.windows[w].height > 0);
-        match open {
-            Some(&w) if by_others && gets[0] == bar => self.give_lines(w, left),
-            _ => self.give_lines(gets[0], left),
+        if left > 0 {
+            self.give_lines(gets[0], left);
         }
-        if self.windows[bar].height > 0 {
+        let took = |s: &crate::sizes::Squeeze| s.by == Some(bar) && s.lines > 0;
+        let mut above = heights[..owner].iter().map(|h| &self.windows[h.0].squeezed);
+        let owes = self.squeezed_itself(bar).is_some() && above.any(|s| s.iter().any(took));
+        if self.windows[bar].height > 0 && !owes {
             self.sized(bar);
         }
     }
