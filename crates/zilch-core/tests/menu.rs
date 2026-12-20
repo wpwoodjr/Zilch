@@ -1828,16 +1828,16 @@ fn several_files_share_the_page() {
     // Those there's no room for go on a new page, which they share.
     let mut h = with_files();
     h.keys("wv^Ua,b,c,d,e,f<Return>");
-    assert_eq!(names(&h), ["test.txt", "a", "b", "c", "d"]);
+    assert_eq!(names(&h), ["test.txt", "a", "b", "c"]);
     // Reading them adds to the message, as they're new.
     let message = h.message();
     assert!(
-        message.starts_with("Opened 6 files, 2 on new pages;"),
+        message.starts_with("Opened 6 files, 3 on new pages;"),
         "{message}"
     );
-    assert!(message.ends_with(" New: a, b, c, d"), "{message}");
+    assert!(message.ends_with(" New: a, b, c"), "{message}");
     h.keys("+");
-    assert_eq!(names(&h), ["e", "f"]);
+    assert_eq!(names(&h), ["d", "e", "f"]);
     h.keys("-wo");
     // An empty name is none, nor is a folder; one problem doesn't stop the
     // rest.

@@ -299,6 +299,9 @@ pub struct Editor {
     cross_lines: bool,
     /// New: files start in readonly mode when read (`--readonly`).
     pub(crate) readonly_files: bool,
+    /// New: the fewest lines each window gets when several files are opened
+    /// at once (`--window-lines`).
+    pub(crate) window_lines: usize,
     exiting: bool,
 }
 
@@ -409,6 +412,7 @@ impl Editor {
             height,
             cross_lines: true,
             readonly_files: false,
+            window_lines: crate::windows::WINDOW_LINES,
             exiting: false,
         };
         let (name, source) = crate::md_bindings::BUILT_IN[0];
@@ -1014,6 +1018,12 @@ impl Editor {
     /// it was left in.
     pub fn set_readonly_files(&mut self, on: bool) {
         self.readonly_files = on;
+    }
+
+    /// New: the fewest lines each window gets when several files or buffers
+    /// are opened at once; those there isn't room for go on new pages.
+    pub fn set_window_lines(&mut self, lines: usize) {
+        self.window_lines = lines.max(1);
     }
 
     /// The folder Zilch started in, absolute, which relative paths are

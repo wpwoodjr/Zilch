@@ -17,8 +17,9 @@ use std::collections::HashMap;
 
 pub(crate) const BUFFER_LIST: &str = "Buffer list";
 
-/// The fewest lines a window gets when the command line names several files.
-pub const MIN_START_LINES: usize = 3;
+/// The fewest lines a window gets when several files or buffers are opened
+/// at once, unless `--window-lines` says.
+pub const WINDOW_LINES: usize = 4;
 const HELP_NAME: &str = "Help";
 
 /// The buffer list or help, shown alone on the screen until Return (the
@@ -420,14 +421,20 @@ impl Editor {
         }
         self.windows[cur].height = s / 2;
         self.sized(cur);
-        let b = self.windows[cur].buffer;
-        let w = self.new_window(b, (s - 1) / 2);
+        let w = self.new_window_below((s - 1) / 2);
         // What it shows is what a window this high did.
         self.windows[w].placed = s;
-        let i = self.index_of(cur);
+        Ok(w)
+    }
+
+    /// A window below the current one, onto its buffer, which becomes
+    /// current. Its lines are the caller's to find.
+    fn new_window_below(&mut self, height: usize) -> WindowId {
+        let w = self.new_window(self.windows[self.current].buffer, height);
+        let i = self.index_of(self.current);
         self.window_order.insert(i + 1, w);
         self.current = w;
-        Ok(w)
+        w
     }
 
     /// How many new windows there's room for, halving `w`, every window
@@ -463,8 +470,7 @@ impl Editor {
         let others: Vec<WindowId> = above.iter().rev().chain(below).copied().collect();
         let take = |e: &mut Editor, x: WindowId, spare: usize, height: usize| {
             let taken = spare.min(height.saturating_sub(e.windows[w].height));
-            // Not as by `w`, whose mode line, dragged back, would return them.
-            e.take_lines(x, taken, Some(WindowId::default()));
+            e.take_lines(x, taken, Some(w));
             e.give_lines(w, taken);
         };
         for blank in [true, false] {
@@ -497,13 +503,19 @@ impl Editor {
         if self.new_windows_fit(self.current) == 0 {
             return Err(CommandError::msg("Can't make a new window!"));
         }
-        while self.windows[self.current].height < 3 {
-            if !self.enlarge_window(self.current) {
+        let cur = self.current;
+        self.squeezes += 1;
+        let before = self.squeezes;
+        while self.windows[cur].height < 3 {
+            if !self.enlarge_window(cur, 1) {
                 break;
             }
         }
-        self.split_window()
-            .map_err(|_| CommandError::msg("Can't make a new window!"))
+        let split = self.split_window();
+        let w = split.map_err(|_| CommandError::msg("Can't make a new window!"))?;
+        // It was for the new one that it took lines, which go back with it.
+        self.hand_over(cur, w, before);
+        Ok(w)
     }
 
     /// The rows after the end of its file that `w` shows, which it can lose
@@ -521,14 +533,9 @@ impl Editor {
 
     /// One more line for `w`, from the first window below that can spare
     /// one, else above (`WINDOW.RAT:117-153`). New: first from those with
-    /// rows after the end of their file.
-    pub(crate) fn enlarge_window(&mut self, w: WindowId) -> bool {
-        self.enlarge_squashing(w, 1)
-    }
-
-    /// The same, leaving the others at least `least` lines: 0 squashes those
-    /// without a `w#` size.
-    fn enlarge_squashing(&mut self, w: WindowId, least: usize) -> bool {
+    /// rows after the end of their file; and the others are left `least`
+    /// lines, or their `w#` sizes: 0 squashes them.
+    fn enlarge_window(&mut self, w: WindowId, least: usize) -> bool {
         let i = self.index_of(w);
         let (above, below) = (&self.window_order[..i], &self.window_order[i + 1..]);
         let others = || below.iter().chain(above.iter().rev()).copied();
@@ -551,7 +558,7 @@ impl Editor {
     }
 
     /// One line less for `w`, given to the window below, else above
-    /// (`WINDOW.RAT:155-181`); new: first to one that's been squeezed, and not
+    /// (`WINDOW.RAT:155-181`); new: first to those it took lines from, and not
     /// to one that's squashed, if another isn't.
     pub(crate) fn shrink_window(&mut self, w: WindowId) -> bool {
         let i = self.index_of(w);
@@ -564,15 +571,16 @@ impl Editor {
         let to = *open.unwrap_or(&others[0]);
         self.windows[w].height -= 1;
         self.sized(w);
-        let left = self.free_lines(1, Some(w), &others, false);
+        let left = self.free_lines(1, Some(w), &others);
         self.give_lines(to, left);
         true
     }
 
     /// Deletes a window; its lines go to the neighbour that becomes current
     /// (`WINDOW.RAT:203-228`); new: or would, if it were current, unless
-    /// that's squashed, then to the nearest that isn't; and first to those that
-    /// have been squeezed, or if it's fitted, as they were before. The only one on its page goes with the page
+    /// that's squashed, then to the nearest that isn't; and first to those it took
+    /// lines from, or if it's fitted, as they were before, unless the neighbour
+    /// shows the same buffer, which then has all of them. The only one on its page goes with the page
     /// (new), if there's another.
     pub(crate) fn delete_window(&mut self, w: WindowId) -> CommandResult {
         let n = self.window_order.len();
@@ -605,7 +613,12 @@ impl Editor {
         }
         let mut others = self.window_order.clone();
         others.retain(|&x| x != w);
-        let lines = self.free_lines(lines, Some(w), &others, false);
+        let joins = self.windows[heir].buffer == buffer && self.windows[heir].height > 0;
+        if joins {
+            self.hand_over(w, heir, 0);
+        } else {
+            lines = self.free_lines(lines, Some(w), &others);
+        }
         let mut to = heir;
         if self.current != w && self.windows[heir].height == 0 {
             let order = self.window_order.iter().enumerate();
@@ -651,8 +664,8 @@ impl Editor {
     /// After a resize: the bottom window takes up the difference; on a
     /// smaller screen, windows shrink from the bottom, and those that can't
     /// fit go (their buffers stay). New: before any go, all but the current
-    /// one are squashed, from the bottom; and on a larger one, those that had
-    /// been squeezed have their lines back first, the last taken first.
+    /// one are squashed, from the bottom; and on a larger one, those it took
+    /// lines from have them back first, the last taken first.
     pub(crate) fn fit_windows(&mut self) {
         let rows = self.window_rows();
         let last = |e: &Editor, height: fn(usize) -> bool, or_current: bool| {
@@ -673,7 +686,7 @@ impl Editor {
             }
         }
         let spare = rows.saturating_sub(self.used_rows());
-        let spare = self.free_lines(spare, None, &self.window_order.clone(), false);
+        let spare = self.free_lines(spare, None, &self.window_order.clone());
         if spare > 0 {
             let w = last(self, |h| h > 0, true).unwrap_or(self.current);
             self.give_lines(w, spare);
@@ -886,7 +899,7 @@ impl Editor {
 
     /// Opens the files given on the command line. Each group (a word of
     /// the command line) starts a page; its files share the page, each
-    /// window with at least [`MIN_START_LINES`] lines, and those that don't
+    /// window with at least `window_lines` lines, and those that don't
     /// fit go on the pages after. Files are read when their page is first
     /// shown. (The original had spaces for windows and commas for pages,
     /// `EDIT.RAT:146-165`; but a shell expands `*` into words.)
@@ -906,7 +919,7 @@ impl Editor {
         self.recall.add(&names.join(" "));
         let start = self.windows[self.current].buffer;
         let first_page = self.page;
-        let max_windows = (self.window_rows() / (MIN_START_LINES + 1)).max(1);
+        let max_windows = (self.window_rows() / (self.window_lines + 1)).max(1);
         let mut page = first_page;
         let mut on_page = 0;
         for (i, group) in groups.iter().enumerate() {
@@ -1016,9 +1029,10 @@ pub fn previous_window(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-/// `we`: a message, not an error, when it can't.
+/// `we`: a message, not an error, when it can't. New: it squashes the others
+/// if it needs their last lines, as dragging a mode line does.
 pub fn enlarge_window(e: &mut Editor) -> CommandResult {
-    if !e.enlarge_window(e.current) {
+    if !e.enlarge_window(e.current, 0) {
         e.set_message("Can't enlarge window!");
     }
     Ok(())
@@ -1063,12 +1077,12 @@ pub fn fill_window(e: &mut Editor) -> CommandResult {
         }
     }
     while !e.window_shows_pos(w, end) {
-        if !e.enlarge_squashing(w, 0) {
+        if !e.enlarge_window(w, 0) {
             break;
         }
     }
     if !e.window_shows_pos(w, e.dot()) {
-        e.enlarge_squashing(w, 0);
+        e.enlarge_window(w, 0);
     }
     // The size is for this top, so growing doesn't bring back an older one.
     if e.windows[w].height > height {
@@ -1266,7 +1280,7 @@ impl Editor {
         let kept = usize::from(new_window);
         let room = |e: &Editor| {
             let rows = e.windows[e.current].height + 1;
-            (rows / (MIN_START_LINES + 1))
+            (rows / (e.window_lines + 1))
                 .min(e.new_windows_fit(e.current) + 1)
                 .saturating_sub(kept)
                 .max(1)
@@ -1291,7 +1305,9 @@ impl Editor {
             shared.push(first);
         }
         for path in &here[1..] {
-            let w = self.pop_up_window()?;
+            // Not split from one, as they may be too low to, with all the
+            // room they share.
+            let w = self.new_window_below(0);
             let b = buffer(self, path);
             self.show_buffer(w, b);
             shared.push(w);
@@ -1303,7 +1319,7 @@ impl Editor {
         }
         let page_here = self.page;
         let on_new: usize = others.iter().map(Vec::len).sum();
-        let max_windows = (self.window_rows() / (MIN_START_LINES + 1)).max(1);
+        let max_windows = (self.window_rows() / (self.window_lines + 1)).max(1);
         let mut page = page_here;
         for files in others.iter().flat_map(|g| g.chunks(max_windows)) {
             page = self.next_free_page(page);

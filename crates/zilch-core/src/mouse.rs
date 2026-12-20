@@ -229,9 +229,7 @@ impl Editor {
                     self.drag = match (pointer.window, pointer.pos, pointer.mode_line) {
                         _ if started.is_some() || area.is_button() => None,
                         (Some(window), Some(_), _) => Some(Drag::Text { window }),
-                        (_, _, Some(i)) if i + 1 < self.window_order.len() => {
-                            Some(Drag::ModeLine(i))
-                        }
+                        (_, _, Some(i)) => Some(Drag::ModeLine(i)),
                         _ => None,
                     };
                     self.drag_sizes = self.window_sizes();
@@ -516,12 +514,16 @@ impl Editor {
         Ok(())
     }
 
-    /// `move_mode_line`: a mode line dragged to the pointer's row.
+    /// `move_mode_line`: a mode line dragged to the pointer's row. The bottom
+    /// one stays where it is, but it's not a click either.
     pub(crate) fn move_mode_line_to_pointer(&mut self) -> CommandResult {
         let p = self.pointer()?;
         let i = p.mode_line.ok_or_else(CommandError::bell)?;
         if i + 1 < self.window_order.len() {
             self.move_mode_line(i, p.row);
+        } else if let Some((w, dragged)) = self.pressed_mode_line {
+            let (top, height) = self.rows_of(w);
+            self.pressed_mode_line = Some((w, dragged || p.row != top + height));
         }
         Ok(())
     }
@@ -689,7 +691,12 @@ impl Editor {
             self.take_lines(bar, heights[i].1, Some(bar));
         }
         let gets: Vec<WindowId> = gets.iter().map(|&j| heights[j].0).collect();
-        let left = self.free_lines(lines, Some(bar), &gets, true);
+        // Down, its own window grows, unless it's as low as it goes, when the
+        // mode line may have pushed those above it.
+        let left = match gets[0] == bar && heights[i].1 > 1 {
+            true => lines,
+            false => self.free_lines(lines, Some(bar), &gets),
+        };
         // Its own mode line opens a window it squashed, but not one others
         // did, if there's an open one beyond it.
         let open = gets.iter().find(|&&w| self.windows[w].height > 0);

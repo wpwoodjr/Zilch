@@ -3,9 +3,12 @@
 //! Each window has the height the user last gave it, by its own mode line,
 //! splitting it, making them all the same, or fitting it. Lines others have
 //! taken from it since (another window growing, or the screen getting
-//! smaller) are kept as a list of [`Squeeze`]s, so that when a window closes
-//! or shrinks, or the screen grows, the lines go first to those that were
-//! squeezed, the last first, and only then where the original gives them.
+//! smaller) are kept as a list of [`Squeeze`]s, so that when the window that
+//! took them closes or shrinks, or the screen grows, they go back, the last
+//! taken first. The rest go where the original gives them, whatever else has
+//! been squeezed, so that what happens doesn't depend on other windows' past.
+//! Closing one of two neighbours onto the same buffer joins them: the other
+//! has all the lines, and what it owes.
 //! Nothing here takes lines from one window to make another as high as it
 //! was: it's only about those that are free.
 
@@ -20,8 +23,7 @@ pub struct Squeeze {
     /// The window that took them: itself, if its own mode line was dragged to
     /// squash it, which is only for when it's opened again; or another, which
     /// may be gone, or no window
-    /// (`WindowId::default()`) if it was to open another; none if the screen
-    /// got smaller.
+    /// (`WindowId::default()`); none if the screen got smaller.
     pub by: Option<WindowId>,
     /// For the order they were taken in.
     pub when: u64,
@@ -67,26 +69,21 @@ impl Editor {
         }
     }
 
-    /// Gives lines back to those of `windows` they were taken from: first by
-    /// `by`, which is what's freeing them, then by any other unless
-    /// `only_by`, the last taken first. How many are left.
+    /// Gives lines back to those of `windows` that `by` took them from, the
+    /// last taken first. How many are left.
     pub(crate) fn free_lines(
         &mut self,
         mut lines: usize,
         by: Option<WindowId>,
         windows: &[WindowId],
-        only_by: bool,
     ) -> usize {
         while lines > 0 {
             let squeezes = windows.iter().flat_map(|&w| {
                 let squeezed = self.windows[w].squeezed.iter().enumerate();
-                let by_others = squeezed.filter(move |(_, s)| s.by != Some(w));
-                by_others.map(move |(i, s)| (s.by == by, s.when, w, i))
+                let by_it = squeezed.filter(move |(_, s)| s.by == by && s.by != Some(w));
+                by_it.map(move |(i, s)| (s.when, w, i))
             });
-            let last = squeezes
-                .filter(|s| s.0 || !only_by)
-                .max_by_key(|s| (s.0, s.1));
-            let Some((_, _, w, i)) = last else {
+            let Some((_, w, i)) = squeezes.max_by_key(|s| s.0) else {
                 break;
             };
             let win = &mut self.windows[w];
@@ -99,6 +96,22 @@ impl Editor {
             }
         }
         lines
+    }
+
+    /// What `w` has taken from the page's other windows since `when` is
+    /// `to`'s now.
+    pub(crate) fn hand_over(&mut self, w: WindowId, to: WindowId, when: u64) {
+        for x in self.window_order.clone() {
+            let squeezed = &mut self.windows[x].squeezed;
+            let taken = |s: &Squeeze| s.by == Some(w) && s.when > when;
+            if x == to {
+                squeezed.retain(|s| !taken(s));
+            } else if x != w {
+                for s in squeezed.iter_mut().filter(|s| taken(s)) {
+                    s.by = Some(to);
+                }
+            }
+        }
     }
 
     /// The user has sized `w`: it's as high as it should be.

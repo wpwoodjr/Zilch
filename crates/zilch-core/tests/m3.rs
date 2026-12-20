@@ -278,9 +278,9 @@ fn the_start_up_message_names_the_page_keys() {
 }
 
 #[test]
-fn start_up_windows_get_three_lines() {
-    // 8 rows: room for two windows of 3 lines and a mode line.
-    let mut h = Harness::empty(40, 9);
+fn start_up_windows_get_four_lines() {
+    // 10 rows: room for two windows of 4 lines and a mode line.
+    let mut h = Harness::empty(40, 11);
     for f in ["a", "b", "c", "d"] {
         h.files
             .insert(format!("{f}.txt"), format!("{f}\n").into_bytes());
@@ -288,14 +288,59 @@ fn start_up_windows_get_three_lines() {
     h.editor
         .open_files(&["a.txt", "b.txt", "c.txt", "d.txt"].map(String::from));
     h.service();
-    assert_eq!(mode_lines(&h), [(3, "a.txt".into()), (7, "b.txt".into())]);
+    assert_eq!(mode_lines(&h), [(4, "a.txt".into()), (9, "b.txt".into())]);
     assert_eq!(
         h.message(),
         "Opened 4 files on 2 pages; + and - go through them."
     );
     // Windows that don't fit go on the next page (BUFFER.RAT:43-63).
     h.keys("+");
-    assert_eq!(mode_lines(&h), [(3, "c.txt".into()), (7, "d.txt".into())]);
+    assert_eq!(mode_lines(&h), [(4, "c.txt".into()), (9, "d.txt".into())]);
+}
+
+/// `--window-lines`: how many files share a page, at start-up and at `wv`,
+/// where the windows beside the current one keep their lines.
+#[test]
+fn window_lines_say_how_many_files_share_a_page() {
+    let names: Vec<String> = (b'a'..=b'n').map(|c| (c as char).to_string()).collect();
+    for (lines, per_page) in [(1, 11), (2, 7), (3, 5), (5, 3), (10, 2), (22, 1), (500, 1)] {
+        let mut h = Harness::empty(80, 24);
+        h.editor.set_window_lines(lines);
+        h.editor.open_files(&names);
+        h.service();
+        let bars = h.mode_line_rows();
+        assert_eq!(
+            (bars.len(), *bars.last().unwrap()),
+            (per_page, 22),
+            "{lines}"
+        );
+        h.keys("+");
+        assert_eq!(
+            h.mode_line_rows().len(),
+            per_page.min(14 - per_page),
+            "{lines}"
+        );
+    }
+    // (12 rows, with the one it's beside.)
+    for (lines, new) in [(1, 5), (2, 3), (3, 2), (5, 1), (10, 1)] {
+        let mut h = Harness::empty(80, 24);
+        h.editor.set_window_lines(lines);
+        h.keys("whwpwv^U");
+        h.paste(&names.join(","));
+        h.keys("<Return>");
+        let bars = h.mode_line_rows();
+        assert_eq!(bars.len(), new + 2, "{lines}");
+        assert_eq!(bars[new..], [11, 22], "{lines}");
+        assert!(
+            bars.windows(2).all(|b| b[1] - b[0] > 1),
+            "{lines}: {bars:?}"
+        );
+        // One alone halves the window.
+        let mut h = Harness::empty(80, 24);
+        h.editor.set_window_lines(lines);
+        h.keys("wv^Ua^M");
+        assert_eq!(h.mode_line_rows(), [11, 22]);
+    }
 }
 
 #[test]

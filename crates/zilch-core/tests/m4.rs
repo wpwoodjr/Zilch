@@ -398,6 +398,37 @@ fn a_session_keeps_what_was_taken_from_windows() {
     assert_eq!(rows(&n), [11, 15, 22]);
 }
 
+/// Closing either of two neighbours onto the same file joins them, with what
+/// they owe the windows squeezed to open it, who have it back when the last
+/// closes; after a restart too.
+#[test]
+fn closing_half_of_a_split_window_joins_it() {
+    let restarts: [fn(Harness) -> Harness; 2] = [|h| h, |h| round_trip(&h, 40, 16)];
+    for restart in restarts {
+        for other in ["", "wp"] {
+            let mut h = Harness::empty(40, 16);
+            files(&mut h);
+            h.open("a.txt");
+            // The last too low to split, so the one above is squeezed.
+            h.keys("wvb.txt^M5ws");
+            let before = h.mode_line_rows();
+            assert_eq!(before, [12, 14]);
+            h.keys("wvc.txt^M");
+            let opened = h.mode_line_rows();
+            assert_eq!(opened, [10, 12, 14]);
+            h.keys("3wewh");
+            assert_eq!(h.mode_line_rows().len(), 4);
+            h.keys(other);
+            let mut h = restart(h);
+            h.keys("wd");
+            assert_eq!(h.mode_line_rows(), [7, 9, 14], "{other}");
+            let mut h = restart(h);
+            h.keys("wd");
+            assert_eq!(h.mode_line_rows(), before, "{other}");
+        }
+    }
+}
+
 #[test]
 fn no_session_without_a_file() {
     let h = Harness::empty(40, 12);

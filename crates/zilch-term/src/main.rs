@@ -33,8 +33,8 @@ use zilch_core::{
 
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
 
-FILE,FILE,... share a page, a window each (at least 3 lines; files that
-don't fit go on the next page). Each word starts a new page, so zilch *
+FILE,FILE,... share a page, a window each (files that don't fit go on the
+next page: see --window-lines). Each word starts a new page, so zilch *
 puts each file on a page of its own: PAGE_KEYS go through them. Files are
 read when their page is first shown. Folders are skipped.
 
@@ -70,6 +70,13 @@ Options:
         do, and a session's keep the mode they were left in.
 
         DEFAULT_READONLY
+
+  --window-lines N
+        Give each window at least N lines when several files share a page,
+        here or opened together in Zilch; those that don't fit go on new
+        pages. Windows can be made smaller afterwards.
+
+        DEFAULT_WINDOW_LINES
 
   --session FILE
   --no-session
@@ -151,6 +158,8 @@ struct Options {
     test_keys: Option<std::path::PathBuf>,
     /// Files that exist start in readonly mode (`--readonly`).
     readonly: bool,
+    /// The fewest lines a window gets when several files share a page.
+    window_lines: usize,
     /// The options given that `--defaults` can save, each with its value.
     saveable: Vec<(String, Option<String>)>,
 }
@@ -169,6 +178,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
     let mut mouse = true;
     let mut menus = MenuPopUp::AsBound;
     let mut readonly = false;
+    let mut window_lines = zilch_core::windows::WINDOW_LINES;
     let mut help = false;
     let mut saveable = Vec::new();
     let mut args = words.into_iter();
@@ -237,6 +247,11 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
                 readonly = a == "--readonly";
                 Some(None)
             }
+            "--window-lines" => {
+                let n = args.next();
+                window_lines = lines(n.clone())?;
+                Some(n)
+            }
             "--test-keys" => {
                 test_keys = Some(value("a file")?.into());
                 None
@@ -272,6 +287,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
         mouse,
         menus,
         readonly,
+        window_lines,
         saveable,
     })
 }
@@ -365,6 +381,14 @@ fn milliseconds(arg: Option<String>) -> Result<u64, String> {
         .ok_or_else(|| "--popup-menu-delay needs a time in milliseconds, such as 1500".into())
 }
 
+/// What `--window-lines` is given.
+fn lines(arg: Option<String>) -> Result<usize, String> {
+    arg.and_then(|a| a.parse::<u16>().ok())
+        .filter(|&n| n > 0)
+        .map(usize::from)
+        .ok_or_else(|| "--window-lines needs a number of lines, 1 or more, such as 10".into())
+}
+
 /// A path in the home folder as `~/...`, for showing.
 fn tilde(path: &Path) -> String {
     let home = std::env::var_os("HOME").filter(|_| !cfg!(windows));
@@ -375,7 +399,7 @@ fn tilde(path: &Path) -> String {
 }
 
 /// The settings the help gives defaults for, by their place in it.
-fn settings(o: &Options, menus: &str) -> [(&'static str, String); 9] {
+fn settings(o: &Options, menus: &str) -> [(&'static str, String); 10] {
     let flag = |on: bool, yes: &str, no: &str| if on { yes } else { no }.to_string();
     let file = |f: Option<String>| f.unwrap_or_else(|| "none".into());
     let bindings = match (&o.bindings, config_dir()) {
@@ -410,6 +434,7 @@ fn settings(o: &Options, menus: &str) -> [(&'static str, String); 9] {
             "DEFAULT_READONLY",
             flag(o.readonly, "--readonly", "--no-readonly"),
         ),
+        ("DEFAULT_WINDOW_LINES", o.window_lines.to_string()),
         ("DEFAULT_MOUSE", flag(o.mouse, "--mouse", "--no-mouse")),
         ("DEFAULT_POPUP_MENU", popup),
         ("DEFAULT_DELAY", delay),
@@ -780,6 +805,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     editor.set_cross_lines(options.cross_lines);
     editor.set_shell_in_log(cfg!(unix));
     editor.set_readonly_files(options.readonly);
+    editor.set_window_lines(options.window_lines);
     editor.set_menu_pop_up(options.menus);
     let now = || start.elapsed().as_millis() as u64;
     let files::Files {
@@ -1174,6 +1200,21 @@ mod tests {
         for bad in [None, Some("soon"), Some("-1"), Some("1.5"), Some("")] {
             assert!(super::milliseconds(bad.map(String::from)).is_err());
         }
+    }
+
+    #[test]
+    fn window_lines_are_a_number() {
+        assert_eq!(super::lines(Some("1".into())), Ok(1));
+        assert_eq!(super::lines(Some("10".into())), Ok(10));
+        for bad in [None, Some("0"), Some("-1"), Some("a.txt"), Some("")] {
+            assert!(super::lines(bad.map(String::from)).is_err());
+        }
+        let o = super::parse_args(words("--window-lines 10 a.txt --window-lines 5")).unwrap();
+        assert_eq!((o.window_lines, o.files), (5, words("a.txt")));
+        assert_eq!(
+            super::write_defaults(&o.saveable),
+            "--window-lines 10\n--window-lines 5\n"
+        );
     }
 
     fn words(s: &str) -> Vec<String> {
