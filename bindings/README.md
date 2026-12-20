@@ -99,7 +99,7 @@ doesn't read it, and help leaves it out. It can go between a table's rows:
 | `<Paste>` | Text pasted from the system (`paste`, `paste_over`, `pr_paste`); where it isn't bound, a paste does nothing |
 | `<LeaveWindow>` `<EnterWindow>` | Sent on moving to another window or buffer (see Modes) |
 | `<FocusGained>` `<FocusLost>` | The terminal's window gaining or losing focus, where the terminal reports it (`default` binds `<FocusLost>` to `clipboard_may_be_stale`) |
-| `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those, and after `Menu`, `Split`, `Equalize`, `Maximise` or `Close`, on the `≡`, `÷`, `=`, `+` and `×` at the end of a mode line, each there if its click is bound (a press on one is always a click); with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
+| `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those, and after `Menu`, `Split`, `Equalize`, `Maximise`, `Close`, `Readonly` or `Modified`, on the `≡`, `÷`, `=`, `+` and `×` at the end of a mode line, the `R` before the buffer's name and the `*` after it, each a button there if its click is bound (a press on one is always a click); with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
 | `a-z` | A range: one binding for each key from `a` to `z` (or `<A-0>-<A-9>`) |
 
 ### A key bound twice
@@ -171,7 +171,7 @@ nothing.
 A line `%define N NAME SETTINGS` says what map N is like:
 
 ```
-%define 1 insert indicator=<I> insert=split exit=control
+%define 1 insert indicator=I insert=split exit=control
 %define 7 edit cursor=bar
 ```
 
@@ -179,7 +179,7 @@ A line `%define N NAME SETTINGS` says what map N is like:
 |---|---|
 | `nowrite` (or `write`) | Commands can't change the text of a buffer in this map: they fail, saying so. Previews and readonly files are in the first such map, and help and the buffer list too, unless a map says `views` |
 | `views` | Help and the buffer list start in this map, which is `nowrite` too |
-| `indicator=<I>` | Shown before the buffer's name on the mode line of each window showing a buffer in this map (nothing after `=`: nothing shown) |
+| `indicator=I` | Shown before the buffer's name on the mode line of each window showing a buffer in this map (nothing after `=`: nothing shown); a single character, in place of the `R` that's there when `<ReadonlyClick>` is bound |
 | `insert=split` (or `nosplit`) | While inserting, the rest of the line shows on the next row, as the original's insert mode did |
 | `exit=previous` or `exit=NAME` | Where `exit_insert_mode`, `exit_overstrike_mode` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
 | `cursor=block`, `bar`, `underline` or `default` | The terminal's cursor in this map, where the terminal can change it (`default`: its own); `blinking-block`, `blinking-bar` and `blinking-underline` blink |
@@ -190,7 +190,7 @@ A line `%define N NAME SETTINGS` says what map N is like:
 What a line doesn't say is the first of each: write, no indicator,
 `insert=nosplit`, `exit=previous`, `cursor=default`. A map
 the file doesn't define is as the original had it: insert and overstrike
-show `<I>` and `<O>` and go back to control mode;
+show `I` and `O` and go back to control mode;
 insert splits the line; readonly is `nowrite`. Maps 0 to 6 and 10 keep
 their names; 7 to 9 can be given one, which `%mode` and `exit=` then use,
 after the `%define`. Prompts, query replace, the calculator and `running`
@@ -219,9 +219,11 @@ becomes current first:
 | {{macro <MenuClick> = ^K}} | The menu of everything on Alt, for that window. |
 ```
 
-`<NameDoubleClick>` and `<ModifiedDoubleClick>` are double-clicks on a mode
-line's buffer name and on the `*` after it; unbound, they're
-`<ModeLineDoubleClick>`, as on the rest of the line.
+`<ReadonlyClick>` and `<ModifiedClick>` are clicks on the `R` before a mode
+line's buffer name and on the `*` after it. The `R` is there when its click is
+bound, bright in a `nowrite` map; a map with an `indicator` of one character
+shows that instead, bright too, and its click can leave that map. The
+window clicked on becomes current first, so it's its own map that's used.
 
 `<MenuClick>` is a click on the `≡` near the end of a mode line, there when
 it's bound. In the menu, a key that begins longer sequences shows the description

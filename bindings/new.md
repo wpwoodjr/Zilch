@@ -4,10 +4,10 @@
 
 %define 3 prompt
 %define 4 change
-%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
+%define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
 %define 6 calc
 %define 7 edit write indicator= insert=nosplit exit=previous cursor=blinking-bar alt=<A-c> ctrl=<C-A-c> menu=750
-%define 8 view views indicator=<R> insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
+%define 8 view views indicator=R insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
 %define 10 running
 %menu <A-z> Windows, buffers, files
 %menu <A-x> Macros, shell, calculator and more
@@ -250,11 +250,11 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
 %mode edit
-| {{enter_readonly_mode <NameDoubleClick>}} | |
+| {{enter_readonly_mode <ReadonlyClick>}} | |
 %mode readonly
-| {{exit_readonly_mode <NameDoubleClick>}} | |
+| {{exit_readonly_mode <ReadonlyClick>}} | |
 %mode edit readonly
-| {{write_current_buffer <ModifiedDoubleClick>}} | |
+| {{write_current_buffer <ModifiedClick>}} | |
 %mode edit readonly view
 | {{split_window <SplitClick>}} | |
 | {{equalize_windows <EqualizeClick>}} | |

@@ -11,13 +11,14 @@
 //! on; `<Drag>` then comes each time the pointer reaches another cell, and
 //! `<Release>` when the button is let go. Unbound events do nothing.
 
-use crate::bindings::{Lookup, Mode};
+use crate::bindings::Mode;
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::keys::{Area, Base, Gesture, Key, Mods, Named};
 use crate::screen::columns;
 use crate::window::WindowId;
 use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MouseKind {
@@ -305,17 +306,15 @@ impl Editor {
             }
         };
         let key = |area, g| Key::with(m.mods, Base::Named(Named::Mouse(area, g)));
-        // A click on the name or the `*` is its own, if that's bound.
-        let part = |(area, gesture): (Area, Gesture)| {
-            let w = pointer.window?;
-            if area != Area::ModeLine || !gesture.is_press() {
-                return None;
-            }
-            let part = self.mode_line_part(w, col)?;
-            let found = self.bindings.lookup(self.mode, &[key(part, gesture)?]);
-            matches!(found, Lookup::Found(_)).then_some((part, gesture))
-        };
-        let event = event.map(|e| part(e).unwrap_or(e));
+        // The `R` and the `*` do what their window's map says.
+        if let Some((Area::Readonly | Area::Modified, Gesture::Click)) = event
+            && let Some(w) = pointer.window
+            && w != self.current
+        {
+            self.seal_groups();
+            self.current = w;
+            self.check_focus();
+        }
         if let Some((area, gesture)) = event
             && let Some(key) = key(area, gesture)
         {
@@ -367,9 +366,13 @@ impl Editor {
                 let Some(w) = p.window else {
                     return Area::ModeLine;
                 };
-                let (_, buttons) = self.mode_line_layout(w, self.width as usize);
-                let button = buttons.into_iter().find(|(_, r)| r.contains(&p.col));
-                button.map_or(Area::ModeLine, |(area, _)| area)
+                let mut end = 0;
+                let parts = self.mode_line_layout(w, self.width as usize);
+                let part = parts.iter().find(|(text, _)| {
+                    end += text.width();
+                    p.col < end
+                });
+                part.and_then(|&(_, area)| area).unwrap_or(Area::ModeLine)
             }
             None => Area::MessageLine,
         }

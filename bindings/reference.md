@@ -128,7 +128,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 
 ## Key maps
 
-Each buffer has its own key map. A new one starts in the map a bindings file names first (`%mode`); help, previews and the buffer list start in the first map that can't change text (`nowrite`), map 5, readonly, in both built-in sets. A file's `%define` lines say what each map is like: what the mode line shows (`<I>`, `<O>`, `<R>`), whether it can change text, where leaving it goes, and the cursor's shape. Maps 1 and 2 are insert and overstrike mode, map 5 is for looking without changing, and 7 to 9 are for your own use. `<LeaveWindow>` and `<EnterWindow>` are keys Zilch sends on moving to another window, or another buffer in the same window: the first in the mode being left, the second in the one arrived in.
+Each buffer has its own key map. A new one starts in the map a bindings file names first (`%mode`); help, previews and the buffer list start in the first map that can't change text (`nowrite`), map 5, readonly, in both built-in sets. A file's `%define` lines say what each map is like: what the mode line shows (`I`, `O`, `R`), whether it can change text, where leaving it goes, and the cursor's shape. Maps 1 and 2 are insert and overstrike mode, map 5 is for looking without changing, and 7 to 9 are for your own use. `<LeaveWindow>` and `<EnterWindow>` are keys Zilch sends on moving to another window, or another buffer in the same window: the first in the mode being left, the second in the one arrived in.
 
 | Command | Description |
 |---|---|
@@ -209,7 +209,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 
 ## The mouse
 
-The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `<TripleClick>`, `<MiddleClick>`, `<RightClick>`, `<Drag>`, `<Release>`, `<WheelUp>` and `<WheelDown>` on text; the same after `ModeLine` or `MessageLine` on those (`<ModeLineDrag>`), and after `Menu`, `Split`, `Equalize`, `Maximise` or `Close` on the `≡`, `÷`, `=`, `+` and `×` at the end of a mode line, each there if its click is bound; with Shift, Ctrl or Alt if held (`<S-Click>`). These commands use where the event happened, so they're only for mouse events.
+The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `<TripleClick>`, `<MiddleClick>`, `<RightClick>`, `<Drag>`, `<Release>`, `<WheelUp>` and `<WheelDown>` on text; the same after `ModeLine` or `MessageLine` on those (`<ModeLineDrag>`), and after `Menu`, `Split`, `Equalize`, `Maximise` or `Close` on the `≡`, `÷`, `=`, `+` and `×` at the end of a mode line, `Readonly` on the `R` before the name and `Modified` on the `*` after it, each a button if its click is bound; with Shift, Ctrl or Alt if held (`<S-Click>`). These commands use where the event happened, so they're only for mouse events.
 
 | Command | Description |
 |---|---|

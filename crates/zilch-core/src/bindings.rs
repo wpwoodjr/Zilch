@@ -171,13 +171,13 @@ impl MapSettings {
         let plain = MapSettings::plain(mode);
         match mode {
             Mode::Insert => MapSettings {
-                indicator: "<I>".into(),
+                indicator: "I".into(),
                 split: true,
                 exit: Exit::To(Mode::Control),
                 ..plain
             },
             Mode::Overstrike => MapSettings {
-                indicator: "<O>".into(),
+                indicator: "O".into(),
                 exit: Exit::To(Mode::Control),
                 ..plain
             },

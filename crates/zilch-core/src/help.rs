@@ -209,7 +209,7 @@ pub fn key_label(key: &Key) -> String {
                 Area::Equalize => format!("mode line = {g}"),
                 Area::Maximise => format!("mode line + {g}"),
                 Area::Close => format!("mode line × {g}"),
-                Area::Name => format!("mode line name {g}"),
+                Area::Readonly => format!("mode line R {g}"),
                 Area::Modified => format!("mode line * {g}"),
             };
             let mut c = s.chars();

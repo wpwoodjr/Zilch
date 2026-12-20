@@ -280,9 +280,35 @@ impl Harness {
         self.editor.render().to_text()
     }
 
-    /// The screen's rows, as a vector of strings.
+    /// The screen's rows, as a vector of strings. Mode lines are as they'd be
+    /// without the buttons at their left: `<R> name *`, the `<R>` (or `<I>`)
+    /// if the `R` is bright or not a button, with everything after that where it is on the screen.
     pub fn rows(&self) -> Vec<String> {
-        self.screen().lines().map(str::to_string).collect()
+        use zilch_core::Style::{ModeLineButton, OtherModeLineButton};
+        let bright = |s: &zilch_core::Span| matches!(s.style, ModeLineButton | OtherModeLineButton);
+        let rows = self.editor.render().rows;
+        let mut lines: Vec<String> = self.screen().lines().map(str::to_string).collect();
+        for i in self.mode_line_rows() {
+            let mut line = lines[i].clone();
+            if rows[i].spans.iter().any(|s| s.text == " * " && bright(s)) {
+                line = line.replacen("  * ", " *  ", 1);
+            }
+            let mut chars = line.chars();
+            if let (Some(' '), Some(mark), Some(' '), Some(' ')) =
+                (chars.next(), chars.next(), chars.next(), chars.next())
+            {
+                let rest = chars.as_str();
+                let first = &rows[i].spans[0];
+                line = if bright(first) || first.text.len() > 3 {
+                    format!("<{mark}> {rest}")
+                } else {
+                    let at = rest.find("  ").unwrap_or(rest.len());
+                    format!("{}    {}", &rest[..at], &rest[at..])
+                };
+            }
+            lines[i] = line.trim_end().to_string();
+        }
+        lines
     }
 
     /// The screen rows of the mode lines, by their look: they no longer
@@ -291,11 +317,11 @@ impl Harness {
     pub fn mode_line_rows(&self) -> Vec<usize> {
         let rows = self.editor.render().rows;
         let is_mode = |r: &zilch_core::Row| {
-            let style = r.spans.first().map(|s| s.style);
-            matches!(
-                style,
-                Some(zilch_core::Style::ModeLine | zilch_core::Style::OtherModeLine)
-            )
+            let bar = |s: &zilch_core::Span| {
+                use zilch_core::Style::{ModeLine, OtherModeLine};
+                matches!(s.style, ModeLine | OtherModeLine)
+            };
+            r.spans.iter().any(bar)
         };
         (0..rows.len()).filter(|&i| is_mode(&rows[i])).collect()
     }

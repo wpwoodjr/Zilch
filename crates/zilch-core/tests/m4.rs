@@ -190,9 +190,9 @@ fn a_session_keeps_windows_squashed() {
     h.keys("wvb.txt^Mwvc.txt^Mwqw#wpwp");
     let names = |h: &Harness| mode_lines(h).iter().map(|m| m.0).collect::<Vec<_>>();
     assert_eq!(names(&h), [3, 7, 10]);
-    h.mouse(Press, 3, 2);
-    h.mouse(Drag, 10, 2);
-    h.mouse(Release, 10, 2);
+    h.mouse(Press, 3, 10);
+    h.mouse(Drag, 10, 10);
+    h.mouse(Release, 10, 10);
     assert_eq!(names(&h), [6, 7, 10], "c's is kept");
     let mut n = round_trip(&h, 40, 12);
     assert_eq!(names(&n), [6, 7, 10]);
@@ -722,6 +722,34 @@ fn shell_ended(h: &mut Harness) {
         result: Ok(Some(0)),
     });
     h.service();
+}
+
+/// If its window was fitted, the others have their sizes back, as before the
+/// log opened.
+#[test]
+fn a_fitted_log_gives_back_its_lines() {
+    let mut h = Harness::empty(40, 24);
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        let text = "line\n".repeat(60).into_bytes();
+        h.files.insert(name.into(), text);
+    }
+    let group = ["a.txt", "b.txt", "c.txt"].map(String::from).to_vec();
+    h.editor.open_file_groups(&[group], false);
+    h.service();
+    let source = zilch_core::md_bindings::built_in("new").unwrap();
+    h.editor.load_markdown_bindings("new", source);
+    h.editor.set_shell_in_log(true);
+    h.keys("<A-z>n");
+    let (before, cursor) = (h.mode_line_rows(), h.cursor());
+    h.keys("<A-x>$");
+    wrote(&mut h, &"output\r\n".repeat(50));
+    wrote(&mut h, "$ ");
+    let opened = h.mode_line_rows();
+    h.keys("<A-z>f<C-Home><A-z>f<C-End>");
+    assert_ne!(h.mode_line_rows(), opened, "{}", h.screen());
+    h.keys("exit^M");
+    shell_ended(&mut h);
+    assert_eq!((h.mode_line_rows(), h.cursor()), (before, cursor));
 }
 
 /// When the shell ends, its window closes, back to the one before; the log

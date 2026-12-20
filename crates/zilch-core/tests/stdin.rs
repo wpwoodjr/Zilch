@@ -37,7 +37,11 @@ fn ends(h: &mut Harness) {
 fn it_is_shown_readonly_as_it_arrives() {
     for set in ["new", "og-zilch", "default"] {
         let mut h = opened(set, &[STANDARD_INPUT]);
-        assert!(h.screen().contains("<R> stdin"), "{set}: {}", h.screen());
+        assert!(
+            h.rows().join("\n").contains("<R> stdin"),
+            "{set}: {}",
+            h.screen()
+        );
         arrives(&mut h, b"one\ntwo\n");
         assert_eq!(h.text(), "one\ntwo\n");
         assert_eq!(h.cursor(), (0, 0), "{set}");

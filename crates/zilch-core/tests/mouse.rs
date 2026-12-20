@@ -1132,6 +1132,43 @@ fn fitting_squashes_the_others() {
     assert_eq!((h.rows()[0].clone(), h.mode_line_rows()), (top, bars));
 }
 
+/// Closing a fitted window gives back the lines it took first, as its `-`
+/// would, if that's what it says.
+#[test]
+fn closing_a_fitted_window_puts_the_sizes_back() {
+    for by_key in [true, false] {
+        // c fitted over the others, then closed: b has its lines.
+        let mut h = four_files();
+        h.keys("wpwf");
+        assert_eq!(h.mode_line_rows(), [0, 1, 21, 22]);
+        if by_key {
+            h.keys("wd");
+        } else {
+            let bar = h.rows()[21].clone();
+            let close = bar.chars().position(|c| c == '×').unwrap();
+            h.click(21, close as u16);
+        }
+        assert_eq!(h.mode_line_rows(), [5, 17, 22], "{by_key}");
+        assert_eq!(current_bar(&h), "b");
+    }
+    // From another window, which stays current.
+    let mut h = files_of(&[60, 60, 9, 60]);
+    h.keys("wpwfwn");
+    let bars = h.mode_line_rows();
+    assert_ne!(bars, [5, 11, 17, 22]);
+    let bar = h.rows()[bars[2]].clone();
+    let close = bar.chars().position(|c| c == '×').unwrap();
+    h.click(bars[2] as u16, close as u16);
+    assert_eq!(h.mode_line_rows(), [5, 17, 22]);
+    assert_eq!(current_bar(&h), "d");
+    // Not if the sizes have changed since, nor for another's fit.
+    let mut h = files_of(&[60, 60, 9, 60]);
+    h.keys("wpwfwe");
+    let bars = h.mode_line_rows();
+    h.keys("wd");
+    assert_eq!(h.mode_line_rows(), [bars[0], bars[2], bars[3]]);
+}
+
 /// There has to be room for a line for every window, squashed or not, for a
 /// new one, and on a smaller screen.
 #[test]
@@ -1363,9 +1400,9 @@ fn mode_lines_have_buttons() {
     h.click(fitted[0] as u16, max - 1);
     assert_eq!(mode_rows(&h), start, "{}", h.screen());
     assert_eq!(shows(&h, start[0]), (false, true));
-    // Only the current window's mode line is the lighter grey.
+    // Only the current window's mode line is the lighter grey, after its R.
     let frame = h.editor.render();
-    let style = |row: usize| frame.rows[row].spans[0].style;
+    let style = |row: usize| frame.rows[row].spans[1].style;
     assert_eq!(style(start[0]), Style::ModeLine);
     assert_eq!(style(start[1]), Style::OtherModeLine);
     assert_eq!(style(start[2]), Style::OtherModeLine);
@@ -1422,10 +1459,10 @@ fn mode_lines_have_buttons() {
     assert_eq!(mode_rows(&h), [5, 11, 17, 22]);
     assert!((12..17).contains(&h.cursor().1), "still current");
     // Narrow, those two go first, then the encoding.
-    h.editor.handle_resize(29, 24);
+    h.editor.handle_resize(33, 24);
     let bar = h.rows()[22].clone();
     assert!(bar.ends_with(" ≡   ÷   =   +   ×"), "{bar}");
-    h.editor.handle_resize(28, 24);
+    h.editor.handle_resize(32, 24);
     let bar = h.rows()[22].clone();
     assert!(bar.ends_with(" ≡   +   ×") && !bar.contains('÷'), "{bar}");
     // Narrow, the buttons stay and the encoding goes.
@@ -1461,11 +1498,12 @@ fn mode_lines_have_buttons() {
     }
 }
 
-/// New: double-clicking a buffer's name on its mode line puts it in readonly
-/// mode or takes it out, and the `*` beside it saves it; the rest of the
-/// line fits the window, as does the name where that's not bound (help).
+/// New: the `R` before the name on a mode line, dim or bright, is a button
+/// that goes into readonly mode and out of it, and the `*` after the name one
+/// that saves the file; both for the window they're on. The name is like the
+/// rest of the line.
 #[test]
-fn the_name_and_star_have_double_clicks() {
+fn readonly_and_the_star_are_buttons() {
     for (set, help, typed) in [
         ("og-zilch", "?", "`x`"),
         ("default", "?", "`x`"),
@@ -1480,70 +1518,119 @@ fn the_name_and_star_have_double_clicks() {
         let group = ["a.txt", "b.txt"].map(String::from).to_vec();
         h.editor.open_file_groups(&[group], false);
         h.service();
-        let mut time = 1000;
-        let mut double = |h: &mut Harness, row: u16, col: u16| {
-            time += 2000;
-            h.tick(time);
-            h.click(row, col);
-            h.click(row, col);
+        // As it is on the screen, and whether the `R` is bright.
+        let bar = |h: &Harness, i: usize| {
+            let row = h.mode_line_rows()[i];
+            let first = h.editor.render().rows[row].spans[0].clone();
+            assert_eq!(first.text, " R ", "{set}");
+            let bright = matches!(
+                first.style,
+                Style::ModeLineButton | Style::OtherModeLineButton
+            );
+            let line = h.screen().lines().nth(row).unwrap().to_string();
+            (row as u16, line, bright)
         };
-        let bars = |h: &Harness| {
-            let rows = h.rows();
-            let bars = h.mode_line_rows();
-            bars.into_iter()
-                .map(|r| (r as u16, rows[r].clone()))
-                .collect::<Vec<_>>()
-        };
-        // The other window's: it becomes current, as with any click there.
-        h.keys(typed);
-        let (row, bar) = bars(&h)[1].clone();
-        assert!(bar.starts_with("b.txt "), "{set} {bar}");
-        double(&mut h, row, 2);
-        assert_eq!(bars(&h)[1].0, row, "{set}: the sizes stay");
-        assert!(bars(&h)[1].1.starts_with("<R> b.txt "), "{set}");
-        // On the `<R>`, then on the name after it.
-        for (col, readonly) in [(1, false), (2, true), (8, false)] {
-            double(&mut h, row, col);
-            let bar = &bars(&h)[1].1;
-            assert_eq!(bar.starts_with("<R> "), readonly, "{set} {col} {bar}");
+        // The other window's, each column of it: that window becomes
+        // current, in its own map.
+        for (col, i) in [(0, 1), (1, 0), (2, 1), (1, 1), (1, 0), (0, 1)] {
+            let was = bar(&h, i).2;
+            let other = bar(&h, 1 - i);
+            h.click(bar(&h, i).0, col);
+            assert_eq!(bar(&h, i).2, !was, "{set} {col}");
+            assert_eq!(bar(&h, 1 - i), other, "{set}");
+            assert_eq!(h.cursor().1 > bar(&h, 0).0, i == 1, "{set}");
         }
-        // The star, with a column each side.
-        let (row, bar) = bars(&h)[0].clone();
-        assert!(bar.starts_with("a.txt * "), "{set} {bar}");
-        for (col, saved) in [(5, true), (6, true), (7, true), (4, false)] {
-            assert!(bars(&h)[0].1.starts_with("a.txt * "), "{set} {col}");
+        assert!(!bar(&h, 0).2 && !bar(&h, 1).2, "{set}");
+
+        // The star, from the other window; once saved, it's gone.
+        h.click(0, 0);
+        h.keys(typed);
+        let (row, line, _) = bar(&h, 0);
+        assert!(line.starts_with(" R  a.txt  *  "), "{set} {line}");
+        for col in [10, 11, 12] {
             h.files.insert("a.txt".into(), Vec::new());
-            double(&mut h, row, col);
-            let bar = &bars(&h)[0].1;
-            assert_eq!(bar.starts_with("a.txt  "), saved, "{set} {col} {bar}");
-            assert_eq!(h.files["a.txt"].starts_with(b"x"), saved, "{set} {col}");
-            if !saved {
-                assert!(bar.starts_with("<R> a.txt * "), "{set} {bar}");
-                double(&mut h, row, 1);
-            } else {
-                h.keys(typed);
+            h.click(20, 0);
+            h.click(row, col);
+            assert!(h.files["a.txt"].starts_with(b"x"), "{set} {col}");
+            assert!(bar(&h, 0).1.starts_with(" R  a.txt    "), "{set}");
+            assert!(h.cursor().1 < row, "{set}");
+            h.keys(typed);
+        }
+
+        // The name is as the rest: a double-click fits the window, and it
+        // can be dragged by it.
+        h.tick(10_000);
+        h.click(row, 6);
+        assert!(!bar(&h, 0).2, "{set}");
+        h.click(row, 6);
+        let fitted = bar(&h, 0).0;
+        assert_ne!(fitted, row, "{set}");
+        h.tick(20_000);
+        drag_bar(&mut h, fitted, row);
+        assert_eq!(bar(&h, 0).0, row, "{set}");
+
+        // Help is always readonly: no button, but the same mark.
+        h.keys(help);
+        let row = h.mode_line_rows()[0];
+        let line = h.screen().lines().nth(row).unwrap().to_string();
+        assert!(line.starts_with(" R  "), "{set} {line}");
+        let first = &h.editor.render().rows[row].spans[0];
+        assert_eq!(first.style, Style::ModeLine, "{set}");
+        h.click(row as u16, 1);
+        assert_eq!(h.screen().lines().nth(row).unwrap(), line, "{set}");
+    }
+}
+
+/// In insert and overstrike modes it has their letter, and a click leaves
+/// them for control mode. As with the keys, readonly is only between that and
+/// itself.
+#[test]
+fn the_readonly_button_shows_the_mode() {
+    for set in ["og-zilch", "default"] {
+        let mut h = Harness::new(60, 10, "one\n");
+        let b = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, b);
+        let shown = |h: &Harness| {
+            let first = h.editor.render().rows[8].spans[0].clone();
+            assert!(h.screen().lines().nth(8).unwrap()[3..].starts_with(" test.txt "));
+            (first.text, first.style == Style::ModeLineButton)
+        };
+        assert_eq!(shown(&h), (" R ".into(), false), "{set}");
+        for (key, mark) in [("`", " I "), ("~", " O ")] {
+            h.keys(key);
+            assert_eq!(shown(&h), (mark.into(), true), "{set}");
+            for readonly in [false, true, false] {
+                h.click(8, 1);
+                assert_eq!(shown(&h), (" R ".into(), readonly), "{set}");
             }
         }
-        // Just after the name with nothing to save, as the rest: it fits.
-        let row = bars(&h)[0].0;
-        h.keys("^S");
-        double(&mut h, row, 6);
-        assert_ne!(bars(&h)[0].0, row, "{set}");
-        let fitted = bars(&h)[0].0;
-        double(&mut h, fitted, 6);
-        assert_eq!(bars(&h)[0].0, row, "{set}");
-        // In help, the name is the rest too.
-        h.keys(help);
-        let (row, bar) = bars(&h)[0].clone();
-        double(&mut h, row, 5);
-        assert_eq!(bars(&h)[0].1, bar, "{set}");
     }
+}
+
+/// On a narrow screen `÷` and `=` go first, then the end of the name, and
+/// last the `R`.
+#[test]
+fn a_narrow_mode_line_keeps_its_buttons() {
+    let line = |width: u16| {
+        let mut h = Harness::empty(width, 10);
+        let new = zilch_core::md_bindings::built_in("new").unwrap();
+        h.editor.load_markdown_bindings("new", new);
+        h.files.insert("long-name.txt".into(), b"x\n".to_vec());
+        h.open("long-name.txt");
+        h.keys("y");
+        h.screen().lines().nth(8).unwrap().to_string()
+    };
+    assert_eq!(line(42), " R  long-name.txt  *    ≡   ÷   =   +   ×");
+    assert_eq!(line(41), " R  long-name.txt  *           ≡   +   ×");
+    assert_eq!(line(32), " R  long-name.t  *    ≡   +   ×");
+    assert_eq!(line(29), " R  long-nam  *    ≡   +   ×");
+    assert_eq!(line(28), "long-name.t  *    ≡   +   ×");
 }
 
 /// New: a mode line's button that would do nothing is dim: `=`, `+` and `×`
 /// on the only window (but the `×` of the buffer list and help closes them,
 /// and with other pages, the window's page),
-/// and `÷` on one too low to split.
+/// and `÷` on one too low to split. The `R` is dim where it isn't readonly.
 #[test]
 fn buttons_with_nothing_to_do_are_dim() {
     let dim = |h: &Harness| {
@@ -1562,27 +1649,27 @@ fn buttons_with_nothing_to_do_are_dim() {
         .collect::<Vec<_>>()
     };
     let mut h = Harness::new(60, 12, "one\n");
-    assert_eq!(dim(&h), ["=+×"]);
+    assert_eq!(dim(&h), ["R=+×"]);
     for show in ["wl", "?"] {
         h.keys(show);
         assert_eq!(dim(&h), ["=+"], "{show}");
         h.keys("q");
     }
     h.keys("wh");
-    assert_eq!(dim(&h), ["", ""]);
+    assert_eq!(dim(&h), ["R", "R"]);
     // The top one made two lines high.
     while h.mode_line_rows()[0] > 2 {
         h.keys("we");
     }
-    assert_eq!(dim(&h), ["÷", ""]);
+    assert_eq!(dim(&h), ["R÷", "R"]);
     h.keys("wo");
-    assert_eq!(dim(&h), ["=+×"]);
+    assert_eq!(dim(&h), ["R=+×"]);
     // With another page, it closes this one.
     h.keys("#1<Return>");
-    assert_eq!(dim(&h), ["=+"]);
+    assert_eq!(dim(&h), ["R=+"]);
     let rows = h.rows();
     let col = rows[10].chars().position(|c| c == '×').unwrap();
     h.click(10, col as u16);
     assert_eq!(h.message(), "Page 1 is gone; this is page 0.");
-    assert_eq!(dim(&h), ["=+×"]);
+    assert_eq!(dim(&h), ["R=+×"]);
 }

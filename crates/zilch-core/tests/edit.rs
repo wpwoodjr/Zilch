@@ -225,7 +225,7 @@ fn macros_are_remembered_with_either_prefix() {
 fn readonly_and_help() {
     let mut h = open("a.txt", "one\ntwo\n");
     h.keys("<A-x>v");
-    assert!(h.screen().contains("<R>"), "{}", h.screen());
+    assert!(h.rows().join("\n").contains("<R>"), "{}", h.screen());
     // Only the key for it takes a file out of readonly mode; the typing and
     // editing keys say which it is.
     for key in [
@@ -245,7 +245,7 @@ fn readonly_and_help() {
     ] {
         h.keys(key);
         assert_eq!(h.message(), "a.txt is in readonly mode; Alt+X v leaves it.");
-        assert!(h.screen().contains("<R>"), "{}", h.screen());
+        assert!(h.rows().join("\n").contains("<R>"), "{}", h.screen());
     }
     h.paste("x");
     assert_eq!(h.message(), "a.txt is in readonly mode; Alt+X v leaves it.");
@@ -463,7 +463,11 @@ fn leaving_readonly_after_changing_bindings() {
         n.files = h.files.clone();
         n.editor.restore_session(&session, false);
         n.service();
-        assert!(n.screen().contains("<R>"), "{opened}: {}", n.screen());
+        assert!(
+            n.rows().join("\n").contains("<R>"),
+            "{opened}: {}",
+            n.screen()
+        );
         n.keys(typed);
         assert_eq!(n.text(), "qone\n", "{saved} to {opened}: {}", n.message());
     }

@@ -1,11 +1,11 @@
 %define 0 control write indicator= insert=nosplit exit=previous cursor=default
-%define 1 insert write indicator=<I> insert=split exit=control cursor=default
-%define 2 overstrike write indicator=<O> insert=nosplit exit=control cursor=default
+%define 1 insert write indicator=I insert=split exit=control cursor=default
+%define 2 overstrike write indicator=O insert=nosplit exit=control cursor=default
 %define 3 prompt
 %define 4 change
-%define 5 readonly nowrite indicator=<R> insert=nosplit exit=previous cursor=default
+%define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default
 %define 6 calc
-%define 8 view views indicator=<R> insert=nosplit exit=previous cursor=default
+%define 8 view views indicator=R insert=nosplit exit=previous cursor=default
 %define 10 running
 %mode control
 
@@ -270,12 +270,16 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
-%mode control insert overstrike
-| {{enter_readonly_mode <NameDoubleClick>}} | |
+%mode control
+| {{enter_readonly_mode <ReadonlyClick>}} | |
+%mode insert
+| {{exit_insert_mode_without_popping_mappings <ReadonlyClick>}} | |
+%mode overstrike
+| {{exit_overstrike_mode <ReadonlyClick>}} | |
 %mode readonly
-| {{exit_readonly_mode <NameDoubleClick>}} | |
+| {{exit_readonly_mode <ReadonlyClick>}} | |
 %mode control insert overstrike readonly
-| {{write_current_buffer <ModifiedDoubleClick>}} | |
+| {{write_current_buffer <ModifiedClick>}} | |
 %mode control insert overstrike readonly view
 | {{split_window <SplitClick>}} | |
 | {{equalize_windows <EqualizeClick>}} | |

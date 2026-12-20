@@ -53,6 +53,13 @@ impl Editor {
             .as_ref()
             .is_some_and(|f| f.window == w && f.after == self.heights())
     }
+
+    /// The sizes from before the last fit, if `would_restore` says so.
+    fn put_sizes_back(&mut self) {
+        for (w, height) in self.filled.take().map(|f| f.before).unwrap_or_default() {
+            self.windows[w].height = height;
+        }
+    }
 }
 
 /// The buffer name for a file: the last part of its path.
@@ -473,12 +480,16 @@ impl Editor {
 
     /// Deletes a window; its lines go to the neighbour that becomes current
     /// (`WINDOW.RAT:203-228`); new: or would, if it were current, unless
-    /// that's squashed, then to the nearest that isn't. The only one on its page goes with the page
+    /// that's squashed, then to the nearest that isn't; and if it's fitted,
+    /// the lines it took go back first. The only one on its page goes with the page
     /// (new), if there's another.
     pub(crate) fn delete_window(&mut self, w: WindowId) -> CommandResult {
         let n = self.window_order.len();
         if n == 1 {
             return self.delete_page();
+        }
+        if self.would_restore(w) {
+            self.put_sizes_back();
         }
         let i = self.index_of(w);
         let buffer = self.windows[w].buffer;
@@ -994,9 +1005,7 @@ pub fn toggle_fill_window(e: &mut Editor) -> CommandResult {
         e.switch_to_window_at_pointer()?;
     }
     if e.would_restore(e.current) {
-        for (w, height) in e.filled.take().map(|f| f.before).unwrap_or_default() {
-            e.windows[w].height = height;
-        }
+        e.put_sizes_back();
         return Ok(());
     }
     fill_window(e)

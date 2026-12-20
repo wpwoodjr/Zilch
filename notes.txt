@@ -50,7 +50,6 @@
 - xp moves to the preview window automatically
 - ESC to exit readonly?
 - interesting, do wl then open a regular buffer - you can edit it (expected) but return leaves it an wl buffer
-- zilch a, b opens a and b in separate pages, should be two windows on page 0
 - should release remove the highlight? what if you want to delete the selected section?
 - use Zilch's word definitions for movement by word?
 - what new stuff can be backported to og-zilch, eg ^C, ^X, etc
@@ -58,7 +57,6 @@
 - what is not using an event now to implement an action/command?
 - o/p examples a=b=(c-d)/4+3.14159 10x
 - why are ^D, ^A, ^E etc bound in readonly mode?
-- Readonly mode should show <R>, and buffer list should put an R in the left col
 - >clicking on a window's status bar should make it the current window
 - ? ends any selection in the window
 - uparrow and i don't work quite like vscode.  on the last line, they don't reset on a second down-arrow
@@ -110,8 +108,8 @@
 - ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
 - what to do about ctrl keys in prompts
 - touch scrolling should scroll current window, or window under touch target if possible
-
 - j and k to next line, even long ones.  Arrows to beginning of line or in same col?  check vscode.  u and i?
+
 - >squash windows to 0 lines
 - >need slightly brighter status line
 - >x$ put you in buffer instead of prompting
@@ -120,6 +118,7 @@
 - >when you are at another dir in wv (maybe from a previous visit), how to easily get back to current dir - ^U
 - >wb,wx should allow multiple buffers like wv
 - >multiple select on files and buffers - ctrl-click
+- >zilch a, b opens a and b in separate pages, should be two windows on page 0
 - >what is the point of ./ - sometimes it exits wv, sometimes it doesn't, but it doesn't change anything?
 
 - >zilch --help should print correct binding help
@@ -155,6 +154,7 @@
 
 - >ogz and default can have status bar icons?
 - >"readonly" mode for readonly buffers
+- >Readonly mode should show <R>, and buffer list should put an R in the left col
 
 this is a test of the emergency broadcast system
 

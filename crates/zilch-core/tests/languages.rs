@@ -269,7 +269,11 @@ fn the_language_changes_in_readonly_mode() {
         h.keys(readonly);
         h.keys(&format!("{change}rust^M"));
         assert_eq!(h.message(), "Language is now Rust.", "{set}");
-        assert!(h.screen().contains("<R> a.md"), "{set}: {}", h.screen());
+        assert!(
+            h.rows().join("\n").contains("<R> a.md"),
+            "{set}: {}",
+            h.screen()
+        );
         assert_eq!(h.text(), "# One\n", "{set}");
     }
     // The buffer list and help have no key for it in `new`.

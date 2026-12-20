@@ -2925,7 +2925,7 @@ impl Editor {
         self.prompt.as_ref().map_or(self.mode, |p| p.return_mode)
     }
 
-    /// A window's mode line. New: its buffer's map's indicator (`<R>`) is
+    /// A window's mode line. New: its buffer's map's indicator (`R`) is
     /// shown in every window, as each buffer has its own map.
     /// Whether a buffer's mode lines have a button: its map binds a click
     /// on it.
@@ -2943,30 +2943,26 @@ impl Editor {
             let off = Style::OtherModeLineButtonOff;
             (Style::OtherModeLine, Style::OtherModeLineButton, off)
         };
-        let (text, buttons) = self.mode_line_layout(w, width);
-        // The buttons are at the end, each a gap and then three columns,
-        // all one column characters.
-        let n = text.chars().count() - buttons.len() * 4;
-        let at = text.char_indices().nth(n).map_or(text.len(), |(i, _)| i);
-        let mut parts = vec![(&text[..at], style)];
-        let mut rest = &text[at..];
-        for (area, _) in &buttons {
-            let button = match self.button_works(w, *area) {
-                true => button,
-                false => off,
-            };
-            let (gap, block) = rest.split_at(1);
-            let end = block.char_indices().nth(3).map_or(block.len(), |(i, _)| i);
-            parts.extend([(gap, style), (&block[..end], button)]);
-            rest = &block[end..];
-        }
+        let parts = self.mode_line_layout(w, width);
+        let parts: Vec<_> = parts
+            .iter()
+            .map(|(text, area)| {
+                let style = match area {
+                    None => style,
+                    Some(area) if self.button_works(w, *area) => button,
+                    Some(_) => off,
+                };
+                (text.as_str(), style)
+            })
+            .collect();
         row_of(&parts, width, Some(style))
     }
 
     /// Whether a button on `w`'s mode line has anything to do: with one
     /// window there are no others to size it with, and it can't be closed,
     /// unless it's the buffer list or help, or there's another page; and one
-    /// too low can't be split.
+    /// too low can't be split. The `R` is bright if it's in a readonly map, or
+    /// shows another's mark.
     fn button_works(&self, w: WindowId, area: Area) -> bool {
         let several = self.window_order.len() > 1;
         match area {
@@ -2980,6 +2976,10 @@ impl Editor {
                 height >= 3 && self.new_windows_fit(w) > 0
             }
             Area::Equalize | Area::Maximise => several,
+            Area::Readonly => {
+                let map = self.bindings.settings(self.map_of(self.windows[w].buffer));
+                map.nowrite || !map.indicator.is_empty()
+            }
             Area::Close => {
                 several || self.closes_special(w) || self.page_after_deleting().is_some()
             }
@@ -2987,92 +2987,102 @@ impl Editor {
         }
     }
 
-    /// The start of a buffer's mode lines: its map's indicator and its name.
-    fn mode_line_name(&self, b: BufferId) -> String {
-        let indicator = self.bindings.settings(self.map_of(b)).indicator;
-        let name = &self.buffers[b].name;
-        match indicator.is_empty() {
-            true => name.clone(),
-            false => format!("{indicator} {name}"),
-        }
-    }
-
-    /// What's at a column of a window's mode line, off its buttons: the
-    /// buffer's name, or the `*` after it, with a column each side.
-    pub(crate) fn mode_line_part(&self, w: WindowId, col: usize) -> Option<Area> {
-        let b = self.windows[w].buffer;
-        let end = self.mode_line_name(b).width();
-        match col.checked_sub(end) {
-            None => Some(Area::Name),
-            Some(0..3) if self.buffers[b].is_modified() => Some(Area::Modified),
-            _ => None,
-        }
-    }
-
-    /// A window's mode line, and where its buttons are: the `≡`, `÷`, `=`,
-    /// `+` (or `-`) and `×` at the end, each a block of three columns, the
-    /// symbol in the middle, after a gap.
+    /// A window's mode line in parts, those that are buttons with which: an
+    /// `R` for readonly, the buffer's name, a `*` if it's changed, and at the
+    /// end the `≡`, `÷`, `=`, `+` (or `-`) and `×`. Each is a block of three
+    /// columns, the symbol in the middle, after a gap.
     pub(crate) fn mode_line_layout(
         &self,
         w: WindowId,
         width: usize,
-    ) -> (String, Vec<(Area, std::ops::Range<usize>)>) {
+    ) -> Vec<(String, Option<Area>)> {
         let b = self.windows[w].buffer;
         let buffer = &self.buffers[b];
-        let modified = if buffer.is_modified() { " *" } else { "" };
-        let mut left = format!("{}{modified}", self.mode_line_name(b));
-        // New: the encoding only if it isn't plain UTF-8, to stand out.
-        let format = if buffer.format.is_plain() {
-            String::new()
-        } else {
-            buffer.format.describe()
+        let map = self.bindings.settings(self.map_of(b));
+        let button = |c: char, area| (format!(" {c} "), Some(area));
+        let across = |parts: &[(String, Option<Area>)]| -> usize {
+            parts.iter().map(|(text, _)| text.width()).sum()
+        };
+        // The map's mark, in the place of the R button or on it.
+        let mark = map.indicator.as_str();
+        let short = (mark.width() == 1).then(|| mark.chars().next()).flatten();
+        let left = |r: bool, mark_gap: &str, name: &str| {
+            let mut parts = Vec::new();
+            let mut text = String::new();
+            if r {
+                parts.push(button(short.unwrap_or('R'), Area::Readonly));
+                text.push(' ');
+            }
+            if !mark.is_empty() && !(r && short.is_some()) {
+                text = format!("{text}{mark_gap}{mark}{mark_gap} ");
+            }
+            text.push_str(name);
+            match buffer.is_modified() {
+                true if self.has_button(b, Area::Modified) => {
+                    parts.push((text + " ", None));
+                    parts.push(button('*', Area::Modified));
+                }
+                true => parts.push((text + " *", None)),
+                false => parts.push((text, None)),
+            }
+            parts
         };
         // ≡ opens the menu; ÷ splits the window; = makes them all the same
         // size; + fits the window, - puts the sizes back
         // (`toggle_fill_window`): plain characters, as terminals draw some
         // symbols two columns wide.
         let fit = if self.would_restore(w) { '-' } else { '+' };
-        let all = [
-            (Area::Menu, '≡'),
-            (Area::Split, '÷'),
-            (Area::Equalize, '='),
-            (Area::Maximise, fit),
-            (Area::Close, '×'),
+        let all: Vec<_> = [
+            ('≡', Area::Menu),
+            ('÷', Area::Split),
+            ('=', Area::Equalize),
+            (fit, Area::Maximise),
+            ('×', Area::Close),
+        ]
+        .into_iter()
+        .filter(|&(_, area)| self.has_button(b, area))
+        .collect();
+        let mut few = all.clone();
+        few.retain(|(_, area)| !matches!(area, Area::Split | Area::Equalize));
+        // Everything, if there's room for all of the name; else without ÷
+        // and =, cutting it; else without the R button either, if it has one.
+        let name = buffer.name.as_str();
+        let r = self.has_button(b, Area::Readonly);
+        let full = name.width();
+        // Where there's no button, a short mark is where it would be.
+        let gap = if r || short.is_none() { "" } else { " " };
+        let choices = [
+            (r, gap, &all, full),
+            (r, gap, &few, full.min(8)),
+            (false, "", &few, 1),
         ];
-        let mut ends: Vec<(Area, char)> = all
-            .into_iter()
-            .filter(|&(area, _)| self.has_button(b, area))
-            .collect();
-        // ÷ and = only if there's room for them all.
-        if left.width() + 1 + ends.len() * 4 > width {
-            ends.retain(|(area, _)| !matches!(area, Area::Split | Area::Equalize));
-        }
-        let end: String = ends.iter().map(|(_, c)| format!("  {c} ")).collect();
-        // Screen columns, not characters: names can hold wide characters.
-        // The buttons, if not the file's format, if there's room; for them,
-        // the name is cut.
-        let fits = |left: &str, r: &str| left.width() + 1 + r.width() <= width;
-        let right = [format!("{format} {end}"), end.clone()]
-            .into_iter()
-            .filter(|r| !r.trim().is_empty())
-            .find(|r| fits(&left, r));
-        let right = match right {
-            Some(r) => r,
-            None if !end.is_empty() && end.width() < width => {
-                left = cut(&left, width - end.width() - 1);
-                end
-            }
-            None => return (left, Vec::new()),
+        let chosen = choices.into_iter().find_map(|(r, gap, ends, least)| {
+            let rest = across(&left(r, gap, "")) + 1 + ends.len() * 4;
+            let room = width.checked_sub(rest)?;
+            (room >= least).then(|| (left(r, gap, &cut(name, room)), ends))
+        });
+        let Some((mut parts, ends)) = chosen else {
+            return left(false, "", name);
         };
-        let at = width - (ends.len() * 4);
-        let buttons = ends
-            .iter()
-            .enumerate()
-            .map(|(i, &(area, _))| (area, at + i * 4 + 1..at + i * 4 + 4))
-            .collect();
-        let lw = left.width();
-        let text = format!("{left}{}{right}", " ".repeat(width - lw - right.width()));
-        (text, buttons)
+        let room = width - across(&parts) - ends.len() * 4;
+        // New: the encoding only if it isn't plain UTF-8, to stand out; and
+        // if there's room.
+        let format = match buffer.format.is_plain() {
+            true => String::new(),
+            false => buffer.format.describe() + " ",
+        };
+        let format = if format.width() < room {
+            format
+        } else {
+            String::new()
+        };
+        let gap = " ".repeat(room - format.width());
+        parts.push((gap + &format, None));
+        for &(c, area) in ends {
+            parts.push((" ".into(), None));
+            parts.push(button(c, area));
+        }
+        parts
     }
 
     // ---- For tests and front ends -----------------------------------------
