@@ -38,12 +38,49 @@ impl Events {
         Ok(!self.waiting.is_empty() || event::poll(timeout)?)
     }
 
+    /// Takes what the terminal has answered about its colours from what has
+    /// arrived, leaving the keys typed meanwhile.
+    pub fn take_answers(&mut self) -> io::Result<()> {
+        while crate::scheme::waiting() && event::poll(Duration::ZERO)? {
+            self.waiting.push_back(event::read()?);
+        }
+        let mut i = 0;
+        while i < self.waiting.len() {
+            if starts_answer(&self.waiting[i])
+                && let Answer::Whole(said, events) = answer_after(self.waiting.range(i + 1..))
+            {
+                self.waiting.drain(i..=i + events);
+                crate::scheme::answer(&said);
+            } else {
+                i += 1;
+            }
+        }
+        Ok(())
+    }
+
     /// The next event, waiting for it.
     pub fn read(&mut self, reports: Reports) -> io::Result<Event> {
         let first = match self.waiting.pop_front() {
             Some(e) => e,
             None => event::read()?,
         };
+        if crate::scheme::waiting() && starts_answer(&first) {
+            // The terminal's answer about its colours, if it's late; not a
+            // key, which nobody follows with another so soon.
+            while let Answer::Unfinished = answer_after(self.waiting.iter()) {
+                if !event::poll(REST_OF_KEY).unwrap_or(false) {
+                    break;
+                }
+                self.waiting.push_back(event::read()?);
+            }
+            if let Answer::Whole(said, events) = answer_after(self.waiting.iter()) {
+                self.waiting.drain(..events);
+                crate::scheme::answer(&said);
+                // Something to say that isn't a key: the size is as it was.
+                let (width, height) = crossterm::terminal::size()?;
+                return Ok(Event::Resize(width, height));
+            }
+        }
         if reports != Reports::Bytes || plain(&first) != Some(KeyCode::Esc) {
             return Ok(first);
         }
@@ -72,6 +109,49 @@ impl Events {
             }
         }
     }
+}
+
+/// Whether it can be the start of an answer from the terminal, `Esc ]`, which
+/// looks like Alt+].
+fn starts_answer(e: &Event) -> bool {
+    matches!(e, Event::Key(k) if k.code == KeyCode::Char(']') && k.modifiers == KeyModifiers::ALT)
+}
+
+/// What came after an `Esc ]`.
+#[derive(Debug, PartialEq, Eq)]
+enum Answer {
+    /// An answer, and how many events it took, with its end: `Esc \` or a
+    /// bell.
+    Whole(String, usize),
+    Unfinished,
+    Not,
+}
+
+fn answer_after<'a>(after: impl Iterator<Item = &'a Event>) -> Answer {
+    let mut said = String::new();
+    for (i, e) in after.enumerate() {
+        let Event::Key(k) = e else {
+            return Answer::Not;
+        };
+        match (k.code, k.modifiers) {
+            (KeyCode::Char('\\'), KeyModifiers::ALT)
+            | (KeyCode::Char('g'), KeyModifiers::CONTROL) => {
+                return Answer::Whole(said, i + 1);
+            }
+            (KeyCode::Char(c), m)
+                if (m - KeyModifiers::SHIFT).is_empty()
+                    && (c.is_ascii_hexdigit() || "rgba:/;".contains(c))
+                    && said.len() < 40 =>
+            {
+                said.push(c)
+            }
+            _ => return Answer::Not,
+        }
+        if !said.starts_with(['1', '4']) {
+            return Answer::Not;
+        }
+    }
+    Answer::Unfinished
 }
 
 /// What was held with an arrow that came after an Esc. macOS's Terminal
@@ -239,6 +319,26 @@ mod tests {
 
     /// New: Shift+Space is a key of its own, where it's reported; Shift
     /// with a character is in the character.
+    #[test]
+    fn answers_about_colours_arent_keys() {
+        // As crossterm reads them.
+        let key = |c: char, m| Event::Key(KeyEvent::new(KeyCode::Char(c), m));
+        let typed =
+            |s: &str| -> Vec<Event> { s.chars().map(|c| key(c, KeyModifiers::NONE)).collect() };
+        let mut events = typed("11;rgb:2828/2a2a/3636");
+        assert_eq!(answer_after(events.iter()), Answer::Unfinished);
+        events.push(key('\\', KeyModifiers::ALT));
+        events.extend(typed("x"));
+        let said = "11;rgb:2828/2a2a/3636".to_string();
+        assert_eq!(answer_after(events.iter()), Answer::Whole(said, 22));
+        events[21] = key('g', KeyModifiers::CONTROL);
+        assert!(matches!(answer_after(events.iter()), Answer::Whole(_, 22)));
+        // Alt+] typed, and something after it.
+        assert_eq!(answer_after(typed("x").iter()), Answer::Not);
+        assert_eq!(answer_after(typed("a").iter()), Answer::Not);
+        assert_eq!(answer_after([].iter()), Answer::Unfinished);
+    }
+
     #[test]
     fn shift_space_is_its_own_key() {
         let shift = KeyModifiers::SHIFT;

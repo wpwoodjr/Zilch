@@ -7,6 +7,7 @@ mod keytest;
 #[cfg(unix)]
 mod log_shell;
 mod save;
+mod scheme;
 mod session;
 mod shell;
 mod stdin;
@@ -711,7 +712,16 @@ fn setup_terminal() -> io::Result<()> {
     // the shifted character too: Shift+`,` is `<` on some keyboards only.
     // Asked once: the answer can take a while (after `dcl`, it's set up again).
     static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *SUPPORTED.get_or_init(|| matches!(terminal::supports_keyboard_enhancement(), Ok(true))) {
+    let supported = || {
+        // Its colours are asked for with it, so it takes no longer.
+        if SCHEME.load(std::sync::atomic::Ordering::Relaxed)
+            && execute!(io::stdout(), Print(scheme::QUESTION)).is_ok()
+        {
+            scheme::asked();
+        }
+        matches!(terminal::supports_keyboard_enhancement(), Ok(true))
+    };
+    if *SUPPORTED.get_or_init(supported) {
         execute!(
             out,
             PushKeyboardEnhancementFlags(
@@ -723,6 +733,9 @@ fn setup_terminal() -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Whether to ask the terminal for its colours.
+static SCHEME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether to capture the mouse (`--no-mouse`).
 static MOUSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -755,11 +768,15 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
         previous_hook(info);
     }));
     MOUSE.store(options.mouse, std::sync::atomic::Ordering::Relaxed);
+    // Windows' console keeps the answer to itself.
+    let ask = cfg!(unix) && has_256_colours();
+    SCHEME.store(ask, std::sync::atomic::Ordering::Relaxed);
     setup_terminal()?;
     let start = Instant::now();
     let mut out = io::stdout();
     let mut screen = Screen::default();
     let mut events = input::Events::default();
+    events.take_answers()?;
     editor.set_cross_lines(options.cross_lines);
     editor.set_shell_in_log(cfg!(unix));
     editor.set_readonly_files(options.readonly);
@@ -857,6 +874,9 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
             editor.resume();
         }
         editor.place_windows();
+        if scheme::changed() {
+            screen.invalidate();
+        }
         screen.draw(&mut out, &editor.render())?;
         let mut timeout = editor
             .next_wakeup()
@@ -1282,12 +1302,56 @@ fn has_256_colours() -> bool {
     })
 }
 
+/// A colour, or the nearest of the 256 if the terminal doesn't say it has
+/// them all.
+fn colour(c: scheme::Rgb) -> Color {
+    static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let all = *ALL.get_or_init(|| {
+        let colorterm = std::env::var("COLORTERM").unwrap_or_default();
+        colorterm.contains("truecolor") || colorterm.contains("24bit")
+    });
+    match all {
+        true => Color::Rgb {
+            r: c.0,
+            g: c.1,
+            b: c.2,
+        },
+        false => Color::AnsiValue(c.nearest()),
+    }
+}
+
 /// How each style looks, in the terminal theme's own 16 colours, so it
-/// follows the theme (`None` is the theme's plain text); the mode line is
-/// darker where the terminal has 256 colours. Colour themes (plan section
+/// follows the theme (`None` is the theme's plain text); mode lines and
+/// menus are shades of it, if the terminal has said what it is (scheme.rs),
+/// else a grey where it has 256 colours. Colour themes (plan section
 /// 10) would replace this table.
 fn look(style: Style) -> Option<ContentStyle> {
     let s = ContentStyle::new();
+    if let Some(shades) = scheme::shades() {
+        let on = |p: scheme::Pair| s.with(colour(p.text)).on(colour(p.back));
+        match style {
+            Style::ModeLine => return Some(on(shades.bar)),
+            Style::OtherModeLine => return Some(on(shades.other_bar)),
+            Style::ModeLineButton => return Some(on(shades.button).attribute(Attribute::Bold)),
+            Style::OtherModeLineButton => {
+                return Some(on(shades.other_button).attribute(Attribute::Bold));
+            }
+            Style::ModeLineButtonOff => return Some(on(shades.button_off)),
+            Style::OtherModeLineButtonOff => return Some(on(shades.other_button_off)),
+            Style::Menu => return Some(on(shades.menu)),
+            Style::LineNumber | Style::Kind(Kind::Comment | Kind::Markup) => {
+                return Some(s.with(colour(shades.quiet)));
+            }
+            Style::MenuKey => {
+                return Some(
+                    s.with(Color::DarkYellow)
+                        .on(colour(shades.menu.back))
+                        .attribute(Attribute::Bold),
+                );
+            }
+            _ => {}
+        }
+    }
     Some(match style {
         Style::Text | Style::Escape | Style::Message => return None,
         // Where a line is cut off or slid sideways: a dark `$` on a soft
