@@ -209,7 +209,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 
 ## The mouse
 
-The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `<TripleClick>`, `<MiddleClick>`, `<RightClick>`, `<Drag>`, `<Release>`, `<WheelUp>` and `<WheelDown>` on text; the same after `ModeLine` or `MessageLine` on those (`<ModeLineDrag>`), and after `Menu`, `Split`, `Equalize`, `Maximise` or `Close` on the `≡`, `÷`, `=`, `+` and `×` at the end of a mode line, `Readonly` on the `R` before the name and `Modified` on the `*` after it, each a button if its click is bound; with Shift, Ctrl or Alt if held (`<S-Click>`). These commands use where the event happened, so they're only for mouse events.
+The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `<TripleClick>`, `<MiddleClick>`, `<RightClick>`, `<Drag>`, `<Release>`, `<WheelUp>` and `<WheelDown>` on text; the same after `ModeLine` or `MessageLine` on those (`<ModeLineDrag>`), and after `Menu`, `Split`, `Equalize`, `Maximise` or `Close` on the `≡`, `—`, `=`, `+` and `×` at the end of a mode line, `Readonly` on the `R` before the name and `Modified` on the `*` after it, each a button if its click is bound; with Shift, Ctrl or Alt if held (`<S-Click>`). These commands use where the event happened, so they're only for mouse events.
 
 | Command | Description |
 |---|---|

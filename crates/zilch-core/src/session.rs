@@ -81,6 +81,17 @@ pub struct SessionPage {
     /// Which of the windows is current.
     pub current_window: usize,
     pub windows: Vec<SessionWindow>,
+    /// New: the window fitted last on this page, if its button would put the
+    /// sizes back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fitted: Option<SessionFit>,
+}
+
+/// A window that's been fitted (`wf`), and every window's height before.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionFit {
+    pub window: usize,
+    pub before: Vec<usize>,
 }
 
 /// What a window or buffer entry is about: a file (its path, which a front
@@ -115,6 +126,10 @@ pub struct SessionWindow {
     pub cursor: Place,
     /// The first line shown.
     pub top: usize,
+    /// New: those shown before it shrank, the oldest first, to come back as
+    /// it grows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier_tops: Vec<usize>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -156,10 +171,11 @@ pub struct SavedLocation {
 }
 
 /// A restored window's places, waiting for its file to be read.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WindowPlaces {
     pub cursor: Place,
     pub top: usize,
+    pub earlier_tops: Vec<usize>,
 }
 
 fn place_of(t: &Text, pos: usize) -> Place {
@@ -221,12 +237,20 @@ impl Editor {
                         seen.push(id);
                     }
                 }
-                let places = match win.restore {
+                let line = |p| b.text.line_of(b.pos(p)) + 1;
+                let places = match &win.restore {
                     // Restored, and not shown since.
-                    Some(r) => r,
+                    Some(r) => r.clone(),
                     None => WindowPlaces {
                         cursor: place_of(&b.text, b.pos(win.dot)),
-                        top: b.text.line_of(b.pos(win.top)) + 1,
+                        top: line(win.top),
+                        earlier_tops: match win.shrunk_from.split_last() {
+                            // Not if it's been scrolled since.
+                            Some((&last, tops)) if b.pos(last) == b.pos(win.top) => {
+                                tops.iter().map(|&t| line(t)).collect()
+                            }
+                            _ => Vec::new(),
+                        },
                     },
                 };
                 ws.push(SessionWindow {
@@ -238,12 +262,14 @@ impl Editor {
                     min_height: 0,
                     cursor: places.cursor,
                     top: places.top,
+                    earlier_tops: places.earlier_tops,
                 });
             }
             out_pages.push(SessionPage {
                 number: *number,
                 current_window: windows.iter().position(|w| w == current).unwrap_or(0),
                 windows: ws,
+                fitted: self.session_fit(*number, windows),
             });
         }
         let buffers = seen
@@ -340,6 +366,7 @@ impl Editor {
                 win.restore = Some(WindowPlaces {
                     cursor: sw.cursor,
                     top: sw.top,
+                    earlier_tops: sw.earlier_tops.clone(),
                 });
                 ws.push(w);
             }
@@ -354,6 +381,9 @@ impl Editor {
             self.current = ws[page.current_window.min(ws.len() - 1)];
             self.window_order = ws;
             if same_screen {
+                if let Some(fit) = &page.fitted {
+                    self.restore_fit(fit);
+                }
                 self.fit_windows();
             } else {
                 self.equalize_open_windows();
@@ -435,6 +465,12 @@ impl Editor {
             );
             buffer.set_pos(dot, d);
             buffer.set_pos(top, t);
+            if !r.earlier_tops.is_empty() {
+                let tops = r.earlier_tops.iter();
+                let mut tops: Vec<usize> = tops.map(|&l| line_start_of(&buffer.text, l)).collect();
+                tops.push(t);
+                self.set_shrunk_from(w, &tops);
+            }
         }
         let buffer = &mut self.buffers[b];
         let Some(sb) = buffer.restore.take() else {

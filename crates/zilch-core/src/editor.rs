@@ -224,7 +224,8 @@ pub struct Editor {
     /// The window whose mode line a run of clicks started on, as it may
     /// have moved from under the pointer since.
     pub(crate) clicked_mode_line: Option<WindowId>,
-    /// What fitting a window did, for `toggle_fill_window` to undo.
+    /// What fitting a window on this page did last, for
+    /// `toggle_fill_window` to undo.
     pub(crate) filled: Option<crate::windows::Filled>,
     /// The cell of the last press or drag, while the button is down.
     pub(crate) drag_cell: Option<(u16, u16)>,
@@ -2989,7 +2990,7 @@ impl Editor {
 
     /// A window's mode line in parts, those that are buttons with which: an
     /// `R` for readonly, the buffer's name, a `*` if it's changed, and at the
-    /// end the `≡`, `÷`, `=`, `+` (or `-`) and `×`. Each is a block of three
+    /// end the `≡`, `—`, `=`, `+` (or `-`) and `×`. Each is a block of three
     /// columns, the symbol in the middle, after a gap.
     pub(crate) fn mode_line_layout(
         &self,
@@ -3027,14 +3028,14 @@ impl Editor {
             }
             parts
         };
-        // ≡ opens the menu; ÷ splits the window; = makes them all the same
+        // ≡ opens the menu; — splits the window; = makes them all the same
         // size; + fits the window, - puts the sizes back
         // (`toggle_fill_window`): plain characters, as terminals draw some
         // symbols two columns wide.
         let fit = if self.would_restore(w) { '-' } else { '+' };
         let all: Vec<_> = [
             ('≡', Area::Menu),
-            ('÷', Area::Split),
+            ('—', Area::Split),
             ('=', Area::Equalize),
             (fit, Area::Maximise),
             ('×', Area::Close),
@@ -3044,7 +3045,7 @@ impl Editor {
         .collect();
         let mut few = all.clone();
         few.retain(|(_, area)| !matches!(area, Area::Split | Area::Equalize));
-        // Everything, if there's room for all of the name; else without ÷
+        // Everything, if there's room for all of the name; else without —
         // and =, cutting it; else without the R button either, if it has one.
         let name = buffer.name.as_str();
         let r = self.has_button(b, Area::Readonly);

@@ -229,6 +229,87 @@ fn a_session_keeps_windows_squashed() {
     assert_eq!(smallest(&h), [0, 0, 2]);
 }
 
+/// The button of a window that was fitted still puts the sizes back, and the
+/// others their first lines, unless the screen's another size.
+#[test]
+fn a_session_keeps_a_fit() {
+    let mut h = Harness::empty(40, 24);
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        let lines = (1..=60)
+            .map(|n| format!("{name} {n}\n"))
+            .collect::<String>();
+        h.files.insert(name.into(), lines.into_bytes());
+    }
+    // b.txt has twelve lines, so the others shrink, but aren't squashed.
+    let short = b"b\nb\nb\nb\nb\nb\nb\nb\nb\nb\nb\nb".to_vec();
+    h.files.insert("b.txt".into(), short);
+    let group = ["a.txt", "b.txt", "c.txt"].map(String::from).to_vec();
+    h.editor.open_file_groups(&[group], false);
+    h.service();
+    // The cursors low in their windows, so that c.txt's scrolls as it shrinks.
+    h.keys("jjjjjj");
+    h.keys("wnwnjjjjj");
+    h.keys("wp");
+    let before = h.screen();
+    let windows_before = h.rows()[..23].to_vec();
+    let bars = h.mode_line_rows();
+    h.keys("wf");
+    let fitted = h.screen();
+    assert_ne!(h.mode_line_rows(), bars);
+    let c = h.mode_line_rows()[1] + 1;
+    assert_eq!(h.rows()[c], "c.txt 6", "it scrolled");
+    let click = |h: &mut Harness, symbol: char| {
+        let row = h.mode_line_rows()[1];
+        let bar = h.rows()[row].clone();
+        let col = bar.chars().position(|c| c == symbol);
+        h.click(row as u16, col.expect(&bar) as u16);
+    };
+
+    let mut n = round_trip(&h, 40, 24);
+    assert_eq!(n.screen(), fitted);
+    // Saved again as it was, and from another page, with its own fit, which
+    // is put back by itself.
+    let mut n2 = round_trip(&n, 40, 24);
+    click(&mut n, '-');
+    assert_eq!(n.screen(), before);
+    n2.keys("#1^M");
+    // The copy of a page has its fit too, to put back by itself.
+    click(&mut n2, '-');
+    assert_eq!(n2.rows()[..23], windows_before);
+    n2.keys("wqwnwf");
+    let there = n2.mode_line_rows();
+    let mut n2 = round_trip(&n2, 40, 24);
+    n2.keys("wf");
+    assert_eq!(n2.mode_line_rows(), there);
+    n2.keys("-");
+    click(&mut n2, '-');
+    assert_eq!(n2.rows()[..23], windows_before);
+    n2.keys("+");
+    assert_eq!(n2.mode_line_rows(), there);
+    let row = there[2];
+    let col = n2.rows()[row].chars().position(|c| c == '-').unwrap();
+    n2.click(row as u16, col as u16);
+    assert_eq!(n2.mode_line_rows(), [7, 15, 22]);
+
+    // Another size of screen, or a size changed since: nothing to put back.
+    let n = round_trip(&h, 40, 30);
+    assert!(n.editor.session().unwrap().pages[0].fitted.is_none());
+    h.keys("we");
+    let s = h.editor.session().unwrap();
+    assert!(s.pages[0].fitted.is_none());
+
+    // One that can't be right isn't used.
+    h.keys("wqwf");
+    let mut s = h.editor.session().unwrap();
+    let fit = s.pages[0].fitted.as_mut().unwrap();
+    fit.before[0] += 5;
+    let mut n = Harness::empty(40, 24);
+    n.files = h.files.clone();
+    n.editor.restore_session(&s, false);
+    n.service();
+    assert!(n.editor.session().unwrap().pages[0].fitted.is_none());
+}
+
 #[test]
 fn a_session_keeps_the_search_string_and_macros() {
     let mut h = two_files();

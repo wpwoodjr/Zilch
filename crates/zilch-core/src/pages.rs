@@ -7,6 +7,7 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::prompt::Purpose;
 use crate::window::{Window, WindowId};
+use crate::windows::Filled;
 
 /// A page that isn't on the screen.
 #[derive(Clone, Debug)]
@@ -14,6 +15,8 @@ pub struct Page {
     /// Its windows, top to bottom.
     pub windows: Vec<WindowId>,
     pub current: WindowId,
+    /// Its last fit, for its button to put back.
+    pub filled: Option<Filled>,
 }
 
 impl Editor {
@@ -22,6 +25,7 @@ impl Editor {
         let page = Page {
             windows: std::mem::take(&mut self.window_order),
             current: self.current,
+            filled: self.filled.take(),
         };
         self.pages.insert(self.page, page);
     }
@@ -36,15 +40,19 @@ impl Editor {
         let page = match self.pages.remove(&n) {
             Some(p) => p,
             None => {
-                let from = self.pages[&self.page].clone();
+                let mut from = self.pages[&self.page].clone();
                 let mut copy = Page {
                     windows: Vec::new(),
                     current: from.current,
+                    filled: from.filled.take(),
                 };
                 for &w in &from.windows {
                     let c = self.copy_window(w);
                     if w == from.current {
                         copy.current = c;
+                    }
+                    if let Some(f) = &mut copy.filled {
+                        f.rename(w, c);
                     }
                     copy.windows.push(c);
                 }
@@ -53,20 +61,26 @@ impl Editor {
         };
         self.window_order = page.windows;
         self.current = page.current;
+        self.filled = page.filled;
         self.page = n;
         // The screen may have changed size since the page was shown.
         self.fit_windows();
     }
 
-    /// A window like `w`, with its own cursor and top.
+    /// A window like `w`, with its own cursor and tops.
     fn copy_window(&mut self, w: WindowId) -> WindowId {
         let win = &self.windows[w];
         let (b, height, min_height) = (win.buffer, win.height, win.min_height);
         let (open_height, squashed_by_screen) = (win.open_height, win.squashed_by_screen);
-        let restore = win.restore;
+        let (restore, placed) = (win.restore.clone(), win.placed);
         let buffer = &mut self.buffers[b];
         let (dot, top) = (buffer.pos(win.dot), buffer.pos(win.top));
         let (dot, top) = (buffer.new_position(dot), buffer.new_position(top));
+        let mut shrunk_from = Vec::new();
+        for &t in &win.shrunk_from {
+            let at = buffer.pos(t);
+            shrunk_from.push(buffer.new_position(at));
+        }
         self.windows.insert(Window {
             buffer: b,
             dot,
@@ -77,8 +91,8 @@ impl Editor {
             min_height,
             restore,
             slide: 0,
-            placed: 0,
-            shrunk_from: Vec::new(),
+            placed,
+            shrunk_from,
             selection: None,
         })
     }

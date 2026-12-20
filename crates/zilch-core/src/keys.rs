@@ -88,7 +88,7 @@ pub enum Area {
     ModeLine,
     MessageLine,
     /// The `≡` at the start of a mode line, there when the map binds
-    /// `<MenuClick>`; the `÷`, `=`, `+` and `×` beside it, likewise.
+    /// `<MenuClick>`; the `—`, `=`, `+` and `×` beside it, likewise.
     Menu,
     Split,
     Equalize,

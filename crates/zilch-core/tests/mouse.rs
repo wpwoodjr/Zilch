@@ -1132,6 +1132,45 @@ fn fitting_squashes_the_others() {
     assert_eq!((h.rows()[0].clone(), h.mode_line_rows()), (top, bars));
 }
 
+/// `+` and `-` go between the same two views, though the cursor's too far
+/// down to be shown by the smaller window without scrolling, unless the
+/// window's been scrolled since.
+#[test]
+fn fitting_again_goes_back_to_the_same_top() {
+    // b ends on the screen when it's fitted; the others don't.
+    for lengths in [[60, 16, 60], [60, 90, 60]] {
+        let mut h = files_of(&lengths);
+        h.keys("wnwn");
+        let toggle = |h: &mut Harness| {
+            let row = h.mode_line_rows()[1];
+            let bar = h.rows()[row].clone();
+            let col = bar.chars().position(|c| c == '+' || c == '-').unwrap();
+            h.click(row as u16, col as u16);
+        };
+        assert_eq!(current_bar(&h), "b");
+        toggle(&mut h);
+        h.keys(&"j".repeat(13));
+        let fitted = (h.screen(), h.cursor());
+        toggle(&mut h);
+        let small = (h.screen(), h.cursor());
+        assert_ne!(small, fitted);
+        let top = h.rows()[h.mode_line_rows()[0] + 1].clone();
+        assert!(!top.ends_with(" 1"), "it scrolled: {top}");
+        for _ in 0..2 {
+            toggle(&mut h);
+            assert_eq!((h.screen(), h.cursor()), fitted);
+            toggle(&mut h);
+            assert_eq!((h.screen(), h.cursor()), small);
+        }
+        // Scrolled: from there.
+        h.keys("kkkkkk");
+        let before = h.rows()[h.mode_line_rows()[0] + 1].clone();
+        assert_ne!(before, top);
+        toggle(&mut h);
+        assert_eq!(h.rows()[h.mode_line_rows()[0] + 1], before);
+    }
+}
+
 /// Closing a fitted window gives back the lines it took first, as its `-`
 /// would, if that's what it says.
 #[test]
@@ -1357,7 +1396,7 @@ fn a_window_shrinks_itself_below_its_minimum() {
 }
 
 /// In the new keys, each mode line has a `+` that fits its window, or puts
-/// the sizes back, a `×` that closes it, a `÷` that splits it and a `=` that
+/// the sizes back, a `×` that closes it, a `—` that splits it and a `=` that
 /// makes all the windows the same size, at its end; the other sets have
 /// none.
 #[test]
@@ -1372,7 +1411,7 @@ fn mode_lines_have_buttons() {
     let (top, middle) = (start[0] as u16, start[1] as u16);
     let bar = &h.rows()[top as usize];
     assert!(
-        bar.starts_with("test.txt") && bar.ends_with("≡   ÷   =   +   ×") && !bar.contains("UTF"),
+        bar.starts_with("test.txt") && bar.ends_with("≡   —   =   +   ×") && !bar.contains("UTF"),
         "{bar}"
     );
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
@@ -1420,7 +1459,7 @@ fn mode_lines_have_buttons() {
         }
         blocks.into_iter().map(|b| b.1).collect::<Vec<_>>()
     };
-    let all = [" ≡ ", " ÷ ", " = ", " + ", " × "];
+    let all = [" ≡ ", " — ", " = ", " + ", " × "];
     assert_eq!(blocks(start[0], Style::ModeLineButton), all);
     assert_eq!(blocks(start[1], Style::OtherModeLineButton), all);
     assert!(blocks(start[1], Style::ModeLineButton).is_empty());
@@ -1438,7 +1477,7 @@ fn mode_lines_have_buttons() {
     } else {
         assert_eq!(two, one, "{}", h.screen());
     }
-    // ÷ splits the window it's on, as often as it's clicked; = evens them
+    // — splits the window it's on, as often as it's clicked; = evens them
     // out, from any of them.
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
     h.editor.load_markdown_bindings("new", b);
@@ -1446,7 +1485,7 @@ fn mode_lines_have_buttons() {
     let start = mode_rows(&h);
     let bar = h.rows()[start[0]].clone();
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
-    let (split, even) = (col('÷'), col('='));
+    let (split, even) = (col('—'), col('='));
     assert!(h.cursor().1 as usize > start[0]);
     h.click(start[0] as u16, split);
     assert_eq!(mode_rows(&h), [5, 11, 22]);
@@ -1461,10 +1500,10 @@ fn mode_lines_have_buttons() {
     // Narrow, those two go first, then the encoding.
     h.editor.handle_resize(33, 24);
     let bar = h.rows()[22].clone();
-    assert!(bar.ends_with(" ≡   ÷   =   +   ×"), "{bar}");
+    assert!(bar.ends_with(" ≡   —   =   +   ×"), "{bar}");
     h.editor.handle_resize(32, 24);
     let bar = h.rows()[22].clone();
-    assert!(bar.ends_with(" ≡   +   ×") && !bar.contains('÷'), "{bar}");
+    assert!(bar.ends_with(" ≡   +   ×") && !bar.contains('—'), "{bar}");
     // Narrow, the buttons stay and the encoding goes.
     h.editor.handle_resize(21, 24);
     let bar = h.rows()[22].clone();
@@ -1482,11 +1521,11 @@ fn mode_lines_have_buttons() {
         h.editor.load_markdown_bindings(set, b);
         let bar = h.rows()[22].clone();
         assert!(bar.starts_with("test.txt  "), "{set}: {bar}");
-        assert!(bar.ends_with("   ÷   =   +   ×"), "{set}: {bar}");
+        assert!(bar.ends_with("   —   =   +   ×"), "{set}: {bar}");
         assert!(!bar.contains('≡'), "{set}: {bar}");
         let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
-        h.click(22, col('÷'));
-        h.click(22, col('÷'));
+        h.click(22, col('—'));
+        h.click(22, col('—'));
         let rows = mode_rows(&h);
         assert_eq!(rows.len(), 3, "{set}");
         h.click(22, col('='));
@@ -1607,7 +1646,7 @@ fn the_readonly_button_shows_the_mode() {
     }
 }
 
-/// On a narrow screen `÷` and `=` go first, then the end of the name, and
+/// On a narrow screen `—` and `=` go first, then the end of the name, and
 /// last the `R`.
 #[test]
 fn a_narrow_mode_line_keeps_its_buttons() {
@@ -1620,7 +1659,7 @@ fn a_narrow_mode_line_keeps_its_buttons() {
         h.keys("y");
         h.screen().lines().nth(8).unwrap().to_string()
     };
-    assert_eq!(line(42), " R  long-name.txt  *    ≡   ÷   =   +   ×");
+    assert_eq!(line(42), " R  long-name.txt  *    ≡   —   =   +   ×");
     assert_eq!(line(41), " R  long-name.txt  *           ≡   +   ×");
     assert_eq!(line(32), " R  long-name.t  *    ≡   +   ×");
     assert_eq!(line(29), " R  long-nam  *    ≡   +   ×");
@@ -1630,7 +1669,7 @@ fn a_narrow_mode_line_keeps_its_buttons() {
 /// New: a mode line's button that would do nothing is dim: `=`, `+` and `×`
 /// on the only window (but the `×` of the buffer list and help closes them,
 /// and with other pages, the window's page),
-/// and `÷` on one too low to split. The `R` is dim where it isn't readonly.
+/// and `—` on one too low to split. The `R` is dim where it isn't readonly.
 #[test]
 fn buttons_with_nothing_to_do_are_dim() {
     let dim = |h: &Harness| {
@@ -1661,7 +1700,7 @@ fn buttons_with_nothing_to_do_are_dim() {
     while h.mode_line_rows()[0] > 2 {
         h.keys("we");
     }
-    assert_eq!(dim(&h), ["R÷", "R"]);
+    assert_eq!(dim(&h), ["R—", "R"]);
     h.keys("wo");
     assert_eq!(dim(&h), ["R=+×"]);
     // With another page, it closes this one.

@@ -203,7 +203,7 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
-| split_window | `wh` | `Alt+Z h`, ÷ on the bar | ≈ `Ctrl+\` (side by side) |
+| split_window | `wh` | `Alt+Z h`, — on the bar | ≈ `Ctrl+\` (side by side) |
 | delete_window | `wd` | `Alt+Z d` | `Ctrl+W` |
 | delete_other_windows | `wo` | `Alt+Z o` | – |
 | previous_window | `wp` | `Alt+Z p` | ≈ `Ctrl+K Ctrl+Up` (the one above) |

@@ -392,7 +392,7 @@ pub fn parse(s: &str) -> Vec<Key> {
 /// Text of `n` numbered lines: "line 1\nline 2\n...".
 /// A mode line without its buttons, for what it says about its buffer.
 pub fn without_buttons(bar: &str) -> &str {
-    bar.trim_end_matches(['≡', '÷', '=', '+', '-', '×', ' '])
+    bar.trim_end_matches(['≡', '—', '=', '+', '-', '×', ' '])
 }
 
 pub fn numbered_lines(n: usize) -> String {

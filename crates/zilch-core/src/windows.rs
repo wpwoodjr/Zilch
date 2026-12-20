@@ -9,6 +9,7 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Listing, Pending};
 use crate::prompt::Purpose;
 use crate::requests::Request;
+use crate::session::SessionFit;
 use crate::stdin::STANDARD_INPUT;
 use crate::window::{Window, WindowId};
 
@@ -30,11 +31,23 @@ pub struct Special {
 }
 
 /// What fitting a window did: each window's height before and after.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Filled {
     window: WindowId,
     before: Vec<(WindowId, usize)>,
     after: Vec<(WindowId, usize)>,
+}
+
+impl Filled {
+    /// For a copy of the page: `copy` is its copy of `w`.
+    pub(crate) fn rename(&mut self, w: WindowId, copy: WindowId) {
+        let heights = self.before.iter_mut().chain(&mut self.after);
+        for id in heights.map(|h| &mut h.0).chain([&mut self.window]) {
+            if *id == w {
+                *id = copy;
+            }
+        }
+    }
 }
 
 impl Editor {
@@ -58,6 +71,67 @@ impl Editor {
     fn put_sizes_back(&mut self) {
         for (w, height) in self.filled.take().map(|f| f.before).unwrap_or_default() {
             self.windows[w].height = height;
+        }
+    }
+
+    /// Puts a window's top back where it was before it shrank, if it's only
+    /// that that has moved it, and the cursor will show from there with the
+    /// window as high as the others let it be.
+    fn go_back_to_top_before_shrinking(&mut self, w: WindowId) {
+        let others = self.window_order.iter().filter(|&&x| x != w);
+        let spare: usize = others
+            .map(|&x| &self.windows[x])
+            .map(|x| x.height.saturating_sub(x.min_height))
+            .sum();
+        let win = &self.windows[w];
+        let (b, most, t) = (win.buffer, win.height + spare, win.top);
+        let buffer = &self.buffers[b];
+        let Some((&last, before)) = win.shrunk_from.split_last() else {
+            return;
+        };
+        if buffer.pos(last) != buffer.pos(t) {
+            return;
+        }
+        let dot = buffer.pos(win.dot);
+        let mut before = before.iter().map(|&p| self.row_at(b, buffer.pos(p)).start);
+        let back = before.find(|&top| self.rows_down(b, top, dot, most).is_some());
+        if let Some(top) = back {
+            self.buffers[b].set_pos(t, top);
+            self.set_shrunk_from(w, &[]);
+        }
+    }
+
+    /// The last fit on a page, for the session, if no size has changed since.
+    pub(crate) fn session_fit(&self, page: i64, windows: &[WindowId]) -> Option<SessionFit> {
+        let f = match page == self.page {
+            true => self.filled.as_ref(),
+            false => self.pages.get(&page)?.filled.as_ref(),
+        }?;
+        let now = windows.iter().map(|&w| (w, self.windows[w].height));
+        if !now.eq(f.after.iter().copied()) {
+            return None;
+        }
+        Some(SessionFit {
+            window: windows.iter().position(|&w| w == f.window)?,
+            before: f.before.iter().map(|b| b.1).collect(),
+        })
+    }
+
+    /// Puts back a session's fit, on the page being restored, its windows as
+    /// high as they were; not if the sizes before wouldn't fill the screen.
+    pub(crate) fn restore_fit(&mut self, fit: &SessionFit) {
+        let after = self.heights();
+        let rows: usize = after.iter().map(|a| a.1).sum();
+        if fit.before.len() == after.len()
+            && fit.before.iter().sum::<usize>() == rows
+            && let Some(&(window, _)) = after.get(fit.window)
+        {
+            let before = after.iter().zip(&fit.before);
+            self.filled = Some(Filled {
+                window,
+                before: before.map(|(&(w, _), &height)| (w, height)).collect(),
+                after,
+            });
         }
     }
 }
@@ -949,7 +1023,8 @@ pub fn shrink_window(e: &mut Editor) -> CommandResult {
 /// and still the cursor (`WINDOW.RAT:250-266`). New: the sizes before are
 /// kept, for `toggle_fill_window` to put back; those before the first fit,
 /// if it's fitted again from where it's been scrolled to. And it squashes
-/// the others if it needs their last lines.
+/// the others if it needs their last lines. And if the window has scrolled
+/// only because it shrank, it's fitted from where it was before.
 pub fn fill_window(e: &mut Editor) -> CommandResult {
     let w = e.current;
     let heights = e.heights();
@@ -958,6 +1033,7 @@ pub fn fill_window(e: &mut Editor) -> CommandResult {
         None => heights.clone(),
     };
     let height = e.windows[w].height;
+    e.go_back_to_top_before_shrinking(w);
     let end = e.text().len();
     while e.window_shows_pos(w, end) && e.windows[w].height > 1 {
         if !e.shrink_window(w) {
