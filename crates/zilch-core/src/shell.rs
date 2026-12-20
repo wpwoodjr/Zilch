@@ -41,6 +41,8 @@ impl Editor {
         }
         let start = self.current;
         let w = self.log_window()?;
+        // To show what it writes.
+        self.open_window(w, usize::MAX);
         let b = self.windows[w].buffer;
         let len = self.buffers[b].len();
         let mut text = String::new();

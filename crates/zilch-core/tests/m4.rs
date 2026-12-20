@@ -180,6 +180,55 @@ fn a_session_restores_pages_windows_and_places() {
     assert_eq!(n.cursor(), (2, 7));
 }
 
+/// Squashed windows stay so, and open as high as they were, on a screen of
+/// any size; and in sessions from before they could be, a smallest size of 1
+/// was only where all windows started.
+#[test]
+fn a_session_keeps_windows_squashed() {
+    use zilch_core::MouseKind::{Drag, Press, Release};
+    let mut h = two_files();
+    h.keys("wvb.txt^Mwvc.txt^Mwqw#wpwp");
+    let names = |h: &Harness| mode_lines(h).iter().map(|m| m.0).collect::<Vec<_>>();
+    assert_eq!(names(&h), [3, 7, 10]);
+    h.mouse(Press, 3, 2);
+    h.mouse(Drag, 10, 2);
+    h.mouse(Release, 10, 2);
+    assert_eq!(names(&h), [6, 7, 10], "c's is kept");
+    let mut n = round_trip(&h, 40, 12);
+    assert_eq!(names(&n), [6, 7, 10]);
+    n.keys("wn");
+    assert_eq!(names(&n), [3, 7, 10]);
+    let mut n = round_trip(&h, 40, 24);
+    let rows = names(&n);
+    assert_eq!(rows[1], rows[0] + 1, "{rows:?}");
+    assert_eq!(rows[2], 22);
+    n.keys("wn");
+    assert_eq!(names(&n), [rows[1] - 4, rows[1], 22]);
+
+    let mut json = serde_json::to_value(h.editor.session().unwrap()).unwrap();
+    let windows = json["pages"][0]["windows"].as_array_mut().unwrap();
+    for (w, min) in windows.iter_mut().zip([4, 1, 1]) {
+        let w = w.as_object_mut().unwrap();
+        w.remove("smallest");
+        w.insert("min_height".into(), min.into());
+    }
+    let old: Session = serde_json::from_value(json).unwrap();
+    let mut n = Harness::empty(40, 12);
+    n.files = h.files.clone();
+    n.editor.restore_session(&old, false);
+    n.service();
+    let smallest = |h: &Harness| {
+        let s = h.editor.session().unwrap();
+        s.pages[0]
+            .windows
+            .iter()
+            .map(|w| w.smallest)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(smallest(&n), [4, 0, 0]);
+    assert_eq!(smallest(&h), [0, 0, 2]);
+}
+
 #[test]
 fn a_session_keeps_the_search_string_and_macros() {
     let mut h = two_files();

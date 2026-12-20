@@ -259,11 +259,13 @@ impl Editor {
             dot,
             top,
             height,
-            min_height: 1,
+            open_height: 0,
+            squashed_by_screen: false,
+            min_height: 0,
             restore: None,
             slide: 0,
             placed: 0,
-            shrunk_from: None,
+            shrunk_from: Vec::new(),
             selection: None,
         })
     }
@@ -272,7 +274,7 @@ impl Editor {
     /// screen shows it, the buffer remembers the window's cursor and top.
     fn detach(&mut self, w: WindowId) {
         self.end_selection(w);
-        self.set_shrunk_from(w, None);
+        self.set_shrunk_from(w, &[]);
         let win = &self.windows[w];
         let b = win.buffer;
         let shown_elsewhere = self
@@ -318,7 +320,7 @@ impl Editor {
     pub(crate) fn split_window(&mut self) -> Result<WindowId, CommandError> {
         let cur = self.current;
         let s = self.windows[cur].height;
-        if s < 3 {
+        if s < 3 || self.new_windows_fit(cur) == 0 {
             return Err(CommandError::msg("Can't split window!"));
         }
         self.windows[cur].height = s / 2;
@@ -332,9 +334,72 @@ impl Editor {
         Ok(w)
     }
 
+    /// How many new windows there's room for, halving `w`, every window
+    /// having a line, squashed or not, or as many as `w#` keeps for it.
+    pub(crate) fn new_windows_fit(&self, w: WindowId) -> usize {
+        let others = self.window_order.iter().filter(|&&x| x != w);
+        let kept: usize = others
+            .map(|&x| {
+                let win = &self.windows[x];
+                win.height.min(win.min_height).max(1) + 1
+            })
+            .sum();
+        (self.window_rows().saturating_sub(kept) / 2).saturating_sub(1)
+    }
+
+    /// Opens `w` if it's squashed, as high as it was, or `most` lines, or as
+    /// near as the others can spare, and one at least.
+    pub(crate) fn open_window(&mut self, w: WindowId, most: usize) {
+        if self.windows[w].height == 0 {
+            self.grow_window(w, self.windows[w].open_height.min(most).max(1));
+        }
+    }
+
+    /// Lines for `w` until it has `height`: first rows after the end of the
+    /// others' files, then any; from the windows above it first, the nearest
+    /// first, so its mode line stays where it is if it can (perhaps under
+    /// the pointer), then from those below. They keep their `w#` sizes,
+    /// unless it would have none. If they've only a line each, on a small
+    /// screen, it has that of the window the cursor was in, or the nearest.
+    pub(crate) fn grow_window(&mut self, w: WindowId, height: usize) {
+        let i = self.index_of(w);
+        let (above, below) = (&self.window_order[..i], &self.window_order[i + 1..]);
+        let others: Vec<WindowId> = above.iter().rev().chain(below).copied().collect();
+        let take = |e: &mut Editor, x: WindowId, spare: usize, height: usize| {
+            let taken = spare.min(height.saturating_sub(e.windows[w].height));
+            e.windows[x].height -= taken;
+            e.windows[w].height += taken;
+        };
+        for blank in [true, false] {
+            for &x in &others {
+                let win = &self.windows[x];
+                let spare = win.height.saturating_sub(win.min_height.max(1));
+                let most = if blank { self.blank_rows(x) } else { spare };
+                take(self, x, spare.min(most), height);
+            }
+        }
+        for &x in &others {
+            let spare = self.windows[x].height.saturating_sub(1);
+            take(self, x, spare, 1);
+        }
+        if self.windows[w].height == 0 {
+            let from = self.focus.map(|(x, _)| x);
+            let has_line = |x: &&WindowId| self.windows[**x].height == 1;
+            let mut with = others.iter().filter(has_line);
+            let nearest = with.clone().next();
+            if let Some(&x) = with.find(|&&x| Some(x) == from).or(nearest) {
+                self.squash_for_screen(x);
+                self.windows[w].height = 1;
+            }
+        }
+    }
+
     /// Makes room for a new window below the current one, enlarging the
     /// current window first if it must (`WINDOW.RAT:87-94`).
     fn pop_up_window(&mut self) -> Result<WindowId, CommandError> {
+        if self.new_windows_fit(self.current) == 0 {
+            return Err(CommandError::msg("Can't make a new window!"));
+        }
         while self.windows[self.current].height < 3 {
             if !self.enlarge_window(self.current) {
                 break;
@@ -344,18 +409,39 @@ impl Editor {
             .map_err(|_| CommandError::msg("Can't make a new window!"))
     }
 
+    /// The rows after the end of its file that `w` shows, which it can lose
+    /// without hiding anything: it keeps the row the file ends on.
+    pub(crate) fn blank_rows(&self, w: WindowId) -> usize {
+        let win = &self.windows[w];
+        let buffer = &self.buffers[win.buffer];
+        if buffer.load_state != LoadState::Ready {
+            return 0;
+        }
+        let top = buffer.pos(win.top);
+        let end = self.rows_down(win.buffer, top, buffer.len(), win.height);
+        end.map_or(0, |row| win.height - row - 1)
+    }
+
     /// One more line for `w`, from the first window below that can spare
-    /// one, else above (`WINDOW.RAT:117-153`).
+    /// one, else above (`WINDOW.RAT:117-153`). New: first from those with
+    /// rows after the end of their file.
     pub(crate) fn enlarge_window(&mut self, w: WindowId) -> bool {
+        self.enlarge_squashing(w, 1)
+    }
+
+    /// The same, leaving the others at least `least` lines: 0 squashes those
+    /// without a `w#` size.
+    fn enlarge_squashing(&mut self, w: WindowId, least: usize) -> bool {
         let i = self.index_of(w);
+        let (above, below) = (&self.window_order[..i], &self.window_order[i + 1..]);
+        let others = || below.iter().chain(above.iter().rev()).copied();
         let can_give = |x: &WindowId| {
             let win = &self.windows[*x];
-            win.height > win.min_height.max(1)
+            win.height > win.min_height.max(least)
         };
-        let below = self.window_order[i + 1..].iter().find(|x| can_give(x));
-        let donor = below
-            .or_else(|| self.window_order[..i].iter().rev().find(|x| can_give(x)))
-            .copied();
+        let donor = others()
+            .find(|x| can_give(x) && self.blank_rows(*x) > 0)
+            .or_else(|| others().find(can_give));
         match donor {
             Some(d) => {
                 self.windows[d].height -= 1;
@@ -367,17 +453,18 @@ impl Editor {
     }
 
     /// One line less for `w`, given to the window below, else above
-    /// (`WINDOW.RAT:155-181`).
+    /// (`WINDOW.RAT:155-181`); new: not to one that's squashed, if another
+    /// isn't.
     pub(crate) fn shrink_window(&mut self, w: WindowId) -> bool {
         let i = self.index_of(w);
         if self.windows[w].height <= 1 || self.window_order.len() == 1 {
             return false;
         }
-        let to = self
-            .window_order
-            .get(i + 1)
-            .or_else(|| i.checked_sub(1).and_then(|j| self.window_order.get(j)))
-            .copied()
+        let (above, below) = (&self.window_order[..i], &self.window_order[i + 1..]);
+        let others = || below.iter().chain(above.iter().rev()).copied();
+        let to = others()
+            .find(|&x| self.windows[x].height > 0)
+            .or_else(|| others().next())
             .expect("another window");
         self.windows[w].height -= 1;
         self.windows[to].height += 1;
@@ -385,7 +472,8 @@ impl Editor {
     }
 
     /// Deletes a window; its lines go to the neighbour that becomes current
-    /// (`WINDOW.RAT:203-228`). The only one on its page goes with the page
+    /// (`WINDOW.RAT:203-228`); new: or would, if it were current, unless
+    /// that's squashed, then to the nearest that isn't. The only one on its page goes with the page
     /// (new), if there's another.
     pub(crate) fn delete_window(&mut self, w: WindowId) -> CommandResult {
         let n = self.window_order.len();
@@ -407,7 +495,15 @@ impl Editor {
             }
         };
         let lines = self.windows[w].height + 1;
-        self.windows[heir].height += lines;
+        let mut to = heir;
+        if self.current != w && self.windows[heir].height == 0 {
+            let order = self.window_order.iter().enumerate();
+            let open = order.filter(|&(_, &x)| x != w && self.windows[x].height > 0);
+            to = open
+                .min_by_key(|(j, _)| j.abs_diff(i))
+                .map_or(heir, |(_, &x)| x);
+        }
+        self.windows[to].height += lines;
         self.remove_window(w);
         if self.current == w {
             self.current = heir;
@@ -426,39 +522,64 @@ impl Editor {
             ss = ss.saturating_sub(size + 1);
             nw -= 1;
         }
+        // On a screen too small for a line each.
+        self.fit_windows();
+    }
+
+    /// The same for those that aren't squashed.
+    pub(crate) fn equalize_open_windows(&mut self) {
+        let order = self.window_order.iter().copied();
+        let open: Vec<_> = order
+            .filter(|&w| self.windows[w].height > 0 || self.windows[w].squashed_by_screen)
+            .collect();
+        let squashed = self.window_order.len() - open.len();
+        self.share_rows(&open, self.window_rows().saturating_sub(squashed));
     }
 
     /// After a resize: the bottom window takes up the difference; on a
     /// smaller screen, windows shrink from the bottom, and those that can't
-    /// fit go (their buffers stay).
+    /// fit go (their buffers stay). New: before any go, all but the current
+    /// one are squashed, from the bottom, and get a line again when there's
+    /// room; those squashed by dragging stay so.
     pub(crate) fn fit_windows(&mut self) {
         let rows = self.window_rows();
+        let last = |e: &Editor, height: fn(usize) -> bool, or_current: bool| {
+            let mut order = e.window_order.iter().rev();
+            order
+                .find(|&&w| height(e.windows[w].height) && (or_current || w != e.current))
+                .copied()
+        };
         while self.used_rows() > rows {
-            let shrinkable = self
-                .window_order
-                .iter()
-                .rev()
-                .find(|&&w| self.windows[w].height > 1)
-                .copied();
-            if let Some(w) = shrinkable {
+            if let Some(w) = last(self, |h| h > 1, true) {
                 self.windows[w].height -= 1;
-            } else if self.window_order.len() > 1 {
-                let victim = *self
-                    .window_order
-                    .iter()
-                    .rev()
-                    .find(|&&w| w != self.current)
-                    .expect("another window");
-                self.remove_window(victim);
+            } else if let Some(w) = last(self, |h| h == 1, false) {
+                self.squash_for_screen(w);
+            } else if let Some(w) = last(self, |_| true, false) {
+                self.remove_window(w);
             } else {
                 break;
             }
         }
-        let used = self.used_rows();
-        if used < rows {
-            let last = *self.window_order.last().expect("a window");
-            self.windows[last].height += rows - used;
+        let mut spare = rows.saturating_sub(self.used_rows());
+        for &w in self.window_order.iter().rev() {
+            let win = &mut self.windows[w];
+            if spare > 0 && win.height == 0 && win.squashed_by_screen {
+                win.height = 1;
+                spare -= 1;
+            }
         }
+        if spare > 0 {
+            let w = last(self, |h| h > 0, true).unwrap_or(self.current);
+            self.windows[w].height += spare;
+        }
+    }
+
+    /// Takes the only line of a window there's no room for.
+    fn squash_for_screen(&mut self, w: WindowId) {
+        let win = &mut self.windows[w];
+        win.height = 0;
+        win.open_height = 1;
+        win.squashed_by_screen = true;
     }
 
     // ---- The buffer list and help ---------------------------------------------
@@ -816,7 +937,8 @@ pub fn shrink_window(e: &mut Editor) -> CommandResult {
 /// `wf`: just big enough to show the end of the buffer, if there's room,
 /// and still the cursor (`WINDOW.RAT:250-266`). New: the sizes before are
 /// kept, for `toggle_fill_window` to put back; those before the first fit,
-/// if it's fitted again from where it's been scrolled to.
+/// if it's fitted again from where it's been scrolled to. And it squashes
+/// the others if it needs their last lines.
 pub fn fill_window(e: &mut Editor) -> CommandResult {
     let w = e.current;
     let heights = e.heights();
@@ -832,16 +954,24 @@ pub fn fill_window(e: &mut Editor) -> CommandResult {
         }
     }
     while !e.window_shows_pos(w, end) {
-        if !e.enlarge_window(w) {
+        if !e.enlarge_squashing(w, 0) {
             break;
         }
     }
     if !e.window_shows_pos(w, e.dot()) {
-        e.enlarge_window(w);
+        e.enlarge_squashing(w, 0);
+    }
+    // As high as they were, when they're opened.
+    for &(x, before) in &heights {
+        let win = &mut e.windows[x];
+        if win.height == 0 && before > 0 {
+            win.open_height = before;
+            win.squashed_by_screen = false;
+        }
     }
     // The size is for this top, so growing doesn't bring back an older one.
     if e.windows[w].height > height {
-        e.set_shrunk_from(w, None);
+        e.set_shrunk_from(w, &[]);
     }
     let after = e.heights();
     // A fit that changed nothing leaves another window's to be put back.
@@ -1037,7 +1167,10 @@ impl Editor {
         let kept = usize::from(new_window);
         let room = |e: &Editor| {
             let rows = e.windows[e.current].height + 1;
-            (rows / (MIN_START_LINES + 1)).saturating_sub(kept).max(1)
+            (rows / (MIN_START_LINES + 1))
+                .min(e.new_windows_fit(e.current) + 1)
+                .saturating_sub(kept)
+                .max(1)
         };
         // Pages are made of the windows behind help or the buffer list.
         if !others.is_empty() || here.len() > room(self) {

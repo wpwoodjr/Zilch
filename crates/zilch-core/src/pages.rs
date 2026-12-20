@@ -62,6 +62,7 @@ impl Editor {
     fn copy_window(&mut self, w: WindowId) -> WindowId {
         let win = &self.windows[w];
         let (b, height, min_height) = (win.buffer, win.height, win.min_height);
+        let (open_height, squashed_by_screen) = (win.open_height, win.squashed_by_screen);
         let restore = win.restore;
         let buffer = &mut self.buffers[b];
         let (dot, top) = (buffer.pos(win.dot), buffer.pos(win.top));
@@ -71,11 +72,13 @@ impl Editor {
             dot,
             top,
             height,
+            open_height,
+            squashed_by_screen,
             min_height,
             restore,
             slide: 0,
             placed: 0,
-            shrunk_from: None,
+            shrunk_from: Vec::new(),
             selection: None,
         })
     }

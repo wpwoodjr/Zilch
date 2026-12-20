@@ -176,7 +176,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `next_window` | Next window. |
 | `enlarge_window` | Enlarge the window by one line. |
 | `shrink_window` | Shrink the window by one line. |
-| `fill_window` | Fit the window to the file's end. |
+| `fill_window` | Fit the window to the file's end, squashing the others to their mode lines if it must. |
 | `toggle_fill_window` | Fit the window to the end of the file, or put the sizes back, if no window has been resized since. |
 | `equalize_windows` | Make all windows the same size. |
 | `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
@@ -219,7 +219,7 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `select_line` | Select the line at the pointer, with its line break. |
 | `switch_to_window_at_pointer` | Make the window whose mode line was clicked current, leaving its cursor and any selection as they were. |
 | `delete_window_at_pointer` | Close the window whose mode line was clicked, and its page if it has no other. Its buffer stays. |
-| `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. When one is at its smallest, it pushes on into those beyond, which get their sizes back when it's dragged back, then or later, unless the sizes have been changed some other way since. |
+| `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. Those it's moved towards lose the blank rows after the end of their files first; then the nearest is squashed to nothing but its mode line, or to the size it's set not to be pushed below, then those beyond; they get their sizes back when it's dragged back, then or later, unless the sizes have been changed some other way since. Going into a squashed window opens it. |
 | `scroll_up_at_pointer` | Scroll the window under the pointer back a few lines. |
 | `scroll_down_at_pointer` | Scroll the window under the pointer on a few lines. |
 

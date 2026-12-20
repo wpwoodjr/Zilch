@@ -368,29 +368,38 @@ impl Editor {
     /// window grows.
     pub(crate) fn place_window(&mut self, w: WindowId) {
         let win = &self.windows[w];
+        // Squashed: as it was, for when it's opened.
+        if win.height == 0 {
+            return;
+        }
         let (b, height, placed) = (win.buffer, win.height, win.placed);
         let buffer = &self.buffers[b];
         let (old, dot) = (buffer.pos(win.top), buffer.pos(win.dot));
         let start = |pos| self.row_at(b, pos).start;
         let shows = |top, height| self.rows_down(b, top, dot, height).is_some();
         let mut top = start(old);
-        // The top before it shrank, while it's where shrinking put it.
-        let mut before = win
+        // The tops before it shrank, while it's where shrinking put it.
+        let mut before: Vec<usize> = win
             .shrunk_from
-            .map(|(before, after)| (start(buffer.pos(before)), start(buffer.pos(after))))
-            .filter(|&(_, after)| after == top)
-            .map(|(before, _)| before);
+            .iter()
+            .map(|&t| start(buffer.pos(t)))
+            .collect();
+        if before.pop() != Some(top) {
+            before.clear();
+        }
         if height > placed
-            && let Some(back) = before
-            && shows(back, height)
+            && let Some(i) = before.iter().position(|&back| shows(back, height))
         {
-            top = back;
-            before = None;
+            top = before[i];
+            before.truncate(i);
         }
         let last_line = buffer.like_terminal && buffer.text.eol(dot) == buffer.len();
         if !shows(top, height) || (last_line && height > placed) {
-            let shrank = height < placed && shows(top, placed);
-            before = shrank.then(|| before.unwrap_or(top));
+            if height < placed && shows(top, placed) {
+                before.push(top);
+            } else {
+                before.clear();
+            }
             top = start(dot);
             let above = height.saturating_sub(1);
             for _ in 0..if last_line { above } else { above / 2 } {
@@ -402,7 +411,10 @@ impl Editor {
         }
         let t = self.windows[w].top;
         self.buffers[b].set_pos(t, top);
-        self.set_shrunk_from(w, before.map(|before| (before, top)));
+        if !before.is_empty() {
+            before.push(top);
+        }
+        self.set_shrunk_from(w, &before);
         self.windows[w].placed = height;
         // The cursor's line slides as little as it can (only the current
         // window's does).
@@ -416,25 +428,14 @@ impl Editor {
         self.windows[w].slide = slide;
     }
 
-    /// Sets or clears a window's tops before and after it shrank, kept in
+    /// Sets a window's tops before and after it shrank, or none, kept in
     /// its buffer so that they move with edits.
-    pub(crate) fn set_shrunk_from(&mut self, w: WindowId, tops: Option<(usize, usize)>) {
+    pub(crate) fn set_shrunk_from(&mut self, w: WindowId, tops: &[usize]) {
         let win = &mut self.windows[w];
         let buffer = &mut self.buffers[win.buffer];
-        match (win.shrunk_from, tops) {
-            (Some((before, after)), Some(tops)) => {
-                buffer.set_pos(before, tops.0);
-                buffer.set_pos(after, tops.1);
-            }
-            (Some((before, after)), None) => {
-                buffer.remove_position(before);
-                buffer.remove_position(after);
-                win.shrunk_from = None;
-            }
-            (None, Some(tops)) => {
-                win.shrunk_from = Some((buffer.new_position(tops.0), buffer.new_position(tops.1)));
-            }
-            (None, None) => {}
+        for t in win.shrunk_from.drain(..) {
+            buffer.remove_position(t);
         }
+        win.shrunk_from = tops.iter().map(|&t| buffer.new_position(t)).collect();
     }
 }

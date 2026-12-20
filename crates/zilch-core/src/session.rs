@@ -62,8 +62,8 @@ fn default_checkpoint_seconds() -> u64 {
     30
 }
 
-fn one() -> usize {
-    1
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// Part of a keyboard macro: keys in bindings-file notation, or pasted
@@ -99,7 +99,18 @@ pub struct SessionWindow {
     #[serde(flatten)]
     pub shows: Shows,
     pub height: usize,
-    #[serde(default = "one")]
+    /// Its height before it was squashed, if it is.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub open_height: usize,
+    /// Whether the screen getting smaller squashed it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub squashed_by_screen: bool,
+    /// Its `w#` size, if that's been set.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub smallest: usize,
+    /// The same in sessions saved before windows could be squashed, where 1
+    /// was also a window's without one.
+    #[serde(default, skip_serializing)]
     pub min_height: usize,
     pub cursor: Place,
     /// The first line shown.
@@ -221,7 +232,10 @@ impl Editor {
                 ws.push(SessionWindow {
                     shows: shows(self, b),
                     height: win.height,
-                    min_height: win.min_height,
+                    open_height: if win.height == 0 { win.open_height } else { 0 },
+                    squashed_by_screen: win.height == 0 && win.squashed_by_screen,
+                    smallest: win.min_height,
+                    min_height: 0,
                     cursor: places.cursor,
                     top: places.top,
                 });
@@ -317,7 +331,12 @@ impl Editor {
                 let b = self.session_buffer(&sw.shows, recover);
                 let w = self.new_window(b, sw.height);
                 let win = &mut self.windows[w];
-                win.min_height = sw.min_height.max(1);
+                win.open_height = sw.open_height;
+                win.squashed_by_screen = sw.squashed_by_screen;
+                win.min_height = match sw.min_height {
+                    0 | 1 => sw.smallest,
+                    old => old,
+                };
                 win.restore = Some(WindowPlaces {
                     cursor: sw.cursor,
                     top: sw.top,
@@ -337,7 +356,7 @@ impl Editor {
             if same_screen {
                 self.fit_windows();
             } else {
-                self.equalize_windows();
+                self.equalize_open_windows();
             }
         }
         let current = if pages.iter().any(|p| p.number == session.current_page) {

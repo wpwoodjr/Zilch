@@ -232,6 +232,9 @@ pub struct Editor {
     pub(crate) drag_sizes: crate::mouse::WindowSizes,
     /// The heights as dragging a mode line last left them.
     pub(crate) dragged_sizes: crate::mouse::WindowSizes,
+    /// A squashed window whose mode line was pressed: it has one line until
+    /// the button's let go, unless it's dragged.
+    pub(crate) opening: Option<WindowId>,
     /// What `Save` holds was a whole line, copied or cut with nothing
     /// selected: `paste_copied` puts it in as a line.
     pub(crate) save_is_line: bool,
@@ -311,11 +314,13 @@ impl Editor {
             dot,
             top,
             height: 1,
-            min_height: 1,
+            open_height: 0,
+            squashed_by_screen: false,
+            min_height: 0,
             restore: None,
             slide: 0,
             placed: 0,
-            shrunk_from: None,
+            shrunk_from: Vec::new(),
             selection: None,
         });
         let mut e = Editor {
@@ -374,6 +379,7 @@ impl Editor {
             drag_cell: None,
             drag_sizes: Default::default(),
             dragged_sizes: Default::default(),
+            opening: None,
             drag_mods: crate::keys::Mods(0),
             save_is_line: false,
             listed: Vec::new(),
@@ -528,6 +534,7 @@ impl Editor {
     /// Not while a prompt, query replace or the calculator is in charge:
     /// after them.
     pub(crate) fn check_focus(&mut self) {
+        self.open_current_window();
         let temporary = |m: Mode| matches!(m, Mode::Prompt | Mode::Change | Mode::Calc);
         if self.prompt.is_some() || temporary(self.mode) {
             return;
@@ -2594,6 +2601,7 @@ impl Editor {
     /// macro happens to pause. The mouse is different: it points at what's
     /// shown, so each of its events does this.
     pub fn place_windows(&mut self) {
+        self.open_current_window();
         if self.next_input_index().is_some() {
             return;
         }
@@ -2962,7 +2970,15 @@ impl Editor {
     fn button_works(&self, w: WindowId, area: Area) -> bool {
         let several = self.window_order.len() > 1;
         match area {
-            Area::Split => self.windows[w].height >= 3,
+            // A squashed one is opened first.
+            Area::Split => {
+                let win = &self.windows[w];
+                let height = match win.height {
+                    0 => win.open_height,
+                    h => h,
+                };
+                height >= 3 && self.new_windows_fit(w) > 0
+            }
             Area::Equalize | Area::Maximise => several,
             Area::Close => {
                 several || self.closes_special(w) || self.page_after_deleting().is_some()

@@ -399,8 +399,10 @@ fn a_smaller_screen_drops_windows_that_dont_fit() {
     let mut h = two_files();
     h.keys("whwh");
     assert_eq!(mode_lines(&h).len(), 3);
-    // Five rows: room for two windows of one line each.
+    // Five rows: room for three mode lines and a line; four, for one less.
     h.editor.handle_resize(40, 6);
+    assert_eq!(mode_lines(&h).len(), 3);
+    h.editor.handle_resize(40, 4);
     assert_eq!(mode_lines(&h).len(), 2);
     h.editor.handle_resize(40, 12);
     assert_eq!(mode_lines(&h).last().unwrap().0, 10);

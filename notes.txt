@@ -109,9 +109,11 @@
 - what about OG search algorithm?
 - ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
 - what to do about ctrl keys in prompts
+- touch scrolling should scroll current window, or window under touch target if possible
 
-- need slightly brighter status line
 - j and k to next line, even long ones.  Arrows to beginning of line or in same col?  check vscode.  u and i?
+- >squash windows to 0 lines
+- >need slightly brighter status line
 - >x$ put you in buffer instead of prompting
 - >alt-Q write all files exit? what do other editors do?
 - >wf should set the +/- button's status
