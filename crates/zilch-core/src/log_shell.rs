@@ -53,8 +53,6 @@ pub(crate) struct LogShell {
     hidden: bool,
     /// It has written something since it was last sent a password.
     heard: bool,
-    /// The window and buffer it was last gone to from, to go back to.
-    from: (Option<WindowId>, Option<BufferId>),
     recall: Option<Recall>,
 }
 
@@ -181,24 +179,6 @@ impl Editor {
         }
     }
 
-    /// The window and buffer the cursor was in before the log.
-    fn before_log(&self) -> (Option<WindowId>, Option<BufferId>) {
-        let is_log = |b: BufferId| self.buffers.get(b).is_none_or(|b| b.name == SESSION_LOG);
-        let here = (self.current, self.buffer_id());
-        // Already there, if it was visited or is a restored session's.
-        match [Some(here), self.focus]
-            .into_iter()
-            .flatten()
-            .find(|&(w, b)| !is_log(b) && self.window_order.contains(&w))
-        {
-            Some((w, b)) => (Some(w), Some(b)),
-            None => {
-                let recent = [self.recent.0, self.recent.1].into_iter().flatten();
-                (None, recent.into_iter().find(|&b| !is_log(b)))
-            }
-        }
-    }
-
     /// Goes to the Session log, at the end, ready to type, starting a shell
     /// there if there isn't one.
     fn enter_session_shell(&mut self) -> CommandResult {
@@ -214,7 +194,6 @@ impl Editor {
             self.requests.push(Request::StopCommand { id });
             self.log_shell = None;
         }
-        let from = self.before_log();
         let w = match self.current_buffer_ref().name == SESSION_LOG {
             true => self.current,
             false => self.log_window()?,
@@ -243,14 +222,9 @@ impl Editor {
                 commands: Vec::new(),
                 hidden: false,
                 heard: false,
-                from,
                 recall: None,
             });
             self.requests.push(Request::StartShell { id, columns });
-        } else if let Some(s) = &mut self.log_shell
-            && from.0.is_some()
-        {
-            s.from = from;
         }
         self.set_dot(self.text().len());
         // Ready to type: insert mode, where there is one.
@@ -447,8 +421,8 @@ impl Editor {
     }
 
     /// The shell has ended: the log is for reading again, and its window
-    /// closes, unless the shell ended by itself before it was sent anything,
-    /// when why may be there to read. Whether it was the shell.
+    /// closes, if it isn't the only one, unless the shell ended by itself
+    /// before it was sent anything, when why may be there to read. Whether it was the shell.
     pub(crate) fn shell_finished(&mut self, id: RequestId, error: Option<&str>) -> bool {
         let Some(s) = self.log_shell.take_if(|s| s.id == id) else {
             return false;
@@ -470,7 +444,7 @@ impl Editor {
             self.start_readonly(s.buffer);
         }
         let used = !s.commands.is_empty();
-        if error.is_none() && used && self.close_log_window(&s) {
+        if error.is_none() && used && self.close_log_window(s.buffer) {
             self.message = "The shell has ended; its output is in the Session log.".into();
             return true;
         }
@@ -484,31 +458,18 @@ impl Editor {
         true
     }
 
-    /// Closes the log's window on this page, going back to where the shell
-    /// was gone to from if the cursor was in it. Not while a question or a
-    /// menu is up there. Whether it did.
-    fn close_log_window(&mut self, s: &LogShell) -> bool {
-        let here = self.buffer_id() == s.buffer;
-        if here && (self.mode.is_fixed() || self.menu.is_some()) {
+    /// Closes the log's window on this page, as `delete_window` does any, if
+    /// it can. Not while a question or a menu is up there. Whether it did.
+    fn close_log_window(&mut self, log: BufferId) -> bool {
+        if self.buffer_id() == log && (self.mode.is_fixed() || self.menu.is_some()) {
             return false;
         }
-        let shows = |w: &&WindowId| self.windows[**w].buffer == s.buffer;
+        let shows = |w: &&WindowId| self.windows[**w].buffer == log;
         let Some(&w) = self.window_order.iter().find(shows) else {
             return false;
         };
-        let (from, buffer) = s.from;
-        let last = self.window_order.len() == 1;
-        if from == Some(w) || last && (self.special.is_some() || self.pages.is_empty()) {
-            // The log took the place of another buffer, or it's the last
-            // window of all.
-            let buffer = buffer.filter(|&b| self.buffers.contains_key(b));
-            let buffer = buffer.unwrap_or_else(|| self.other_buffer(s.buffer));
-            self.show_buffer(w, buffer);
-        } else if self.delete_window(w).is_err() {
+        if self.delete_window(w).is_err() {
             return false;
-        }
-        if here && let Some(from) = from.filter(|w| self.window_order.contains(w)) {
-            self.current = from;
         }
         self.check_focus();
         true

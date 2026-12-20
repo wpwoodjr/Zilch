@@ -752,7 +752,7 @@ fn a_fitted_log_gives_back_its_lines() {
     assert_eq!((h.mode_line_rows(), h.cursor()), (before, cursor));
 }
 
-/// When the shell ends, its window closes, back to the one before; the log
+/// When the shell ends, its window closes, as any would; the log
 /// is readonly again, and unmodified; `x$` starts another.
 #[test]
 fn the_log_closes_when_its_shell_ends() {
@@ -806,7 +806,7 @@ fn visiting_the_log_starts_a_shell() {
     };
     let names = |h: &Harness| -> Vec<String> { mode_lines(h).into_iter().map(|l| l.1).collect() };
 
-    // By name, in a new window or this one, which goes back to its file.
+    // By name, in a new window.
     let mut h = editor("new");
     h.keys("<A-z>b\"Session log\"^M");
     assert_eq!(names(&h), ["a.txt", "Session"]);
@@ -814,13 +814,23 @@ fn visiting_the_log_starts_a_shell() {
     h.keys("exit^M");
     shell_ended(&mut h);
     assert_eq!(names(&h), ["a.txt"]);
+    // In place of the file in a window, which closes all the same.
     h.log_shell = None;
-    h.keys("<A-z>xSession log^M");
+    h.keys("<A-z>h<A-z>xSession log^M");
     assert!(h.log_shell.is_some());
-    assert_eq!(names(&h), ["Session"]);
+    assert_eq!(names(&h), ["a.txt", "Session"]);
     h.keys("exit^M");
     shell_ended(&mut h);
     assert_eq!(names(&h), ["a.txt"]);
+    // In the only one, which can't: the log stays, to read.
+    h.log_shell = None;
+    h.keys("<A-z>xSession log^M");
+    assert_eq!(names(&h), ["Session"]);
+    h.keys("exit^M");
+    shell_ended(&mut h);
+    assert_eq!(names(&h), ["Session"]);
+    assert_eq!(h.message(), "The shell has ended; Alt+X $ starts another.");
+    h.keys("<A-z>xa.txt^M");
 
     // From the buffer list.
     h.log_shell = None;
@@ -921,10 +931,10 @@ fn up_and_down_recall_commands() {
     }
 }
 
-/// Back to the window the log was gone to from, of several; with no other
-/// window, to the buffer. One that ends by itself stays, with what it said.
+/// As from any window that closes, to its neighbour; the only one doesn't
+/// close. One whose shell ends by itself stays, with what it said.
 #[test]
-fn closing_the_log_goes_back() {
+fn closing_the_log_goes_to_its_neighbour() {
     let mut h = with_shell("new");
     h.keys("<A-z>p<A-z>vb.txt^M");
     let bars = mode_lines(&h);
@@ -942,7 +952,7 @@ fn closing_the_log_goes_back() {
     assert_eq!(mode_lines(&h).len(), 1);
     h.keys("exit^M");
     shell_ended(&mut h);
-    assert_eq!(mode_lines(&h), [(10, "a.txt".into())]);
+    assert_eq!(mode_lines(&h), [(10, "Session".into())]);
 
     let mut h = with_shell("new");
     wrote(&mut h, "no such terminal");
