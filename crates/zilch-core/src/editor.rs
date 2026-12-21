@@ -162,6 +162,8 @@ pub struct Editor {
     /// The menu of keys that can follow `prefix`, and when it's to pop up.
     pub(crate) menu: Option<crate::menu::Menu>,
     pub(crate) menu_due: Option<u64>,
+    /// When the next preview waiting for a pause is laid out.
+    pub(crate) preview_due: Option<u64>,
     /// Where the click was that opened the menu the last key was typed in.
     pub(crate) menu_clicked: Option<(usize, usize)>,
     /// A `select_` movement is running.
@@ -341,6 +343,7 @@ impl Editor {
             count: None,
             menu: None,
             menu_due: None,
+            preview_due: None,
             menu_clicked: None,
             selecting: false,
             menu_pop_up: Default::default(),
@@ -536,6 +539,7 @@ impl Editor {
     pub(crate) fn check_focus(&mut self) {
         self.sync_panes();
         self.open_current_window();
+        self.catch_up_preview();
         let temporary = |m: Mode| matches!(m, Mode::Prompt | Mode::Change | Mode::Calc);
         if self.prompt.is_some() || temporary(self.mode) {
             return;
@@ -978,6 +982,7 @@ impl Editor {
         self.checkpoint_due();
         self.repeat_drag();
         self.menu_due();
+        self.preview_due();
     }
 
     /// When to call [`Editor::handle_tick`] next, in milliseconds on the
@@ -987,6 +992,7 @@ impl Editor {
             self.checkpoint_wakeup(),
             self.drag_repeat,
             self.menu_wakeup(),
+            self.preview_wakeup(),
         ];
         wakeups.into_iter().flatten().min()
     }

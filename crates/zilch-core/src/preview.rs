@@ -9,6 +9,10 @@
 //! source, its previews follow the cursor; Return in a preview goes to the
 //! same place in the source.
 //!
+//! Laying one out takes the whole source, so it waits for a pause in the
+//! changes ([`PAUSE`]): typing never waits for it. The cursor going into a
+//! preview brings it up to date.
+//!
 //! Help and the buffer list are previews too, of Markdown Zilch makes, so
 //! they fit the screen's width.
 
@@ -17,6 +21,10 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::window::WindowId;
 use std::rc::Rc;
+
+/// How long after its source's last change a preview is laid out again, in
+/// milliseconds.
+pub const PAUSE: u64 = 150;
 
 /// What a preview shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +42,9 @@ pub struct Preview {
     built: Option<(u64, usize)>,
     /// For each character, where in the source it came from.
     map: Vec<usize>,
+    /// The source's `edits` it's waiting to be laid out for, and when it
+    /// will be, unless there are more.
+    waiting: Option<(u64, u64)>,
     /// The source's `edits` and cursor when its previews last followed it.
     followed: Option<(u64, usize)>,
 }
@@ -111,6 +122,7 @@ impl Editor {
             source,
             built: None,
             map: Vec::new(),
+            waiting: None,
             followed: None,
         }));
         let b = self.add_buffer(buffer);
@@ -153,7 +165,48 @@ impl Editor {
     /// (or the width), keeping its windows at the same places in the source;
     /// and while the cursor is in a source, moves its previews' cursors to
     /// the same place. After each event, before the windows are adjusted.
+    /// For a change in the source, not until there's been none for
+    /// [`PAUSE`].
     pub(crate) fn update_previews(&mut self) {
+        self.lay_out_previews(true);
+    }
+
+    /// When a preview is waiting to be laid out.
+    pub(crate) fn preview_wakeup(&self) -> Option<u64> {
+        self.preview_due
+    }
+
+    pub(crate) fn preview_due(&mut self) {
+        if self.preview_due.is_some_and(|due| due <= self.now) {
+            self.update_previews();
+        }
+    }
+
+    /// The current window's preview, if it's behind its source, is brought
+    /// up to date: the cursor has gone into it, or it's there and something
+    /// else changed the source. From its source, it goes to the cursor
+    /// there first, as it would have without the wait.
+    pub(crate) fn catch_up_preview(&mut self) {
+        let b = self.buffer_id();
+        let Some(source) = self.preview_source(b) else {
+            return;
+        };
+        let built = self.buffers[b].preview.as_ref().and_then(|p| p.built);
+        if built.is_none_or(|(edits, _)| edits == self.buffers[source].edits) {
+            return;
+        }
+        let current = self.current;
+        if let Some((w, _)) = self.focus
+            && self.windows.get(w).is_some_and(|w| w.buffer == source)
+        {
+            self.current = w;
+        }
+        self.lay_out_previews(false);
+        self.current = current;
+    }
+
+    fn lay_out_previews(&mut self, wait: bool) {
+        self.preview_due = None;
         let mut shown: Vec<BufferId> = self
             .all_windows()
             .into_iter()
@@ -181,6 +234,21 @@ impl Editor {
                     _ => continue,
                 },
             };
+            // Only the source has changed.
+            let changed = p.built.is_some_and(|(e, w)| e != edits && w == width);
+            if wait && changed && source.is_some() {
+                let due = match p.waiting {
+                    Some((e, due)) if e == edits => due,
+                    _ => self.now.saturating_add(PAUSE),
+                };
+                if due > self.now {
+                    self.preview_due = self.preview_due.into_iter().chain([due]).min();
+                    if let Some(p) = &mut self.buffers[b].preview {
+                        p.waiting = Some((edits, due));
+                    }
+                    continue;
+                }
+            }
             if p.built != Some((edits, width)) {
                 // Parsed by the source's highlighter if it parses Markdown,
                 // so it takes its kinds from the same parse; else here.
@@ -216,6 +284,7 @@ impl Editor {
                 let p = buffer.preview.as_mut().expect("a preview");
                 p.map = layout.source;
                 p.built = Some((edits, width));
+                p.waiting = None;
                 for (&w, (dot, top)) in windows.iter().zip(places) {
                     let p = buffer.preview.as_ref().expect("a preview");
                     let (dot, top) = (p.pos_for(dot), p.pos_for(top));
@@ -326,7 +395,7 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
     if let Some(p) = &mut e.buffers[p].preview {
         p.followed = None;
     }
-    e.update_previews();
+    e.lay_out_previews(false);
     if let Some(message) = e.view_message(p, true) {
         e.set_message(&message);
     }

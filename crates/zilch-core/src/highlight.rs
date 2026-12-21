@@ -51,7 +51,7 @@ pub trait Highlighter: Debug {
 
     /// The buffer's text parsed as Markdown, if this highlighter parses
     /// it: a preview lays it out, and the highlighter takes its kinds from
-    /// the same parse, so a change is parsed once for both.
+    /// the same parse, so text not yet highlighted is parsed once for both.
     fn markdown(&mut self, _text: &Text) -> Option<crate::markdown::Parsed> {
         None
     }

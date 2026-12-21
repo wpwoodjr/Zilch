@@ -131,14 +131,50 @@ fn a_preview_opens_at_the_cursor() {
     assert_eq!(h.editor.cursor_position(), dot);
 }
 
+/// The preview waits for a pause of 150 ms in the changes.
 #[test]
-fn the_preview_changes_as_you_type() {
+fn the_preview_changes_when_typing_pauses() {
+    let mut h = editing("r.md", DOC);
+    h.keys("xpwpjj`");
+    let shown = |h: &Harness| h.columns(32, 60)[3].clone();
+    h.tick(1000);
+    h.keys("Ver");
+    assert_eq!(h.editor.next_wakeup(), Some(1150));
+    h.tick(1100);
+    h.keys("y ");
+    // Counted from the last change; moving the cursor isn't one.
+    h.tick(1200);
+    h.keys("<Left>");
+    assert_eq!(h.editor.next_wakeup(), Some(1250));
+    h.tick(1249);
+    assert_eq!(shown(&h), "Some bold text.");
+    h.tick(1250);
+    assert_eq!(shown(&h), "Very Some bold text.");
+    // Only the automatic checkpoint is left to wake for.
+    assert!(h.editor.next_wakeup().is_none_or(|t| t > 10_000));
+}
+
+/// Going into a preview doesn't wait: it's up to date, at the cursor, and
+/// Return goes back there. Nor does opening one, though it was closed
+/// before the change.
+#[test]
+fn a_preview_is_up_to_date_when_you_go_into_it() {
     let mut h = editing("r.md", DOC);
     h.keys("xpwpjj`Very ^[");
-    let right = h.columns(32, 60);
+    let source = h.editor.cursor_position();
+    assert_eq!(h.columns(32, 60)[3], "Some bold text.");
+    h.keys("wn");
+    assert_eq!(h.columns(32, 60)[3], "Very Some bold text.");
+    assert_eq!(h.cursor().1, 3);
+    assert!(h.editor.next_wakeup().is_none_or(|t| t > 10_000));
+    h.keys("^M");
+    assert_eq!(h.editor.cursor_position(), source);
+    // Closed, changed, and opened again.
+    h.keys("xp`Oh ^[xp");
     assert!(
-        right.contains(&"Very Some bold text.".to_string()),
-        "{right:?}"
+        h.columns(32, 60)[3].contains("Oh "),
+        "{:?}",
+        h.columns(32, 60)
     );
 }
 
@@ -196,6 +232,7 @@ fn several_previews() {
     assert_eq!(screen.matches("┴ R  Prev").count(), 2, "{screen}");
     // Each follows its own source.
     h.keys("ll`Big ^[");
+    h.tick(zilch_core::preview::PAUSE);
     let right = h.columns(32, 60);
     assert!(right.contains(&"Big B".to_string()), "{right:?}");
     assert!(right.contains(&"A".to_string()), "{right:?}");
