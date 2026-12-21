@@ -325,6 +325,12 @@ fn a_loose_list_keeps_its_bullets_with_their_text() {
     assert_eq!(laid_out("1. a\n\n   more\n\n2. b\n"), "1. a||   more||2. b");
     assert_eq!(laid_out("- a\n-\n- b\n"), "• a|•|• b");
     assert_eq!(laid_out("- a\n  - b\n- c\n\nend\n"), "• a|  ◦ b|• c||end");
+    // A list in one that's spaced out has a blank line after it too.
+    assert_eq!(
+        laid_out("- a\n\n  - b\n  - c\n\n  more\n"),
+        "• a||  ◦ b|  ◦ c||  more"
+    );
+    assert_eq!(laid_out("- a\n\n  - b\n- c\n"), "• a||  ◦ b||• c");
     assert_eq!(laid_out("- > q\n- ```\n  x\n  ```\n"), "• │ q||•     x");
 }
 

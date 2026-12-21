@@ -70,6 +70,7 @@ pub enum Kind {
     Code,
     Link,
     Quote,
+    Strikethrough,
     /// The markup of a document, such as Markdown's `#`, `**` and backticks.
     Markup,
 }

@@ -32,6 +32,7 @@ fn letter(k: Option<Kind>) -> char {
         Some(Kind::Code) => '`',
         Some(Kind::Link) => 'l',
         Some(Kind::Quote) => 'q',
+        Some(Kind::Strikethrough) => 'x',
         Some(Kind::Markup) => 'm',
     }
 }

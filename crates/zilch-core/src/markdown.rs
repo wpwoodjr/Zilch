@@ -11,7 +11,10 @@ use crate::highlight::{Engine, Highlighter, Kinds, in_range};
 use crate::screen::Kind;
 use crate::text::Text;
 use crate::undo::Edit;
-use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, MetadataBlockKind, Options,
+    Parser, Tag, TagEnd,
+};
 use std::ops::Range;
 use unicode_width::UnicodeWidthChar;
 
@@ -67,6 +70,8 @@ struct Writer<'a> {
     kinds: Vec<Kind>,
     /// Where the block being written starts in the source.
     block_src: usize,
+    /// Which of them have blank lines between their items.
+    loose: Vec<bool>,
     /// A blank line goes before the next block.
     blank: bool,
     /// Numbers for ordered lists, `None` for bullets; one per list.
@@ -85,7 +90,9 @@ struct Writer<'a> {
 /// The options both the layout and the engine parse with.
 const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_STRIKETHROUGH)
-    .union(Options::ENABLE_TASKLISTS);
+    .union(Options::ENABLE_TASKLISTS)
+    // Notes: `> [!NOTE]`.
+    .union(Options::ENABLE_GFM);
 
 /// Lays out Markdown `src` to fit in `width` columns, code blocks plain.
 pub fn layout(src: &str, width: usize) -> Layout {
@@ -113,14 +120,40 @@ pub struct Parsed {
 
 /// Parses Markdown `src`.
 pub fn parse(src: &str) -> Parsed {
+    let mut events = Vec::new();
+    let mut start = 0;
+    if let Some((settings, end)) = settings_block(src) {
+        let kind = MetadataBlockKind::YamlStyle;
+        let text = src[settings.clone()].to_string();
+        events.push((Event::Start(Tag::MetadataBlock(kind)), 0..end));
+        events.push((Event::Text(text.into()), settings));
+        events.push((Event::End(TagEnd::MetadataBlock(kind)), 0..end));
+        start = end;
+    }
+    let rest = Parser::new_ext(&src[start..], OPTIONS).into_offset_iter();
+    events.extend(rest.map(|(e, r)| (e.into_static(), r.start + start..r.end + start)));
     Parsed {
         src: src.to_string(),
         chars: CharIndex::new(src),
-        events: Parser::new_ext(src, OPTIONS)
-            .into_offset_iter()
-            .map(|(e, r)| (e.into_static(), r))
-            .collect(),
+        events,
     }
+}
+
+/// A file's settings, between lines of `---` at its very top, and where they
+/// end. (The parser's own option for them takes the text between any two
+/// rules in the file for some.)
+fn settings_block(src: &str) -> Option<(Range<usize>, usize)> {
+    let start = "---\n".len();
+    let body = src.strip_prefix("---\n")?;
+    let mut at = start;
+    for line in body.split_inclusive('\n') {
+        match line.trim_end() {
+            "---" | "..." if at > start => return Some((start..at, at + line.len())),
+            "" if at == start => return None,
+            _ => at += line.len(),
+        }
+    }
+    None
 }
 
 /// Turns byte offsets in a text into character offsets. Only characters of
@@ -177,6 +210,7 @@ pub fn layout_parsed(
         inline: Vec::new(),
         kinds: Vec::new(),
         block_src: 0,
+        loose: Vec::new(),
         blank: false,
         lists: Vec::new(),
         code_block: false,
@@ -218,25 +252,15 @@ impl Writer<'_> {
             Event::InlineMath(t) | Event::DisplayMath(t) => {
                 self.push_source_text(t, range, Some(Kind::Code))
             }
-            Event::Html(t) => {
-                // A block of HTML, a line at a time, as it is.
-                self.flush();
-                self.start_block(range.start);
-                for (i, line) in t.trim_end_matches('\n').split('\n').enumerate() {
-                    let at = self.char_at(range.start) + i;
-                    let cells = line
-                        .chars()
-                        .map(|c| Cell {
-                            c,
-                            kind: Some(Kind::Comment),
-                            src: at,
-                        })
-                        .collect();
-                    self.emit(cells);
+            // A line at a time: kept until the block's end.
+            Event::Html(t) => self.code_text(t, range),
+            Event::InlineHtml(t) => {
+                if is_break(t) {
+                    self.push_str("\n", None, range.start);
+                } else if !t.starts_with("<!--") {
+                    self.push_source_text(t, range, Some(Kind::Comment));
                 }
-                self.blank = true;
             }
-            Event::InlineHtml(t) => self.push_source_text(t, range, Some(Kind::Comment)),
             Event::FootnoteReference(t) => {
                 let s = format!("[^{t}]");
                 self.push_str(&s, Some(Kind::Link), range.start);
@@ -270,13 +294,20 @@ impl Writer<'_> {
             Tag::Paragraph => {
                 self.flush();
                 self.start_block(range.start);
+                // Items have them only in a list with blank lines.
+                let in_item = |p: &Prefix| p.rest.trim().is_empty();
+                if self.prefixes.last().is_some_and(in_item)
+                    && let Some(loose) = self.loose.last_mut()
+                {
+                    *loose = true;
+                }
             }
             Tag::Heading { .. } => {
                 self.flush();
                 self.start_block(range.start);
                 self.kinds.push(Kind::Heading);
             }
-            Tag::BlockQuote(_) => {
+            Tag::BlockQuote(note) => {
                 self.flush();
                 self.start_block(range.start);
                 self.blank = false;
@@ -286,6 +317,17 @@ impl Writer<'_> {
                     kind: Some(Kind::Punctuation),
                 });
                 self.kinds.push(Kind::Quote);
+                if let Some(note) = note {
+                    let title = match note {
+                        BlockQuoteKind::Note => "Note",
+                        BlockQuoteKind::Tip => "Tip",
+                        BlockQuoteKind::Important => "Important",
+                        BlockQuoteKind::Warning => "Warning",
+                        BlockQuoteKind::Caution => "Caution",
+                    };
+                    self.push_str(title, Some(Kind::Strong), range.start);
+                    self.flush();
+                }
             }
             Tag::CodeBlock(kind) => {
                 self.flush();
@@ -303,13 +345,17 @@ impl Writer<'_> {
                     kind: None,
                 });
             }
-            Tag::HtmlBlock => {}
+            Tag::HtmlBlock => {
+                self.flush();
+                self.code_text.clear();
+            }
             Tag::List(start) => {
                 self.flush();
                 if self.lists.is_empty() {
                     self.start_block(range.start);
                 }
                 self.lists.push(*start);
+                self.loose.push(false);
             }
             Tag::Item => {
                 self.flush();
@@ -350,7 +396,8 @@ impl Writer<'_> {
             Tag::TableCell => self.inline.clear(),
             Tag::Emphasis => self.kinds.push(Kind::Emphasis),
             Tag::Strong => self.kinds.push(Kind::Strong),
-            Tag::Strikethrough | Tag::Superscript | Tag::Subscript => {
+            Tag::Strikethrough => self.kinds.push(Kind::Strikethrough),
+            Tag::Superscript | Tag::Subscript => {
                 let k = self.kind();
                 self.kinds.push(k.unwrap_or(Kind::Emphasis));
             }
@@ -365,12 +412,15 @@ impl Writer<'_> {
                 let s = format!("[^{name}]: ");
                 self.push_str(&s, Some(Kind::Link), range.start);
             }
-            Tag::DefinitionList
-            | Tag::DefinitionListTitle
-            | Tag::DefinitionListDefinition
-            | Tag::MetadataBlock(_) => {
+            Tag::DefinitionList | Tag::DefinitionListTitle | Tag::DefinitionListDefinition => {
                 self.flush();
                 self.start_block(range.start);
+            }
+            // A file's settings, before its text: as they are.
+            Tag::MetadataBlock(_) => {
+                self.start_block(range.start);
+                self.code_block = true;
+                self.code_language.clear();
             }
         }
     }
@@ -419,11 +469,13 @@ impl Writer<'_> {
                 self.prefixes.pop();
                 self.blank = true;
             }
-            TagEnd::HtmlBlock => {}
+            TagEnd::HtmlBlock => self.emit_html(),
             TagEnd::List(_) => {
                 self.flush();
                 self.lists.pop();
-                if self.lists.is_empty() {
+                self.loose.pop();
+                // One inside another is spaced as that one is.
+                if self.loose.last().is_none_or(|&loose| loose) {
                     self.blank = true;
                 }
             }
@@ -473,9 +525,13 @@ impl Writer<'_> {
             TagEnd::FootnoteDefinition
             | TagEnd::DefinitionList
             | TagEnd::DefinitionListTitle
-            | TagEnd::DefinitionListDefinition
-            | TagEnd::MetadataBlock(_) => {
+            | TagEnd::DefinitionListDefinition => {
                 self.flush();
+                self.blank = true;
+            }
+            TagEnd::MetadataBlock(_) => {
+                self.code_block = false;
+                self.emit_code();
                 self.blank = true;
             }
         }
@@ -556,6 +612,45 @@ impl Writer<'_> {
         }
     }
 
+    /// Writes a block of HTML: its lines as they are, but without comments,
+    /// nor the lines left empty by them.
+    fn emit_html(&mut self) {
+        let text = std::mem::take(&mut self.code_text);
+        let is = |at: usize, s: &str| {
+            let here = text[at..].iter().map(|&(c, _)| c);
+            here.take(s.len()).eq(s.chars())
+        };
+        let mut lines: Vec<(Line, bool)> = vec![Default::default()];
+        let mut comment = false;
+        for (i, &(c, src)) in text.iter().enumerate() {
+            comment = comment || is(i, "<!--");
+            let (line, had_comment) = lines.last_mut().expect("a line");
+            *had_comment |= comment;
+            if c == '\n' {
+                lines.push((Vec::new(), comment));
+            } else if !comment {
+                let kind = Some(Kind::Comment);
+                line.push(Cell { c, kind, src });
+            }
+            comment = comment && !(i >= 2 && is(i - 2, "-->"));
+        }
+        // After the last line's break.
+        if lines.last().is_some_and(|(line, _)| line.is_empty()) {
+            lines.pop();
+        }
+        lines.retain(|(line, had_comment)| !had_comment || !trim(line).is_empty());
+        let Some(at) = lines.iter().find_map(|(line, _)| line.first()) else {
+            return;
+        };
+        let at = at.src;
+        self.start_block(0);
+        self.block_src = at;
+        for (line, _) in lines {
+            self.emit(line);
+        }
+        self.blank = true;
+    }
+
     /// Writes the waiting inline text as wrapped lines. With none, a bullet
     /// waits for the text to come.
     fn flush(&mut self) {
@@ -619,7 +714,8 @@ impl Writer<'_> {
         let mut widths = vec![0; ncols];
         for row in rows {
             for (i, cell) in row.iter().enumerate() {
-                widths[i] = widths[i].max(line_width(trim(cell)));
+                let lines = trim(cell).split(|c| c.c == '\n').map(line_width);
+                widths[i] = widths[i].max(lines.max().unwrap_or(0));
             }
         }
         let gap = if plain { "  " } else { " │ " };
@@ -633,7 +729,7 @@ impl Writer<'_> {
             .map(|i| {
                 rows.iter()
                     .filter_map(|r| r.get(i))
-                    .flat_map(|c| c.split(|cell| cell.c == ' ').map(line_width))
+                    .flat_map(|c| c.split(|cell| matches!(cell.c, ' ' | '\n')).map(line_width))
                     .max()
                     .unwrap_or(0)
             })
@@ -698,7 +794,7 @@ impl Writer<'_> {
                             ..c
                         })
                         .collect();
-                    if line_width(&cell) > width {
+                    if line_width(&cell) > width || cell.iter().any(|c| c.c == '\n') {
                         wrap_to(&cell, width)
                     } else {
                         vec![cell]
@@ -899,13 +995,13 @@ fn kinds(parsed: &Parsed) -> Kinds {
                     Tag::CodeBlock(_) => (true, Some(Kind::Code)),
                     Tag::HtmlBlock => (false, Some(Kind::Comment)),
                     Tag::TableHead => (false, Some(Kind::Strong)),
-                    Tag::Strikethrough
-                    | Tag::Superscript
+                    Tag::Strikethrough => (true, Some(Kind::Strikethrough)),
+                    Tag::MetadataBlock(_) => (true, Some(Kind::Code)),
+                    Tag::Superscript
                     | Tag::Subscript
                     | Tag::Item
                     | Tag::Table(_)
-                    | Tag::FootnoteDefinition(_)
-                    | Tag::MetadataBlock(_) => (true, here),
+                    | Tag::FootnoteDefinition(_) => (true, here),
                     _ => (false, here),
                 };
                 if markup {
@@ -932,6 +1028,14 @@ fn kinds(parsed: &Parsed) -> Kinds {
         }
     }
     crate::highlight::ranges(&per_char)
+}
+
+/// Whether an HTML tag is `<br>`, however it's written.
+fn is_break(tag: &str) -> bool {
+    let name = tag
+        .trim_start_matches('<')
+        .trim_end_matches(['/', '>', ' ']);
+    name.eq_ignore_ascii_case("br")
 }
 
 /// A cell's text without spaces around it.
@@ -979,6 +1083,7 @@ mod tests {
                 Some(Kind::Code) => 'c',
                 Some(Kind::Link) => 'l',
                 Some(Kind::Quote) => 'q',
+                Some(Kind::Strikethrough) => 'x',
                 Some(Kind::Punctuation) => 'p',
                 Some(Kind::Comment) => '#',
                 Some(Kind::Markup) => 'm',
@@ -1047,6 +1152,53 @@ mod tests {
         // the `$` of a line that doesn't fit.
         let (text, _) = show("one two three four five six seven eight nine ten\n", 20);
         assert_eq!(text, "one two three four\nfive six seven\neight nine ten\n");
+    }
+
+    #[test]
+    fn html() {
+        let text = |src: &str| show(src, 40).0;
+        // A block's lines are together, without its comments.
+        assert_eq!(
+            text("a\n\n<div>\n<b>\n</div>\n\nb\n"),
+            "a\n\n<div>\n<b>\n</div>\n\nb\n"
+        );
+        assert_eq!(text("a\n\n<!-- x\n\ny -->\n\nb\n"), "a\n\nb\n");
+        assert_eq!(text("a\n\n<!-- x -->\n"), "a\n");
+        assert_eq!(text("<p>\n<!-- x -->\n\nb <!-- y --> c\n"), "<p>\n\nb c\n");
+        assert_eq!(text("<div><!-- x -->a</div>\n"), "<div>a</div>\n");
+        // One that's never closed.
+        assert_eq!(text("a\n\n<!-- x\n"), "a\n");
+        // `<br>`, in tables too.
+        assert_eq!(
+            text("a<br>b<BR />c <kbd>d</kbd>\n"),
+            "a\nb\nc <kbd>d</kbd>\n"
+        );
+        assert_eq!(
+            text("| a | b |\n|---|---|\n| one<br>two | x |\n"),
+            "a   │ b\n----│--\none │ x\ntwo │\n"
+        );
+    }
+
+    #[test]
+    fn notes_settings_and_strikethrough() {
+        let (text, kinds) = show("> [!NOTE]\n> Take care.\n", 40);
+        assert_eq!(text, "│ Note\n│ Take care.\n");
+        assert!(kinds.starts_with("ppssss\n"), "{kinds}");
+        let (text, kinds) = show("~~gone~~ *it*\n", 40);
+        assert_eq!((&*text, &*kinds), ("gone it\n", "xxxx.ee\n"));
+        // Settings are only at the top.
+        let (text, kinds) = show("---\na: 1\nb: 2\n---\n# H\n", 40);
+        assert_eq!(text, "a: 1\nb: 2\n\nH\n═\n");
+        assert!(kinds.starts_with("cccc\ncccc\n"), "{kinds}");
+        let (text, _) = show("a\n\n---\nb\n\n---\n", 12);
+        assert_eq!(text, "a\n\n───────────\n\nb\n\n───────────\n");
+        // The file's own text.
+        let of = |src: &str| {
+            let parsed = parse(src);
+            super::kinds(&parsed)
+        };
+        assert_eq!(of("---\na: 1\n---\n")[1], (4..9, Kind::Code));
+        assert_eq!(of("~~x~~")[1], (2..3, Kind::Strikethrough));
     }
 
     #[test]
