@@ -59,6 +59,9 @@ pub struct Following {
     /// Its cursor and top line, as places in the source, which move with
     /// edits there, for when it's laid out again.
     places: Option<(BufferId, PosId, PosId)>,
+    /// From a session, and not drawn since: it stays where it was, going
+    /// with the source's window only once that moves.
+    pub(crate) restored: bool,
 }
 
 /// What makes a buffer a preview.
@@ -114,6 +117,22 @@ impl Preview {
     /// Where the character at `pos` came from in the source.
     fn source_pos(&self, pos: usize) -> usize {
         self.map.get(pos).or(self.map.last()).copied().unwrap_or(0)
+    }
+
+    /// The same, and how far on it is in the preview from the first that came
+    /// from there, as a heading's rule and blank lines come from the text
+    /// before them.
+    pub(crate) fn place(&self, pos: usize) -> (usize, usize) {
+        let src = self.source_pos(pos);
+        (src, pos.saturating_sub(self.pos_for(src)))
+    }
+
+    /// Where such a place is, however it's laid out now.
+    pub(crate) fn pos_of_place(&self, (src, on): (usize, usize)) -> usize {
+        let pos = self.pos_for(src);
+        // Its end is after the last.
+        let same = pos + on <= self.map.len() && self.source_pos(pos + on) == self.source_pos(pos);
+        if same { pos + on } else { pos }
     }
 }
 
@@ -416,7 +435,13 @@ impl Editor {
                     self.engine_for_fence(language).map(|e| e.highlight(code))
                 };
                 let layout = crate::markdown::layout_parsed(&parsed, width, &code);
-                let windows = self.windows_showing(b);
+                // On the other pages too.
+                let windows: Vec<WindowId> = self
+                    .windows
+                    .iter()
+                    .filter(|(_, w)| w.buffer == b)
+                    .map(|(w, _)| w)
+                    .collect();
                 let p = self.buffers[b].preview.as_ref().expect("a preview");
                 // The source changed since: where its edits moved them to.
                 let moved = |w: WindowId| {
@@ -428,17 +453,14 @@ impl Editor {
                     Some((src.pos(dot), src.pos(top)))
                 };
                 let buffer = &self.buffers[b];
-                // Each with how far on it is in the preview, as a heading's
-                // rule and blank lines come from the text before them.
                 let places: Vec<[(usize, usize); 2]> = windows
                     .iter()
                     .map(|&w| {
                         let win = &self.windows[w];
                         let at = [win.dot, win.top].map(|x| buffer.pos(x));
-                        let from = at.map(|x| p.source_pos(x));
-                        let on = [0, 1].map(|i| at[i].saturating_sub(p.pos_for(from[i])));
-                        let from = moved(w).map_or(from, |(dot, top)| [dot, top]);
-                        [(from[0], on[0]), (from[1], on[1])]
+                        let [(dot, dot_on), (top, top_on)] = at.map(|x| p.place(x));
+                        let (dot, top) = moved(w).unwrap_or((dot, top));
+                        [(dot, dot_on), (top, top_on)]
                     })
                     .collect();
                 let buffer = &mut self.buffers[b];
@@ -450,11 +472,7 @@ impl Editor {
                 p.waiting = None;
                 for (&w, places) in windows.iter().zip(places) {
                     let p = buffer.preview.as_ref().expect("a preview");
-                    let [dot, top] = places.map(|(src, on)| {
-                        let pos = p.pos_for(src);
-                        let same = p.map.get(pos + on) == p.map.get(pos);
-                        if same { pos + on } else { pos }
-                    });
+                    let [dot, top] = places.map(|at| p.pos_of_place(at));
                     let win = &self.windows[w];
                     buffer.set_pos(win.dot, dot);
                     buffer.set_pos(win.top, top);
@@ -467,7 +485,7 @@ impl Editor {
                 continue;
             }
             for w in self.windows_showing(b) {
-                if self.follows(w, self.current) {
+                if self.follows(w, self.current) && !self.windows[w].following.restored {
                     self.follow(w, self.current);
                 }
             }
@@ -566,6 +584,16 @@ impl Editor {
                 continue;
             }
             let scrolled = self.scrolled_source(w, source);
+            if std::mem::take(&mut self.windows[w].following.restored) {
+                let beside = self.all_windows().into_iter().find(|&x| self.follows(w, x));
+                if let Some(x) = beside {
+                    let (win, text) = (&self.windows[x], &self.buffers[source]);
+                    let (dot, top, height) = (text.pos(win.dot), text.pos(win.top), win.height);
+                    let following = &mut self.windows[w].following;
+                    following.followed = Some((x, edits, dot));
+                    following.aligned = Some((x, edits, dot, top, height));
+                }
+            }
             let opened = self.windows[w].following.opened;
             let from = opened.unwrap_or(self.current);
             let from = Some(from).filter(|&f| self.follows(w, f)).or(scrolled);

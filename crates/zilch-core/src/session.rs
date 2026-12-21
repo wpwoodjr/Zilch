@@ -188,6 +188,10 @@ pub struct SessionWindow {
     pub panes: Vec<SessionPane>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub current_pane: usize,
+    /// For a preview, the cursor and the top as places in its file: line and
+    /// column, and how many characters on in the preview.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_source: Option<[[usize; 3]; 2]>,
 }
 
 /// A window's pane after its leftmost.
@@ -200,6 +204,10 @@ pub struct SessionPane {
     pub narrowed: Vec<SessionSqueeze>,
     pub cursor: Place,
     pub top: usize,
+    /// For a preview, the cursor and the top as places in its file: line and
+    /// column, and how many characters on in the preview.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_source: Option<[[usize; 3]; 2]>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -246,6 +254,8 @@ pub struct WindowPlaces {
     pub cursor: Place,
     pub top: usize,
     pub earlier_tops: Vec<usize>,
+    /// For a preview ([`SessionWindow::in_source`]).
+    pub in_source: Option<[[usize; 3]; 2]>,
 }
 
 fn place_of(t: &Text, pos: usize) -> Place {
@@ -335,6 +345,7 @@ impl Editor {
                         narrowed: pane_squeezes(p),
                         cursor: pp.cursor,
                         top: pp.top,
+                        in_source: pp.in_source,
                     }
                 });
                 ws.push(SessionWindow {
@@ -347,6 +358,7 @@ impl Editor {
                     cursor: places.cursor,
                     top: places.top,
                     earlier_tops: places.earlier_tops,
+                    in_source: places.in_source,
                     width: if with_panes { win.width } else { 0 },
                     narrowed: if with_panes {
                         pane_squeezes(w)
@@ -460,6 +472,7 @@ impl Editor {
                     cursor: sw.cursor,
                     top: sw.top,
                     earlier_tops: sw.earlier_tops.clone(),
+                    in_source: sw.in_source,
                 });
                 self.restore_panes(w, sw, recover);
                 ws.push(w);
@@ -556,6 +569,14 @@ impl Editor {
                     }
                     _ => Vec::new(),
                 },
+                in_source: b.preview.as_ref().and_then(|p| {
+                    let text = &self.buffers.get(p.source_buffer()?)?.text;
+                    Some([win.dot, win.top].map(|x| {
+                        let (pos, on) = p.place(b.pos(x));
+                        let [line, col] = place_of(text, pos.min(text.len()));
+                        [line, col, on]
+                    }))
+                }),
             },
         }
     }
@@ -575,6 +596,7 @@ impl Editor {
                 cursor: sp.cursor,
                 top: sp.top,
                 earlier_tops: Vec::new(),
+                in_source: sp.in_source,
             });
             panes.push(p);
         }
@@ -623,11 +645,23 @@ impl Editor {
                 continue;
             };
             let (dot, top) = (win.dot, win.top);
+            let buffer = &self.buffers[b];
+            let preview = buffer.preview.as_ref();
+            win.following.restored = preview.is_some();
+            let source = preview.and_then(|p| Some((p, self.buffers.get(p.source_buffer()?)?)));
+            let (d, t) = match (source, r.in_source) {
+                (Some((p, source)), Some(places)) => {
+                    let [d, t] = places.map(|[line, col, on]| {
+                        p.pos_of_place((pos_of(&source.text, [line, col]), on))
+                    });
+                    (d, t)
+                }
+                _ => (
+                    pos_of(&buffer.text, r.cursor),
+                    line_start_of(&buffer.text, r.top),
+                ),
+            };
             let buffer = &mut self.buffers[b];
-            let (d, t) = (
-                pos_of(&buffer.text, r.cursor),
-                line_start_of(&buffer.text, r.top),
-            );
             buffer.set_pos(dot, d);
             buffer.set_pos(top, t);
             if !r.earlier_tops.is_empty() {

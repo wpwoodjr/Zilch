@@ -589,3 +589,83 @@ fn the_wheel_over_the_file_scrolls_its_preview() {
     let cut = |r: &str| r.chars().skip(32).collect::<String>();
     assert_ne!(cut(&h.rows()[row]), cut(&before[row]));
 }
+
+/// The right-hand pane's rows.
+fn preview_rows(h: &Harness) -> Vec<String> {
+    let row = |r: &String| r.chars().skip(32).collect::<String>().trim().to_string();
+    h.rows()[..19].iter().map(row).collect()
+}
+
+/// Laid out again on one page, for an edit, a preview keeps its place on the
+/// others.
+#[test]
+fn a_preview_keeps_its_place_on_another_page() {
+    let mut h = editing("r.md", &uneven(80));
+    h.keys("xp#1^M<C-End>");
+    let there = (preview_rows(&h), h.cursor());
+    h.keys("#0^Mwp`New.`");
+    h.tick(1000);
+    assert!(preview_rows(&h)[0].contains("New."), "{}", h.screen());
+    h.keys("#1^M");
+    assert_eq!((preview_rows(&h), h.cursor()), there);
+    // And over a restart.
+    h.keys("#0^M");
+    h.files.insert("r.md".into(), h.text().into_bytes());
+    let mut n = restarted(&h, &["r.md"]);
+    n.keys("#1^M");
+    assert_eq!((preview_rows(&n), n.cursor()), there);
+}
+
+/// One scrolled by itself is still there after a restart, until the cursor
+/// moves in the file.
+#[test]
+fn a_restored_preview_stays_where_it_was_scrolled() {
+    use zilch_core::MouseKind::ScrollDown;
+    let mut h = editing("r.md", &uneven(80));
+    h.keys("xp");
+    let start = preview_rows(&h);
+    h.keys("wp");
+    for _ in 0..10 {
+        h.mouse(ScrollDown, 3, 45);
+    }
+    let scrolled = preview_rows(&h);
+    assert_ne!(scrolled, start);
+    let mut n = restarted(&h, &["r.md"]);
+    n.tick(1000);
+    assert_eq!((preview_rows(&n), n.cursor()), (scrolled, (0, 0)));
+    n.keys("l");
+    assert_eq!(preview_rows(&n), start);
+}
+
+/// A session's preview comes back at the same place in its file on a screen
+/// of another width, where its lines are others.
+#[test]
+fn a_restored_preview_keeps_its_place_at_another_width() {
+    let long = "Many words that go on and on over several rows of a narrow window. ";
+    let text: String = (1..60)
+        .map(|n| format!("Start{n} {}\n\n", long.repeat(3)))
+        .collect();
+    let mut h = editing("r.md", &text);
+    h.keys("xp<C-End>150k");
+    // The last paragraph that starts on the screen.
+    let last = |h: &Harness| -> usize {
+        let right = |r: &String| r.split_once('│').map(|(_, r)| r.to_string());
+        let rows = h.rows().iter().filter_map(right).collect::<Vec<_>>();
+        let rows = rows[..19].join(" ");
+        let (_, after) = rows.rsplit_once("Start").unwrap();
+        after.split(' ').next().unwrap().parse().unwrap()
+    };
+    let before = last(&h);
+    let session = h.editor.session().unwrap();
+    let mut n = Harness::empty(150, 20);
+    n.files.insert("r.md".into(), text.into_bytes());
+    n.editor.restore_session(&session, false);
+    n.service();
+    n.tick(1000);
+    assert!(
+        (before..before + 6).contains(&last(&n)),
+        "{before} {}",
+        n.screen()
+    );
+    assert!(n.cursor().0 > 31, "in the preview");
+}

@@ -164,23 +164,25 @@ impl Editor {
             .find_map(|c| self.key_text(self.bindings.start, c))
     }
 
-    /// Whether the cursor's in the log and its window can be closed: there's
-    /// another to go to.
+    /// Whether the cursor's in the log and there's another window on the page
+    /// to go to. (Closing its only one would go to another page.)
     fn can_close_log(&self) -> bool {
-        self.current_buffer_ref().name == SESSION_LOG
-            && (self.all_windows().len() > 1 || self.page_after_deleting().is_some())
+        self.current_buffer_ref().name == SESSION_LOG && self.all_windows().len() > 1
     }
 
     /// `toggle_session_shell`: from the log, closes its window and goes back
     /// to the one it was gone to from, if that's still on the page. The shell
-    /// stays. From anywhere else, or if it's the only window, as
+    /// stays. From anywhere else, or if it's the page's only window, as
     /// `session_shell`.
     fn toggle_session_shell(&mut self) -> CommandResult {
         let log = self.current;
         if !self.can_close_log() {
+            let running = self.log_shell.is_some();
             session_shell(self)?;
             if self.current != log {
                 self.shell_from = Some(log);
+            } else if running {
+                self.message = "The Session log is the only window on this page.".into();
             }
             return Ok(());
         }

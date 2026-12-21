@@ -171,6 +171,7 @@
 
 - arrows move in same col?  Is there a key for that already?
 
+## Other stuff
 this is a test of the emergency broadcast system
 
   Not in it yet, as they need real code:
@@ -184,7 +185,7 @@ this is a test of the emergency broadcast system
 
   - All six changes are now in og-zilch and default, and the ^H note in default is a comment. All 467 tests pass. I also sent the codes a Mac sends for these keys to the release build,
   and they worked in both sets.
-
+```
   ┌──────────────────────┬────────────────────────────────────────────────┐
   │         What         │                      Keys                      │
   ├──────────────────────┼────────────────────────────────────────────────┤
@@ -200,7 +201,7 @@ this is a test of the emergency broadcast system
   ├──────────────────────┼────────────────────────────────────────────────┤
   │ Help                 │ The "On a Mac" section, after the introduction │
   └──────────────────────┴────────────────────────────────────────────────┘
-
+```
   Moving, selecting and deleting by word work in control, insert and overstrike modes; moving and selecting work in readonly mode too. Alt+A is as it was.
 
 

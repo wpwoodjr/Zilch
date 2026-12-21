@@ -1139,7 +1139,17 @@ fn ctrl_j_goes_to_the_log_and_back() {
     h.keys("^J<A-z>p^J^Jz");
     assert_eq!(names(&h), ["a.txt", "b.txt"]);
     assert!(h.rows()[0].starts_with('z'), "{}", h.screen());
-    // As the only window there is, it stays, and starts another shell.
+    // Alone on its page it stays, and the page with it.
+    let mut h = with_shell("new");
+    h.keys("<A-z>o<A-#>1^M<A-z>xa.txt^M^J");
+    assert_eq!(names(&h), ["a.txt", "Session"]);
+    h.keys("<A-#>0^M^J");
+    assert_eq!(names(&h), ["Session"]);
+    let only = "The Session log is the only window on this page.";
+    assert_eq!(h.message(), only);
+    h.keys("<A-#>1^M^J");
+    assert_eq!(names(&h), ["a.txt"]);
+    // As the only window there is too, and starts another shell.
     let mut h = with_shell("new");
     h.keys("ec<A-z>o^J");
     assert_eq!(
