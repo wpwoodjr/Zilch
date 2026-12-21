@@ -370,7 +370,7 @@ fn a_session_keeps_what_was_taken_from_windows() {
     let mut n = round_trip(&round_trip(&h, 40, 12), 40, 12);
     assert_eq!(rows(&n), [8, 9, 10]);
     n.keys("5ws");
-    assert_eq!(rows(&n), [3, 7, 10]);
+    assert_eq!(rows(&n), [3, 8, 10]);
 
     // Saved on a smaller screen: as before that, on the one they were on.
     h.keys("wq");
@@ -407,7 +407,11 @@ fn closing_half_of_a_split_window_joins_it() {
     for restart in restarts {
         for other in ["", "wp"] {
             let mut h = Harness::empty(40, 16);
-            files(&mut h);
+            // Long enough not to have blank rows, which aren't given back.
+            for name in ["a.txt", "b.txt", "c.txt"] {
+                h.files
+                    .insert(name.into(), harness::numbered_lines(40).into_bytes());
+            }
             h.open("a.txt");
             // The last too low to split, so the one above is squeezed.
             h.keys("wvb.txt^M5ws");
@@ -421,7 +425,7 @@ fn closing_half_of_a_split_window_joins_it() {
             h.keys(other);
             let mut h = restart(h);
             h.keys("wd");
-            assert_eq!(h.mode_line_rows(), [7, 9, 14], "{other}");
+            assert_eq!(h.mode_line_rows(), [8, 9, 14], "{other}");
             let mut h = restart(h);
             h.keys("wd");
             assert_eq!(h.mode_line_rows(), before, "{other}");

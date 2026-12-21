@@ -229,8 +229,6 @@ pub struct Editor {
     pub(crate) filled: Option<crate::windows::Filled>,
     /// The cell of the last press or drag, while the button is down.
     pub(crate) drag_cell: Option<(u16, u16)>,
-    /// The windows' heights when the button went down, for a mode line.
-    pub(crate) drag_sizes: crate::mouse::WindowSizes,
     /// How many times lines have been taken from windows (sizes.rs).
     pub(crate) squeezes: u64,
     /// A window whose mode line was pressed, to become current when the
@@ -380,7 +378,6 @@ impl Editor {
             clicked_mode_line: None,
             filled: None,
             drag_cell: None,
-            drag_sizes: Default::default(),
             squeezes: 0,
             pressed_mode_line: None,
             drag_mods: crate::keys::Mods(0),

@@ -101,7 +101,8 @@ pub struct SessionFit {
 /// Lines taken from a window since the user last sized it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionSqueeze {
-    pub lines: usize,
+    /// Less than nothing if they were given.
+    pub lines: isize,
     /// Which of the page's windows took them, if it's still there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<usize>,
@@ -424,7 +425,7 @@ impl Editor {
                 let mut squeezed = squeezes_of(&sw.squeezed, &self.window_order);
                 if sw.height == 0 && squeezed.is_empty() {
                     squeezed.push(Squeeze {
-                        lines: sw.open_height.max(1),
+                        lines: sw.open_height.max(1) as isize,
                         by: Some(WindowId::default()),
                         when: 0,
                     });

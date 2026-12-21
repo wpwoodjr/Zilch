@@ -767,9 +767,9 @@ fn a_double_click_after_scrolling_puts_the_sizes_back() {
     assert_eq!(h.rows()[15], "line 25");
 }
 
-/// Dragged into a window that's at its smallest, a mode line pushes the
-/// windows beyond, the nearest first. Within a drag, going back gives back
-/// what was taken.
+/// A mode line dragged takes lines from the windows it moves towards, the
+/// nearest first, and gives them back, the last taken first, when it's
+/// dragged back, in the same drag or a later one.
 #[test]
 fn dragging_a_mode_line_pushes_the_windows_beyond() {
     // Four windows over 23 rows.
@@ -781,14 +781,15 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     };
     let mut h = four();
     drag_bar(&mut h, 5, 9);
-    assert_eq!(h.mode_line_rows(), [9, 11, 17, 22]);
+    assert_eq!(h.mode_line_rows(), [9, 11, 17, 22], "the nearest first");
     drag_bar(&mut h, 9, 5);
+    assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     drag_bar(&mut h, 5, 12);
-    assert_eq!(h.mode_line_rows(), [12, 13, 17, 22], "pushes the next");
+    assert_eq!(h.mode_line_rows(), [12, 13, 17, 22], "then the next");
     drag_bar(&mut h, 12, 22);
-    assert_eq!(h.mode_line_rows(), [19, 20, 21, 22], "then the last");
-    // There's no more room. Later, back up: the nearest get their sizes back
-    // first.
+    assert_eq!(h.mode_line_rows(), [19, 20, 21, 22], "then the furthest");
+    // There's no more room. Later, back up: the nearest get their sizes
+    // back first.
     drag_bar(&mut h, 19, 21);
     assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
     // Not a double-click, though it's pressed in the same place.
@@ -817,22 +818,22 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     }
 
     // Sizes changed some other way since: what the mode line took goes back
-    // all the same, then the next has the rest.
+    // all the same.
     let mut h = four();
     drag_bar(&mut h, 5, 16);
     assert_eq!(h.mode_line_rows(), [16, 17, 18, 22]);
     h.keys("wnwe");
     let rows = h.mode_line_rows();
-    assert_eq!(rows, [11, 18, 19, 22], "opened, then enlarged");
+    assert_eq!(rows, [11, 18, 19, 22], "a's mode line gives b one back");
     drag_bar(&mut h, rows[0] as u16, 5);
     assert_eq!(h.mode_line_rows(), [5, 12, 18, 22]);
 
-    // Upwards.
+    // Upwards: its own first, then the nearest.
     let mut h = four();
     drag_bar(&mut h, 17, 9);
-    assert_eq!(h.mode_line_rows(), [5, 8, 9, 22]);
+    assert_eq!(h.mode_line_rows(), [5, 8, 9, 22], "a's current");
     drag_bar(&mut h, 9, 0);
-    assert_eq!(h.mode_line_rows(), [1, 2, 3, 22], "a's current");
+    assert_eq!(h.mode_line_rows(), [1, 2, 3, 22]);
 
     // Too far, and back again before letting go.
     let mut h = four();
@@ -884,9 +885,9 @@ fn current_bar(h: &Harness) -> String {
     h.rows()[bar].split_whitespace().next().unwrap().to_string()
 }
 
-/// Enlarging a window takes the last line of the nearest before any from
-/// those beyond, but for one with a `w#` size; shrinking it gives them back.
-/// A new window leaves each a line.
+/// Enlarging a window takes lines as dragging its mode line down does, the
+/// nearest window's first, then by the one above it, but not below a `w#`
+/// size; shrinking it gives them back. A new window leaves each a line.
 #[test]
 fn enlarging_a_window_squashes_others() {
     let mut h = four_files();
@@ -916,23 +917,25 @@ fn enlarging_a_window_squashes_others() {
 }
 
 /// Dragging squashes the windows it pushes to nothing but their mode lines;
-/// going into one opens it, as high as it was, its mode line staying put.
+/// going into one opens it, as high as it was, by taking back the lines from
+/// the window that has them, its mode line staying put.
 #[test]
 fn a_squashed_window_opens_when_its_gone_into() {
+    // a over the others.
     let squashed = || {
         let mut h = four_files();
         h.keys("wn");
-        drag_bar(&mut h, 5, 10);
-        assert_eq!(h.mode_line_rows(), [10, 11, 17, 22]);
+        drag_bar(&mut h, 5, 22);
+        assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
         assert_eq!(current_bar(&h), "a");
         h.tick(1000);
         h
     };
     // By key.
-    for keys in ["wn", "wpwpwp"] {
+    for (keys, bars) in [("wn", [14, 20, 21, 22]), ("wpwpwp", [5, 11, 17, 22])] {
         let mut h = squashed();
         h.keys(keys);
-        assert_eq!(h.mode_line_rows()[..3], [5, 11, 17], "{keys}");
+        assert_eq!(h.mode_line_rows(), bars, "{keys}");
         assert_eq!(current_bar(&h), "b", "{keys}");
     }
     // From the buffer list.
@@ -942,53 +945,51 @@ fn a_squashed_window_opens_when_its_gone_into() {
     let row = h.rows().iter().position(is_b).unwrap() as u16;
     h.click(row, 3);
     h.click(row, 3);
-    assert_eq!(h.mode_line_rows(), [5, 11, 17, 22], "{}", h.screen());
+    assert_eq!(h.mode_line_rows(), [14, 20, 21, 22], "{}", h.screen());
     assert_eq!(current_bar(&h), "b");
     // By a click on its mode line: when the button's let go, as it may be to
     // drag it.
     let mut h = squashed();
-    h.mouse(Press, 11, 5);
-    assert_eq!(h.mode_line_rows(), [10, 11, 17, 22]);
+    h.mouse(Press, 20, 5);
+    assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
     assert_eq!(current_bar(&h), "a");
-    h.mouse(Release, 11, 5);
-    assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
+    h.mouse(Release, 20, 5);
+    assert_eq!(h.mode_line_rows(), [14, 20, 21, 22]);
     assert_eq!(current_bar(&h), "b");
-    // Dragged over others, up or down, or back where it was, it stays
-    // squashed and isn't gone into; a click then opens it as high as before.
-    for to in [8, 11, 13, 20] {
+    // Its mode line dragged up pushes a, and c has the lines; down, with
+    // nothing below to give, it stays; it isn't gone into either way. A click then opens it, if it's
+    // still squashed, as high as before.
+    for (to, bars, clicked) in [
+        (17, [16, 17, 21, 22], [11, 17, 21, 22]),
+        (21, [19, 20, 21, 22], [14, 20, 21, 22]),
+    ] {
         let mut h = squashed();
-        h.mouse(Press, 11, 5);
-        h.mouse(Drag, 8, 5);
-        assert_eq!(h.mode_line_rows(), [7, 8, 17, 22]);
-        h.mouse(Drag, to, 5);
-        h.mouse(Release, to, 5);
-        let bars = h.mode_line_rows();
-        assert_eq!(bars[..2], [to as usize - 1, to as usize]);
-        assert_eq!(bars[2..], [if to == 20 { 21 } else { 17 }, 22]);
+        drag_bar(&mut h, 20, to);
+        assert_eq!(h.mode_line_rows(), bars, "{to}");
         assert_eq!(current_bar(&h), "a");
         h.tick(5000);
-        h.click(to, 5);
+        h.click(bars[1] as u16, 5);
         assert_eq!(current_bar(&h), "b");
-        let bars = h.mode_line_rows();
-        assert_eq!(bars[..2], [to as usize - 6, to as usize]);
+        assert_eq!(h.mode_line_rows(), clicked, "{to}");
     }
-    // With none above it to grow, it opens.
+    // Squashed by its own, which then pushed a: dragged back down, it opens
+    // first, the nearest.
     let mut h = four_files();
-    drag_bar(&mut h, 5, 0);
+    drag_bar(&mut h, 11, 1);
     h.tick(1000);
-    assert_eq!(h.mode_line_rows(), [0, 11, 17, 22]);
-    drag_bar(&mut h, 0, 4);
-    assert_eq!(h.mode_line_rows(), [4, 11, 17, 22]);
+    assert_eq!(h.mode_line_rows(), [0, 1, 17, 22]);
+    drag_bar(&mut h, 1, 4);
+    assert_eq!(h.mode_line_rows(), [0, 4, 17, 22]);
     assert_eq!(current_bar(&h), "d");
     // Along the mode line is still a click.
     let mut h = squashed();
-    h.mouse(Press, 11, 5);
-    h.mouse(Drag, 11, 7);
-    h.mouse(Release, 11, 7);
-    assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
+    h.mouse(Press, 20, 5);
+    h.mouse(Drag, 20, 7);
+    h.mouse(Release, 20, 7);
+    assert_eq!(h.mode_line_rows(), [14, 20, 21, 22]);
     // The mode line above it, back where it was.
     let mut h = squashed();
-    drag_bar(&mut h, 10, 5);
+    drag_bar(&mut h, 19, 5);
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     assert_eq!(current_bar(&h), "a");
 
@@ -1010,7 +1011,7 @@ fn a_squashed_window_opens_when_its_gone_into() {
     // The wheel does nothing to one that's squashed.
     let mut h = squashed();
     let before = h.screen();
-    h.mouse(ScrollDown, 11, 5);
+    h.mouse(ScrollDown, 20, 5);
     assert_eq!(h.screen(), before);
 }
 
@@ -1035,10 +1036,10 @@ fn smallest_sizes_and_squashed_windows() {
     assert_eq!(current_bar(&h), "d");
 }
 
-/// A mode line dragged back in a later drag opens the window under it first,
-/// not the last that was squashed; all the way back, they're all as they were.
+/// A mode line dragged back in a later drag undoes it: those it took lines
+/// from have them back, the nearest first.
 #[test]
-fn a_mode_line_dragged_back_opens_the_window_under_it() {
+fn a_mode_line_dragged_back_undoes_it() {
     let squashed = || {
         let mut h = four_files();
         h.keys("wn");
@@ -1047,78 +1048,74 @@ fn a_mode_line_dragged_back_opens_the_window_under_it() {
         assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
         h
     };
+    let steps = |h: &mut Harness, steps: &[(u16, u16, [usize; 4])]| {
+        for (n, &(from, to, bars)) in steps.iter().enumerate() {
+            drag_bar(h, from, to);
+            h.tick(10_000 + 1000 * n as u64);
+            assert_eq!(h.mode_line_rows(), bars, "{from} to {to}");
+        }
+    };
     let mut h = squashed();
-    for (n, from, to, bars) in [
-        (2, 19, 16, [16, 20, 21, 22]),
-        (3, 16, 12, [12, 18, 21, 22]),
-        (4, 12, 5, [5, 11, 17, 22]),
-    ] {
-        drag_bar(&mut h, from, to);
-        h.tick(1000 * n);
-        assert_eq!(h.mode_line_rows(), bars, "{from} to {to}");
-    }
-    // b's, the same way: c, then d, and b stays squashed, as it's a that
-    // gives them. Back down, and a's dragged back: as they were.
+    steps(
+        &mut h,
+        &[
+            (19, 16, [16, 20, 21, 22]),
+            (16, 12, [12, 18, 21, 22]),
+            (12, 5, [5, 11, 17, 22]),
+        ],
+    );
+    // b's, squashed, is like any other: up, it pushes a, and c, under it,
+    // has the lines; back down, a has them back.
     let mut h = squashed();
-    for (n, from, to, bars) in [
-        (2, 20, 17, [16, 17, 21, 22]),
-        (3, 17, 13, [12, 13, 19, 22]),
-        (4, 13, 12, [11, 12, 18, 22]),
-        (5, 12, 11, [10, 11, 17, 22]),
-        (6, 11, 20, [19, 20, 21, 22]),
-        (7, 19, 5, [5, 11, 17, 22]),
-    ] {
-        drag_bar(&mut h, from, to);
-        h.tick(1000 * n);
-        assert_eq!(h.mode_line_rows(), bars, "{from} to {to}");
-    }
-    // b's, up over a, and back, a bit at a time: b first, then a, then more
-    // for b; the same if it's current, when it keeps a line.
-    for current in [false, true] {
+    steps(
+        &mut h,
+        &[
+            (20, 17, [16, 17, 21, 22]),
+            (17, 13, [12, 13, 21, 22]),
+            (13, 11, [10, 11, 21, 22]),
+            (11, 20, [19, 20, 21, 22]),
+            (19, 5, [5, 11, 17, 22]),
+        ],
+    );
+    // b's, up: b first, keeping a line if it's current, then a; back, b
+    // first, then a.
+    for (keys, a) in [("", 2), ("wnwn", 1)] {
         let mut h = four_files();
-        if current {
-            h.keys("wnwn");
-        }
-        let up = if current {
-            [1, 3, 17, 22]
-        } else {
-            [2, 3, 17, 22]
-        };
-        let a = up[0];
-        for (n, from, to, bars) in [
-            (1, 11, 3, up),
-            (2, 3, 5, [a, 5, 17, 22]),
-            (3, 5, 4, [a, 4, 17, 22]),
-            (4, 4, a as u16 + 6, [a, a + 6, 17, 22]),
-            (5, a as u16 + 6, 10, [4, 10, 17, 22]),
-            (6, 10, 11, [5, 11, 17, 22]),
-            (7, 11, 13, [5, 13, 17, 22]),
-        ] {
-            drag_bar(&mut h, from, to);
-            h.tick(1000 * n);
-            assert_eq!(h.mode_line_rows(), bars, "{current}: {from} to {to}");
-        }
+        h.keys(keys);
+        steps(
+            &mut h,
+            &[
+                (11, 3, [a, 3, 17, 22]),
+                (3, 5, [a, 5, 17, 22]),
+                (5, 11, [5, 11, 17, 22]),
+                (11, 13, [5, 13, 17, 22]),
+            ],
+        );
     }
     // a's `w#` size holds for b's mode line, but not for its own.
     let mut h = four_files();
     h.keys("wnw#");
-    drag_bar(&mut h, 5, 19);
-    h.tick(1000);
-    drag_bar(&mut h, 20, 3);
-    h.tick(2000);
-    assert_eq!(h.mode_line_rows(), [5, 6, 17, 22]);
-    drag_bar(&mut h, 5, 3);
-    assert_eq!(h.mode_line_rows(), [3, 6, 17, 22]);
-    // Two drags, and back by as much as the second: to b, not c.
+    steps(
+        &mut h,
+        &[
+            (5, 19, [19, 20, 21, 22]),
+            (20, 3, [5, 6, 21, 22]),
+            (5, 3, [3, 6, 21, 22]),
+        ],
+    );
+    // Two drags, and back by as much as the second: b, the nearest, has
+    // them, not c, which gave them; all the way back, they're as they were.
     let mut h = four_files();
     h.keys("wn");
-    drag_bar(&mut h, 5, 10);
-    h.tick(1000);
-    drag_bar(&mut h, 10, 13);
-    h.tick(2000);
-    assert_eq!(h.mode_line_rows(), [13, 14, 17, 22]);
-    drag_bar(&mut h, 13, 10);
-    assert_eq!(h.mode_line_rows(), [10, 14, 17, 22]);
+    steps(
+        &mut h,
+        &[
+            (5, 10, [10, 11, 17, 22]),
+            (10, 13, [13, 14, 17, 22]),
+            (13, 10, [10, 14, 17, 22]),
+            (10, 5, [5, 11, 17, 22]),
+        ],
+    );
 }
 
 /// The sizes put back, all the same, and lines going to squashed windows.
@@ -1140,10 +1137,12 @@ fn other_commands_and_squashed_windows() {
     let mut h = squashed();
     h.keys("wsws");
     assert_eq!(h.mode_line_rows(), [14, 17, 18, 22]);
-    // Closing another.
+    // Going into one, then closing it: c, current, opens with its lines.
     let mut h = squashed();
-    h.keys("wpwd");
-    assert_eq!(h.mode_line_rows()[..2], [16, 17], "to the last's heir, c");
+    h.keys("wp");
+    assert_eq!(h.mode_line_rows(), [16, 17, 18, 22], "d's from a");
+    h.keys("wd");
+    assert_eq!(h.mode_line_rows(), [16, 17, 22]);
     assert_eq!(current_bar(&h), "c");
     // Splitting leaves them, and so does a new window.
     let mut h = squashed();
@@ -1156,21 +1155,23 @@ fn other_commands_and_squashed_windows() {
     h.keys("2p1p");
     h.service();
     assert!(h.mode_line_rows() == [16, 17, 18, 22], "{}", h.screen());
-    // Fitted by a double-click on its own mode line, then put back, opened.
+    // Opened by a click on its mode line, fitted by a double-click, then
+    // put back.
     let mut h = squashed();
-    h.click(17, 5);
+    h.tick(5000);
+    h.click(18, 5);
     let opened = h.mode_line_rows();
-    assert_eq!(opened, [11, 17, 18, 22]);
-    h.click(17, 5);
-    assert_eq!(h.mode_line_rows(), [0, 20, 21, 22]);
-    h.tick(1000);
-    h.click(20, 5);
-    h.click(20, 5);
+    assert_eq!(opened, [11, 12, 18, 22]);
+    h.click(18, 5);
+    assert_eq!(h.mode_line_rows(), [0, 1, 21, 22]);
+    h.tick(9000);
+    h.click(21, 5);
+    h.click(21, 5);
     assert_eq!(h.mode_line_rows(), opened);
 }
 
 /// Rows after the end of files go before lines of text, however windows are
-/// resized; then the nearest lines. A mode line moves its own window's first.
+/// resized, and aren't given back; then the nearest lines.
 #[test]
 fn blank_rows_go_first() {
     let long = 60;
@@ -1189,30 +1190,31 @@ fn blank_rows_go_first() {
     h.tick(1000);
     drag_bar(&mut h, 7, 9);
     assert_eq!(h.mode_line_rows(), [9, 13, 17, 22]);
-    // Back, later and bit by bit: b's lines first.
-    h.tick(1000);
+    // Back, later and bit by bit: b has them all, c's blank rows not being
+    // owed.
+    h.tick(2000);
     drag_bar(&mut h, 9, 8);
     assert_eq!(h.mode_line_rows(), [8, 13, 17, 22]);
-    h.tick(1000);
+    h.tick(3000);
     drag_bar(&mut h, 8, 6);
-    assert_eq!(h.mode_line_rows(), [6, 12, 17, 22]);
-    h.tick(1000);
+    assert_eq!(h.mode_line_rows(), [6, 13, 17, 22]);
+    h.tick(4000);
     drag_bar(&mut h, 6, 5);
-    assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
-    // Up: its own window's, though a has blank ones.
+    assert_eq!(h.mode_line_rows(), [5, 13, 17, 22]);
+    // Up: a's blank rows first, then its own window's lines.
     let mut h = files_of(&[2, long, long, long]);
     drag_bar(&mut h, 11, 9);
-    assert_eq!(h.mode_line_rows(), [5, 9, 17, 22]);
-    // Past its last line, a's blank ones, then its others.
+    assert_eq!(h.mode_line_rows(), [3, 9, 17, 22]);
+    h.tick(1000);
     drag_bar(&mut h, 9, 5);
-    assert_eq!(h.mode_line_rows(), [4, 5, 17, 22]);
+    assert_eq!(h.mode_line_rows(), [3, 5, 17, 22]);
 
-    // Enlarged: c's, though b or d is nearer.
+    // Enlarged: c's, though b is nearer; then the nearest, b.
     let mut h = start();
     h.keys("wnwewe");
     assert_eq!(h.mode_line_rows(), [7, 13, 17, 22]);
     h.keys("we");
-    assert_eq!(h.mode_line_rows(), [8, 13, 17, 22], "then the nearest");
+    assert_eq!(h.mode_line_rows(), [8, 13, 17, 22]);
     let mut h = start();
     h.keys("we");
     assert_eq!(h.mode_line_rows(), [5, 11, 16, 22]);
@@ -1221,13 +1223,6 @@ fn blank_rows_go_first() {
     let mut h = files_of(&[8, long, 2, long]);
     h.keys("wnwf");
     assert_eq!(h.mode_line_rows(), [9, 13, 17, 22]);
-
-    // Opened: a's blank ones before b's, which is nearer.
-    let mut h = files_of(&[2, long, long, long]);
-    drag_bar(&mut h, 11, 17);
-    assert_eq!(h.mode_line_rows(), [5, 17, 18, 22]);
-    h.keys("wp");
-    assert_eq!(h.mode_line_rows(), [3, 12, 18, 22]);
 }
 
 /// `wf` squashes the others, all but those with a `w#` size, if the file
@@ -1534,7 +1529,8 @@ fn windows_always_fill_the_screen() {
 /// squeezed; those the user made smaller stay as they are.
 #[test]
 fn freed_lines_go_to_windows_that_were_squeezed() {
-    // c and d pushed, b with its own mode line dragged up to two lines.
+    // b's mode line dragged up to two lines, c given them; then a's down
+    // over the others.
     let squeezed = || {
         let mut h = four_files();
         h.keys("wn");
@@ -1542,23 +1538,25 @@ fn freed_lines_go_to_windows_that_were_squeezed() {
         h.tick(1000);
         assert_eq!(h.mode_line_rows(), [5, 8, 17, 22]);
         drag_bar(&mut h, 5, 19);
-        h.tick(1000);
+        h.tick(2000);
         assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
         h
     };
-    // a closed: they all have theirs.
+    // a closed: they all have theirs, and b, its heir, the rest.
     let mut h = squeezed();
     h.keys("wd");
     assert_eq!(h.mode_line_rows(), [8, 17, 22]);
     assert_eq!(current_bar(&h), "b");
-    // Little by little, by key: b, then c, then d.
+    // Little by little, by key: the nearest first, b, then c, then d.
     let mut h = squeezed();
     h.keys("4ws");
     assert_eq!(h.mode_line_rows(), [15, 18, 21, 22]);
     h.keys("10ws");
     assert_eq!(h.mode_line_rows(), [5, 8, 17, 22]);
+    h.keys("3ws");
+    assert_eq!(h.mode_line_rows(), [2, 8, 17, 22]);
     h.keys("ws");
-    assert_eq!(h.mode_line_rows(), [4, 8, 17, 22], "then to the next");
+    assert_eq!(h.mode_line_rows(), [1, 8, 17, 22], "then to the next");
     // A smaller screen, with a window closed there, and back.
     let mut h = four_files();
     for height in [12, 6] {
@@ -1594,46 +1592,46 @@ fn freed_lines_go_to_windows_that_were_squeezed() {
 }
 
 /// Dragging a mode line doesn't change which window is current, and squashes
-/// its own window as well as others, if it isn't current. The user having
-/// done that, it stays so when there are lines free, until it's gone into.
+/// its own window as well as others, if it isn't current; dragged back, it
+/// opens first.
 #[test]
 fn a_window_squashed_by_its_own_mode_line() {
-    let squashed = |h: &mut Harness| {
-        h.keys("wn");
-        drag_bar(h, 11, 6);
+    // b's, up over a.
+    let squashed = || {
+        let mut h = four_files();
+        drag_bar(&mut h, 11, 1);
         h.tick(1000);
-        assert_eq!(h.mode_line_rows(), [5, 6, 17, 22]);
-        assert_eq!(current_bar(h), "a");
+        assert_eq!(h.mode_line_rows(), [0, 1, 17, 22]);
+        assert_eq!(current_bar(&h), "d");
+        h
     };
-    let mut h = four_files();
-    squashed(&mut h);
-    h.click(6, 5);
+    let mut h = squashed();
+    h.click(1, 5);
     assert_eq!(current_bar(&h), "b");
     let bars = h.mode_line_rows();
     assert_eq!(bars[1] - bars[0], 6, "as high as it was: {bars:?}");
-    // Its mode line dragged back down opens it, still not going into it;
-    // then any it pushed have theirs.
-    let mut h = four_files();
-    squashed(&mut h);
-    drag_bar(&mut h, 6, 4);
+    // Its mode line dragged back down opens it first, the nearest, not
+    // going into it, then a.
+    let mut h = squashed();
+    drag_bar(&mut h, 1, 3);
     h.tick(2000);
-    assert_eq!(h.mode_line_rows(), [3, 4, 17, 22]);
-    drag_bar(&mut h, 4, 9);
+    assert_eq!(h.mode_line_rows(), [0, 3, 17, 22]);
+    drag_bar(&mut h, 3, 9);
     h.tick(3000);
     assert_eq!(h.mode_line_rows(), [3, 9, 17, 22]);
-    assert_eq!(current_bar(&h), "a");
+    assert_eq!(current_bar(&h), "d");
     drag_bar(&mut h, 9, 11);
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
-    // Not when another closes, nor with a larger screen.
-    let mut h = four_files();
-    squashed(&mut h);
+    // c, which has their lines, closed: they have them back, and b, its
+    // heir, the rest.
+    let mut h = squashed();
     h.keys("wpwd");
-    assert_eq!(h.mode_line_rows(), [5, 6, 22]);
-    let mut h = four_files();
-    squashed(&mut h);
+    assert_eq!(h.mode_line_rows(), [5, 17, 22]);
+    // Not with a larger screen.
+    let mut h = squashed();
     h.editor.handle_resize(60, 34);
     h.service();
-    assert_eq!(h.mode_line_rows(), [5, 6, 17, 32]);
+    assert_eq!(h.mode_line_rows(), [0, 1, 17, 32]);
     // The bottom one's can't be moved, but dragging it isn't a click either,
     // wherever the button's let go.
     let mut h = four_files();
@@ -2006,4 +2004,112 @@ fn buttons_with_nothing_to_do_are_dim() {
     h.click(10, col as u16);
     assert_eq!(h.message(), "Page 1 is gone; this is page 0.");
     assert_eq!(dim(&h), ["R=+×"]);
+}
+
+/// The review's cases (2026-12-20): what a mode line gave a window, and what
+/// it took, both go back, however the windows change in between.
+#[test]
+fn lines_go_back_where_they_came_from() {
+    // Closing a window grown from above: those that gave have theirs.
+    let mut h = four_files();
+    drag_bar(&mut h, 17, 2);
+    assert_eq!(h.mode_line_rows(), [0, 1, 2, 22]);
+    h.keys("wd");
+    assert_eq!(h.mode_line_rows(), [5, 11, 22]);
+    // Up, then down past where it began, then back: as it was.
+    let mut h = four_files();
+    h.keys("wn");
+    for (n, (from, to)) in [(5, 2), (2, 14), (14, 5)].into_iter().enumerate() {
+        drag_bar(&mut h, from, to);
+        h.tick(1000 * (n as u64 + 1));
+    }
+    assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
+    // Up and back leaves nothing owed: b opens as high as it was.
+    let mut h = four_files();
+    drag_bar(&mut h, 5, 2);
+    h.tick(1000);
+    drag_bar(&mut h, 2, 5);
+    h.tick(2000);
+    drag_bar(&mut h, 17, 7);
+    h.tick(3000);
+    assert_eq!(h.mode_line_rows(), [5, 6, 7, 22]);
+    h.click(6, 5);
+    let bars = h.mode_line_rows();
+    assert_eq!(bars[1] - bars[0] - 1, 5, "{bars:?}");
+    // A window that closes gives its lines to its neighbour, which is still
+    // owed what a mode line took from it: c here, not b.
+    let mut h = four_files();
+    drag_bar(&mut h, 5, 14);
+    assert_eq!(h.mode_line_rows(), [14, 15, 17, 22]);
+    h.keys("wd");
+    assert_eq!(h.mode_line_rows(), [14, 15, 22]);
+    drag_bar(&mut h, 14, 5);
+    assert_eq!(h.mode_line_rows(), [5, 11, 22]);
+    // b took c's and d's lines, a took b's, and b closes: a owes them.
+    let mut h = four_files();
+    h.keys("wpwp9we");
+    assert_eq!(h.mode_line_rows(), [5, 20, 21, 22]);
+    drag_bar(&mut h, 5, 18);
+    assert_eq!(h.mode_line_rows(), [18, 20, 21, 22]);
+    h.keys("wd");
+    assert_eq!(h.mode_line_rows(), [18, 21, 22]);
+    h.keys("8ws");
+    assert_eq!(h.mode_line_rows(), [10, 17, 22]);
+}
+
+/// Mode lines dragged one after another, each once, then dragged back in
+/// turn from the last, put every window back as it was, through squashed
+/// windows and the current window keeping a line (with no blank rows, which
+/// aren't given back). (Dragged back
+/// first and then out again, one takes the nearest lines, which needn't be
+/// those it had.)
+#[test]
+fn drags_undone_put_the_sizes_back() {
+    let mut seed: u64 = 2026;
+    let mut pick = |n: usize| {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (seed >> 33) as usize % n
+    };
+    let mut time = 0;
+    for round in 0..60 {
+        let n = 3 + pick(3);
+        let lengths: Vec<usize> = (0..n).map(|_| [30, 60][pick(2)]).collect();
+        let mut h = files_of(&lengths);
+        for _ in 0..pick(n) {
+            h.keys("wn");
+        }
+        let start = h.mode_line_rows();
+        let mut done = Vec::new();
+        let bars = h.mode_line_rows().len();
+        for _ in 0..1 + pick(5) {
+            let i = pick(bars - 1);
+            if done.iter().any(|d: &(usize, u16)| d.0 == i) {
+                continue;
+            }
+            let from = h.mode_line_rows()[i] as u16;
+            let to = pick(23) as u16;
+            if to == from {
+                continue;
+            }
+            time += 1000;
+            h.tick(time);
+            drag_bar(&mut h, from, to);
+            done.push((i, from));
+        }
+        for &(i, back) in done.iter().rev() {
+            let at = h.mode_line_rows()[i] as u16;
+            if at != back {
+                time += 1000;
+                h.tick(time);
+                drag_bar(&mut h, at, back);
+            }
+        }
+        assert_eq!(
+            h.mode_line_rows(),
+            start,
+            "round {round}: {lengths:?} {done:?}"
+        );
+    }
 }
