@@ -139,7 +139,7 @@ command is running, the keys typed wait their turn, except those bound in
 `running`: they act the moment they arrive. Both built-in sets bind
 `{{interrupt ^C}}` there, and every file needs a key for it, or a runaway
 macro couldn't be stopped. They also act in the Session log while it has a
-shell (`session_shell`), unless text is selected there. Only single keys
+shell (`session_shell` or `toggle_session_shell`), unless text is selected there. Only single keys
 work there, and when nothing is running `^C` is looked up in the current map
 like any other key.
 
@@ -233,7 +233,7 @@ they share, or else the headings they're under; a `%menu` line gives it a
 name instead, which its own menu has as its title:
 
 ```
-%menu <A-x> Macros, shell, calculator and more
+%menu <A-x> Macros, calculator and more
 ```
 
 These are different from the keys you remember with `[` and `]` and run

@@ -193,3 +193,33 @@ fn insert_mode_at_a_lines_start_numbers_it_once() {
         ["  1 first line", "  2", "    second line", "  3"]
     );
 }
+
+/// The slide of a long line doesn't stay for the next: one that fits shows
+/// whole, a longer one from as near its start as shows the cursor.
+#[test]
+fn going_from_a_slid_line_shows_the_next_whole() {
+    let long = |n: usize| "0123456789".repeat(n);
+    let text = format!(
+        "{}\nthis one is not too long\n{}\n{}\n",
+        long(20),
+        long(8),
+        &long(6)[..59]
+    );
+    let mut h = Harness::with_bytes(60, 12, text.as_bytes());
+    h.keys("wu<End>");
+    assert!(h.rows()[0].starts_with('$'));
+    let at = h.cursor();
+    h.keys("<Down>");
+    assert_eq!(h.rows()[1], "this one is not too long");
+    assert_eq!(h.cursor(), (24, 1));
+    // Going on to a line of 80: most of it shows, not just its end.
+    h.keys("<Up>");
+    assert_eq!(h.cursor(), at);
+    h.keys("<Down><Down>");
+    assert_eq!(h.rows()[2].len(), 80 - 29);
+    assert_eq!(h.cursor(), (80 - 29, 2));
+    // One that just fits, with the cursor after its end.
+    h.keys("<Down>");
+    assert_eq!(h.rows()[3], long(6)[..59]);
+    assert_eq!(h.cursor(), (59, 3));
+}

@@ -1,4 +1,5 @@
-//! New: a shell in the Session log (`session_shell`), as Emacs's `M-x shell`:
+//! New: a shell in the Session log (`session_shell`, and
+//! `toggle_session_shell`, which closes it too), as Emacs's `M-x shell`:
 //! the cursor goes to the end of the log, after the shell's prompt, and Return
 //! sends what's typed there to a shell that stays running. The front end runs
 //! it, through a pseudo-terminal where it can
@@ -153,9 +154,42 @@ impl Editor {
             && self.log_shell.is_none()
             && self.command.is_none()
             && self.current_buffer_ref().name == SESSION_LOG
-            && self
-                .key_text(self.bindings.start, "session_shell")
-                .is_some()
+            && self.shell_key().is_some()
+    }
+
+    /// The key that goes to the shell in the log, if there is one.
+    fn shell_key(&self) -> Option<String> {
+        ["session_shell", "toggle_session_shell"]
+            .iter()
+            .find_map(|c| self.key_text(self.bindings.start, c))
+    }
+
+    /// Whether the cursor's in the log and its window can be closed: there's
+    /// another to go to.
+    fn can_close_log(&self) -> bool {
+        self.current_buffer_ref().name == SESSION_LOG
+            && (self.all_windows().len() > 1 || self.page_after_deleting().is_some())
+    }
+
+    /// `toggle_session_shell`: from the log, closes its window and goes back
+    /// to the one it was gone to from, if that's still on the page. The shell
+    /// stays. From anywhere else, or if it's the only window, as
+    /// `session_shell`.
+    fn toggle_session_shell(&mut self) -> CommandResult {
+        let log = self.current;
+        if !self.can_close_log() {
+            session_shell(self)?;
+            if self.current != log {
+                self.shell_from = Some(log);
+            }
+            return Ok(());
+        }
+        self.seal_groups();
+        let from = self.shell_from.take();
+        if let Some(w) = from.filter(|w| *w != log && self.all_windows().contains(w)) {
+            self.current = w;
+        }
+        self.close_pane_or_window(log)
     }
 
     /// The log has been visited by its name, or from the buffer list: starts
@@ -461,9 +495,14 @@ impl Editor {
             self.message = "The shell has ended; its output is in the Session log.".into();
             return true;
         }
+        // In the log, a key that closes it wouldn't.
+        let only_goes = self
+            .key_text(self.bindings.start, "session_shell")
+            .is_some();
+        let starts = only_goes || !self.can_close_log();
         self.message = match error {
             Some(e) => format!("Can't start a shell: {e}"),
-            None => match self.key_text(self.bindings.start, "session_shell") {
+            None => match self.shell_key().filter(|_| starts) {
                 Some(key) => format!("The shell has ended; {key} starts another."),
                 None => "The shell has ended.".into(),
             },
@@ -481,9 +520,7 @@ impl Editor {
         let Some(w) = self.all_windows().into_iter().find(shows) else {
             return false;
         };
-        if self.panes_of(w).len() > 1 {
-            self.close_pane(w);
-        } else if self.delete_window(w).is_err() {
+        if self.close_pane_or_window(w).is_err() {
             return false;
         }
         self.check_focus();
@@ -544,6 +581,11 @@ pub fn session_shell(e: &mut Editor) -> CommandResult {
         true => e.enter_session_shell(),
         false => crate::shell::execute_dcl_command(e),
     }
+}
+
+/// `toggle_session_shell`
+pub fn toggle_session_shell(e: &mut Editor) -> CommandResult {
+    e.toggle_session_shell()
 }
 
 #[cfg(test)]

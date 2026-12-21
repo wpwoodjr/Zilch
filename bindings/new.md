@@ -10,7 +10,7 @@
 %define 8 view views indicator=R insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
 %define 10 running
 %menu <A-z> Windows, buffers, files
-%menu <A-x> Macros, shell, calculator and more
+%menu <A-x> Macros, calculator and more
 %menu <C-A-c> Ctrl keys: save, undo, copy, find, exit
 %mode edit
 
@@ -59,6 +59,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 // The Mac's Terminal sends Option+Forward Delete as Alt+(.
 | {{delete_next_word <C-Delete> <A-Delete> <A-(>}} | |
 | {{delete_line ^D <C-S-k>}} | |
+| {{kill_to_end_of_line ^K}} | |
 | {{undo ^Z}} | |
 | {{redo ^Y <C-S-z>}} | |
 // Many terminals send Ctrl+/ as ^_, and some send nothing.
@@ -209,7 +210,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 |---|---|
 | {{enter_readonly_mode <A-x>v}} | |
 %mode readonly view
-| {{say_readonly \41-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+| {{say_readonly \41-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^K ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
 %mode readonly
 | {{exit_readonly_mode <A-x>v}} | |
 %mode readonly view
@@ -275,8 +276,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | | |
 |---|---|
 | {{repeat_count <A-0>-<A-9>}} | |
-| {{session_shell <A-x>$}} | |
-| {{enter_dcl <A-$>}} | |
+| {{toggle_session_shell ^J}} | |
 | {{enter_calc_mode <A-x>c}} | |
 | {{redraw ^L <A-r>}} | |
 // Some terminals and keyboards have no F1.

@@ -185,6 +185,16 @@ impl Editor {
         Ok(p)
     }
 
+    /// Closes pane `w`, or its window if it's the only one in it.
+    pub(crate) fn close_pane_or_window(&mut self, w: WindowId) -> CommandResult {
+        if self.panes_of(w).len() > 1 {
+            self.close_pane(w);
+            Ok(())
+        } else {
+            self.delete_window(w)
+        }
+    }
+
     /// Closes pane `w`: its columns go back where they came from, and the
     /// rest to the pane on its left, or right if it's the leftmost. The
     /// leftmost closing, the next takes its place in the stack of windows.
@@ -367,12 +377,7 @@ pub fn split_pane(e: &mut Editor) -> CommandResult {
 /// one.
 pub fn close_pane(e: &mut Editor) -> CommandResult {
     e.seal_groups();
-    if e.panes_of(e.current).len() > 1 {
-        e.close_pane(e.current);
-        Ok(())
-    } else {
-        e.delete_window(e.current)
-    }
+    e.close_pane_or_window(e.current)
 }
 
 /// `next_pane` and `previous_pane`: the pane to the right, or left, round

@@ -717,3 +717,14 @@ fn the_mac_s_word_keys_work_in_the_original_s_modes_too() {
         assert_eq!(h.text(), "# One\nb\n# Two\nc\n", "{set}");
     }
 }
+
+/// `^K` in `new`, as on the Mac and in bash.
+#[test]
+fn new_deletes_to_the_end_of_the_line() {
+    let new = include_str!("../../../bindings/new.md");
+    let mut h = with("new.md", new, "one two\nthree\n");
+    h.keys("<Right><Right><Right>^K");
+    assert_eq!(h.text(), "one\nthree\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "one two\nthree\n");
+}

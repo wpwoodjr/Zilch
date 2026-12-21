@@ -53,6 +53,9 @@ pub struct Following {
     /// The window it was opened from: which it goes with if it's a window of
     /// its own.
     from: Option<WindowId>,
+    /// The windows of the source it goes with, the source's `edits` and
+    /// their top lines when they were last placed.
+    tops: Vec<(WindowId, u64, usize)>,
     /// Its cursor and top line, as places in the source, which move with
     /// edits there, for when it's laid out again.
     places: Option<(BufferId, PosId, PosId)>,
@@ -460,10 +463,12 @@ impl Editor {
                 self.place_restored(b);
             }
             // Following the source's cursor.
-            let Some(source) = source else { continue };
+            if source.is_none() {
+                continue;
+            }
             for w in self.windows_showing(b) {
                 if self.follows(w, self.current) {
-                    self.follow(w, source);
+                    self.follow(w, self.current);
                 }
             }
         }
@@ -493,12 +498,12 @@ impl Editor {
         above.is_some_and(|i| self.panes_of(self.window_order[i]).contains(&from))
     }
 
-    /// Moves the cursor of preview window `w` to where the current window's
-    /// is in the source, if that's moved.
-    fn follow(&mut self, w: WindowId, source: BufferId) {
-        let text = &self.buffers[source];
-        let cursor = text.pos(self.windows[self.current].dot);
-        let now = Some((self.current, text.edits, cursor));
+    /// Moves the cursor of preview window `w` to where that of its source's
+    /// window `from` is, if that's moved.
+    fn follow(&mut self, w: WindowId, from: WindowId) {
+        let text = &self.buffers[self.windows[from].buffer];
+        let cursor = text.pos(self.windows[from].dot);
+        let now = Some((from, text.edits, cursor));
         if self.windows[w].following.followed == now {
             return;
         }
@@ -547,7 +552,8 @@ impl Editor {
     /// down, if they're not the same height), give or take an eighth of the
     /// window, so they don't shift at every line. Only when the cursor or
     /// the source's window has moved: a preview scrolled by itself stays
-    /// there until then.
+    /// there until then. Also those of a source scrolled while another
+    /// window's current, with the mouse's wheel.
     pub(crate) fn align_previews(&mut self) {
         for w in self.all_windows() {
             let b = self.windows[w].buffer;
@@ -559,14 +565,21 @@ impl Editor {
             if built.is_none_or(|(e, _)| e != edits) {
                 continue;
             }
-            let from = self.windows[w].following.opened.unwrap_or(self.current);
-            if self.follows(w, from) {
+            let scrolled = self.scrolled_source(w, source);
+            let opened = self.windows[w].following.opened;
+            let from = opened.unwrap_or(self.current);
+            let from = Some(from).filter(|&f| self.follows(w, f)).or(scrolled);
+            if let Some(from) = from {
                 let (win, text) = (&self.windows[from], &self.buffers[source]);
                 let (dot, top, height) = (text.pos(win.dot), text.pos(win.top), win.height);
                 let now = Some((from, edits, dot, top, height));
                 if self.windows[w].following.aligned != now {
+                    // The user's own cursor stays, if it can.
+                    if w != self.current {
+                        self.follow(w, from);
+                    }
                     let row = self.rows_down(self.view(from), top, dot, height);
-                    self.align_preview(w, row.unwrap_or(0), height);
+                    self.align_preview(w, dot, row.unwrap_or(0), height);
                     self.windows[w].following.aligned = now;
                     self.windows[w].following.opened = None;
                 }
@@ -575,9 +588,30 @@ impl Editor {
         }
     }
 
-    /// Puts the cursor of preview window `w` about as far down it as `row`
-    /// is in a window of `of` rows.
-    fn align_preview(&mut self, w: WindowId, row: usize, of: usize) {
+    /// A source preview window `w` goes with that's been scrolled since this
+    /// was last asked, not by an edit moving its text.
+    fn scrolled_source(&mut self, w: WindowId, source: BufferId) -> Option<WindowId> {
+        let text = &self.buffers[source];
+        let tops: Vec<(WindowId, u64, usize)> = self
+            .all_windows()
+            .into_iter()
+            .filter(|&x| self.follows(w, x))
+            .map(|x| (x, text.edits, text.pos(self.windows[x].top)))
+            .collect();
+        let before = &self.windows[w].following.tops;
+        let moved = |&&(x, edits, top): &&(WindowId, u64, usize)| {
+            let was = before.iter().find(|b| (b.0, b.1) == (x, edits));
+            was.is_some_and(|b| b.2 != top)
+        };
+        let scrolled = tops.iter().find(moved).map(|t| t.0);
+        self.windows[w].following.tops = tops;
+        scrolled
+    }
+
+    /// Scrolls preview window `w` so that what's at `cursor` in its source is
+    /// about as far down it as `row` is in a window of `of` rows. Its own
+    /// cursor stays in view.
+    fn align_preview(&mut self, w: WindowId, cursor: usize, row: usize, of: usize) {
         let (v, win) = (self.view(w), &self.windows[w]);
         if win.height == 0 || win.width == 0 || of == 0 {
             return;
@@ -585,20 +619,36 @@ impl Editor {
         let height = win.height;
         let row = row * height / of;
         let buffer = &self.buffers[win.buffer];
+        let Some((p, source)) = buffer.preview.as_ref().zip(self.preview_source(win.buffer)) else {
+            return;
+        };
+        let pos = p.pos_for_cursor(self.buffers[source].text.bol(cursor), cursor);
         let (dot, top) = (buffer.pos(win.dot), buffer.pos(win.top));
-        let now = self.rows_down(v, top, dot, height);
+        let now = self.rows_down(v, top, pos, height);
         if now.is_some_and(|n| n.abs_diff(row) <= height / 8) {
             return;
         }
-        let mut top = self.row_at(v, dot).start;
+        let mut top = self.row_at(v, pos).start;
         for _ in 0..row {
             match self.previous_row(v, top) {
                 Some(p) => top = p,
                 None => break,
             }
         }
-        let (b, t) = (win.buffer, win.top);
+        let mut seen = dot;
+        if self.rows_down(v, top, dot, height).is_none() {
+            // The first row, or the last if it's below that.
+            seen = top;
+            for _ in 1..if dot > top { height } else { 0 } {
+                match self.next_row(v, seen) {
+                    Some(n) => seen = n,
+                    None => break,
+                }
+            }
+        }
+        let (b, t, d) = (win.buffer, win.top, win.dot);
         self.buffers[b].set_pos(t, top);
+        self.buffers[b].set_pos(d, seen);
     }
 
     /// The buffer `b` is a preview of, if it's one and that's still there.

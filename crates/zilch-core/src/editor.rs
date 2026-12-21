@@ -268,6 +268,8 @@ pub struct Editor {
     /// one.
     pub(crate) log_shell: Option<crate::log_shell::LogShell>,
     pub(crate) shell_in_log: bool,
+    /// The window `toggle_session_shell` went to the log from.
+    pub(crate) shell_from: Option<WindowId>,
     /// What's been typed for it, and for those before it, for Up and Down.
     pub(crate) shell_commands: Vec<String>,
     /// The calculator's registers (`xc`).
@@ -369,6 +371,7 @@ impl Editor {
             command: None,
             log_shell: None,
             shell_in_log: false,
+            shell_from: None,
             shell_commands: Vec::new(),
             drag: None,
             line_numbers: true,
@@ -2932,7 +2935,7 @@ impl Editor {
             } else if current && line == dot_line {
                 // The cursor's line slides to keep the cursor in view.
                 let col = column::column_of(text, dot);
-                let skip = slide(win.slide, col, width);
+                let skip = slide(win.slide, col, column::column_of(text, end), width);
                 let mut first = seg(start, if split { dot } else { end }, 0, true, number);
                 first.skip = skip;
                 first.dollar = skip > 0;
@@ -3339,9 +3342,17 @@ enum Outcome {
 /// `width` columns: not at all while `col` is shown, else by half a row at
 /// a time until it is. Shown are the columns up to the last but one (the
 /// last is for the `$`), and when slid, after the `$` at the left.
-pub(crate) fn slide(old: usize, col: usize, width: usize) -> usize {
+///
+/// However far the line the cursor came from was slid, one that fits, `end`
+/// being the column after its last character, isn't slid at all, nor any
+/// other further than it takes to show its end.
+pub(crate) fn slide(old: usize, col: usize, end: usize, width: usize) -> usize {
+    if end < width {
+        return 0;
+    }
     let room = width.saturating_sub(2).max(1);
     let half = (room / 2).max(1);
+    let old = old.min(end.saturating_sub(room).div_ceil(half) * half);
     if old > 0 && col <= old {
         // Off the left.
         return old.saturating_sub((old + 1 - col).div_ceil(half) * half);

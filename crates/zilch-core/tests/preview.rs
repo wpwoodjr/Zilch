@@ -539,3 +539,53 @@ fn an_extra_preview_goes_when_its_closed() {
     assert_eq!(h.mode_line_rows().len(), 1);
     assert_eq!(previews(&mut h), 1);
 }
+
+/// The wheel over the file scrolls its preview too, whichever window is
+/// current; the cursor stays where it was in the preview if that's current.
+#[test]
+fn the_wheel_over_the_file_scrolls_its_preview() {
+    use zilch_core::MouseKind::ScrollDown;
+    let mut h = editing("r.md", &uneven(80));
+    // In the preview.
+    h.keys("xp");
+    let first = h.columns(32, 60);
+    h.mouse(ScrollDown, 3, 5);
+    h.mouse(ScrollDown, 3, 5);
+    let (left, right) = (h.columns(0, 30), h.columns(32, 60));
+    assert_ne!(right, first);
+    let part = |rows: &[String]| {
+        let at = rows.iter().position(|r| r.contains("Short 6.")).unwrap();
+        at as i32
+    };
+    assert!(
+        (part(&left) - part(&right)).abs() <= 5,
+        "{left:?} {right:?}"
+    );
+    assert!(h.cursor().0 >= 32, "still in the preview");
+    // The preview's own wheel leaves the file alone, and stays.
+    h.mouse(ScrollDown, 3, 45);
+    h.mouse(ScrollDown, 3, 45);
+    assert_eq!(h.columns(0, 30)[..18], left[..18]);
+    let scrolled = h.columns(32, 60);
+    h.tick(1000);
+    assert_eq!(h.columns(32, 60), scrolled);
+    // From another window.
+    h.keys("whwn");
+    h.files.insert("b.txt".into(), b"b\n".to_vec());
+    h.keys("wcb.txt^M");
+    let bar = h.mode_line_rows()[0];
+    let current = h.cursor();
+    let other = if current.1 as usize > bar {
+        1
+    } else {
+        bar as u16 + 2
+    };
+    let before = h.rows();
+    for _ in 0..4 {
+        h.mouse(ScrollDown, other, 5);
+    }
+    assert_eq!(h.cursor(), current);
+    let row = other as usize;
+    let cut = |r: &str| r.chars().skip(32).collect::<String>();
+    assert_ne!(cut(&h.rows()[row]), cut(&before[row]));
+}

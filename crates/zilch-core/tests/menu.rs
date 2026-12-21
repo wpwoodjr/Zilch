@@ -198,7 +198,7 @@ fn a_click_opens_it() {
     );
     // The groups first, by name.
     let first = row_of(&h, "│ z…          Windows, buffers, files");
-    assert_eq!(row_of(&h, "│ x… Macros, shell"), first + 1);
+    assert_eq!(row_of(&h, "│ x… Macros, calculator"), first + 1);
     h.click(first, 5);
     assert!(h.screen().contains("─ Alt+Z: Windows, buffers, files ─"));
     let row = row_of(&h, "Delete all the other windows");

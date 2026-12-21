@@ -668,10 +668,11 @@ fn a_window_at_the_end_of_the_log_follows_the_output() {
 /// New: the log starts in readonly mode, and stays in the one it's put in.
 #[test]
 fn the_log_is_readonly_until_the_user_says_otherwise() {
-    for (set, run, edit) in [
-        ("og-zilch", "x$", "xv"),
-        ("default", "xdcl", "xv"),
-        ("new", "<A-x>$", "<A-x>v"),
+    // From the log, `^J` in `new` closes it, and again asks for a command.
+    for (set, run, again, edit) in [
+        ("og-zilch", "x$", "x$", "xv"),
+        ("default", "xdcl", "xdcl", "xv"),
+        ("new", "^J", "^J^J", "<A-z>n<A-x>v"),
     ] {
         let mut h = two_files();
         let source = zilch_core::md_bindings::built_in(set).unwrap();
@@ -689,7 +690,7 @@ fn the_log_is_readonly_until_the_user_says_otherwise() {
         h.keys("<Delete>");
         assert_eq!(&log_text(&h)[..2], ["$", "one"], "{set}");
         // It can be run again from there.
-        h.keys(&format!("{run}ls^M"));
+        h.keys(&format!("{again}ls^M"));
         assert_eq!(h.commands.last().unwrap().1, "ls", "{set}");
         output(&mut h, "two\n");
         finished(&mut h, Some(0));
@@ -698,7 +699,7 @@ fn the_log_is_readonly_until_the_user_says_otherwise() {
         assert!(bar(&h).starts_with("Session log"), "{set}: {}", bar(&h));
         h.keys("<Delete>");
         assert!(!log_text(&h).contains(&"$ ls".into()), "{set}");
-        h.keys(&format!("{run}ls^M"));
+        h.keys(&format!("{again}ls^M"));
         finished(&mut h, Some(0));
         assert!(!bar(&h).contains("<R>"), "{set}: {}", bar(&h));
     }
@@ -711,7 +712,7 @@ fn with_shell(set: &str) -> Harness {
     let source = zilch_core::md_bindings::built_in(set).unwrap();
     h.editor.load_markdown_bindings(set, source);
     h.editor.set_shell_in_log(true);
-    h.keys(if set == "new" { "<A-x>$" } else { "x$" });
+    h.keys(if set == "new" { "^J" } else { "x$" });
     wrote(&mut h, "$ ");
     h
 }
@@ -901,7 +902,7 @@ fn a_fitted_log_gives_back_its_lines() {
     h.editor.set_shell_in_log(true);
     h.keys("<A-z>n");
     let (before, cursor) = (h.mode_line_rows(), h.cursor());
-    h.keys("<A-x>$");
+    h.keys("^J");
     wrote(&mut h, &"output\r\n".repeat(50));
     wrote(&mut h, "$ ");
     let opened = h.mode_line_rows();
@@ -942,14 +943,14 @@ fn the_log_closes_when_its_shell_ends() {
     let listed = rows.iter().find(|r| r.contains("Session log")).unwrap();
     assert!(listed.contains("R │ Session"), "{listed}");
     h.keys("q");
-    h.keys("<A-x>$");
+    h.keys("^J");
     assert_ne!(h.log_shell, Some(first));
     wrote(&mut h, "$ ");
     h.keys("a");
     assert_eq!(log_lines(&h), ["$ exit", "$ a"]);
     // From another window, back to it; it's the same shell.
     let second = h.log_shell;
-    h.keys("<A-z>p<A-x>$b");
+    h.keys("<A-z>p^Jb");
     assert_eq!(h.log_shell, second);
     assert_eq!(row(&h), "$ ab");
 }
@@ -989,7 +990,7 @@ fn visiting_the_log_starts_a_shell() {
     h.keys("exit^M");
     shell_ended(&mut h);
     assert_eq!(names(&h), ["Session"]);
-    assert_eq!(h.message(), "The shell has ended; Alt+X $ starts another.");
+    assert_eq!(h.message(), "The shell has ended; ^J starts another.");
     h.keys("<A-z>xa.txt^M");
 
     // From the buffer list.
@@ -1098,7 +1099,7 @@ fn closing_the_log_goes_to_its_neighbour() {
     let mut h = with_shell("new");
     h.keys("<A-z>p<A-z>vb.txt^M");
     let bars = mode_lines(&h);
-    h.keys("<A-x>$exit^M");
+    h.keys("^Jexit^M");
     shell_ended(&mut h);
     let left: Vec<_> = mode_lines(&h).into_iter().map(|(_, n)| n).collect();
     assert_eq!((bars.len(), left.len()), (3, 2), "{left:?}");
@@ -1117,8 +1118,40 @@ fn closing_the_log_goes_to_its_neighbour() {
     let mut h = with_shell("new");
     wrote(&mut h, "no such terminal");
     shell_ended(&mut h);
-    assert_eq!(h.message(), "The shell has ended; Alt+X $ starts another.");
+    assert_eq!(h.message(), "The shell has ended.");
     assert_eq!(log_lines(&h), ["$ no such terminal"]);
+}
+
+/// `^J` in `new`: to the log and back, the shell going on meanwhile.
+#[test]
+fn ctrl_j_goes_to_the_log_and_back() {
+    let names = |h: &Harness| -> Vec<String> { mode_lines(h).into_iter().map(|l| l.1).collect() };
+    let mut h = with_shell("new");
+    let shell = h.log_shell;
+    h.keys("ls^Mec^J");
+    assert_eq!((names(&h), h.cursor()), (vec!["a.txt".into()], (0, 0)));
+    wrote(&mut h, "ls\r\na\r\n$ ");
+    h.keys("^J");
+    assert_eq!((h.log_shell, row(&h)), (shell, "$ ec".into()));
+    // Back to the window it was gone to from, not the log's neighbour.
+    h.keys("^J<A-z>vb.txt^M^J");
+    assert_eq!(names(&h), ["a.txt", "b.txt", "Session"]);
+    h.keys("^J<A-z>p^J^Jz");
+    assert_eq!(names(&h), ["a.txt", "b.txt"]);
+    assert!(h.rows()[0].starts_with('z'), "{}", h.screen());
+    // As the only window there is, it stays, and starts another shell.
+    let mut h = with_shell("new");
+    h.keys("ec<A-z>o^J");
+    assert_eq!(
+        (names(&h), row(&h)),
+        (vec!["Session".into()], "$ ec".into())
+    );
+    h.keys("<Backspace><Backspace>exit^M");
+    let old = h.log_shell;
+    shell_ended(&mut h);
+    assert_eq!(h.message(), "The shell has ended; ^J starts another.");
+    h.keys("^J");
+    assert_ne!(h.log_shell, old);
 }
 
 /// The shell's last line stays at the bottom of the window once the text
@@ -1143,7 +1176,7 @@ fn the_prompt_stays_at_the_bottom() {
     assert_eq!(h.cursor().1 + 1, bar(&h));
     h.keys("<C-Home>");
     assert!(h.cursor().1 + 1 < bar(&h));
-    h.keys("<A-x>$");
+    h.keys("^J^J");
     assert_eq!((h.cursor().1 + 1, row(&h)), (bar(&h), "$".into()));
 }
 
@@ -1565,7 +1598,7 @@ fn the_buffer_list_has_its_own_menu() {
         ),
         (
             "<A-x>",
-            ["calculator", "shell"],
+            ["calculator", "macros"],
             ["Leave readonly", "preview"],
         ),
     ] {

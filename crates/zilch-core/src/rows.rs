@@ -451,8 +451,10 @@ impl Editor {
         let slide = if buffer.wrap || w != self.current {
             0
         } else {
-            let col = crate::column::column_of(&buffer.text, buffer.pos(self.windows[w].dot));
-            crate::editor::slide(self.windows[w].slide, col, self.text_width(w))
+            let (text, dot) = (&buffer.text, buffer.pos(self.windows[w].dot));
+            let col = crate::column::column_of(text, dot);
+            let end = crate::column::column_of(text, text.eol(dot));
+            crate::editor::slide(self.windows[w].slide, col, end, self.text_width(w))
         };
         self.windows[w].slide = slide;
     }

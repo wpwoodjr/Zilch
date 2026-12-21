@@ -409,6 +409,7 @@ commands! {
     "enter_dcl", Ignore, shell::enter_dcl;
     // New.
     "session_shell", Ignore, log_shell::session_shell;
+    "toggle_session_shell", Ignore, log_shell::toggle_session_shell;
 
     // The calculator (CALC.BND).
     "enter_calc_mode", Ignore, calc::enter_calc_mode;

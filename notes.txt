@@ -115,13 +115,14 @@
 - git diff and plain diff as a preview?
 - when a line is too long (has a $ on the right) and scrolls to the left, then when a down arrow moves the cursor down to the next line which is not too long, the cursor moves to its end as it should but the line itself moves left and is cut off on the left (with a $)
 - menus for preview, visit, change, etc
-- Current typing isn't always visible in Markdon preview - edit Notes at top of this file
-- ^J and ^K take you to beginning of next/prev line - is that a good use for them?  What does vscode do?
 - should we allow wv wc etc in panes? or are they only for views of the left window?
 
 ## To-done
 
+- ^J and ^K take you to beginning of next/prev line - is that a good use for them?  What does vscode do?  ^J to terminal (xdcl), ^K to delete to end of line like bash and MAC
+- Current typing isn't always visible in Markdon preview - edit Notes at top of this file
 - no need for min-columns and set --min-window-lines back to --window-lines
+
 - squash windows to 0 lines
 - need slightly brighter status line
 - x$ put you in buffer instead of prompting
@@ -181,7 +182,7 @@ this is a test of the emergency broadcast system
 ------------ MAC Stuff --------------
   Ctrl-Home is now bound on test Mac; help needs to tell user to check it doesn't work before adding it (or run test on first startup?)
 
-  ● All six changes are now in og-zilch and default, and the ^H note in default is a comment. All 467 tests pass. I also sent the codes a Mac sends for these keys to the release build,
+  - All six changes are now in og-zilch and default, and the ^H note in default is a comment. All 467 tests pass. I also sent the codes a Mac sends for these keys to the release build,
   and they worked in both sets.
 
   ┌──────────────────────┬────────────────────────────────────────────────┐
