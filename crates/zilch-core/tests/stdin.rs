@@ -115,7 +115,7 @@ fn other_files_can_be_opened_with_it() {
     let mut h = opened("new", &[STANDARD_INPUT]);
     arrives(&mut h, b"# Piped\n");
     h.keys("<A-z>mmarkdown<Return><A-x>p");
-    assert!(h.screen().contains("stdin preview"), "{}", h.screen());
+    assert!(h.screen().contains("┴ R  Preview"), "{}", h.screen());
     assert!(h.editor.session().is_none());
 }
 

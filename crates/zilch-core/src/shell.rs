@@ -81,10 +81,10 @@ impl Editor {
     /// (`BUFFER.RAT:116-130`). New: the log starts in readonly mode, and stays
     /// in the mode it's put in after that.
     pub(crate) fn log_window(&mut self) -> Result<WindowId, CommandError> {
-        if let Some(&w) = self
-            .window_order
-            .iter()
-            .find(|&&w| self.buffers[self.windows[w].buffer].name == SESSION_LOG)
+        if let Some(w) = self
+            .all_windows()
+            .into_iter()
+            .find(|&w| self.buffers[self.windows[w].buffer].name == SESSION_LOG)
         {
             return Ok(w);
         }

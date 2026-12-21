@@ -298,7 +298,7 @@ fn start_up_windows_get_four_lines() {
     assert_eq!(mode_lines(&h), [(4, "c.txt".into()), (9, "d.txt".into())]);
 }
 
-/// `--window-lines`: how many files share a page, at start-up and at `wv`,
+/// `--min-window-lines`: how many files share a page, at start-up and at `wv`,
 /// where the windows beside the current one keep their lines.
 #[test]
 fn window_lines_say_how_many_files_share_a_page() {

@@ -91,13 +91,17 @@ pub enum Area {
     /// `<MenuClick>`; the `—`, `=`, `+` and `×` beside it, likewise.
     Menu,
     Split,
+    /// New: the `│` beside the `—`, which splits the current pane.
+    SplitPane,
     Equalize,
     Maximise,
     Close,
     /// The `R` before the buffer's name, bright in a readonly map, and the
-    /// `*` after it when it's changed, likewise.
+    /// `*` beside it, bright when it's changed (each pane's own).
     Readonly,
     Modified,
+    /// New: the `│` between two panes.
+    Divider,
 }
 
 impl Area {
@@ -107,6 +111,7 @@ impl Area {
             self,
             Area::Menu
                 | Area::Split
+                | Area::SplitPane
                 | Area::Equalize
                 | Area::Maximise
                 | Area::Close
@@ -144,11 +149,13 @@ impl Gesture {
     }
 }
 
-const AREAS: [(Area, &str); 10] = [
+const AREAS: [(Area, &str); 12] = [
     (Area::ModeLine, "ModeLine"),
     (Area::MessageLine, "MessageLine"),
     (Area::Menu, "Menu"),
     (Area::Split, "Split"),
+    (Area::SplitPane, "SplitPane"),
+    (Area::Divider, "Divider"),
     (Area::Equalize, "Equalize"),
     (Area::Maximise, "Maximise"),
     (Area::Close, "Close"),

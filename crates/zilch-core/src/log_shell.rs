@@ -203,7 +203,7 @@ impl Editor {
         let b = self.windows[w].buffer;
         if self.log_shell.is_none() {
             let id = self.new_request_id();
-            let columns = self.text_width(b);
+            let columns = self.text_width(w);
             let buffer = &mut self.buffers[b];
             let len = buffer.len();
             if len > 0 && buffer.text.char_at(len - 1) != Some('\n') {
@@ -236,9 +236,22 @@ impl Editor {
         Ok(())
     }
 
+    /// Columns for the shell's output: those of a window showing its log,
+    /// else of the screen.
+    fn shell_columns(&self, b: BufferId) -> usize {
+        match self
+            .all_windows()
+            .into_iter()
+            .find(|&w| self.windows[w].buffer == b)
+        {
+            Some(w) => self.text_width(w),
+            None => (self.width as usize).saturating_sub(self.gutter(b)).max(2),
+        }
+    }
+
     fn send_to_shell(&mut self, text: String) {
         if let Some(s) = &self.log_shell {
-            let (id, columns) = (s.id, self.text_width(s.buffer));
+            let (id, columns) = (s.id, self.shell_columns(s.buffer));
             self.requests
                 .push(Request::ShellInput { id, text, columns });
         }
@@ -464,11 +477,13 @@ impl Editor {
         if self.buffer_id() == log && (self.mode.is_fixed() || self.menu.is_some()) {
             return false;
         }
-        let shows = |w: &&WindowId| self.windows[**w].buffer == log;
-        let Some(&w) = self.window_order.iter().find(shows) else {
+        let shows = |w: &WindowId| self.windows[*w].buffer == log;
+        let Some(w) = self.all_windows().into_iter().find(shows) else {
             return false;
         };
-        if self.delete_window(w).is_err() {
+        if self.panes_of(w).len() > 1 {
+            self.close_pane(w);
+        } else if self.delete_window(w).is_err() {
             return false;
         }
         self.check_focus();

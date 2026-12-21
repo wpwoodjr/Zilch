@@ -38,9 +38,19 @@ pub(crate) fn rename(squeezed: &mut [Squeeze], copies: &HashMap<WindowId, Window
     }
 }
 
-/// A mode line moving.
+/// Which way sizes go: windows' heights, moved by mode lines, or the widths
+/// of a window's panes (that of its leftmost), moved by dividers.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Axis {
+    #[default]
+    Rows,
+    Columns(WindowId),
+}
+
+/// A mode line moving, or a divider.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Move {
+    pub axis: Axis,
     pub down: bool,
     pub lines: usize,
     /// Only this window gives lines (`ws`).
@@ -52,12 +62,50 @@ pub(crate) struct Move {
 }
 
 impl Editor {
+    /// The windows sized that way: those in the stack, or a window's panes.
+    pub(crate) fn order_of(&self, ax: Axis) -> Vec<WindowId> {
+        match ax {
+            Axis::Rows => self.window_order.clone(),
+            Axis::Columns(w) => self.panes_of(w),
+        }
+    }
+
+    /// A window's height, or a pane's width.
+    pub(crate) fn size_of(&self, ax: Axis, w: WindowId) -> usize {
+        match ax {
+            Axis::Rows => self.windows[w].height,
+            Axis::Columns(_) => self.windows[w].width,
+        }
+    }
+
+    fn size_mut(&mut self, ax: Axis, w: WindowId) -> &mut usize {
+        match ax {
+            Axis::Rows => &mut self.windows[w].height,
+            Axis::Columns(_) => &mut self.windows[w].width,
+        }
+    }
+
+    /// What's been taken from a window's height, or a pane's width.
+    pub(crate) fn ledger(&self, ax: Axis, w: WindowId) -> &Vec<Squeeze> {
+        match ax {
+            Axis::Rows => &self.windows[w].squeezed,
+            Axis::Columns(_) => &self.windows[w].narrowed,
+        }
+    }
+
+    fn ledger_mut(&mut self, ax: Axis, w: WindowId) -> &mut Vec<Squeeze> {
+        match ax {
+            Axis::Rows => &mut self.windows[w].squeezed,
+            Axis::Columns(_) => &mut self.windows[w].narrowed,
+        }
+    }
+
     /// Lines `by` has taken from `w`, or given it if less than nothing:
     /// first undoing the last it did the other way, then as a new entry,
     /// one with the last if nothing's happened in between.
-    fn note(&mut self, w: WindowId, lines: isize, by: Option<WindowId>) {
+    fn note_in(&mut self, ax: Axis, w: WindowId, lines: isize, by: Option<WindowId>) {
         let mut left = lines;
-        let squeezed = &mut self.windows[w].squeezed;
+        let squeezed = self.ledger_mut(ax, w);
         for s in squeezed.iter_mut().rev() {
             if left == 0 {
                 break;
@@ -73,33 +121,42 @@ impl Editor {
             return;
         }
         let latest = self.squeezes;
+        let squeezed = self.ledger_mut(ax, w);
         match squeezed.last_mut() {
             Some(s) if s.by == by && s.when == latest && s.lines.signum() == left.signum() => {
                 s.lines += left;
             }
             _ => {
-                self.squeezes += 1;
-                let when = self.squeezes;
+                let when = latest + 1;
                 squeezed.push(Squeeze {
                     lines: left,
                     by,
                     when,
                 });
+                self.squeezes = when;
             }
         }
     }
 
     /// Takes lines from `w`, to give back when there are some free.
     pub(crate) fn take_lines(&mut self, w: WindowId, lines: usize, by: Option<WindowId>) {
-        self.windows[w].height -= lines;
-        self.note(w, lines as isize, by);
+        self.take_in(Axis::Rows, w, lines, by);
+    }
+
+    pub(crate) fn take_in(&mut self, ax: Axis, w: WindowId, lines: usize, by: Option<WindowId>) {
+        *self.size_mut(ax, w) -= lines;
+        self.note_in(ax, w, lines as isize, by);
     }
 
     /// Gives `w` lines, which make up for the last taken from it.
     pub(crate) fn give_lines(&mut self, w: WindowId, lines: usize) {
-        self.windows[w].height += lines;
+        self.give_in(Axis::Rows, w, lines);
+    }
+
+    pub(crate) fn give_in(&mut self, ax: Axis, w: WindowId, lines: usize) {
+        *self.size_mut(ax, w) += lines;
         let mut left = lines as isize;
-        let squeezed = &mut self.windows[w].squeezed;
+        let squeezed = self.ledger_mut(ax, w);
         for s in squeezed.iter_mut().rev().filter(|s| s.lines > 0) {
             let back = s.lines.min(left);
             s.lines -= back;
@@ -113,13 +170,23 @@ impl Editor {
     /// screen's the last taken first. How many are left.
     pub(crate) fn free_lines(
         &mut self,
+        lines: usize,
+        by: Option<WindowId>,
+        windows: &[WindowId],
+    ) -> usize {
+        self.free_in(Axis::Rows, lines, by, windows)
+    }
+
+    pub(crate) fn free_in(
+        &mut self,
+        ax: Axis,
         mut lines: usize,
         by: Option<WindowId>,
         windows: &[WindowId],
     ) -> usize {
         while lines > 0 {
             let owed = windows.iter().enumerate().flat_map(|(n, &w)| {
-                let squeezed = self.windows[w].squeezed.iter().enumerate();
+                let squeezed = self.ledger(ax, w).iter().enumerate();
                 let by_it = squeezed.filter(move |(_, s)| s.by == by && s.lines > 0);
                 by_it.map(move |(i, s)| (n, s.when, w, i))
             });
@@ -130,12 +197,12 @@ impl Editor {
             let Some((_, _, w, i)) = first else {
                 break;
             };
-            let win = &mut self.windows[w];
-            let back = (win.squeezed[i].lines as usize).min(lines);
-            win.height += back;
-            win.squeezed[i].lines -= back as isize;
-            if win.squeezed[i].lines == 0 {
-                win.squeezed.remove(i);
+            let back = (self.ledger(ax, w)[i].lines as usize).min(lines);
+            *self.size_mut(ax, w) += back;
+            let squeezed = self.ledger_mut(ax, w);
+            squeezed[i].lines -= back as isize;
+            if squeezed[i].lines == 0 {
+                squeezed.remove(i);
             }
             lines -= back;
         }
@@ -145,7 +212,8 @@ impl Editor {
     /// Moves the mode line of the `i`th window of the page: see the top of
     /// this file. How many lines it moved.
     pub(crate) fn move_bar(&mut self, i: usize, m: Move) -> usize {
-        let order = self.window_order.clone();
+        let ax = m.axis;
+        let order = self.order_of(ax);
         let Some(&bar) = order.get(i) else { return 0 };
         let above: Vec<WindowId> = order[..=i].iter().rev().copied().collect();
         let below: Vec<WindowId> = order[i + 1..].to_vec();
@@ -162,19 +230,26 @@ impl Editor {
         }
         // How low each may go: the current window keeps a line, the others
         // their `w#` sizes, but a window's own mode line dragged can take it
-        // lower, as can `ws`.
+        // lower, as can `ws`. Panes can all go (`move_divider`).
         let floor = |e: &Editor, w: WindowId, text: bool| {
-            let win = &e.windows[w];
             let own = (w == bar && m.to.is_none()) || m.only == Some(w);
-            let min = if own { 0 } else { win.min_height.max(m.least) };
+            let set = match ax {
+                Axis::Rows => e.windows[w].min_height,
+                Axis::Columns(_) => 0,
+            };
+            let min = if own { 0 } else { set.max(m.least) };
             let min = if text { min } else { min.max(1) };
-            min.max(usize::from(w == e.current))
+            // With panes, the current one's window.
+            min.max(usize::from(ax == Axis::Rows && w == e.row_of(e.current)))
         };
         let mut wanted = m.lines;
         // Rows after the end of their files first, the nearest first (its
         // own window, dragged up, being the nearest): they hide nothing, so
         // they aren't owed, except as much as this mode line gave them.
         for &w in &gives {
+            if ax != Axis::Rows {
+                break;
+            }
             let spare = self.windows[w].height.saturating_sub(floor(self, w, false));
             let taken = spare.min(self.blank_rows(w)).min(wanted);
             let given: usize = self.windows[w]
@@ -191,7 +266,7 @@ impl Editor {
         let mut given: Vec<(u64, WindowId, usize)> = gives
             .iter()
             .flat_map(|&w| {
-                let squeezed = self.windows[w].squeezed.iter();
+                let squeezed = self.ledger(ax, w).iter();
                 let by_it = squeezed.filter(|s| s.by == Some(bar) && s.lines < 0);
                 by_it.map(move |s| (s.when, w, s.lines.unsigned_abs()))
             })
@@ -199,28 +274,28 @@ impl Editor {
         given.sort_by_key(|g| std::cmp::Reverse(g.0));
         for (_, w, lines) in given {
             let keep = floor(self, w, true);
-            let taken = lines.min(self.windows[w].height.saturating_sub(keep));
+            let taken = lines.min(self.size_of(ax, w).saturating_sub(keep));
             let taken = taken.min(wanted);
-            self.take_lines(w, taken, Some(bar));
+            self.take_in(ax, w, taken, Some(bar));
             wanted -= taken;
         }
         // Then lines of text, the nearest first.
         for &w in &gives {
-            let spare = self.windows[w].height.saturating_sub(floor(self, w, true));
+            let spare = self.size_of(ax, w).saturating_sub(floor(self, w, true));
             let taken = spare.min(wanted);
-            self.take_lines(w, taken, Some(bar));
+            self.take_in(ax, w, taken, Some(bar));
             wanted -= taken;
         }
         let lines = m.lines - wanted;
         match m.to {
             Some(to) => {
-                self.windows[to].height += lines;
-                self.note(to, -(lines as isize), Some(bar));
+                *self.size_mut(ax, to) += lines;
+                self.note_in(ax, to, -(lines as isize), Some(bar));
             }
             None => {
-                let left = self.free_lines(lines, Some(bar), &gets);
-                self.windows[gets[0]].height += left;
-                self.note(gets[0], -(left as isize), Some(bar));
+                let left = self.free_in(ax, lines, Some(bar), &gets);
+                *self.size_mut(ax, gets[0]) += left;
+                self.note_in(ax, gets[0], -(left as isize), Some(bar));
             }
         }
         lines
@@ -231,23 +306,24 @@ impl Editor {
     /// was owed lines it can't have back, the window that took them owes
     /// them instead, if they're on its side of that one's mode line. How
     /// many are left.
-    pub(crate) fn close_lines(&mut self, w: WindowId, mut lines: usize) -> usize {
-        let others: Vec<WindowId> = self
-            .window_order
-            .iter()
-            .copied()
-            .filter(|&x| x != w)
-            .collect();
-        let squeezed = self.windows[w].squeezed.clone();
+    pub(crate) fn close_lines(&mut self, w: WindowId, lines: usize) -> usize {
+        self.close_in(Axis::Rows, w, lines)
+    }
+
+    pub(crate) fn close_in(&mut self, ax: Axis, w: WindowId, mut lines: usize) -> usize {
+        let order = self.order_of(ax);
+        let index = |x: WindowId| order.iter().position(|&o| o == x).expect("in order");
+        let others: Vec<WindowId> = order.iter().copied().filter(|&x| x != w).collect();
+        let squeezed = self.ledger(ax, w).clone();
         // As if those mode lines went back: to what they took from the other
         // side, else to the window next to them there.
         for s in squeezed.iter().rev().filter(|s| s.lines < 0) {
             let Some(by) = s.by.filter(|by| others.contains(by)) else {
                 continue;
             };
-            let j = self.index_of(by);
-            let below = self.index_of(w) > j;
-            let order = self.window_order.iter().copied();
+            let j = index(by);
+            let below = index(w) > j;
+            let order = order.iter().copied();
             let mut side: Vec<WindowId> = match below {
                 true => order.take(j + 1).collect(),
                 false => order.skip(j + 1).filter(|&x| x != w).collect(),
@@ -257,33 +333,32 @@ impl Editor {
             }
             let Some(&next) = side.first() else { continue };
             let most = s.lines.unsigned_abs().min(lines);
-            let left = self.free_lines(most, Some(by), &side);
-            self.windows[next].height += left;
-            self.note(next, -(left as isize), Some(by));
+            let left = self.free_in(ax, most, Some(by), &side);
+            *self.size_mut(ax, next) += left;
+            self.note_in(ax, next, -(left as isize), Some(by));
             lines -= most;
         }
         // Then what its own took, the nearest first.
-        let at = self.index_of(w);
+        let at = index(w);
         let mut near = others.clone();
         near.sort_by_key(|&x| {
-            let j = self.index_of(x);
+            let j = index(x);
             (j.abs_diff(at), j < at)
         });
-        lines = self.free_lines(lines, Some(w), &near);
+        lines = self.free_in(ax, lines, Some(w), &near);
         let taker = squeezed
             .iter()
             .rev()
             .filter(|s| s.lines > 0)
             .filter_map(|s| s.by)
             .find(|by| others.contains(by));
-        let index = |x: WindowId| self.index_of(x);
         let side = |x: WindowId, of: WindowId| index(x) <= index(of);
         let moved: Vec<(WindowId, bool)> = others
             .iter()
             .map(|&x| (x, taker.is_some_and(|t| side(x, t) == side(w, t) && x != t)))
             .collect();
         for (x, move_it) in moved {
-            let mut squeezed = std::mem::take(&mut self.windows[x].squeezed);
+            let squeezed = self.ledger_mut(ax, x);
             for s in squeezed.iter_mut().filter(|s| s.by == Some(w)) {
                 if move_it && s.lines > 0 {
                     s.by = taker;
@@ -291,8 +366,8 @@ impl Editor {
                     s.lines = 0;
                 }
             }
-            self.windows[x].squeezed = squeezed;
-            self.merge_squeezes(x);
+            squeezed.retain(|s| s.lines != 0);
+            squeezed.sort_by_key(|s| s.when);
         }
         lines
     }
@@ -307,8 +382,12 @@ impl Editor {
     /// What `w`'s mode line has done is `to`'s, as it's now where `w`'s was
     /// (splitting), or `to` has all `w`'s lines (closing one of two halves).
     pub(crate) fn hand_over(&mut self, w: WindowId, to: WindowId) {
-        for x in self.window_order.clone() {
-            let squeezed = &mut self.windows[x].squeezed;
+        self.hand_over_in(Axis::Rows, w, to);
+    }
+
+    pub(crate) fn hand_over_in(&mut self, ax: Axis, w: WindowId, to: WindowId) {
+        for x in self.order_of(ax) {
+            let squeezed = self.ledger_mut(ax, x);
             if x == to {
                 squeezed.retain(|s| s.by != Some(w));
             } else {

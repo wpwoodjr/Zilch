@@ -22,13 +22,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// Lines' rows by buffer and line, each with what it was worked out for:
+/// Lines' rows by buffer, line and width, each with what it was worked out for:
 /// the buffer's edits, the width, the language and whether it wraps. A
 /// long line is asked for its rows many times after each key; wrapping it
 /// again each time would be slow.
 #[derive(Debug, Default)]
 pub(crate) struct RowCache {
-    lines: HashMap<(BufferId, usize), Cached>,
+    lines: HashMap<(BufferId, usize, usize), Cached>,
 }
 
 /// A line's rows, and what they were worked out for.
@@ -36,6 +36,13 @@ type Cached = (CacheKey, Rc<[RowSpan]>);
 
 /// The buffer's edits, the width, the language, and whether it wraps.
 type CacheKey = (u64, usize, usize, bool);
+
+/// A buffer as a window shows it: wrapped to its columns for text.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct View {
+    pub b: BufferId,
+    pub columns: usize,
+}
 
 /// One screen row of a line: its text, and the column its text starts at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,13 +146,33 @@ impl Editor {
         digits.max(3) + 1
     }
 
-    /// Columns for text in a window showing buffer `b`.
-    pub(crate) fn text_width(&self, b: BufferId) -> usize {
-        (self.width as usize).saturating_sub(self.gutter(b)).max(2)
+    /// The columns before window `w`'s text: its line numbers; or, in a
+    /// pane after a divider without them, a blank one, to keep the text off
+    /// the divider (new).
+    pub(crate) fn window_gutter(&self, w: WindowId) -> usize {
+        match self.gutter(self.windows[w].buffer) {
+            0 if self.row_of(w) != w => 1,
+            g => g,
+        }
     }
 
-    /// The rows of line `line` of buffer `b`.
-    pub(crate) fn line_rows(&self, b: BufferId, line: usize) -> Rc<[RowSpan]> {
+    /// What window `w` shows, for working out its rows.
+    pub(crate) fn view(&self, w: WindowId) -> View {
+        let win = &self.windows[w];
+        View {
+            b: win.buffer,
+            columns: win.width.saturating_sub(self.window_gutter(w)).max(2),
+        }
+    }
+
+    /// Columns for text in window `w`.
+    pub(crate) fn text_width(&self, w: WindowId) -> usize {
+        self.view(w).columns
+    }
+
+    /// The rows of line `line` of a buffer, as a view of it shows them.
+    pub(crate) fn line_rows(&self, v: View, line: usize) -> Rc<[RowSpan]> {
+        let b = v.b;
         let buffer = &self.buffers[b];
         if !buffer.wrap {
             let start = buffer.text.line_start(line);
@@ -158,33 +185,30 @@ impl Editor {
                 last: true,
             }]);
         }
-        let key = (
-            buffer.edits,
-            self.text_width(b),
-            buffer.language,
-            buffer.wrap,
-        );
-        if let Some((k, rows)) = self.row_cache.borrow().lines.get(&(b, line))
+        let key = (buffer.edits, v.columns, buffer.language, buffer.wrap);
+        if let Some((k, rows)) = self.row_cache.borrow().lines.get(&(b, line, v.columns))
             && *k == key
         {
             return rows.clone();
         }
-        let rows: Rc<[RowSpan]> = self.wrap_line(b, line).into();
+        let rows: Rc<[RowSpan]> = self.wrap_line(v, line).into();
         let mut cache = self.row_cache.borrow_mut();
         if cache.lines.len() > 1000 {
             cache.lines.clear();
         }
-        cache.lines.insert((b, line), (key, rows.clone()));
+        cache
+            .lines
+            .insert((b, line, v.columns), (key, rows.clone()));
         rows
     }
 
-    fn wrap_line(&self, b: BufferId, line: usize) -> Vec<RowSpan> {
-        let buffer = &self.buffers[b];
+    fn wrap_line(&self, v: View, line: usize) -> Vec<RowSpan> {
+        let buffer = &self.buffers[v.b];
         let text = &buffer.text;
         let start = text.line_start(line);
         let end = text.eol(start);
         let spans = if buffer.wrap {
-            let width = self.text_width(b) - 1;
+            let width = v.columns - 1;
             wrap(text, start, end, 0, self.hang(buffer, start, width), width)
         } else {
             vec![(start, end, 0)]
@@ -230,10 +254,10 @@ impl Editor {
         if col * 2 > width { 0 } else { col }
     }
 
-    /// The row of buffer `b` that shows `pos`.
-    pub(crate) fn row_at(&self, b: BufferId, pos: usize) -> RowSpan {
-        let text = &self.buffers[b].text;
-        let rows = self.line_rows(b, text.line_of(pos));
+    /// The row of a view that shows `pos`.
+    pub(crate) fn row_at(&self, v: View, pos: usize) -> RowSpan {
+        let text = &self.buffers[v.b].text;
+        let rows = self.line_rows(v, text.line_of(pos));
         rows.iter()
             .copied()
             .find(|r| r.holds(pos))
@@ -241,9 +265,9 @@ impl Editor {
     }
 
     /// The start of the row after the one showing `pos`, if there is one.
-    pub(crate) fn next_row(&self, b: BufferId, pos: usize) -> Option<usize> {
-        let row = self.row_at(b, pos);
-        let text = &self.buffers[b].text;
+    pub(crate) fn next_row(&self, v: View, pos: usize) -> Option<usize> {
+        let row = self.row_at(v, pos);
+        let text = &self.buffers[v.b].text;
         if !row.last {
             Some(row.end)
         } else if row.end < text.len() {
@@ -254,32 +278,26 @@ impl Editor {
     }
 
     /// The start of the row before the one showing `pos`, if there is one.
-    pub(crate) fn previous_row(&self, b: BufferId, pos: usize) -> Option<usize> {
-        let row = self.row_at(b, pos);
+    pub(crate) fn previous_row(&self, v: View, pos: usize) -> Option<usize> {
+        let row = self.row_at(v, pos);
         if !row.first {
-            return Some(self.row_at(b, row.start - 1).start);
+            return Some(self.row_at(v, row.start - 1).start);
         }
         if row.start == 0 {
             return None;
         }
-        let text = &self.buffers[b].text;
+        let text = &self.buffers[v.b].text;
         let line = text.line_of(row.start) - 1;
-        self.line_rows(b, line).last().map(|r| r.start)
+        self.line_rows(v, line).last().map(|r| r.start)
     }
 
     /// How many rows down from the row starting at `top` the row showing
     /// `pos` is, if it's fewer than `limit`.
-    pub(crate) fn rows_down(
-        &self,
-        b: BufferId,
-        top: usize,
-        pos: usize,
-        limit: usize,
-    ) -> Option<usize> {
+    pub(crate) fn rows_down(&self, v: View, top: usize, pos: usize, limit: usize) -> Option<usize> {
         if pos < top {
             return None;
         }
-        let buffer = &self.buffers[b];
+        let buffer = &self.buffers[v.b];
         let text = &buffer.text;
         let (top_line, pos_line) = (text.line_of(top), text.line_of(pos));
         if !buffer.wrap {
@@ -288,7 +306,7 @@ impl Editor {
         }
         let mut n = 0;
         for line in top_line..=pos_line {
-            for &r in self.line_rows(b, line).iter() {
+            for &r in self.line_rows(v, line).iter() {
                 // Rows of the top line above the top.
                 if r.start < top {
                     continue;
@@ -309,13 +327,13 @@ impl Editor {
     pub(crate) fn window_shows_pos(&self, w: WindowId, pos: usize) -> bool {
         let win = &self.windows[w];
         let top = self.buffers[win.buffer].pos(win.top);
-        self.rows_down(win.buffer, top, pos, win.height).is_some()
+        self.rows_down(self.view(w), top, pos, win.height).is_some()
     }
 
     /// The screen column of `pos` in its row (not counting line numbers).
-    pub(crate) fn row_column(&self, b: BufferId, pos: usize) -> usize {
-        let row = self.row_at(b, pos);
-        let text = &self.buffers[b].text;
+    pub(crate) fn row_column(&self, v: View, pos: usize) -> usize {
+        let row = self.row_at(v, pos);
+        let text = &self.buffers[v.b].text;
         let mut col = row.indent;
         let line = text.line_of(row.start);
         let s: String = text
@@ -331,9 +349,9 @@ impl Editor {
     /// The position in the row starting at `start` at screen column `col`:
     /// the character covering it, else the row's end (for a row that goes
     /// on to another, its last character).
-    pub(crate) fn pos_in_row(&self, b: BufferId, start: usize, col: usize) -> usize {
-        let row = self.row_at(b, start);
-        let text = &self.buffers[b].text;
+    pub(crate) fn pos_in_row(&self, v: View, start: usize, col: usize) -> usize {
+        let row = self.row_at(v, start);
+        let text = &self.buffers[v.b].text;
         let line = text.line_of(row.start);
         let s: String = text
             .line_chars(line, row.start - text.line_start(line))
@@ -369,14 +387,26 @@ impl Editor {
     pub(crate) fn place_window(&mut self, w: WindowId) {
         let win = &self.windows[w];
         // Squashed: as it was, for when it's opened.
-        if win.height == 0 {
+        if win.height == 0 || win.width == 0 {
             return;
         }
         let (b, height, placed) = (win.buffer, win.height, win.placed);
         let buffer = &self.buffers[b];
         let (old, dot) = (buffer.pos(win.top), buffer.pos(win.dot));
-        let start = |pos| self.row_at(b, pos).start;
-        let shows = |top, height| self.rows_down(b, top, dot, height).is_some();
+        let v = self.view(w);
+        // As it was placed last: a pane may have been narrower or wider.
+        let was = View {
+            columns: match win.placed_columns {
+                0 => v.columns,
+                c => c,
+            },
+            ..v
+        };
+        let grew = height > placed || v.columns > was.columns;
+        let shrank = height < placed || v.columns < was.columns;
+        let start = |pos| self.row_at(v, pos).start;
+        let shows = |top, height| self.rows_down(v, top, dot, height).is_some();
+        let showed = |top| self.rows_down(was, top, dot, placed).is_some();
         let mut top = start(old);
         // The tops before it shrank, while it's where shrinking put it.
         let mut before: Vec<usize> = win
@@ -387,15 +417,13 @@ impl Editor {
         if before.pop() != Some(top) {
             before.clear();
         }
-        if height > placed
-            && let Some(i) = before.iter().position(|&back| shows(back, height))
-        {
+        if grew && let Some(i) = before.iter().position(|&back| shows(back, height)) {
             top = before[i];
             before.truncate(i);
         }
         let last_line = buffer.like_terminal && buffer.text.eol(dot) == buffer.len();
-        if !shows(top, height) || (last_line && height > placed) {
-            if height < placed && shows(top, placed) {
+        if !shows(top, height) || (last_line && grew) {
+            if shrank && showed(top) {
                 before.push(top);
             } else {
                 before.clear();
@@ -403,7 +431,7 @@ impl Editor {
             top = start(dot);
             let above = height.saturating_sub(1);
             for _ in 0..if last_line { above } else { above / 2 } {
-                match self.previous_row(b, top) {
+                match self.previous_row(v, top) {
                     Some(p) => top = p,
                     None => break,
                 }
@@ -416,6 +444,7 @@ impl Editor {
         }
         self.set_shrunk_from(w, &before);
         self.windows[w].placed = height;
+        self.windows[w].placed_columns = v.columns;
         // The cursor's line slides as little as it can (only the current
         // window's does).
         let buffer = &self.buffers[b];
@@ -423,7 +452,7 @@ impl Editor {
             0
         } else {
             let col = crate::column::column_of(&buffer.text, buffer.pos(self.windows[w].dot));
-            crate::editor::slide(self.windows[w].slide, col, self.text_width(b))
+            crate::editor::slide(self.windows[w].slide, col, self.text_width(w))
         };
         self.windows[w].slide = slide;
     }

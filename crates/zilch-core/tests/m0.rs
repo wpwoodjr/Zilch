@@ -168,7 +168,7 @@ fn moving_far_recentres_the_window() {
 #[test]
 fn write_round_trips_crlf_and_8_bit_files() {
     let original = b"caf\xe9\r\nna\xefve\r\n".to_vec();
-    let mut h = Harness::with_bytes(50, 10, &original);
+    let mut h = Harness::with_bytes(60, 10, &original);
     assert!(without_buttons(&h.rows()[8]).ends_with("Windows-1252 CRLF"));
     h.files.clear();
     h.keys("^T");

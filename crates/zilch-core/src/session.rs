@@ -173,6 +173,28 @@ pub struct SessionWindow {
     /// it grows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub earlier_tops: Vec<usize>,
+    /// New: with panes, its own width, what dividers took from it (by pane,
+    /// this one 0), the others, and which of them was current.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub width: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub narrowed: Vec<SessionSqueeze>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub panes: Vec<SessionPane>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub current_pane: usize,
+}
+
+/// A window's pane after its leftmost.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionPane {
+    #[serde(flatten)]
+    pub shows: Shows,
+    pub width: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub narrowed: Vec<SessionSqueeze>,
+    pub cursor: Place,
+    pub top: usize,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -259,11 +281,15 @@ impl Editor {
         }
         pages.retain(|(n, ws, _)| *n >= 0 && !ws.is_empty());
         pages.sort_by_key(|p| p.0);
-        let shows_file = pages.iter().flat_map(|p| &p.1).any(|&w| {
-            let b = self.windows[w].buffer;
-            let b = self.preview_source(b).unwrap_or(b);
-            self.buffers[b].path.is_some()
-        });
+        let shows_file = pages
+            .iter()
+            .flat_map(|p| &p.1)
+            .flat_map(|&w| self.panes_of(w))
+            .any(|w| {
+                let b = self.windows[w].buffer;
+                let b = self.preview_source(b).unwrap_or(b);
+                self.buffers[b].path.is_some()
+            });
         if !shows_file {
             return None;
         }
@@ -275,27 +301,37 @@ impl Editor {
                 let win = &self.windows[w];
                 let b = &self.buffers[win.buffer];
                 // A preview's file too, which may have no window of its own.
-                for id in [Some(win.buffer), self.preview_source(win.buffer)] {
-                    if let Some(id) = id.filter(|id| !seen.contains(id)) {
-                        seen.push(id);
+                for pane in self.panes_of(w) {
+                    let pb = self.windows[pane].buffer;
+                    for id in [Some(pb), self.preview_source(pb)] {
+                        if let Some(id) = id.filter(|id| !seen.contains(id)) {
+                            seen.push(id);
+                        }
                     }
                 }
-                let line = |p| b.text.line_of(b.pos(p)) + 1;
-                let places = match &win.restore {
-                    // Restored, and not shown since.
-                    Some(r) => r.clone(),
-                    None => WindowPlaces {
-                        cursor: place_of(&b.text, b.pos(win.dot)),
-                        top: line(win.top),
-                        earlier_tops: match win.shrunk_from.split_last() {
-                            // Not if it's been scrolled since.
-                            Some((&last, tops)) if b.pos(last) == b.pos(win.top) => {
-                                tops.iter().map(|&t| line(t)).collect()
-                            }
-                            _ => Vec::new(),
-                        },
-                    },
+                let places = self.places(w);
+                let panes = self.panes_of(w);
+                let pane_squeezes =
+                    |p: WindowId| session_squeezes(&self.windows[p].narrowed, &panes);
+                let with_panes = panes.len() > 1;
+                let current_pane = match win.last_pane {
+                    Some(p) if with_panes => panes.iter().position(|&x| x == p).unwrap_or(0),
+                    _ => 0,
                 };
+                let current_pane = match panes.iter().position(|&x| x == *current) {
+                    Some(i) => i,
+                    None => current_pane,
+                };
+                let others = panes[1..].iter().map(|&p| {
+                    let pp = self.places(p);
+                    SessionPane {
+                        shows: shows(self, &self.buffers[self.windows[p].buffer]),
+                        width: self.windows[p].width,
+                        narrowed: pane_squeezes(p),
+                        cursor: pp.cursor,
+                        top: pp.top,
+                    }
+                });
                 ws.push(SessionWindow {
                     shows: shows(self, b),
                     height: win.height,
@@ -306,11 +342,22 @@ impl Editor {
                     cursor: places.cursor,
                     top: places.top,
                     earlier_tops: places.earlier_tops,
+                    width: if with_panes { win.width } else { 0 },
+                    narrowed: if with_panes {
+                        pane_squeezes(w)
+                    } else {
+                        Vec::new()
+                    },
+                    panes: others.collect(),
+                    current_pane,
                 });
             }
             out_pages.push(SessionPage {
                 number: *number,
-                current_window: windows.iter().position(|w| w == current).unwrap_or(0),
+                current_window: windows
+                    .iter()
+                    .position(|&w| self.panes_of(w).contains(current))
+                    .unwrap_or(0),
                 windows: ws,
                 fitted: self.session_fit(*number, windows),
             });
@@ -409,6 +456,7 @@ impl Editor {
                     top: sw.top,
                     earlier_tops: sw.earlier_tops.clone(),
                 });
+                self.restore_panes(w, sw, recover);
                 ws.push(w);
             }
             if k == 0 {
@@ -419,7 +467,8 @@ impl Editor {
                 self.store_page();
             }
             self.page = page.number;
-            self.current = ws[page.current_window.min(ws.len() - 1)];
+            let lead = ws[page.current_window.min(ws.len() - 1)];
+            self.current = self.windows[lead].last_pane.unwrap_or(lead);
             self.window_order = ws;
             for (sw, w) in page.windows.iter().zip(self.window_order.clone()) {
                 let mut squeezed = squeezes_of(&sw.squeezed, &self.window_order);
@@ -481,6 +530,62 @@ impl Editor {
         // readonly before a key is pressed.
         self.start_in_its_map();
         self.read_shown_files();
+    }
+
+    /// Where a window's cursor and top line are, for the session.
+    fn places(&self, w: WindowId) -> WindowPlaces {
+        let win = &self.windows[w];
+        let b = &self.buffers[win.buffer];
+        let line = |p| b.text.line_of(b.pos(p)) + 1;
+        match &win.restore {
+            // Restored, and not shown since.
+            Some(r) => r.clone(),
+            None => WindowPlaces {
+                cursor: place_of(&b.text, b.pos(win.dot)),
+                top: line(win.top),
+                earlier_tops: match win.shrunk_from.split_last() {
+                    // Not if it's been scrolled since.
+                    Some((&last, tops)) if b.pos(last) == b.pos(win.top) => {
+                        tops.iter().map(|&t| line(t)).collect()
+                    }
+                    _ => Vec::new(),
+                },
+            },
+        }
+    }
+
+    /// New: a restored window's panes after its leftmost.
+    fn restore_panes(&mut self, w: WindowId, sw: &SessionWindow, recover: bool) {
+        if sw.panes.is_empty() {
+            return;
+        }
+        let mut panes = Vec::new();
+        for sp in &sw.panes {
+            let b = self.session_buffer(&sp.shows, recover);
+            let p = self.new_window(b, self.windows[w].height);
+            let win = &mut self.windows[p];
+            win.width = sp.width;
+            win.restore = Some(WindowPlaces {
+                cursor: sp.cursor,
+                top: sp.top,
+                earlier_tops: Vec::new(),
+            });
+            panes.push(p);
+        }
+        let all: Vec<WindowId> = std::iter::once(w).chain(panes.iter().copied()).collect();
+        self.windows[w].width = sw.width;
+        self.windows[w].narrowed = squeezes_of(&sw.narrowed, &all);
+        for (sp, &p) in sw.panes.iter().zip(&panes) {
+            self.windows[p].narrowed = squeezes_of(&sp.narrowed, &all);
+        }
+        let latest = all
+            .iter()
+            .flat_map(|&p| &self.windows[p].narrowed)
+            .map(|s| s.when)
+            .max();
+        self.squeezes = self.squeezes.max(latest.unwrap_or(0));
+        self.windows[w].last_pane = all.get(sw.current_pane).copied();
+        self.windows[w].panes = panes;
     }
 
     fn session_buffer(&mut self, shows: &Shows, recover: bool) -> BufferId {

@@ -206,6 +206,8 @@ pub fn key_label(key: &Key) -> String {
                 Area::MessageLine => format!("message line {g}"),
                 Area::Menu => format!("mode line ≡ {g}"),
                 Area::Split => format!("mode line — {g}"),
+                Area::SplitPane => format!("mode line │ {g}"),
+                Area::Divider => format!("divider {g}"),
                 Area::Equalize => format!("mode line = {g}"),
                 Area::Maximise => format!("mode line + {g}"),
                 Area::Close => format!("mode line × {g}"),

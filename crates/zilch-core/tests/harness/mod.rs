@@ -282,31 +282,46 @@ impl Harness {
 
     /// The screen's rows, as a vector of strings. Mode lines are as they'd be
     /// without the buttons at their left: `<R> name *`, the `<R>` (or `<I>`)
-    /// if the `R` is bright or not a button, with everything after that where it is on the screen.
+    /// if the `R` is bright or not a button, the `*` if it's bright, with
+    /// everything after the name where it is on the screen.
     pub fn rows(&self) -> Vec<String> {
         use zilch_core::Style::{ModeLineButton, OtherModeLineButton};
         let bright = |s: &zilch_core::Span| matches!(s.style, ModeLineButton | OtherModeLineButton);
         let rows = self.editor.render().rows;
         let mut lines: Vec<String> = self.screen().lines().map(str::to_string).collect();
         for i in self.mode_line_rows() {
-            let mut line = lines[i].clone();
-            if rows[i].spans.iter().any(|s| s.text == " * " && bright(s)) {
-                line = line.replacen("  * ", " *  ", 1);
+            let line = lines[i].clone();
+            let chars: Vec<char> = line.chars().collect();
+            let spans = &rows[i].spans;
+            let at = |col: u16| spans.iter().rev().find(|s| s.col <= col);
+            let first = &spans[0];
+            let lit_r = bright(first) || first.text.len() > 3;
+            // ` R   *  name`, or without the `*` (a preview's), ` R  name`.
+            let (mark, star, prefix) = match chars.as_slice() {
+                [' ', m, ' ', ' ', ' ', '*', ' ', ' ', ..] => {
+                    (*m, at(4).is_some_and(|s| s.text == " * " && bright(s)), 8)
+                }
+                [' ', m, ' ', ' ', ..] => (*m, false, 4),
+                _ => {
+                    lines[i] = line.trim_end().to_string();
+                    continue;
+                }
+            };
+            let rest: String = chars[prefix..].iter().collect();
+            let end = rest.find("  ").unwrap_or(rest.len());
+            let name = &rest[..end];
+            let mut left = match lit_r {
+                true => format!("<{mark}> {name}"),
+                false => name.to_string(),
+            };
+            if star {
+                left.push_str(" *");
             }
-            let mut chars = line.chars();
-            if let (Some(' '), Some(mark), Some(' '), Some(' ')) =
-                (chars.next(), chars.next(), chars.next(), chars.next())
-            {
-                let rest = chars.as_str();
-                let first = &rows[i].spans[0];
-                line = if bright(first) || first.text.len() > 3 {
-                    format!("<{mark}> {rest}")
-                } else {
-                    let at = rest.find("  ").unwrap_or(rest.len());
-                    format!("{}    {}", &rest[..at], &rest[at..])
-                };
-            }
-            lines[i] = line.trim_end().to_string();
+            let width = prefix + name.chars().count();
+            let pad = width.saturating_sub(left.chars().count());
+            lines[i] = format!("{left}{}{}", " ".repeat(pad), &rest[end..])
+                .trim_end()
+                .to_string();
         }
         lines
     }
@@ -324,6 +339,17 @@ impl Harness {
             r.spans.iter().any(bar)
         };
         (0..rows.len()).filter(|&i| is_mode(&rows[i])).collect()
+    }
+
+    /// The screen's rows from column `from` up to `to`, as `rows` has them
+    /// (with panes, one pane's).
+    pub fn columns(&self, from: usize, to: usize) -> Vec<String> {
+        let rows = self.rows();
+        let cut = |r: &String| -> String {
+            let s: String = r.chars().skip(from).take(to - from).collect();
+            s.trim_end().to_string()
+        };
+        rows.iter().map(cut).collect()
     }
 
     /// (column, row) of the cursor on the screen.
@@ -392,7 +418,7 @@ pub fn parse(s: &str) -> Vec<Key> {
 /// Text of `n` numbered lines: "line 1\nline 2\n...".
 /// A mode line without its buttons, for what it says about its buffer.
 pub fn without_buttons(bar: &str) -> &str {
-    bar.trim_end_matches(['≡', '—', '=', '+', '-', '×', ' '])
+    bar.trim_end_matches(['≡', '—', '│', '=', '+', '-', '×', ' '])
 }
 
 pub fn numbered_lines(n: usize) -> String {

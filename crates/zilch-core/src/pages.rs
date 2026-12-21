@@ -48,21 +48,23 @@ impl Editor {
                     current: from.current,
                     filled: from.filled.take(),
                 };
+                let mut copies = HashMap::new();
                 for &w in &from.windows {
                     let c = self.copy_window(w);
-                    if w == from.current {
-                        copy.current = c;
+                    copies.insert(w, c);
+                    for p in self.windows[w].panes.clone() {
+                        let pc = self.copy_window(p);
+                        copies.insert(p, pc);
+                        self.windows[c].panes.push(pc);
                     }
                     copy.windows.push(c);
                 }
-                let copies = from
-                    .windows
-                    .iter()
-                    .copied()
-                    .zip(copy.windows.iter().copied());
-                let copies: HashMap<_, _> = copies.collect();
-                for &c in &copy.windows {
-                    rename(&mut self.windows[c].squeezed, &copies);
+                copy.current = copies[&from.current];
+                for &c in copies.values() {
+                    let win = &mut self.windows[c];
+                    rename(&mut win.squeezed, &copies);
+                    rename(&mut win.narrowed, &copies);
+                    win.last_pane = win.last_pane.map(|p| copies.get(&p).copied().unwrap_or(p));
                 }
                 if let Some(f) = &mut copy.filled {
                     f.rename(&copies);
@@ -84,6 +86,7 @@ impl Editor {
         let (b, height, min_height) = (win.buffer, win.height, win.min_height);
         let squeezed = win.squeezed.clone();
         let (restore, placed) = (win.restore.clone(), win.placed);
+        let (width, narrowed, last_pane) = (win.width, win.narrowed.clone(), win.last_pane);
         let buffer = &mut self.buffers[b];
         let (dot, top) = (buffer.pos(win.dot), buffer.pos(win.top));
         let (dot, top) = (buffer.new_position(dot), buffer.new_position(top));
@@ -93,17 +96,15 @@ impl Editor {
             shrunk_from.push(buffer.new_position(at));
         }
         self.windows.insert(Window {
-            buffer: b,
-            dot,
-            top,
-            height,
             squeezed,
             min_height,
             restore,
-            slide: 0,
             placed,
             shrunk_from,
-            selection: None,
+            width,
+            narrowed,
+            last_pane,
+            ..Window::new(b, dot, top, height)
         })
     }
 

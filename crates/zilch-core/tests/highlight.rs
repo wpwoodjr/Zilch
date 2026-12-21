@@ -477,12 +477,20 @@ fn code_blocks_in_a_preview_are_highlighted_in_their_language() {
         "Text.\n\n```markdown\n# Inside\n```\n\n```\nplain\n```\n",
     );
     h.keys("xp");
-    let rows = h.rows();
-    // The preview is below the source, which shows the same lines.
-    let inside = rows.iter().rposition(|r| r.trim() == "# Inside").unwrap();
-    assert_eq!(styled(&h, inside, Kind::Heading), "Inside");
-    let plain = rows.iter().rposition(|r| r.trim() == "plain").unwrap();
-    assert_eq!(styled(&h, plain, Kind::Code), "plain");
+    // The preview is in a pane beside the source, which shows the same
+    // lines.
+    let rows = h.columns(32, 60);
+    let styled = |row: usize, k: Kind| -> String {
+        let spans = &h.editor.render().rows[row].spans;
+        let theirs = spans
+            .iter()
+            .filter(|s| s.col > 30 && s.style == Style::Kind(k));
+        theirs.map(|s| s.text.as_str()).collect()
+    };
+    let inside = rows.iter().position(|r| r.trim() == "# Inside").unwrap();
+    assert_eq!(styled(inside, Kind::Heading), "Inside");
+    let plain = rows.iter().position(|r| r.trim() == "plain").unwrap();
+    assert_eq!(styled(plain, Kind::Code), "plain");
 }
 
 #[test]

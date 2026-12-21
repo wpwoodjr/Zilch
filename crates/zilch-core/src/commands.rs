@@ -266,6 +266,7 @@ commands! {
     // New: the mouse's events (mouse.rs).
     "move_to_pointer", Ignore, |e| e.move_to_pointer();
     "move_mode_line", Ignore, |e| e.move_mode_line_to_pointer();
+    "move_divider", Ignore, |e| e.move_divider_to_pointer();
     "delete_window_at_pointer", Ignore, |e| e.delete_window_at_pointer();
     "switch_to_window_at_pointer", Ignore, |e| e.switch_to_window_at_pointer();
     "scroll_up_at_pointer", Ignore, |e| e.scroll_at_pointer(false);
@@ -438,6 +439,10 @@ commands! {
     "fill_window", Ignore, windows::fill_window;
     "toggle_fill_window", Ignore, windows::toggle_fill_window;
     "equalize_windows", Ignore, windows::equalize_windows;
+    // New: panes (panes.rs).
+    "split_pane", Ignore, crate::panes::split_pane;
+    "next_pane", Repeat, crate::panes::next_pane;
+    "previous_pane", Repeat, crate::panes::previous_pane;
     "set_minimum_pushed_size_of_window", Ignore, windows::set_minimum_size_of_window;
     "visit_file", Ignore, windows::visit_file;
     "change_file", Ignore, windows::change_file;
@@ -563,21 +568,20 @@ fn next_character(e: &mut Editor) -> CommandResult {
 /// To the start of the next row: the next line, or in a buffer that wraps
 /// the line's next row (rows.rs).
 fn next_line(e: &mut Editor) {
-    let b = e.buffer_id();
-    let p = e.next_row(b, e.dot()).unwrap_or(e.text().len());
+    let p = e
+        .next_row(e.view(e.current), e.dot())
+        .unwrap_or(e.text().len());
     e.set_dot(p);
 }
 
 fn previous_line(e: &mut Editor) {
-    let b = e.buffer_id();
-    let p = e.previous_row(b, e.dot()).unwrap_or(0);
+    let p = e.previous_row(e.view(e.current), e.dot()).unwrap_or(0);
     e.set_dot(p);
 }
 
 /// To the start of the cursor's row.
 fn beginning_of_row(e: &mut Editor) {
-    let b = e.buffer_id();
-    let p = e.row_at(b, e.dot()).start;
+    let p = e.row_at(e.view(e.current), e.dot()).start;
     e.set_dot(p);
 }
 
@@ -615,8 +619,7 @@ fn is_bol(e: &Editor) -> bool {
 
 /// Makes the row containing dot the top row of the window.
 fn line_to_top_of_window(e: &mut Editor) {
-    let b = e.buffer_id();
-    let p = e.row_at(b, e.dot()).start;
+    let p = e.row_at(e.view(e.current), e.dot()).start;
     e.set_top(p);
 }
 
@@ -648,16 +651,16 @@ impl Editor {
 
 /// Moves the text up one row in the window (the top row scrolls off).
 fn scroll_one_line_up(e: &mut Editor) {
-    let b = e.buffer_id();
     let top = e.top();
-    let p = e.next_row(b, top).unwrap_or(e.row_at(b, top).start);
+    let p = e
+        .next_row(e.view(e.current), top)
+        .unwrap_or(e.row_at(e.view(e.current), top).start);
     e.set_top(p);
 }
 
 /// Moves the text down one row in the window.
 fn scroll_one_line_down(e: &mut Editor) {
-    let b = e.buffer_id();
-    let p = e.previous_row(b, e.top()).unwrap_or(0);
+    let p = e.previous_row(e.view(e.current), e.top()).unwrap_or(0);
     e.set_top(p);
 }
 
@@ -977,9 +980,13 @@ fn hug_move(e: &mut Editor, down: bool) -> CommandResult {
     let wrap = e.buffers[b].wrap;
     let dot = e.dot();
     let edge = if down {
-        e.next_row(b, dot).is_none().then(|| e.text().len())
+        e.next_row(e.view(e.current), dot)
+            .is_none()
+            .then(|| e.text().len())
     } else {
-        e.previous_row(b, dot).is_none().then_some(0)
+        e.previous_row(e.view(e.current), dot)
+            .is_none()
+            .then_some(0)
     };
     if edge == Some(dot) {
         e.clear_hug();
@@ -990,7 +997,7 @@ fn hug_move(e: &mut Editor, down: bool) -> CommandResult {
     // VS Code); the original kept to line ends.
     let col = e.hug().unwrap_or_else(|| {
         if wrap {
-            e.row_column(b, dot)
+            e.row_column(e.view(e.current), dot)
         } else {
             column_of(e.text(), dot)
         }
@@ -1006,7 +1013,7 @@ fn hug_move(e: &mut Editor, down: bool) -> CommandResult {
         scroll_previous_line(e)?;
     }
     let p = if wrap {
-        e.pos_in_row(b, e.dot(), col)
+        e.pos_in_row(e.view(e.current), e.dot(), col)
     } else {
         pos_at_column(e.text(), e.dot(), col)
     };

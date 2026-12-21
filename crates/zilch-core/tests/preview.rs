@@ -2,7 +2,7 @@
 
 mod harness;
 
-use harness::{Harness, without_buttons};
+use harness::Harness;
 use zilch_core::{Kind, Style};
 
 const DOC: &str = "\
@@ -26,10 +26,15 @@ fn editing(name: &str, text: &str) -> Harness {
 
 /// The text on screen with kind `k` in row `row`.
 fn styled(h: &Harness, row: usize, k: Kind) -> String {
+    styled_from(h, 0, row, k)
+}
+
+/// The same from column `col` on: in a pane.
+fn styled_from(h: &Harness, col: u16, row: usize, k: Kind) -> String {
     h.editor.render().rows[row]
         .spans
         .iter()
-        .filter(|s| s.style == Style::Kind(k))
+        .filter(|s| s.style == Style::Kind(k) && s.col >= col)
         .map(|s| s.text.as_str())
         .collect()
 }
@@ -66,22 +71,41 @@ fn help_fits_a_narrow_screen() {
 }
 
 #[test]
-fn xp_opens_a_preview_below() {
+fn xp_opens_a_preview_beside() {
     let mut h = editing("r.md", DOC);
     h.keys("xp");
-    let rows = h.rows();
-    // The source keeps rows 0-8; the preview is below, and current.
-    assert_eq!(rows[0], "# Title");
-    assert_eq!(h.cursor(), (0, 10));
+    // The source keeps the left half; the preview is in a pane on the right,
+    // past the divider and a blank column, and current.
+    let (left, right) = (h.columns(0, 30), h.columns(32, 60));
+    assert_eq!(&left[..3], ["# Title", "", "Some **bold** text."]);
+    assert!(
+        h.rows()[..18]
+            .iter()
+            .all(|r| r.chars().nth(30) == Some('│'))
+    );
+    assert_eq!(h.cursor(), (32, 0));
     assert_eq!(
         h.message(),
         "Return goes to this place in the file; q closes the preview."
     );
-    assert_eq!(without_buttons(&rows[9]), "r.md", "{rows:?}");
-    assert_eq!(&rows[10..15], ["Title", "═════", "", "Some bold text.", ""]);
-    assert!(rows[19 - 1].starts_with("<R> r.md preview"), "{rows:?}");
-    assert_eq!(styled(&h, 10, Kind::Heading), "Title");
-    assert_eq!(styled(&h, 13, Kind::Strong), "bold");
+    assert_eq!(&right[..5], ["Title", "═════", "", "Some bold text.", ""]);
+    // One mode line, each pane's part with its own `R` and name: the
+    // file's, and `Preview`, whose `R` is bright (and which has no `*`).
+    let bar = h.screen().lines().nth(18).unwrap().to_string();
+    assert!(bar.starts_with(" R   *  r.md "), "{bar}");
+    assert_eq!(bar.chars().nth(30), Some('┴'), "{bar}");
+    assert!(bar.contains("┴ R  Prev"), "{bar}");
+    let r = h.editor.render().rows[18]
+        .spans
+        .iter()
+        .find(|s| s.col == 31)
+        .cloned();
+    assert_eq!(
+        r.map(|s| (s.text, s.style)),
+        Some((" R ".into(), Style::ModeLineButton))
+    );
+    assert_eq!(styled_from(&h, 31, 0, Kind::Heading), "Title");
+    assert_eq!(styled_from(&h, 31, 3, Kind::Strong), "bold");
     // Again: it closes, from either window, the cursor back in the source.
     h.keys("xp");
     assert!(!h.screen().contains("r.md preview"));
@@ -100,9 +124,9 @@ fn a_preview_opens_at_the_cursor() {
     h.keys("/Paragraph 20^M");
     let dot = h.editor.cursor_position();
     h.keys("xp");
-    let (_, row) = h.cursor();
-    assert!((10..18).contains(&row), "{row}");
-    assert!(h.rows()[row as usize].starts_with("Paragraph 20."));
+    let (col, row) = h.cursor();
+    assert!(col > 30, "{col}");
+    assert!(h.columns(32, 60)[row as usize].starts_with("Paragraph 20."));
     h.keys("jjxp");
     assert_eq!(h.editor.cursor_position(), dot);
 }
@@ -111,10 +135,10 @@ fn a_preview_opens_at_the_cursor() {
 fn the_preview_changes_as_you_type() {
     let mut h = editing("r.md", DOC);
     h.keys("xpwpjj`Very ^[");
+    let right = h.columns(32, 60);
     assert!(
-        h.rows().contains(&"Very Some bold text.".to_string()),
-        "{:?}",
-        h.rows()
+        right.contains(&"Very Some bold text.".to_string()),
+        "{right:?}"
     );
 }
 
@@ -122,10 +146,10 @@ fn the_preview_changes_as_you_type() {
 fn return_in_the_preview_goes_to_the_source() {
     let mut h = editing("r.md", DOC);
     h.keys("xp");
-    // "bold" in the preview, at row 13.
-    h.click(13, 5);
+    // "bold" in the preview, at row 3.
+    h.click(3, 37);
     h.keys("^M");
-    // On "bold" in the source window, which is current again.
+    // On "bold" in the source pane, which is current again.
     assert_eq!(h.cursor(), (7, 2));
     h.keys("`X^[");
     assert!(h.text().contains("**Xbold**"), "{}", h.text());
@@ -151,12 +175,12 @@ fn the_preview_follows_the_cursor() {
     let long: String = (1..=30).map(|i| format!("Paragraph {i}.\n\n")).collect();
     let mut h = editing("r.md", &long);
     h.keys("xpwp");
-    assert!(h.rows()[10].starts_with("Paragraph 1."));
+    assert!(h.columns(32, 60)[0].starts_with("Paragraph 1."));
     h.keys("/Paragraph 30^M");
-    let rows = h.rows();
+    let right = h.columns(32, 60);
     assert!(
-        rows[10..18].iter().any(|r| r == "Paragraph 30."),
-        "{rows:?}"
+        right[..18].iter().any(|r| r == "Paragraph 30."),
+        "{right:?}"
     );
 }
 
@@ -169,13 +193,12 @@ fn several_previews() {
     h.keys("xp");
     h.keys("wvb.md^Mxpwp");
     let screen = h.screen();
-    assert!(screen.contains("a.md preview"), "{screen}");
-    assert!(screen.contains("b.md preview"), "{screen}");
+    assert_eq!(screen.matches("┴ R  Prev").count(), 2, "{screen}");
     // Each follows its own source.
     h.keys("ll`Big ^[");
-    let rows = h.rows();
-    assert!(rows.contains(&"Big B".to_string()), "{rows:?}");
-    assert!(rows.contains(&"A".to_string()), "{rows:?}");
+    let right = h.columns(32, 60);
+    assert!(right.contains(&"Big B".to_string()), "{right:?}");
+    assert!(right.contains(&"A".to_string()), "{right:?}");
 }
 
 #[test]
@@ -189,8 +212,8 @@ fn a_session_keeps_previews() {
     h2.files.insert("r.md".into(), DOC.as_bytes().to_vec());
     h2.editor.restore_session(&s, false);
     h2.service();
-    let rows = h2.rows();
-    assert_eq!(&rows[10..12], ["Title", "═════"], "{rows:?}");
+    assert_eq!(h2.rows()[..19], h.rows()[..19]);
+    assert_eq!(h2.cursor(), h.cursor());
 }
 
 /// Saves the session and restores it into a new editor, with the same files.
@@ -239,7 +262,7 @@ fn a_session_keeps_a_preview_without_its_file_s_window() {
     h.keys("^M");
     assert!(h.text().starts_with("Line 1\n\n"), "{}", h.text());
     h.keys("xp");
-    assert!(h.screen().contains("r.txt preview"), "{}", h.screen());
+    assert!(h.screen().contains("┴ R  Prev"), "{}", h.screen());
     // Its bold text and headings are still that.
     let mut h = editing("r.md", DOC);
     h.keys("xpwpwd");

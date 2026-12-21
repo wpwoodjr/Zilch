@@ -536,6 +536,7 @@ fn needs_event(name: &str) -> Option<Needs> {
         "paste" | "paste_over" | "pr_paste" => Some(Needs::Paste),
         "move_to_pointer"
         | "move_mode_line"
+        | "move_divider"
         | "delete_window_at_pointer"
         | "switch_to_window_at_pointer"
         | "scroll_up_at_pointer"

@@ -84,6 +84,8 @@ pub(crate) enum Drag {
     Text { window: WindowId },
     /// The mode line of the window at this place in the window order.
     ModeLine(usize),
+    /// New: the divider after a pane.
+    Divider(WindowId),
 }
 
 /// A row of a window: the text it shows, from `start` to `end`, after
@@ -106,6 +108,7 @@ pub(crate) struct Segment {
 enum Hit {
     Text(WindowId, usize),
     ModeLine(usize),
+    Divider(WindowId),
 }
 
 /// Lines scrolled by one turn of the wheel.
@@ -171,6 +174,7 @@ impl Editor {
             MouseKind::Press => {
                 self.drag_mods = m.mods;
                 self.pressed_mode_line = None;
+                self.pressed_divider = None;
                 self.drag_repeat = None;
                 self.drag_scrolled = None;
             }
@@ -208,6 +212,10 @@ impl Editor {
                 if m.button == Button::Left {
                     self.drag = match (pointer.window, pointer.pos, pointer.mode_line) {
                         _ if started.is_some() || area.is_button() => None,
+                        (Some(pane), _, _) if area == Area::Divider => {
+                            self.pressed_divider = Some((pane, false));
+                            Some(Drag::Divider(pane))
+                        }
                         (Some(window), Some(_), _) => Some(Drag::Text { window }),
                         (_, _, Some(i)) => Some(Drag::ModeLine(i)),
                         _ => None,
@@ -235,6 +243,7 @@ impl Editor {
                     let (top, height) = self.rows_of(window);
                     pointer.window = Some(window);
                     if (top..top + height).contains(&row) {
+                        let col = col.saturating_sub(self.pane_left(window));
                         pointer.pos = Some(self.pos_at(window, row - top, col));
                     }
                     Some((Area::Text, Gesture::Drag))
@@ -243,6 +252,13 @@ impl Editor {
                     pointer.mode_line = Some(i);
                     pointer.window = self.window_order.get(i).copied();
                     Some((Area::ModeLine, Gesture::Drag))
+                }
+                Some(Drag::Divider(pane)) if self.windows.contains_key(pane) => {
+                    pointer.window = Some(pane);
+                    if let Some((_, moved)) = &mut self.pressed_divider {
+                        *moved = true;
+                    }
+                    Some((Area::Divider, Gesture::Drag))
                 }
                 _ => None,
             },
@@ -256,13 +272,20 @@ impl Editor {
                     pointer.window = self.window_order.get(i).copied();
                     Some((Area::ModeLine, Gesture::Release))
                 }
+                Some(Drag::Divider(pane)) => {
+                    pointer.window = Some(pane);
+                    Some((Area::Divider, Gesture::Release))
+                }
                 None => None,
             },
             MouseKind::Move => None,
             MouseKind::ScrollUp | MouseKind::ScrollDown => {
                 let area = self.hit(&mut pointer);
-                // The window under the pointer, or whose mode line it's on.
-                pointer.window = self.window_at(m.row);
+                // The window (or pane) under the pointer, or whose mode line
+                // it's on.
+                if pointer.window.is_none() {
+                    pointer.window = self.window_at(m.row);
+                }
                 let up = m.kind == MouseKind::ScrollUp;
                 Some((
                     area,
@@ -297,6 +320,7 @@ impl Editor {
             self.drag_cell = None;
             self.drag_repeat = None;
             self.finish_mode_line_click();
+            self.finish_divider_click();
         }
         self.check_focus();
         self.update_shown();
@@ -329,6 +353,10 @@ impl Editor {
                 p.pos = Some(pos);
                 Area::Text
             }
+            Some(Hit::Divider(pane)) => {
+                p.window = Some(pane);
+                Area::Divider
+            }
             Some(Hit::ModeLine(i)) => {
                 p.mode_line = Some(i);
                 p.window = self.window_order.get(i).copied();
@@ -337,11 +365,16 @@ impl Editor {
                 };
                 let mut end = 0;
                 let parts = self.mode_line_layout(w, self.width as usize);
-                let part = parts.iter().find(|(text, _)| {
+                let part = parts.iter().find(|(text, _, _)| {
                     end += text.width();
                     p.col < end
                 });
-                part.and_then(|&(_, area)| area).unwrap_or(Area::ModeLine)
+                let area = part.and_then(|&(_, area, _)| area);
+                // New: a pane's `R` and `*` are its own.
+                if let Some(&(_, Some(Area::Readonly | Area::Modified), pane)) = part {
+                    p.window = Some(pane);
+                }
+                area.unwrap_or(Area::ModeLine)
             }
             None => Area::MessageLine,
         }
@@ -361,7 +394,24 @@ impl Editor {
             self.leave_special();
             return Ok(());
         }
+        // New: its current pane, if it has several.
+        if self.panes_of(w).len() > 1 {
+            let pane = self.current_pane_of(w);
+            self.close_pane(pane);
+            return Ok(());
+        }
         self.delete_window(w)
+    }
+
+    /// The pane of window `w` that's current, or was last.
+    pub(crate) fn current_pane_of(&self, w: WindowId) -> WindowId {
+        let lead = self.row_of(w);
+        if self.row_of(self.current) == lead {
+            return self.current;
+        }
+        let last = self.windows[lead].last_pane;
+        last.filter(|p| self.panes_of(lead).contains(p))
+            .unwrap_or(lead)
     }
 
     /// `move_to_pointer`: the window clicked in becomes current, with the
@@ -381,14 +431,20 @@ impl Editor {
     /// the pointer is on becomes current, its cursor and selection as they
     /// were.
     pub(crate) fn switch_to_window_at_pointer(&mut self) -> CommandResult {
-        let w = self.pointer()?.window.ok_or_else(CommandError::bell)?;
+        let p = self.pointer()?;
+        let w = p.window.ok_or_else(CommandError::bell)?;
+        // On a mode line, the pane above where it is (new).
+        let w = match p.mode_line {
+            Some(_) => self.pane_at(self.row_of(w), p.col).0,
+            None => w,
+        };
         if w == self.current {
             return Ok(());
         }
         // A press on a mode line may be to drag it, which doesn't change the
         // window: a click is known when the button's let go.
         if let Some(Drag::ModeLine(i)) = self.drag
-            && self.window_order.get(i) == Some(&w)
+            && self.window_order.get(i) == Some(&self.row_of(w))
         {
             self.pressed_mode_line = Some((w, false));
             return Ok(());
@@ -407,6 +463,7 @@ impl Editor {
     /// it wouldn't stop.
     fn drag_pos(&mut self, p: &Pointer, window: WindowId) -> usize {
         let (top, height) = self.rows_of(window);
+        let col = p.col.saturating_sub(self.pane_left(window));
         let bottom = top + height.saturating_sub(1);
         let edge = height >= 3;
         let last_row = p.row + 1 >= self.height as usize;
@@ -427,7 +484,7 @@ impl Editor {
             }
         }
         let row = p.row.clamp(top, bottom) - top;
-        self.pos_at(window, row, p.col)
+        self.pos_at(window, row, col)
     }
 
     /// `select_to_pointer`: the selection extended to the pointer, starting
@@ -486,7 +543,7 @@ impl Editor {
     /// the pointer, a few lines; not one that's squashed.
     pub(crate) fn scroll_at_pointer(&mut self, down: bool) -> CommandResult {
         let w = self.pointer()?.window.ok_or_else(CommandError::bell)?;
-        if self.windows[w].height == 0 {
+        if self.windows[w].height == 0 || self.windows[w].width == 0 {
             return Ok(());
         }
         self.scroll_window(w, down, WHEEL_LINES);
@@ -507,8 +564,19 @@ impl Editor {
         Ok(())
     }
 
+    /// `move_divider`: a divider dragged to the pointer's column.
+    pub(crate) fn move_divider_to_pointer(&mut self) -> CommandResult {
+        let p = self.pointer()?;
+        let pane = p.window.ok_or_else(CommandError::bell)?;
+        if p.dragging {
+            self.move_divider(pane, p.col);
+        }
+        Ok(())
+    }
+
     /// The first screen row of a window's text, and its height.
     pub(crate) fn rows_of(&self, w: WindowId) -> (usize, usize) {
+        let w = self.row_of(w);
         let mut row = 0;
         for &v in &self.window_order {
             let h = self.windows[v].height;
@@ -526,7 +594,12 @@ impl Editor {
         for (i, &w) in self.window_order.iter().enumerate() {
             let h = self.windows[w].height;
             if row < top + h {
-                return Some(Hit::Text(w, self.pos_at(w, row - top, col as usize)));
+                let (pane, divider) = self.pane_at(w, col as usize);
+                if divider {
+                    return Some(Hit::Divider(pane));
+                }
+                let col = (col as usize).saturating_sub(self.pane_left(pane));
+                return Some(Hit::Text(pane, self.pos_at(pane, row - top, col)));
             }
             if row == top + h {
                 return Some(Hit::ModeLine(i));
@@ -556,7 +629,7 @@ impl Editor {
             return text.len();
         };
         // Past the line numbers, and before sliding.
-        let col = col.saturating_sub(self.gutter(b)) + seg.skip;
+        let col = col.saturating_sub(self.window_gutter(w)) + seg.skip;
         if col < seg.indent {
             return seg.start;
         }
@@ -623,10 +696,40 @@ impl Editor {
     /// its window becomes current, opened if it's squashed.
     fn finish_mode_line_click(&mut self) {
         if let Some((w, false)) = self.pressed_mode_line.take()
-            && self.window_order.contains(&w)
+            && self.windows.contains_key(w)
+            && self.window_order.contains(&self.row_of(w))
         {
             self.seal_groups();
             self.current = w;
+            self.open_current_window();
+        }
+    }
+
+    /// The button let go after a press on a divider: if it wasn't dragged,
+    /// a pane squashed to nothing beside it opens, the one it's after first,
+    /// and the window's last pane used is current.
+    fn finish_divider_click(&mut self) {
+        let Some((pane, false)) = self.pressed_divider.take() else {
+            return;
+        };
+        if !self.windows.contains_key(pane) {
+            return;
+        }
+        let panes = self.panes_of(pane);
+        let i = panes.iter().position(|&p| p == pane).unwrap_or(0);
+        let next = panes.get(i + 1).copied();
+        let squashed = std::iter::once(pane)
+            .chain(next)
+            .find(|&p| self.windows[p].width == 0);
+        if let Some(p) = squashed {
+            self.open_pane(p);
+        }
+        // Its window's last pane used is current, as clicking its mode line
+        // makes the one above current.
+        let last = self.current_pane_of(pane);
+        if last != self.current {
+            self.seal_groups();
+            self.current = last;
             self.open_current_window();
         }
     }

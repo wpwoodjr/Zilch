@@ -99,7 +99,7 @@ doesn't read it, and help leaves it out. It can go between a table's rows:
 | `<Paste>` | Text pasted from the system (`paste`, `paste_over`, `pr_paste`); where it isn't bound, a paste does nothing |
 | `<LeaveWindow>` `<EnterWindow>` | Sent on moving to another window or buffer (see Modes) |
 | `<FocusGained>` `<FocusLost>` | The terminal's window gaining or losing focus, where the terminal reports it (`default` binds `<FocusLost>` to `clipboard_may_be_stale`) |
-| `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those, and after `Menu`, `Split`, `Equalize`, `Maximise`, `Close`, `Readonly` or `Modified`, on the `≡`, `—`, `=`, `+` and `×` at the end of a mode line, the `R` before the buffer's name and the `*` after it, each a button there if its click is bound (a press on one is always a click); with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
+| `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those, and after `Menu`, `Split`, `SplitPane`, `Equalize`, `Maximise`, `Close`, `Readonly` or `Modified`, on the `≡`, `—`, `│`, `=`, `+` and `×` at the end of a mode line, after `Divider` on the `│` between panes, the `R` and `*` before the buffer's name, each a button there if its click is bound (a press on one is always a click); with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
 | `a-z` | A range: one binding for each key from `a` to `z` (or `<A-0>-<A-9>`) |
 
 ### A key bound twice
@@ -219,11 +219,13 @@ becomes current first:
 | {{macro <MenuClick> = ^K}} | The menu of everything on Alt, for that window. |
 ```
 
-`<ReadonlyClick>` and `<ModifiedClick>` are clicks on the `R` before a mode
-line's buffer name and on the `*` after it. The `R` is there when its click is
-bound, bright in a `nowrite` map; a map with an `indicator` of one character
-shows that instead, bright too, and its click can leave that map. The
-window clicked on becomes current first, so it's its own map that's used.
+`<ReadonlyClick>` and `<ModifiedClick>` are clicks on the `R` and the `*`
+before a mode line's buffer name (each pane of a window split side by side has
+its own). The `R` is there when its click is bound, bright in a `nowrite` map;
+a map with an `indicator` of one character shows that instead, bright too, and
+its click can leave that map. The `*` is there when its click is bound, bright
+once the buffer's changed. The window, or pane, clicked on becomes current
+first, so it's its own map that's used.
 
 `<MenuClick>` is a click on the `≡` near the end of a mode line, there when
 it's bound. In the menu, a key that begins longer sequences shows the description

@@ -109,6 +109,9 @@
 - what to do about ctrl keys in prompts
 - touch scrolling should scroll current window, or window under touch target if possible
 - j and k to next line, even long ones.  Arrows to beginning of line or in same col?  check vscode.  u and i?
+- alt-x v is the wrong place for readonly mode, should alt-z something because its buffer related.  need an audit.
+- ditto alt-z k should be alt-x (line #s on/off)
+- git diff as a preview?
 
 - >squash windows to 0 lines
 - >need slightly brighter status line

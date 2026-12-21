@@ -766,7 +766,11 @@ fn descriptions_are_whole_where_they_fit() {
         h.keys(keys);
         h.tick(5000);
         let rows = h.rows();
-        let entries: Vec<_> = rows.iter().filter(|r| r.contains('│')).collect();
+        // Not the mode line, with its `│` button.
+        let entries: Vec<_> = rows
+            .iter()
+            .filter(|r| r.contains('│') && !r.contains('×'))
+            .collect();
         let screen = h.screen();
         // All of them are there.
         assert!(!screen.contains("(1–"), "{screen}");

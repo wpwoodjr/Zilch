@@ -30,6 +30,10 @@ pub enum Style {
     /// One that would do nothing now, such as `×` on the only window.
     ModeLineButtonOff,
     OtherModeLineButtonOff,
+    /// New: the `│` between two panes, like a mode line on its side; and
+    /// beside the current pane, like the current window's.
+    Divider,
+    CurrentDivider,
     Message,
     /// Text being selected with the mouse.
     Selected,
@@ -351,6 +355,28 @@ pub fn lay_over(row: &mut Row, left: usize, piece: &Row, width: usize) {
     }
     cells[left..right].fill(Cell::Continuation);
     put(&mut cells, &piece.spans, left);
+    *row = cells_to_row(&cells);
+}
+
+/// Changes the style of the columns of a row from `from` up to `to`.
+pub fn restyle(row: &mut Row, from: usize, to: usize, f: impl Fn(Style) -> Style) {
+    let mut cells = Vec::new();
+    for span in &row.spans {
+        let mut col = span.col as usize;
+        for g in span.text.graphemes(true) {
+            let end = col + g.width().max(1);
+            if cells.len() < end {
+                cells.resize(end, Cell::Continuation);
+            }
+            let style = if (from..to).contains(&col) {
+                f(span.style)
+            } else {
+                span.style
+            };
+            cells[col] = Cell::Glyph(g.into(), style);
+            col = end;
+        }
+    }
     *row = cells_to_row(&cells);
 }
 

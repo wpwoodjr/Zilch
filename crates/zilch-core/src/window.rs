@@ -37,10 +37,49 @@ pub struct Window {
     pub slide: usize,
     /// Its height when it was last placed (`Editor::place_window`), or 0.
     pub placed: usize,
+    /// New: the columns its text had then, or 0, as a pane narrowed or
+    /// widened is shrunk or grown too.
+    pub placed_columns: usize,
     /// Its tops before each time shrinking made it scroll to keep its cursor
     /// in view, the oldest first, then its top after the last, until it's
     /// scrolled some other way; else empty.
     pub shrunk_from: Vec<PosId>,
     /// The selection's anchor and head (selection.rs).
     pub selection: Option<(PosId, PosId)>,
+    /// New: columns, its line numbers among them, as one of several panes
+    /// side by side (the screen's width when it's the only one); not
+    /// counting the divider after it.
+    pub width: usize,
+    /// New: in the stack of windows (`Editor::window_order`) a window is its
+    /// leftmost pane; these are the others, left to right, with its height.
+    pub panes: Vec<WindowId>,
+    /// What dividers have taken from its width, or given it, as `squeezed`
+    /// is for its height (sizes.rs).
+    pub narrowed: Vec<Squeeze>,
+    /// The leftmost's: which of its panes was current, to go back to.
+    pub last_pane: Option<WindowId>,
+}
+
+impl Window {
+    /// A window onto `buffer`, with its cursor and top there.
+    pub fn new(buffer: BufferId, dot: PosId, top: PosId, height: usize) -> Self {
+        Window {
+            buffer,
+            dot,
+            top,
+            height,
+            squeezed: Vec::new(),
+            min_height: 0,
+            restore: None,
+            slide: 0,
+            placed: 0,
+            placed_columns: 0,
+            shrunk_from: Vec::new(),
+            selection: None,
+            width: 0,
+            panes: Vec::new(),
+            narrowed: Vec::new(),
+            last_pane: None,
+        }
+    }
 }

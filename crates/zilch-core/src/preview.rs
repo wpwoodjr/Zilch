@@ -2,7 +2,8 @@
 //! buffer into another one, once): a read-only window showing a buffer laid
 //! out for reading, kept up to date as the source changes.
 //!
-//! `xp` opens one below the current window, for languages whose mapping
+//! `xp` opens one in a pane to the right of the current one (new; below it
+//! on a screen too narrow), for languages whose mapping
 //! file says `%preview markdown`, and closes it again. Each source has its
 //! own preview buffer, so any number can be open. While you work in the
 //! source, its previews follow the cursor; Return in a preview goes to the
@@ -142,9 +143,8 @@ impl Editor {
 
     /// The windows on the screen showing buffer `b`.
     fn windows_showing(&self, b: BufferId) -> Vec<WindowId> {
-        self.window_order
-            .iter()
-            .copied()
+        self.all_windows()
+            .into_iter()
             .filter(|&w| self.windows[w].buffer == b)
             .collect()
     }
@@ -154,14 +154,21 @@ impl Editor {
     /// and while the cursor is in a source, moves its previews' cursors to
     /// the same place. After each event, before the windows are adjusted.
     pub(crate) fn update_previews(&mut self) {
-        let shown: Vec<BufferId> = self
-            .window_order
-            .iter()
-            .map(|&w| self.windows[w].buffer)
+        let mut shown: Vec<BufferId> = self
+            .all_windows()
+            .into_iter()
+            .map(|w| self.windows[w].buffer)
             .filter(|&b| self.buffers[b].preview.is_some())
             .collect();
-        let width = self.width as usize;
+        shown.dedup();
         for b in shown {
+            // Laid out for the narrowest window showing it (new: a pane).
+            let width = self
+                .windows_showing(b)
+                .iter()
+                .map(|&w| self.text_width(w))
+                .min()
+                .unwrap_or(self.width as usize);
             let Some(p) = &self.buffers[b].preview else {
                 continue;
             };
@@ -295,11 +302,16 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
     if let Some(&w) = e.windows_showing(p).first() {
         return close_preview(e, w);
     }
+    // New: in a pane to the right of the source's, half its width; on a
+    // screen too narrow for that, a window below.
     let source_window = e.current;
-    let w = e
-        .split_window()
-        .map_err(|_| CommandError::msg("No room for a preview!"))?;
-    e.show_buffer(w, p);
+    let w = match e.split_pane(source_window) {
+        Ok(w) => w,
+        Err(_) => e
+            .split_window()
+            .map_err(|_| CommandError::msg("No room for a preview!"))?,
+    };
+    e.show_one_buffer(w, p);
     e.current = source_window;
     // Built now, and placed at the cursor, while that's still in the source.
     if let Some(p) = &mut e.buffers[p].preview {
@@ -314,7 +326,10 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
 }
 
 fn close_preview(e: &mut Editor, w: WindowId) -> CommandResult {
-    if e.window_order.len() > 1 {
+    if e.panes_of(w).len() > 1 {
+        e.close_pane(w);
+        Ok(())
+    } else if e.window_order.len() > 1 {
         e.delete_window(w)
     } else {
         // The only window: it shows the source instead.

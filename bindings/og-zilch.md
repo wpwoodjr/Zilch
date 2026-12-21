@@ -282,9 +282,11 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 | {{write_current_buffer <ModifiedClick>}} | |
 %mode control insert overstrike readonly view
 | {{split_window <SplitClick>}} | |
+| {{split_pane <SplitPaneClick>}} | |
 | {{equalize_windows <EqualizeClick>}} | |
 | {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
+| {{move_divider <DividerDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
 

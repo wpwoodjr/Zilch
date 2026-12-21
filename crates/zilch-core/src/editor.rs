@@ -234,6 +234,9 @@ pub struct Editor {
     /// A window whose mode line was pressed, to become current when the
     /// button's let go, and whether it's been dragged instead.
     pub(crate) pressed_mode_line: Option<(WindowId, bool)>,
+    /// New: the pane whose divider the button went down on, and whether
+    /// it's moved since.
+    pub(crate) pressed_divider: Option<(WindowId, bool)>,
     /// What `Save` holds was a whole line, copied or cut with nothing
     /// selected: `paste_copied` puts it in as a line.
     pub(crate) save_is_line: bool,
@@ -298,8 +301,11 @@ pub struct Editor {
     /// New: files start in readonly mode when read (`--readonly`).
     pub(crate) readonly_files: bool,
     /// New: the fewest lines each window gets when several files are opened
-    /// at once (`--window-lines`).
+    /// at once (`--min-window-lines`).
     pub(crate) window_lines: usize,
+    /// New: the fewest columns a pane split from another gets
+    /// (`--min-pane-columns`).
+    pub(crate) min_pane_columns: usize,
     exiting: bool,
 }
 
@@ -312,17 +318,8 @@ impl Editor {
         let (dot, top) = (main.new_position(0), main.new_position(0));
         let buffer = buffers.insert(main);
         let current = windows.insert(Window {
-            buffer,
-            dot,
-            top,
-            height: 1,
-            squeezed: Vec::new(),
-            min_height: 0,
-            restore: None,
-            slide: 0,
-            placed: 0,
-            shrunk_from: Vec::new(),
-            selection: None,
+            width: width as usize,
+            ..Window::new(buffer, dot, top, 1)
         });
         let mut e = Editor {
             buffers,
@@ -380,6 +377,7 @@ impl Editor {
             drag_cell: None,
             squeezes: 0,
             pressed_mode_line: None,
+            pressed_divider: None,
             drag_mods: crate::keys::Mods(0),
             save_is_line: false,
             listed: Vec::new(),
@@ -410,6 +408,7 @@ impl Editor {
             cross_lines: true,
             readonly_files: false,
             window_lines: crate::windows::WINDOW_LINES,
+            min_pane_columns: crate::panes::PANE_COLUMNS,
             exiting: false,
         };
         let (name, source) = crate::md_bindings::BUILT_IN[0];
@@ -535,6 +534,7 @@ impl Editor {
     /// Not while a prompt, query replace or the calculator is in charge:
     /// after them.
     pub(crate) fn check_focus(&mut self) {
+        self.sync_panes();
         self.open_current_window();
         let temporary = |m: Mode| matches!(m, Mode::Prompt | Mode::Change | Mode::Calc);
         if self.prompt.is_some() || temporary(self.mode) {
@@ -1019,6 +1019,10 @@ impl Editor {
 
     /// New: the fewest lines each window gets when several files or buffers
     /// are opened at once; those there isn't room for go on new pages.
+    pub fn set_min_pane_columns(&mut self, columns: usize) {
+        self.min_pane_columns = columns.max(1);
+    }
+
     pub fn set_window_lines(&mut self, lines: usize) {
         self.window_lines = lines.max(1);
     }
@@ -2612,7 +2616,7 @@ impl Editor {
         if self.next_input_index().is_some() {
             return;
         }
-        for w in self.window_order.clone() {
+        for w in self.all_windows() {
             self.place_window(w);
         }
     }
@@ -2622,95 +2626,138 @@ impl Editor {
         let width = self.width as usize;
         let mut rows: Vec<Row> = Vec::with_capacity(self.height as usize);
         let mut cursor = (0, 0);
-        for &w in &self.window_order {
-            let win = &self.windows[w];
-            let buffer = &self.buffers[win.buffer];
-            let text = &buffer.text;
-            let dot = buffer.pos(win.dot);
-            let dragged = self.selection(w);
-            let segments = self.segments(w);
-            let kinds = match (segments.first(), segments.iter().flatten().last()) {
-                (Some(Some(first)), Some(last)) => {
-                    self.kinds_in(win.buffer, first.start, last.end.max(first.end))
+        for &lead in &self.window_order {
+            let top = rows.len();
+            let height = self.windows[lead].height;
+            rows.extend((0..height).map(|_| Row::default()));
+            let panes = self.panes_of(lead);
+            let mut x = 0;
+            for (n, &w) in panes.iter().enumerate() {
+                let mut at = None;
+                let pane = self.pane_rows(w, &mut at);
+                for (row, piece) in rows[top..].iter_mut().zip(pane) {
+                    row.spans.extend(piece.spans.into_iter().map(|mut span| {
+                        span.col += x as u16;
+                        span
+                    }));
                 }
-                _ => Vec::new(),
-            };
-            let mut next_kind = 0;
-            let gutter = self.gutter(win.buffer);
-            let text_width = width.saturating_sub(gutter);
-            for seg in segments {
-                let mut layout = LineLayout::new(text_width);
-                let mut has_cursor = false;
-                let mut number = None;
-                if let Some(seg) = seg {
-                    has_cursor = seg.with_cursor;
-                    number = seg.number;
-                    layout.set_offset(seg.skip);
-                    if seg.dollar {
-                        layout.push_left_marker();
+                if let Some((col, row)) = at {
+                    cursor = ((x + col) as u16, (top + row) as u16);
+                }
+                x += self.windows[w].width;
+                if n + 1 < panes.len() {
+                    // Lit beside the current pane.
+                    let style = match self.current == w || self.current == panes[n + 1] {
+                        true => Style::CurrentDivider,
+                        false => Style::Divider,
+                    };
+                    for row in &mut rows[top..] {
+                        row.spans.push(Span {
+                            col: x as u16,
+                            text: "│".into(),
+                            style,
+                        });
                     }
-                    // Columns before this are slid off (or under the `$`).
-                    let visible = seg.skip + usize::from(seg.dollar);
-                    layout.push_spaces(seg.indent.saturating_sub(visible));
-                    // Enough characters to fill the row, with room for
-                    // combining marks.
-                    let line = text.line_of(seg.start);
-                    let s: String = text
-                        .line_chars(line, seg.start - text.line_start(line))
-                        .take((seg.end - seg.start).min(visible + width * 8 + 64))
-                        .collect();
-                    let (mut pos, mut col) = (seg.start, seg.indent);
-                    for g in s.graphemes(true) {
-                        if layout.is_full() {
-                            break;
-                        }
-                        let n = g.chars().count();
-                        let w = columns(g, col);
-                        if col < visible {
-                            // Slid off, or partly: blanks for the rest.
-                            layout.push_spaces((col + w).saturating_sub(visible));
-                        } else {
-                            if seg.with_cursor && dot >= pos && dot < pos + n {
-                                layout.mark_cursor();
-                            }
-                            layout.set_selected(dragged.is_some_and(|(a, b)| pos >= a && pos < b));
-                            layout.set_kind(kind_at(&kinds, &mut next_kind, pos));
-                            layout.push_grapheme(g);
-                        }
-                        col += w;
-                        pos += n;
-                    }
+                    x += 1;
                 }
-                if has_cursor {
-                    layout.mark_cursor();
-                }
-                if w == self.current
-                    && has_cursor
-                    && let Some(col) = layout.cursor
-                {
-                    cursor = ((col + gutter) as u16, rows.len() as u16);
-                }
-                let mut row = layout.into_row();
-                if gutter > 0 {
-                    for span in &mut row.spans {
-                        span.col += gutter as u16;
-                    }
-                    if let Some(n) = number {
-                        row.spans.insert(
-                            0,
-                            Span {
-                                col: 0,
-                                text: format!("{n:>w$} ", w = gutter - 1),
-                                style: Style::LineNumber,
-                            },
-                        );
-                    }
-                }
-                rows.push(row);
             }
-            rows.push(self.mode_line(w, width));
+            rows.push(self.mode_line(lead, width));
         }
         (rows, cursor)
+    }
+
+    /// The rows of a window, or a pane, as wide as it is; and where the
+    /// cursor is in them, if it's the current one.
+    fn pane_rows(&self, w: WindowId, cursor: &mut Option<(usize, usize)>) -> Vec<Row> {
+        let mut rows: Vec<Row> = Vec::new();
+        let win = &self.windows[w];
+        let buffer = &self.buffers[win.buffer];
+        let text = &buffer.text;
+        let dot = buffer.pos(win.dot);
+        let dragged = self.selection(w);
+        let segments = self.segments(w);
+        let kinds = match (segments.first(), segments.iter().flatten().last()) {
+            (Some(Some(first)), Some(last)) => {
+                self.kinds_in(win.buffer, first.start, last.end.max(first.end))
+            }
+            _ => Vec::new(),
+        };
+        let mut next_kind = 0;
+        let gutter = self.window_gutter(w);
+        let numbered = self.gutter(win.buffer) > 0;
+        let width = win.width;
+        let text_width = width.saturating_sub(gutter);
+        for seg in segments {
+            let mut layout = LineLayout::new(text_width);
+            let mut has_cursor = false;
+            let mut number = None;
+            if let Some(seg) = seg {
+                has_cursor = seg.with_cursor;
+                number = seg.number;
+                layout.set_offset(seg.skip);
+                if seg.dollar {
+                    layout.push_left_marker();
+                }
+                // Columns before this are slid off (or under the `$`).
+                let visible = seg.skip + usize::from(seg.dollar);
+                layout.push_spaces(seg.indent.saturating_sub(visible));
+                // Enough characters to fill the row, with room for
+                // combining marks.
+                let line = text.line_of(seg.start);
+                let s: String = text
+                    .line_chars(line, seg.start - text.line_start(line))
+                    .take((seg.end - seg.start).min(visible + width * 8 + 64))
+                    .collect();
+                let (mut pos, mut col) = (seg.start, seg.indent);
+                for g in s.graphemes(true) {
+                    if layout.is_full() {
+                        break;
+                    }
+                    let n = g.chars().count();
+                    let w = columns(g, col);
+                    if col < visible {
+                        // Slid off, or partly: blanks for the rest.
+                        layout.push_spaces((col + w).saturating_sub(visible));
+                    } else {
+                        if seg.with_cursor && dot >= pos && dot < pos + n {
+                            layout.mark_cursor();
+                        }
+                        layout.set_selected(dragged.is_some_and(|(a, b)| pos >= a && pos < b));
+                        layout.set_kind(kind_at(&kinds, &mut next_kind, pos));
+                        layout.push_grapheme(g);
+                    }
+                    col += w;
+                    pos += n;
+                }
+            }
+            if has_cursor {
+                layout.mark_cursor();
+            }
+            if w == self.current
+                && has_cursor
+                && let Some(col) = layout.cursor
+            {
+                *cursor = Some((col + gutter, rows.len()));
+            }
+            let mut row = layout.into_row();
+            if gutter > 0 {
+                for span in &mut row.spans {
+                    span.col += gutter as u16;
+                }
+                if let Some(n) = number.filter(|_| numbered) {
+                    row.spans.insert(
+                        0,
+                        Span {
+                            col: 0,
+                            text: format!("{n:>w$} ", w = gutter - 1),
+                            style: Style::LineNumber,
+                        },
+                    );
+                }
+            }
+            rows.push(row);
+        }
+        rows
     }
 
     /// The screen as it should look now.
@@ -2799,7 +2846,8 @@ impl Editor {
         let dot_line = text.line_of(dot);
         let current = w == self.current;
         let split = current && self.bindings.settings(self.edit_mode()).split;
-        let width = self.text_width(b);
+        let v = self.view(w);
+        let width = v.columns;
         let top = buffer.pos(win.top);
         let seg = |start, end, indent, with_cursor, number| Segment {
             start,
@@ -2831,7 +2879,7 @@ impl Editor {
                 // cursor, then the rest from the cursor's column.
                 let rows = if split && line == dot_line {
                     let room = width - 1;
-                    let hang = self.line_rows(b, line).get(1).map_or(0, |r| r.indent);
+                    let hang = self.line_rows(v, line).get(1).map_or(0, |r| r.indent);
                     let before = crate::rows::wrap(text, start, dot, 0, hang, room);
                     let &(s, _, indent) = before.last().expect("a row");
                     let col = crate::rows::advance(text, s, dot, indent);
@@ -2848,7 +2896,7 @@ impl Editor {
                     );
                     rows
                 } else {
-                    self.line_rows(b, line)
+                    self.line_rows(v, line)
                         .iter()
                         .map(|r| {
                             seg(
@@ -2943,26 +2991,71 @@ impl Editor {
     }
 
     fn mode_line(&self, w: WindowId, width: usize) -> Row {
-        let (style, button, off) = if w == self.current {
-            let off = Style::ModeLineButtonOff;
-            (Style::ModeLine, Style::ModeLineButton, off)
-        } else {
-            let off = Style::OtherModeLineButtonOff;
-            (Style::OtherModeLine, Style::OtherModeLineButton, off)
+        let current = self.row_of(self.current) == w;
+        let looks = |lit: bool| match lit {
+            true => (
+                Style::ModeLine,
+                Style::ModeLineButton,
+                Style::ModeLineButtonOff,
+            ),
+            false => (
+                Style::OtherModeLine,
+                Style::OtherModeLineButton,
+                Style::OtherModeLineButtonOff,
+            ),
         };
+        let style = looks(current).0;
         let parts = self.mode_line_layout(w, width);
+        // The columns with nothing on them, for the marks of panes.
+        let free: Vec<bool> = parts
+            .iter()
+            .flat_map(|(text, area, _)| {
+                let blank = |c: char| area.is_none() && c == ' ';
+                text.chars().flat_map(move |c| {
+                    std::iter::repeat_n(
+                        blank(c),
+                        unicode_width::UnicodeWidthChar::width(c).unwrap_or(0),
+                    )
+                })
+            })
+            .collect();
+        let free = |from: usize, to: usize| (from..to).all(|c| free.get(c) == Some(&true));
+        // New: with panes, each pane's part in the current window's colour
+        // if it's the current pane, else the others'; the window's buttons,
+        // at the end, as the window is.
+        let several = self.panes_of(w).len() > 1;
+        let mut ends = false;
         let parts: Vec<_> = parts
             .iter()
-            .map(|(text, area)| {
+            .map(|(text, area, p)| {
+                let pane_part = !ends
+                    && !matches!(area, Some(a) if !matches!(a, Area::Readonly | Area::Modified));
+                ends |= !pane_part;
+                let lit = current && (!several || !pane_part || *p == self.current);
+                let (plain, button, off) = looks(lit);
                 let style = match area {
-                    None => style,
-                    Some(area) if self.button_works(w, *area) => button,
+                    None => plain,
+                    Some(area) if self.button_works(*p, *area) => button,
                     Some(_) => off,
                 };
                 (text.as_str(), style)
             })
             .collect();
-        row_of(&parts, width, Some(style))
+        let mut row = row_of(&parts, width, Some(style));
+        // A `┴` where each divider meets it, lit beside the current pane, as
+        // the divider is.
+        let panes = self.panes_of(w);
+        let mut x = 0;
+        for (n, &p) in panes.iter().enumerate() {
+            let right = x + self.windows[p].width;
+            if n + 1 < panes.len() && free(right, right + 1) {
+                let lit = current && (p == self.current || panes[n + 1] == self.current);
+                let piece = plain_row("┴", 1, looks(lit).0, false);
+                crate::screen::lay_over(&mut row, right, &piece, 1);
+            }
+            x = right + 1;
+        }
+        row
     }
 
     /// Whether a button on `w`'s mode line has anything to do: with one
@@ -2970,7 +3063,8 @@ impl Editor {
     /// unless it's the buffer list or help, or there's another page; and one
     /// too low can't be split. The `R` is bright if it's in a readonly map, or
     /// shows another's mark.
-    fn button_works(&self, w: WindowId, area: Area) -> bool {
+    fn button_works(&self, pane: WindowId, area: Area) -> bool {
+        let w = self.row_of(pane);
         let several = self.window_order.len() > 1;
         match area {
             // A squashed one is opened first.
@@ -2981,66 +3075,50 @@ impl Editor {
                 };
                 height >= 3 && self.new_windows_fit(w) > 0
             }
+            Area::SplitPane => {
+                let pane = self.current_pane_of(w);
+                let least = self.min_pane_columns.max(1);
+                self.windows[pane].width > least * 2
+            }
             Area::Equalize | Area::Maximise => several,
+            // A pane's own.
             Area::Readonly => {
-                let map = self.bindings.settings(self.map_of(self.windows[w].buffer));
+                let b = self.windows[pane].buffer;
+                let map = self.bindings.settings(self.map_of(b));
                 map.nowrite || !map.indicator.is_empty()
             }
+            Area::Modified => self.buffers[self.windows[pane].buffer].is_modified(),
             Area::Close => {
-                several || self.closes_special(w) || self.page_after_deleting().is_some()
+                several
+                    || self.panes_of(w).len() > 1
+                    || self.closes_special(w)
+                    || self.page_after_deleting().is_some()
             }
             _ => true,
         }
     }
 
-    /// A window's mode line in parts, those that are buttons with which: an
-    /// `R` for readonly, the buffer's name, a `*` if it's changed, and at the
-    /// end the `≡`, `—`, `=`, `+` (or `-`) and `×`. Each is a block of three
-    /// columns, the symbol in the middle, after a gap.
-    pub(crate) fn mode_line_layout(
-        &self,
-        w: WindowId,
-        width: usize,
-    ) -> Vec<(String, Option<Area>)> {
-        let b = self.windows[w].buffer;
-        let buffer = &self.buffers[b];
-        let map = self.bindings.settings(self.map_of(b));
-        let button = |c: char, area| (format!(" {c} "), Some(area));
-        let across = |parts: &[(String, Option<Area>)]| -> usize {
-            parts.iter().map(|(text, _)| text.width()).sum()
-        };
-        // The map's mark, in the place of the R button or on it.
-        let mark = map.indicator.as_str();
-        let short = (mark.width() == 1).then(|| mark.chars().next()).flatten();
-        let left = |r: bool, mark_gap: &str, name: &str| {
-            let mut parts = Vec::new();
-            let mut text = String::new();
-            if r {
-                parts.push(button(short.unwrap_or('R'), Area::Readonly));
-                text.push(' ');
-            }
-            if !mark.is_empty() && !(r && short.is_some()) {
-                text = format!("{text}{mark_gap}{mark}{mark_gap} ");
-            }
-            text.push_str(name);
-            match buffer.is_modified() {
-                true if self.has_button(b, Area::Modified) => {
-                    parts.push((text + " ", None));
-                    parts.push(button('*', Area::Modified));
-                }
-                true => parts.push((text + " *", None)),
-                false => parts.push((text, None)),
-            }
-            parts
-        };
-        // ≡ opens the menu; — splits the window; = makes them all the same
-        // size; + fits the window, - puts the sizes back
+    /// A window's mode line in parts, those that are buttons with which, and
+    /// the pane each is over. Each pane's part (new: each, with panes) has
+    /// an `R` for readonly and a `*` for changed, bright when it's changed,
+    /// side by side so the name stays put, then the buffer's name (`Preview`
+    /// for a preview beside its file); the window's buttons are at the end:
+    /// `≡`, `—`, `│`, `=`, `+` (or `-`) and `×`. Each button is a block of
+    /// three columns, the symbol in the middle, after a gap.
+    pub(crate) fn mode_line_layout(&self, w: WindowId, width: usize) -> Vec<Part> {
+        let lead = self.row_of(w);
+        let panes = self.panes_of(lead);
+        // The window's buttons are its current pane's map's.
+        let b = self.windows[self.current_pane_of(lead)].buffer;
+        // ≡ opens the menu; — splits the window, │ its pane (new); = makes
+        // them all the same size; + fits the window, - puts the sizes back
         // (`toggle_fill_window`): plain characters, as terminals draw some
         // symbols two columns wide.
-        let fit = if self.would_restore(w) { '-' } else { '+' };
+        let fit = if self.would_restore(lead) { '-' } else { '+' };
         let all: Vec<_> = [
             ('≡', Area::Menu),
             ('—', Area::Split),
+            ('│', Area::SplitPane),
             ('=', Area::Equalize),
             (fit, Area::Maximise),
             ('×', Area::Close),
@@ -3048,46 +3126,155 @@ impl Editor {
         .into_iter()
         .filter(|&(_, area)| self.has_button(b, area))
         .collect();
-        let mut few = all.clone();
+        let mut most = all.clone();
+        most.retain(|(_, area)| *area != Area::SplitPane);
+        let mut few = most.clone();
         few.retain(|(_, area)| !matches!(area, Area::Split | Area::Equalize));
-        // Everything, if there's room for all of the name; else without —
-        // and =, cutting it; else without the R button either, if it has one.
-        let name = buffer.name.as_str();
-        let r = self.has_button(b, Area::Readonly);
-        let full = name.width();
-        // Where there's no button, a short mark is where it would be.
-        let gap = if r || short.is_none() { "" } else { " " };
-        let choices = [
-            (r, gap, &all, full),
-            (r, gap, &few, full.min(8)),
-            (false, "", &few, 1),
-        ];
-        let chosen = choices.into_iter().find_map(|(r, gap, ends, least)| {
-            let rest = across(&left(r, gap, "")) + 1 + ends.len() * 4;
-            let room = width.checked_sub(rest)?;
-            (room >= least).then(|| (left(r, gap, &cut(name, room)), ends))
-        });
-        let Some((mut parts, ends)) = chosen else {
-            return left(false, "", name);
-        };
-        let room = width - across(&parts) - ends.len() * 4;
-        // New: the encoding only if it isn't plain UTF-8, to stand out; and
-        // if there's room.
-        let format = match buffer.format.is_plain() {
-            true => String::new(),
-            false => buffer.format.describe() + " ",
-        };
-        let format = if format.width() < room {
-            format
-        } else {
-            String::new()
-        };
-        let gap = " ".repeat(room - format.width());
-        parts.push((gap + &format, None));
-        for &(c, area) in ends {
-            parts.push((" ".into(), None));
-            parts.push(button(c, area));
+        // Where each pane is.
+        let mut places = Vec::new();
+        let mut x = 0;
+        for &p in &panes {
+            let right = (x + self.windows[p].width).min(width);
+            places.push((p, x, right));
+            x = right + 1;
         }
+        // Everything, if there's room for all of the name; else without │;
+        // else without — and = too, cutting it; else without the R and *
+        // buttons either.
+        let choices = [
+            (true, &all, usize::MAX),
+            (true, &most, usize::MAX),
+            (true, &few, 8),
+            (false, &few, 1),
+        ];
+        // With panes, as if the current one had the whole line, so they
+        // stay put: a pane under them has its name cut.
+        let chosen = choices.into_iter().find(|&(buttons, ends, least)| {
+            let end = width.saturating_sub(ends.len() * 4);
+            let p = match places.len() {
+                1 => lead,
+                _ => self.current_pane_of(lead),
+            };
+            let name = self.pane_name(p, panes.len());
+            let least = least.min(name.width());
+            let head: usize = self
+                .pane_head(p, buttons, "")
+                .iter()
+                .map(|t| t.0.width())
+                .sum();
+            // And a column between it and the buttons.
+            end > head + least
+        });
+        let Some((buttons, ends, _)) = chosen else {
+            let name = self.pane_name(lead, panes.len());
+            return vec![(cut(&name, width), None, lead)];
+        };
+        let end = width - ends.len() * 4;
+        let mut parts: Vec<Part> = Vec::new();
+        for (n, &(p, x, right)) in places.iter().enumerate() {
+            if x >= end {
+                break;
+            }
+            let room = right.min(end) - x;
+            let mut head = self.pane_head(p, buttons, "");
+            let used = |head: &[Part]| head.iter().map(|t| t.0.width()).sum::<usize>();
+            // As much of the name as fits, or of the head.
+            while used(&head) > room && !head.is_empty() {
+                head.remove(0);
+            }
+            let full = self.pane_name(p, panes.len());
+            let mut fits = room - used(&head);
+            head = self.pane_head(p, buttons, &cut(&full, fits));
+            // Less of the name for a `*` after it.
+            while used(&head) > room && fits > 0 {
+                fits -= 1;
+                head = self.pane_head(p, buttons, &cut(&full, fits));
+            }
+            while used(&head) > room && !head.is_empty() {
+                head.remove(0);
+            }
+            // New: the encoding only if it isn't plain UTF-8, to stand out;
+            // and if there's room.
+            let buffer = &self.buffers[self.windows[p].buffer];
+            let format = match buffer.format.is_plain() {
+                true => String::new(),
+                false => buffer.format.describe() + " ",
+            };
+            let left = room - used(&head);
+            let format = if format.width() < left {
+                format
+            } else {
+                String::new()
+            };
+            let gap = " ".repeat(left - format.width());
+            parts.extend(head);
+            parts.push((gap + &format, None, p));
+            // Its divider, where the `┴` goes.
+            if n + 1 < places.len() && right < end {
+                parts.push((" ".into(), None, p));
+            }
+        }
+        let filled: usize = parts.iter().map(|t| t.0.width()).sum();
+        if filled < end {
+            let last = places.last().map_or(lead, |&(p, _, _)| p);
+            parts.push((" ".repeat(end - filled), None, last));
+        }
+        for &(c, area) in ends {
+            parts.push((" ".into(), None, lead));
+            parts.push((format!(" {c} "), Some(area), lead));
+        }
+        parts
+    }
+
+    /// What a pane's part of the mode line calls it: its buffer's name, or
+    /// `Preview` for a preview beside other panes.
+    fn pane_name(&self, p: WindowId, panes: usize) -> String {
+        let buffer = &self.buffers[self.windows[p].buffer];
+        match buffer.preview.is_some() && panes > 1 {
+            true => "Preview".into(),
+            false => buffer.name.clone(),
+        }
+    }
+
+    /// A pane's part of the mode line before the gap: the `R` and `*`
+    /// buttons (if `buttons`), its map's mark, and `name`.
+    fn pane_head(&self, p: WindowId, buttons: bool, name: &str) -> Vec<Part> {
+        let b = self.windows[p].buffer;
+        let buffer = &self.buffers[b];
+        let map = self.bindings.settings(self.map_of(b));
+        let button = |c: char, area| (format!(" {c} "), Some(area), p);
+        // The map's mark, in the place of the R button or on it.
+        let mark = map.indicator.as_str();
+        let short = (mark.width() == 1).then(|| mark.chars().next()).flatten();
+        let r = buttons && self.has_button(b, Area::Readonly);
+        // A preview can't be changed.
+        let star = buttons && self.has_button(b, Area::Modified) && buffer.preview.is_none();
+        let mut parts = Vec::new();
+        let mut text = String::new();
+        if r {
+            parts.push(button(short.unwrap_or('R'), Area::Readonly));
+            text.push(' ');
+        }
+        if star {
+            parts.push((text, None, p));
+            parts.push(button('*', Area::Modified));
+            text = " ".into();
+        }
+        if !mark.is_empty() && !(r && short.is_some()) {
+            // Where there's no button, a short mark is where it would be.
+            let gap = if r || star || short.is_none() {
+                ""
+            } else {
+                " "
+            };
+            text = format!("{text}{gap}{mark}{gap} ");
+        }
+        text.push_str(name);
+        if !star && buffer.is_modified() && !name.is_empty() {
+            text.push_str(" *");
+        }
+        parts.push((text, None, p));
+        parts.retain(|t| !t.0.is_empty());
         parts
     }
 
@@ -3103,6 +3290,10 @@ impl Editor {
         self.dot()
     }
 }
+
+/// A part of a mode line: its text, the button it is if it's one, and the
+/// pane it's over.
+pub(crate) type Part = (String, Option<Area>, WindowId);
 
 /// Text cut to at most `width` columns.
 fn cut(text: &str, width: usize) -> String {
