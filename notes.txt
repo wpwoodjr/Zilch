@@ -112,6 +112,7 @@
 - alt-x v is the wrong place for readonly mode, should alt-z something because its buffer related.  need an audit.
 - ditto alt-z k should be alt-x (line #s on/off)
 - git diff as a preview?
+- when a line is too long (has a $ on the right) and scrolls to the left, then when a down arrow moves the cursor down to the next line which is not too long, the cursor moves to its end as it should but the line itself moves left and is cut off on the left (with a $)
 
 - >squash windows to 0 lines
 - >need slightly brighter status line

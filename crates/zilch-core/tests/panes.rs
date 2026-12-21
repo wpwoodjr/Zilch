@@ -305,29 +305,38 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
     let lit = |h: &Harness| {
         let divider = |col| style_at(h, 0, col) == Style::CurrentDivider;
         let bar = |col| style_at(h, 18, col) == Style::ModeLine;
-        // The gap before the window's buttons is the window's, lit whichever
-        // pane is current.
+        // The gaps before and between the window's buttons are the
+        // rightmost pane's, as the rest of its part is.
         let first = button(h, 18, '—') as usize - 1;
-        assert!(bar(first - 1), "the gap before the buttons");
+        assert_eq!(bar(first - 1), bar(first + 3), "between the buttons");
         (
             [divider(25), divider(50)],
-            [bar(20), bar(25), bar(40), bar(50), bar(60)],
+            [bar(20), bar(25), bar(40), bar(50), bar(60), bar(first - 1)],
         )
     };
     // The dividers beside the preview, and its part of the mode line, with
     // `Preview` under it.
     assert!(h.rows()[18].contains("┴ R  Preview "), "{}", h.rows()[18]);
-    assert_eq!(lit(&h), ([true, true], [false, true, true, true, false]));
+    assert_eq!(
+        lit(&h),
+        ([true, true], [false, true, true, true, false, false])
+    );
     assert_eq!(style_at(&h, 18, 31), Style::ModeLine);
     // Clicking the mode line under a pane makes it current: the right one.
     h.click(18, 70);
     assert_eq!(h.cursor().0, 52);
-    assert_eq!(lit(&h), ([false, true], [false, false, false, true, true]));
+    assert_eq!(
+        lit(&h),
+        ([false, true], [false, false, false, true, true, true])
+    );
     // `Preview` isn't lit when its pane isn't current.
     assert_eq!(style_at(&h, 18, 31), Style::OtherModeLine);
     h.click(18, 5);
     assert_eq!(h.cursor().0, 0);
-    assert_eq!(lit(&h), ([true, false], [true, true, false, false, false]));
+    assert_eq!(
+        lit(&h),
+        ([true, false], [true, true, false, false, false, false])
+    );
 }
 
 #[test]
@@ -435,4 +444,49 @@ fn a_window_whose_right_pane_is_current_keeps_a_line() {
     let back = button(&h, 18, '-');
     h.click(18, back);
     assert_eq!(h.mode_line_rows(), [16, 18]);
+}
+
+#[test]
+fn return_in_a_preview_goes_to_the_pane_it_follows() {
+    let mut h = Harness::empty(80, 20);
+    h.editor.set_min_pane_columns(10);
+    let text: String = (1..=9).map(|i| format!("Line {i}.\n\n")).collect();
+    h.files.insert("a.md".into(), text.into_bytes());
+    h.open("a.md");
+    let split = button(&h, 18, '│');
+    h.click(18, split);
+    // The right pane, a few lines down, previewed: left | right | preview.
+    h.keys("6j");
+    h.keys("xp");
+    assert_eq!(dividers(&h, 0), [40, 60]);
+    h.keys("^M");
+    // Back in the right pane, at its place, not the leftmost one's.
+    assert_eq!(h.cursor(), (42, 6));
+}
+
+#[test]
+fn other_files_from_a_window_with_panes() {
+    let mut h = Harness::empty(60, 20);
+    h.editor.set_min_pane_columns(10);
+    h.files.insert("a.md".into(), b"# A\n".to_vec());
+    h.files.insert("b.txt".into(), b"b\n".to_vec());
+    h.open("a.md");
+    // From the preview beside its file, another file in the window: the
+    // preview closes, and the file's pane shows it.
+    h.keys("xp");
+    assert_eq!(h.cursor().0, 32);
+    h.keys("wcb.txt^M");
+    assert_eq!(dividers(&h, 0), [] as [usize; 0]);
+    assert_eq!(h.rows()[0], "b");
+    assert_eq!(h.cursor(), (0, 0));
+    // A buffer in a new window below has a pane of its own, not copies of
+    // the current window's.
+    let split = button(&h, 18, '│');
+    h.click(18, split);
+    h.keys("wba.md^M");
+    let bars = h.mode_line_rows();
+    assert_eq!(bars.len(), 2);
+    assert_eq!(dividers(&h, 0), [30]);
+    assert_eq!(dividers(&h, bars[0] + 1), [] as [usize; 0]);
+    assert_eq!(h.text(), "# A\n");
 }

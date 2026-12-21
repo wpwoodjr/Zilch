@@ -236,9 +236,9 @@ impl Editor {
     /// only previewed there is read too, for the preview to show.
     pub(crate) fn read_shown_files(&mut self) {
         let shown: Vec<BufferId> = self
-            .window_order
-            .iter()
-            .map(|&w| self.windows[w].buffer)
+            .all_windows()
+            .into_iter()
+            .map(|w| self.windows[w].buffer)
             .collect();
         for b in shown {
             let b = self.preview_source(b).unwrap_or(b);
@@ -277,7 +277,13 @@ impl Editor {
             .map(|(id, _)| id)
             .collect();
         for w in showing {
-            if self.window_order.contains(&w) && self.window_order.len() > 1 {
+            // Gone with a window closed before it, as its pane.
+            if !self.windows.contains_key(w) {
+                continue;
+            }
+            if self.panes_of(w).len() > 1 && self.all_windows().contains(&w) {
+                self.close_pane(w);
+            } else if self.window_order.contains(&w) && self.window_order.len() > 1 {
                 let _ = self.delete_window(w);
             } else {
                 let other = self.other_buffer(b);
@@ -385,10 +391,28 @@ impl Editor {
     }
 
     /// Shows buffer `b` in window `w`. New: in all its panes, those showing
-    /// a preview closing.
-    pub(crate) fn show_buffer(&mut self, w: WindowId, b: BufferId) {
+    /// a preview closing; so `w` itself may close, for its file's pane. The
+    /// window that shows it.
+    pub(crate) fn show_buffer(&mut self, w: WindowId, b: BufferId) -> WindowId {
         if self.windows[w].buffer == b {
-            return;
+            return w;
+        }
+        let is_preview = |e: &Editor, p: WindowId| e.buffers[e.windows[p].buffer].preview.is_some();
+        // From a preview beside its file: the preview closes, and the
+        // file's pane shows it, current if the preview was.
+        let w = match self.panes_of(w).into_iter().find(|&p| !is_preview(self, p)) {
+            Some(file) if is_preview(self, w) && self.window_order.contains(&self.row_of(w)) => {
+                let was_current = self.current == w;
+                self.close_pane(w);
+                if was_current {
+                    self.current = file;
+                }
+                file
+            }
+            _ => w,
+        };
+        if self.windows[w].buffer == b {
+            return w;
         }
         if self.window_order.contains(&self.row_of(w)) {
             for p in self.panes_of(w) {
@@ -403,6 +427,7 @@ impl Editor {
             }
         }
         self.show_one_buffer(w, b);
+        w
     }
 
     pub(crate) fn show_one_buffer(&mut self, w: WindowId, b: BufferId) {
@@ -597,6 +622,13 @@ impl Editor {
         let grown = self.windows[cur].squeezed.clone();
         let split = self.split_window();
         let w = split.map_err(|_| CommandError::msg("Can't make a new window!"))?;
+        // New: for another buffer, so one pane, not a copy of the current
+        // window's.
+        for p in self.windows[w].panes.clone() {
+            self.close_pane(p);
+        }
+        self.windows[w].last_pane = None;
+        self.current = w;
         // It was for the new one that it was given lines, which go back with
         // it.
         let sum = |of: &[Squeeze], by| -> isize {
@@ -834,7 +866,7 @@ impl Editor {
     pub(crate) fn in_special(&self) -> bool {
         self.special.as_ref().is_some_and(|s| {
             let shows = |w: &WindowId| self.windows[*w].buffer == s.buffer;
-            shows(&self.current) || !self.window_order.iter().any(shows)
+            shows(&self.current) || !self.all_windows().iter().any(shows)
         })
     }
 
@@ -842,7 +874,13 @@ impl Editor {
     /// last showing it, or the last of all.
     pub(crate) fn closes_special(&self, w: WindowId) -> bool {
         self.special.as_ref().is_some_and(|s| {
-            let shows = |w: WindowId| self.windows[w].buffer == s.buffer;
+            // With panes, any of the window's.
+            let shows = |w: WindowId| {
+                self.panes_of(w)
+                    .iter()
+                    .any(|&p| self.windows[p].buffer == s.buffer)
+            };
+            let w = self.row_of(w);
             let mut others = self.window_order.iter().filter(|&&o| o != w);
             self.window_order.len() == 1 || (shows(w) && !others.any(|&o| shows(o)))
         })
@@ -986,9 +1024,10 @@ impl Editor {
         if self.buffers[b].name == HELP_NAME {
             return help(self);
         }
-        // The current window if it shows it, then the top one that does.
+        // The current window if it shows it, then the top one that does
+        // (with panes, any of them).
         let showing = |e: &Editor| {
-            let order = e.window_order.iter().copied();
+            let order = e.all_windows().into_iter();
             std::iter::once(e.current)
                 .chain(order)
                 .find(|&w| e.windows[w].buffer == b)
@@ -1423,16 +1462,19 @@ impl Editor {
         if !over.is_empty() {
             others.insert(0, over);
         }
-        let mut shared = vec![self.current];
+        let mut shared = vec![self.row_of(self.current)];
         let rows = self.windows[self.current].height + 1;
         let first = match new_window {
             true => self.pop_up_window()?,
             false => self.current,
         };
         let b = buffer(self, &here[0]);
-        self.show_buffer(first, b);
-        if new_window {
-            shared.push(first);
+        // A preview pane shown another closes, for its file's.
+        let first = self.show_buffer(first, b);
+        self.current = first;
+        match new_window {
+            true => shared.push(first),
+            false => shared[0] = self.row_of(first),
         }
         for path in &here[1..] {
             // Not split from one, as they may be too low to, with all the

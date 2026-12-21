@@ -276,9 +276,18 @@ impl Editor {
             return Err(CommandError::msg("Its source is gone."));
         }
         let pos = p.source_pos(self.dot());
-        match self.windows_showing(source).first() {
+        // New: with panes, the source's beside the preview first, the one
+        // it followed last.
+        let followed = p.followed.map(|(_, cursor)| cursor);
+        let here = self.panes_of(self.current);
+        let mut showing = self.windows_showing(source);
+        showing.sort_by_key(|&w| {
+            let at = self.buffers[source].pos(self.windows[w].dot);
+            (!here.contains(&w), Some(at) != followed)
+        });
+        match showing.first() {
             Some(&w) => self.current = w,
-            None => self.show_buffer(self.current, source),
+            None => self.current = self.show_buffer(self.current, source),
         }
         self.set_dot(pos);
         Ok(())

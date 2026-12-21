@@ -169,7 +169,13 @@ impl Editor {
 
     /// The pages showing buffer `b`, this page first.
     pub(crate) fn pages_showing(&self, b: crate::buffer::BufferId) -> Vec<i64> {
-        let shows = |ws: &[WindowId]| ws.iter().any(|&w| self.windows[w].buffer == b);
+        // A window shows it if any of its panes does.
+        let shows = |ws: &[WindowId]| {
+            let panes = |&w: &WindowId| std::iter::once(w).chain(self.windows[w].panes.clone());
+            ws.iter()
+                .flat_map(panes)
+                .any(|w| self.windows[w].buffer == b)
+        };
         let here = match &self.special {
             Some(s) => s.order(),
             None => &self.window_order,

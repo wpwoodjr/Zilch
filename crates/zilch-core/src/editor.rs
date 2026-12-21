@@ -3024,18 +3024,15 @@ impl Editor {
         // if it's the current pane, else the others'; the window's buttons,
         // at the end, as the window is.
         let several = self.panes_of(w).len() > 1;
-        // The window's buttons begin with the gap before the first.
+        // The window's buttons are the window's; the gaps before and
+        // between them, the pane's they're over.
         let window_button =
             |t: &Part| matches!(t.1, Some(a) if !matches!(a, Area::Readonly | Area::Modified));
-        let ends = parts
-            .iter()
-            .position(window_button)
-            .map_or(parts.len(), |i| i.saturating_sub(1));
         let parts: Vec<_> = parts
             .iter()
-            .enumerate()
-            .map(|(i, (text, area, p))| {
-                let pane_part = i < ends;
+            .map(|part| {
+                let (text, area, p) = part;
+                let pane_part = !window_button(part);
                 let lit = current && (!several || !pane_part || *p == self.current);
                 let (plain, button, off) = looks(lit);
                 let style = match area {
@@ -3224,8 +3221,14 @@ impl Editor {
             let last = places.last().map_or(lead, |&(p, _, _)| p);
             parts.push((" ".repeat(end - filled), None, last));
         }
+        // The gaps by them over the last pane, as the rest of its part is.
+        let under = places
+            .iter()
+            .rev()
+            .find(|&&(_, x, _)| x < end)
+            .map_or(lead, |&(p, _, _)| p);
         for &(c, area) in ends {
-            parts.push((" ".into(), None, lead));
+            parts.push((" ".into(), None, under));
             parts.push((format!(" {c} "), Some(area), lead));
         }
         parts
