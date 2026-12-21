@@ -283,7 +283,8 @@ impl Harness {
     /// The screen's rows, as a vector of strings. Mode lines are as they'd be
     /// without the buttons at their left: `<R> name *`, the `<R>` (or `<I>`)
     /// if the `R` is bright or not a button, the `*` if it's bright, with
-    /// everything after the name where it is on the screen.
+    /// everything after the name where it is on the screen. A name that's a
+    /// button is without its block's spaces.
     pub fn rows(&self) -> Vec<String> {
         use zilch_core::Style::{ModeLineButton, OtherModeLineButton};
         let bright = |s: &zilch_core::Span| matches!(s.style, ModeLineButton | OtherModeLineButton);
@@ -302,11 +303,19 @@ impl Harness {
                     (*m, at(4).is_some_and(|s| s.text == " * " && bright(s)), 8)
                 }
                 [' ', m, ' ', ' ', ..] => (*m, false, 4),
+                // A name that's a button, without its block.
+                [' ', c, ..] if *c != ' ' => {
+                    let (name, after) =
+                        line[1..].split_at(line[1..].find("  ").unwrap_or(line.len() - 1));
+                    lines[i] = format!("{name} {after}").trim_end().to_string();
+                    continue;
+                }
                 _ => {
                     lines[i] = line.trim_end().to_string();
                     continue;
                 }
             };
+            let prefix = prefix + usize::from(chars.get(prefix) == Some(&' '));
             let rest: String = chars[prefix..].iter().collect();
             let end = rest.find("  ").unwrap_or(rest.len());
             let name = &rest[..end];

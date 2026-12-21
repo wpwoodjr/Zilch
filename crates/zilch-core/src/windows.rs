@@ -7,7 +7,7 @@
 use crate::buffer::{Buffer, BufferId, LoadState};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Listing, Pending};
-use crate::prompt::Purpose;
+use crate::prompt::{Purpose, Where};
 use crate::requests::Request;
 use crate::session::{SessionFit, session_squeezes, squeezes_of};
 use crate::sizes::{Move, Squeeze};
@@ -391,44 +391,34 @@ impl Editor {
         }
     }
 
-    /// Shows buffer `b` in window `w`. New: in all its panes, those showing
-    /// a preview closing; so `w` itself may close, for its file's pane. The
-    /// window that shows it.
-    pub(crate) fn show_buffer(&mut self, w: WindowId, b: BufferId) -> WindowId {
-        if self.windows[w].buffer == b {
-            return w;
-        }
-        let is_preview = |e: &Editor, p: WindowId| e.buffers[e.windows[p].buffer].preview.is_some();
-        // From a preview beside its file: the preview closes, and the
-        // file's pane shows it, current if the preview was.
-        let w = match self.panes_of(w).into_iter().find(|&p| !is_preview(self, p)) {
-            Some(file) if is_preview(self, w) && self.window_order.contains(&self.row_of(w)) => {
-                let was_current = self.current == w;
-                self.close_pane(w);
-                if was_current {
-                    self.current = file;
-                }
-                file
-            }
-            _ => w,
-        };
-        if self.windows[w].buffer == b {
-            return w;
-        }
-        if self.window_order.contains(&self.row_of(w)) {
-            for p in self.panes_of(w) {
-                if p == w || self.windows[p].buffer == b {
-                    continue;
-                }
-                if self.buffers[self.windows[p].buffer].preview.is_some() {
-                    self.close_pane(p);
-                } else {
-                    self.show_one_buffer(p, b);
-                }
-            }
+    /// Shows buffer `b` in window or pane `w`, its other panes staying as they
+    /// are, but for a preview of what it showed, which closes if no other
+    /// pane shows that.
+    pub(crate) fn show_buffer(&mut self, w: WindowId, b: BufferId) {
+        let old = self.windows[w].buffer;
+        if old == b {
+            return;
         }
         self.show_one_buffer(w, b);
-        w
+        let panes = self.panes_of(w);
+        if panes.iter().any(|&p| self.windows[p].buffer == old) {
+            return;
+        }
+        for p in panes {
+            if p != w && self.preview_source(self.windows[p].buffer) == Some(old) {
+                self.close_pane(p);
+            }
+        }
+    }
+
+    /// The buffers a window's panes show, a preview's being its file's:
+    /// whether two windows show the same.
+    fn shown_in(&self, w: WindowId) -> Vec<BufferId> {
+        let shown = self.panes_of(w).into_iter().map(|p| self.windows[p].buffer);
+        let mut shown: Vec<BufferId> = shown.map(|b| self.preview_source(b).unwrap_or(b)).collect();
+        shown.sort();
+        shown.dedup();
+        shown
     }
 
     pub(crate) fn show_one_buffer(&mut self, w: WindowId, b: BufferId) {
@@ -725,21 +715,24 @@ impl Editor {
             self.put_sizes_back();
         }
         let i = self.index_of(w);
-        let buffer = self.windows[w].buffer;
+        let same = {
+            let shown = self.shown_in(w);
+            move |e: &Editor, x: WindowId| e.shown_in(x) == shown
+        };
         let heir = if i == 0 {
             self.window_order[1]
         } else if i == n - 1 {
             self.window_order[i - 1]
         } else {
             let (prev, next) = (self.window_order[i - 1], self.window_order[i + 1]);
-            if self.windows[prev].buffer != buffer && self.windows[next].buffer == buffer {
+            if !same(self, prev) && same(self, next) {
                 next
             } else {
                 prev
             }
         };
         let mut lines = self.windows[w].height + 1;
-        let joins = self.windows[heir].buffer == buffer && self.windows[heir].height > 0;
+        let joins = same(self, heir) && self.windows[heir].height > 0;
         if joins {
             lines = self.repay_split(w, heir, lines);
             // What other mode lines gave it or took from it, the other has.
@@ -1305,19 +1298,41 @@ pub fn set_minimum_size_of_window(e: &mut Editor) -> CommandResult {
 
 /// `wv`
 pub fn visit_file(e: &mut Editor) -> CommandResult {
-    e.ask("Visit file: ", Purpose::VisitFile { new_window: true });
+    e.ask("Visit file: ", Purpose::VisitFile { to: Where::Below });
     Ok(())
+}
+
+/// `visit_file_beside`: in a new pane.
+pub fn visit_file_beside(e: &mut Editor) -> CommandResult {
+    let to = beside(e)?;
+    e.ask("Visit file beside: ", Purpose::VisitFile { to });
+    Ok(())
+}
+
+/// `visit_buffer_beside`
+pub fn visit_buffer_beside(e: &mut Editor) -> CommandResult {
+    let to = beside(e)?;
+    e.ask("Visit buffer beside: ", Purpose::VisitBuffer { to });
+    Ok(())
+}
+
+/// Before asking what to show there: whether there's room.
+fn beside(e: &Editor) -> Result<Where, CommandError> {
+    match e.pane_splits(e.current) {
+        true => Ok(Where::Beside),
+        false => Err(CommandError::msg("No room for another pane!")),
+    }
 }
 
 /// `wc`
 pub fn change_file(e: &mut Editor) -> CommandResult {
-    e.ask("Change to file: ", Purpose::VisitFile { new_window: false });
+    e.ask("Change to file: ", Purpose::VisitFile { to: Where::Here });
     Ok(())
 }
 
 /// `wb`
 pub fn visit_buffer(e: &mut Editor) -> CommandResult {
-    e.ask("Visit buffer: ", Purpose::VisitBuffer { new_window: true });
+    e.ask("Visit buffer: ", Purpose::VisitBuffer { to: Where::Below });
     Ok(())
 }
 
@@ -1325,7 +1340,7 @@ pub fn visit_buffer(e: &mut Editor) -> CommandResult {
 pub fn change_buffer(e: &mut Editor) -> CommandResult {
     e.ask(
         "Change to buffer: ",
-        Purpose::VisitBuffer { new_window: false },
+        Purpose::VisitBuffer { to: Where::Here },
     );
     Ok(())
 }
@@ -1338,7 +1353,7 @@ impl Editor {
     pub(crate) fn open_named(
         &mut self,
         answer: String,
-        new_window: bool,
+        to: Where,
         mut folders: Vec<(String, Listing)>,
     ) -> CommandResult {
         let pages = self.files_named(&answer);
@@ -1358,7 +1373,7 @@ impl Editor {
             self.requests.push(Request::ListFolder { id, path });
             let pending = Pending::OpenNamed {
                 answer,
-                new_window,
+                to,
                 folders,
             };
             self.pending.insert(id, pending);
@@ -1426,7 +1441,7 @@ impl Editor {
         }
         let others = groups.split_off(1);
         let file = |e: &mut Editor, path: &str| e.file_buffer(path, false);
-        self.open_visited(groups.remove(0), others, new_window, "files", file)?;
+        self.open_visited(groups.remove(0), others, to, "files", file)?;
         if !problems.is_empty() {
             self.message = format!("{problems} {}", self.message).trim_end().into();
         }
@@ -1442,12 +1457,12 @@ impl Editor {
         &mut self,
         mut here: Vec<String>,
         mut others: Vec<Vec<String>>,
-        new_window: bool,
+        to: Where,
         what: &str,
         buffer: fn(&mut Editor, &str) -> BufferId,
     ) -> CommandResult {
         let n = here.len() + others.iter().map(Vec::len).sum::<usize>();
-        let kept = usize::from(new_window);
+        let kept = usize::from(to == Where::Below);
         let room = |e: &Editor| {
             let rows = e.windows[e.current].height + 1;
             (rows / (e.window_lines + 1))
@@ -1465,17 +1480,17 @@ impl Editor {
         }
         let mut shared = vec![self.row_of(self.current)];
         let rows = self.windows[self.current].height + 1;
-        let first = match new_window {
-            true => self.pop_up_window()?,
-            false => self.current,
+        let first = match to {
+            Where::Here => self.current,
+            Where::Below => self.pop_up_window()?,
+            Where::Beside => self.split_pane(self.current)?,
         };
         let b = buffer(self, &here[0]);
-        // A preview pane shown another closes, for its file's.
-        let first = self.show_buffer(first, b);
+        self.show_buffer(first, b);
         self.current = first;
-        match new_window {
-            true => shared.push(first),
-            false => shared[0] = self.row_of(first),
+        match to {
+            Where::Below => shared.push(first),
+            Where::Here | Where::Beside => shared[0] = self.row_of(first),
         }
         for path in &here[1..] {
             // Not split from one, as they may be too low to, with all the
@@ -1534,7 +1549,7 @@ impl Editor {
 
     /// The answer to `wb` or `wx`: buffers' names, separated as files' are
     /// at `wv`. Each is an existing buffer, or a new empty one.
-    pub(crate) fn visit_buffer_answer(&mut self, answer: &str, new_window: bool) -> CommandResult {
+    pub(crate) fn visit_buffer_answer(&mut self, answer: &str, to: Where) -> CommandResult {
         let mut groups: Vec<Vec<String>> = vec![Vec::new()];
         // A buffer whose name has spaces, commas or quotes is that buffer.
         if self.buffer_named(answer).is_some() {
@@ -1560,7 +1575,7 @@ impl Editor {
             Some(b) => b,
             None => e.add_buffer(Buffer::new(name, None)),
         };
-        self.open_visited(groups.remove(0), others, new_window, "buffers", buffer)
+        self.open_visited(groups.remove(0), others, to, "buffers", buffer)
     }
 }
 

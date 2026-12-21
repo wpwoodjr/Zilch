@@ -11,6 +11,9 @@
 %define 10 running
 %menu <A-z> Windows, buffers, files
 %menu <A-x> Macros, calculator and more
+%menu <SplitClick> New window
+%menu <SplitPaneClick> New pane
+%menu <NameClick> Replace {window}
 %menu <C-A-c> Ctrl keys: save, undo, copy, find, exit
 %mode edit
 
@@ -256,9 +259,19 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{exit_readonly_mode <ReadonlyClick>}} | |
 %mode edit readonly
 | {{write_current_buffer <ModifiedClick>}} | |
+// These clicks have menus, with a second click on — and │ splitting.
+| {{change_file <NameClick>c}} | Show another file here. |
+| {{change_buffer <NameClick>x}} | Show another buffer here. |
 %mode edit readonly view
-| {{split_window <SplitClick>}} | |
-| {{split_pane <SplitPaneClick>}} | |
+| {{split_window <SplitClick><SplitClick> <SplitClick>s}} | Split the window in two, one below the other. |
+| {{visit_file <SplitClick>v}} | Visit a file in a new window. |
+| {{visit_buffer <SplitClick>b}} | Visit a buffer in a new window. |
+| {{split_pane <SplitPaneClick><SplitPaneClick> <SplitPaneClick>s}} | Split the pane in two, side by side. |
+| {{visit_file_beside <SplitPaneClick>v}} | Visit a file in a new pane. |
+| {{visit_buffer_beside <SplitPaneClick>b}} | Visit a buffer in a new pane. |
+%mode edit readonly
+| {{preview <SplitPaneClick>p}} | Open a preview, or close it. |
+%mode edit readonly view
 | {{equalize_windows <EqualizeClick>}} | |
 | {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |

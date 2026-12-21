@@ -227,6 +227,17 @@ its click can leave that map. The `*` is there when its click is bound, bright
 once the buffer's changed. The window, or pane, clicked on becomes current
 first, so it's its own map that's used.
 
+`<SplitClick>`, `<SplitPaneClick>` and the clicks on the other buttons can
+begin longer sequences, as keys can: `<SplitClick>v`. A click then opens the
+menu of what can follow, at once. A second click on the button does what
+`<SplitClick><SplitClick>` is bound to, which the menu leaves out; if that
+isn't bound it closes the menu, which starts with nothing selected.
+
+`<NameClick>` is a click on a buffer's name, whose window or pane becomes
+current first. If it's bound the name is drawn as a button, and doesn't drag
+the mode line or take its double-clicks. `{window}` in the `%menu` line of a
+click is `pane` in a window split side by side, else `window`.
+
 `<MenuClick>` is a click on the `≡` near the end of a mode line, there when
 it's bound. In the menu, a key that begins longer sequences shows the description
 they share, or else the headings they're under; a `%menu` line gives it a

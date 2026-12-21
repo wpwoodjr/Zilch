@@ -465,42 +465,42 @@ fn clicks_on_the_mode_line_size_windows() {
         let start = mode_rows(&h);
         assert_eq!(start, [6, 13, 20], "{set}");
         // Two lines and the empty last one; the rest to the window below.
-        h.click(6, 12);
-        h.click(6, 12);
+        h.click(6, 15);
+        h.click(6, 15);
         assert_eq!(mode_rows(&h), [3, 13, 20], "{set}");
         // A third click, where the mode line was, isn't on the text there
         // now: nothing moves and nothing's selected.
-        h.click(6, 12);
+        h.click(6, 15);
         assert_eq!(mode_rows(&h), [3, 13, 20], "{set}");
         let selected = |s: &zilch_core::Span| s.style == Style::Selected;
         let rows = h.editor.render().rows;
         assert!(!rows.iter().any(|r| r.spans.iter().any(selected)), "{set}");
         h.tick(1500);
-        h.click(3, 12);
-        h.click(3, 12);
+        h.click(3, 15);
+        h.click(3, 15);
         assert_eq!(mode_rows(&h), start, "{set}");
         // A window that isn't current.
         h.tick(2500);
-        h.click(13, 12);
-        h.click(13, 12);
+        h.click(13, 15);
+        h.click(13, 15);
         assert_eq!(mode_rows(&h), [6, 10, 20], "{set}");
         // Again: the sizes from before. And again: it fits once more.
         for (time, row, sizes) in [(3500, 10, [6, 13, 20]), (4500, 13, [6, 10, 20])] {
             h.tick(time);
-            h.click(row, 12);
-            h.click(row, 12);
+            h.click(row, 15);
+            h.click(row, 15);
             assert_eq!(mode_rows(&h), sizes, "{set}");
         }
         // Sizes changed since (a drag): it fits the window, from those.
         h.tick(5500);
-        h.mouse(Press, 10, 12);
-        h.mouse(Drag, 15, 12);
-        h.mouse(Release, 15, 12);
+        h.mouse(Press, 10, 15);
+        h.mouse(Drag, 15, 15);
+        h.mouse(Release, 15, 15);
         assert_eq!(mode_rows(&h), [6, 15, 20], "{set}");
         for (time, row, sizes) in [(6500, 15, [6, 10, 20]), (7500, 10, [6, 15, 20])] {
             h.tick(time);
-            h.click(row, 12);
-            h.click(row, 12);
+            h.click(row, 15);
+            h.click(row, 15);
             assert_eq!(mode_rows(&h), sizes, "{set}");
         }
         // The × closes the window clicked, not the current one; the middle
@@ -547,13 +547,13 @@ fn top_and_bar(h: &Harness) -> (String, usize) {
 
 /// The top window's mode line, dragged from row to row.
 fn drag_bar(h: &mut Harness, from: u16, to: u16) {
-    h.mouse(Press, from, 12);
+    h.mouse(Press, from, 15);
     let (mut row, down) = (from, to > from);
     while row != to {
         row = if down { row + 1 } else { row - 1 };
-        h.mouse(Drag, row, 12);
+        h.mouse(Drag, row, 15);
     }
-    h.mouse(Release, to, 12);
+    h.mouse(Release, to, 15);
 }
 
 /// New: a window that had to scroll because it shrank shows what it did
@@ -1755,8 +1755,14 @@ fn mode_lines_have_buttons() {
         blocks.into_iter().map(|b| b.1).collect::<Vec<_>>()
     };
     let all = [" ≡ ", " — ", " │ ", " = ", " + ", " × "];
-    assert_eq!(blocks(start[0], Style::ModeLineButton), all);
-    assert_eq!(blocks(start[1], Style::OtherModeLineButton), all);
+    // The names too.
+    let named = |row, style| {
+        let blocks = blocks(row, style);
+        assert_eq!(blocks[0], " test.txt ");
+        assert_eq!(blocks[1..], all);
+    };
+    named(start[0], Style::ModeLineButton);
+    named(start[1], Style::OtherModeLineButton);
     assert!(blocks(start[1], Style::ModeLineButton).is_empty());
     // Pressed twice in the same place at once: two clicks, not a
     // double-click on the bar that comes under it.
@@ -1772,8 +1778,8 @@ fn mode_lines_have_buttons() {
     } else {
         assert_eq!(two, one, "{}", h.screen());
     }
-    // — splits the window it's on, as often as it's clicked; = evens them
-    // out, from any of them.
+    // — splits the window it's on when clicked twice (once is its menu); =
+    // evens them out, from any of them.
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
     h.editor.load_markdown_bindings("new", b);
     h.keys("<A-z>h");
@@ -1783,8 +1789,10 @@ fn mode_lines_have_buttons() {
     let (split, even) = (col('—'), col('='));
     assert!(h.cursor().1 as usize > start[0]);
     h.click(start[0] as u16, split);
+    h.click(start[0] as u16, split);
     assert_eq!(mode_rows(&h), [5, 11, 22]);
     assert!((6..11).contains(&h.cursor().1), "the new one is current");
+    h.click(start[0] as u16, split);
     h.click(start[0] as u16, split);
     assert_eq!(mode_rows(&h), [5, 8, 11, 22]);
     let row = h.cursor().1;
@@ -1793,22 +1801,22 @@ fn mode_lines_have_buttons() {
     assert_eq!(mode_rows(&h), [5, 11, 17, 22]);
     assert!((12..17).contains(&h.cursor().1), "still current");
     // Narrow, those two go first, then the encoding.
-    h.editor.handle_resize(37, 24);
+    h.editor.handle_resize(39, 24);
     let bar = h.rows()[22].clone();
     assert!(bar.ends_with(" ≡   —   =   +   ×"), "{bar}");
-    h.editor.handle_resize(36, 24);
+    h.editor.handle_resize(38, 24);
     let bar = h.rows()[22].clone();
     assert!(bar.ends_with(" ≡   +   ×") && !bar.contains('—'), "{bar}");
     // Narrow, the buttons stay and the encoding goes.
-    h.editor.handle_resize(21, 24);
+    h.editor.handle_resize(23, 24);
     let bar = h.rows()[22].clone();
     assert!(
         bar.starts_with("test.txt ") && bar.ends_with(" +   ×"),
         "{bar}"
     );
     // Narrower still, the name is cut for them.
-    h.editor.handle_resize(17, 24);
-    assert_eq!(h.rows()[22], "test.  ≡   +   ×");
+    h.editor.handle_resize(19, 24);
+    assert_eq!(h.rows()[22], "test.    ≡   +   ×");
     // The other sets have all but the ≡, which opens the menu of Alt keys.
     for set in ["og-zilch", "default"] {
         let mut h = Harness::new(60, 24, "x\n");
@@ -1890,7 +1898,8 @@ fn readonly_and_the_star_are_buttons() {
         };
         h.click(0, 0);
         let (row, line, _) = bar(&h, 0);
-        assert!(line.starts_with(" R   *  a.txt  "), "{set} {line}");
+        let name = line.strip_prefix(" R   *  ").unwrap_or_default();
+        assert!(name.trim_start().starts_with("a.txt  "), "{set} {line}");
         assert!(!star(&h, row as usize), "{set}");
         h.keys(typed);
         assert!(star(&h, row as usize), "{set}");
@@ -1904,12 +1913,13 @@ fn readonly_and_the_star_are_buttons() {
             h.keys(typed);
         }
 
-        // The name is as the rest: a double-click fits the window, and it
-        // can be dragged by it.
+        // A double-click after them fits the window, and it can be dragged
+        // there; by the name too, where that isn't a button.
+        let col = if set == "new" { 18 } else { 10 };
         h.tick(10_000);
-        h.click(row, 10);
+        h.click(row, col);
         assert!(!bar(&h, 0).2, "{set}");
-        h.click(row, 10);
+        h.click(row, col);
         let fitted = bar(&h, 0).0;
         assert_ne!(fitted, row, "{set}");
         h.tick(20_000);
@@ -1968,12 +1978,12 @@ fn a_narrow_mode_line_keeps_its_buttons() {
         h.keys("y");
         h.screen().lines().nth(8).unwrap().to_string()
     };
-    assert_eq!(line(42), " R   *  long-name.txt   ≡   —   =   +   ×");
-    assert_eq!(line(41), " R   *  long-name.txt          ≡   +   ×");
-    assert_eq!(line(32), " R   *  long-name.tx  ≡   +   ×");
-    assert_eq!(line(29), " R   *  long-name  ≡   +   ×");
-    assert_eq!(line(28), "long-name.txt *   ≡   +   ×");
-    assert_eq!(line(20), "long-n *  ≡   +   ×");
+    assert_eq!(line(44), " R   *   long-name.txt    ≡   —   =   +   ×");
+    assert_eq!(line(43), " R   *   long-name.txt           ≡   +   ×");
+    assert_eq!(line(34), " R   *   long-name.tx   ≡   +   ×");
+    assert_eq!(line(31), " R   *   long-name   ≡   +   ×");
+    assert_eq!(line(30), " long-name.txt *    ≡   +   ×");
+    assert_eq!(line(20), " long *   ≡   +   ×");
 }
 
 /// New: a mode line's button that would do nothing is dim: `=`, `+` and `×`
@@ -2131,4 +2141,33 @@ fn drags_undone_put_the_sizes_back() {
             "round {round}: {lengths:?} {done:?}"
         );
     }
+}
+
+/// In `new`, names are buttons, as a click has a menu, but not the buffer
+/// list's.
+#[test]
+fn names_are_buttons() {
+    let mut h = Harness::empty(80, 24);
+    for f in ["a.txt", "b.txt"] {
+        h.files.insert(f.into(), f.as_bytes().to_vec());
+    }
+    h.open("a.txt");
+    let new = zilch_core::md_bindings::built_in("new").unwrap();
+    h.editor.load_markdown_bindings("new", new);
+    h.keys("<A-z>vb.txt^M");
+    let style = |h: &Harness, name: &str| {
+        let rows = h.editor.render().rows;
+        let bars = h.mode_line_rows();
+        let mut spans = bars.iter().flat_map(|&r| &rows[r].spans);
+        let span = spans.find(|s| s.text.contains(name)).unwrap();
+        (
+            span.style,
+            span.text.trim_end() == format!(" {name}"),
+            span.col,
+        )
+    };
+    assert_eq!(style(&h, "b.txt"), (Style::ModeLineButton, true, 8));
+    assert_eq!(style(&h, "a.txt"), (Style::OtherModeLineButton, true, 8));
+    h.keys("<A-z>l");
+    assert_eq!(style(&h, "Buffer list").0, Style::ModeLine);
 }

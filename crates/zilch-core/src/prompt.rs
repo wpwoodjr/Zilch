@@ -12,6 +12,17 @@ use crate::word;
 /// `WOOD/NEW.DOC`, 17-Nov-1986, and in the end 7, `PROMPT.CMN`.)
 pub const RECALL_LINES: usize = 50;
 
+/// Where a file or buffer that's visited is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Where {
+    /// In the current pane, in place of what's there.
+    Here,
+    /// In a new window below.
+    Below,
+    /// In a new pane beside the current one.
+    Beside,
+}
+
 /// What to do with the answer. Holds only IDs, checked again on resuming.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
@@ -38,13 +49,13 @@ pub enum Purpose {
         count: usize,
         selected: bool,
     },
-    /// `wv` (in a new window) and `wc`.
+    /// `wv` (in a new window) and `wc` (here).
     VisitFile {
-        new_window: bool,
+        to: Where,
     },
-    /// `wb` (in a new window) and `wx`.
+    /// `wb` (in a new window) and `wx` (here).
     VisitBuffer {
-        new_window: bool,
+        to: Where,
     },
     /// `wr`: replace the buffer's text with a file's.
     ReadFile(BufferId),

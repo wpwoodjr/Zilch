@@ -284,6 +284,7 @@ impl Editor {
             title: self.list_title(p, path),
             entries: names.into_iter().map(entry).collect(),
             selected: first,
+            unselected: false,
             clicked: self.clicked.or(self.menu_clicked),
             hovered: None,
             place: Place::default(),

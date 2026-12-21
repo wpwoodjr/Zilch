@@ -1,6 +1,5 @@
-//! Panes (new; the original had none): a window split side by side into
-//! views of its buffer, or of its preview, sharing its height and its mode
-//! line, divided by a column of `│`, which belongs to the pane on its left
+//! Panes (new; the original had none): a window split side by side, each
+//! showing a buffer or a preview, sharing its height and its mode line, divided by a column of `│`, which belongs to the pane on its left
 //! as a mode line belongs to the window above it.
 //!
 //! In the stack of windows (`Editor::window_order`) a window is its

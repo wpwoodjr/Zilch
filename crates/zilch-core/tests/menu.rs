@@ -4,7 +4,7 @@
 mod harness;
 
 use harness::Harness;
-use zilch_core::MouseKind::{Move, Press, Release, ScrollDown, ScrollUp};
+use zilch_core::MouseKind::{Drag, Move, Press, Release, ScrollDown, ScrollUp};
 use zilch_core::keys::Mods;
 use zilch_core::menu::MenuPopUp;
 use zilch_core::{Button, Mouse, Style, md_bindings};
@@ -2166,4 +2166,250 @@ fn ctrl_click_names_several() {
     h.keys("wi");
     ctrl_click(&mut h, "notes.txt");
     assert!(h.text().starts_with("notes\n"), "{}", h.text());
+}
+
+/// `new`'s keys, with two files.
+fn new_set(name: &str) -> Harness {
+    let mut h = Harness::empty(100, 24);
+    for (f, text) in [("a.md", "# A\n"), ("b.txt", "bee\n"), ("c.txt", "see\n")] {
+        h.files.insert(f.into(), text.as_bytes().to_vec());
+    }
+    h.open(name);
+    let source = zilch_core::md_bindings::built_in("new").unwrap();
+    h.editor.load_markdown_bindings("new", source);
+    assert!(h.editor.binding_warnings().is_empty());
+    h
+}
+
+/// Where a mode line's button is, the last if there are several.
+fn button(h: &Harness, bar: usize, c: char) -> (u16, u16) {
+    let row = h.mode_line_rows()[bar];
+    let cells: Vec<char> = h.rows()[row].chars().collect();
+    let col = cells.iter().rposition(|&x| x == c).unwrap();
+    (row as u16, col as u16)
+}
+
+fn press_button(h: &mut Harness, bar: usize, c: char) {
+    let (row, col) = button(h, bar, c);
+    h.click(row, col);
+    // The ≡ types a key.
+    h.finish_work();
+}
+
+/// What the menu lists: its title, and the keys.
+fn popped_up(h: &Harness) -> Option<(String, String)> {
+    let rows = h.rows();
+    let top = rows.iter().position(|r| r.contains('┌'))?;
+    let title = rows[top].split(['┌', '┐']).nth(1)?;
+    let left = rows[top].chars().position(|c| c == '┌')?;
+    let below = rows[top + 1..].iter().take_while(|r| !r.contains('└'));
+    let keys = below.filter_map(|r| r.chars().nth(left + 2)).collect();
+    Some((title.trim_matches(['─', ' ']).to_string(), keys))
+}
+
+#[test]
+fn the_split_buttons_have_menus() {
+    let mut h = new_set("a.md");
+    press_button(&mut h, 0, '—');
+    assert_eq!(popped_up(&h), Some(("New window".into(), "svb".into())));
+    h.keys("vb.txt^M");
+    assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 2));
+    // Beside, for the window whose button it is. Only a file with a preview
+    // has that.
+    press_button(&mut h, 1, '│');
+    assert_eq!(popped_up(&h), Some(("New pane".into(), "svb".into())));
+    h.keys("vc.txt^M");
+    assert!(h.rows()[12].contains("bee") && h.rows()[12].contains("see"));
+    press_button(&mut h, 0, '│');
+    assert_eq!(popped_up(&h).unwrap().1, "svbp");
+    h.keys("p");
+    assert!(h.rows()[h.mode_line_rows()[0]].contains("Preview"));
+    // A second click on the button splits, however much later.
+    let mut h = new_set("b.txt");
+    let at = button(&h, 0, '│');
+    h.click(at.0, at.1);
+    h.tick(5000);
+    h.click(at.0, at.1);
+    assert_eq!(
+        (popped_up(&h), h.rows()[0].matches("bee").count()),
+        (None, 2)
+    );
+    let at = button(&h, 0, '—');
+    h.click(at.0, at.1);
+    h.click(at.0, at.1);
+    assert_eq!((popped_up(&h), windows(&h)), (None, 2));
+    // One elsewhere closes the menu.
+    press_button(&mut h, 0, '—');
+    h.click(2, 2);
+    assert_eq!((popped_up(&h), windows(&h)), (None, 2));
+}
+
+#[test]
+fn a_click_on_the_name_changes_the_file() {
+    let mut h = new_set("a.md");
+    let bar = |h: &Harness| h.mode_line_rows()[0] as u16;
+    // After the R and the *.
+    h.click(bar(&h), 9);
+    assert_eq!(popped_up(&h), Some(("Replace window".into(), "cx".into())));
+    h.keys("cb.txt^M");
+    assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 1));
+    // One click on another window's name goes to it, with its menu.
+    h.keys("<A-z>vc.txt^M");
+    assert_eq!(h.text(), "see\n");
+    h.tick(2000);
+    let row = bar(&h);
+    h.click(row, 9);
+    assert_eq!(h.text(), "bee\n");
+    assert!(popped_up(&h).is_some());
+    // From there, on yet another's.
+    h.tick(4000);
+    let last = *h.mode_line_rows().last().unwrap() as u16;
+    h.click(last, 9);
+    assert_eq!(h.text(), "see\n");
+    assert!(popped_up(&h).is_some());
+    h.keys("<Esc>");
+    h.tick(6000);
+    h.click(row, 9);
+    assert!(popped_up(&h).is_some());
+    // A second click closes the menu, however soon, and nothing drags.
+    h.click(row, 9);
+    assert_eq!((popped_up(&h), bar(&h)), (None, row));
+    h.tick(8000);
+    h.mouse(Press, row, 9);
+    assert!(popped_up(&h).is_some());
+    h.mouse(Drag, row + 3, 60);
+    h.mouse(Release, row + 3, 60);
+    assert_eq!(bar(&h), row);
+    h.keys("<Esc>");
+    // From the buffer list, whose own name isn't a button.
+    h.keys("<A-z>l");
+    h.tick(9000);
+    h.keys("<A-z>v^Ub.txt^M<A-z>n");
+    assert!(h.text().starts_with("MR"), "{}", h.screen());
+    let named = |&r: &usize| h.rows()[r].contains("b.txt");
+    let row = h.mode_line_rows().into_iter().find(named).unwrap() as u16;
+    h.click(row, 9);
+    assert_eq!(h.text(), "bee\n");
+    assert!(popped_up(&h).is_some());
+}
+
+/// The name's menu has nothing selected at first, as a second click on the
+/// name does nothing; the splits', what a second click does.
+#[test]
+fn the_name_menu_starts_with_nothing_selected() {
+    let mut h = new_set("a.md");
+    let selected = |h: &Harness| {
+        let rows = h.editor.render().rows;
+        let mut spans = rows.iter().flat_map(|r| &r.spans);
+        let lit = spans.find(|s| s.style == Style::MenuSelected);
+        lit.map(|s| s.text.trim().chars().next().unwrap())
+    };
+    let row = h.mode_line_rows()[0] as u16;
+    let cursor = h.cursor();
+    for (key, first) in [("<Down>", 'c'), ("<Up>", 'x'), ("<End>", 'x')] {
+        h.click(row, 9);
+        assert!(popped_up(&h).is_some());
+        assert_eq!(
+            (selected(&h), h.cursor(), h.message()),
+            (None, cursor, String::new())
+        );
+        h.keys(key);
+        assert_eq!(selected(&h), Some(first), "{key}");
+        h.keys("<Esc>");
+    }
+    h.click(row, 9);
+    h.mouse(ScrollDown, row - 2, 12);
+    assert_eq!(selected(&h), Some('c'));
+    h.keys("^M");
+    assert!(h.message().contains("Change to file") || h.screen().contains("Change to file"));
+    h.keys("<Esc>");
+    // Return with none selected closes it.
+    h.click(row, 9);
+    h.keys("^M");
+    assert_eq!((popped_up(&h), h.text()), (None, "# A\n".into()));
+    press_button(&mut h, 0, '—');
+    assert_eq!(selected(&h), Some('s'));
+}
+
+/// The window's buttons are for its current pane, not the one they're over,
+/// and a macro can use their menus.
+#[test]
+fn button_menus_are_for_the_current_pane() {
+    let mut h = new_set("a.md");
+    press_button(&mut h, 0, '│');
+    h.keys("vb.txt^M");
+    h.keys("<A-z>p");
+    assert_eq!(h.text(), "# A\n");
+    press_button(&mut h, 0, '≡');
+    h.keys("<Esc>");
+    assert_eq!(h.text(), "# A\n");
+    h.keys("<A-x>[");
+    press_button(&mut h, 0, '—');
+    h.keys("vc.txt^M<A-x>]");
+    assert_eq!((h.text(), windows(&h)), ("see\n".into(), 2));
+    h.keys("<A-x>m");
+    h.finish_work();
+    assert_eq!(
+        (h.text(), windows(&h)),
+        ("see\n".into(), 3),
+        "{}",
+        h.message()
+    );
+}
+
+/// Where another file can go: in a preview's place, but not the help's or
+/// the buffer list's, whose names have no menu.
+#[test]
+fn which_names_have_menus() {
+    let mut h = new_set("a.md");
+    press_button(&mut h, 0, '│');
+    h.keys("p");
+    h.tick(3000);
+    let name = |h: &Harness, name: &str| {
+        let row = *h.mode_line_rows().last().unwrap();
+        let line = h.rows()[row].clone();
+        let col = line[..line.find(name).unwrap()].chars().count();
+        (row as u16, col as u16)
+    };
+    let (row, col) = name(&h, "Preview");
+    h.click(row, col);
+    assert_eq!(popped_up(&h), Some(("Replace pane".into(), "cx".into())));
+    h.keys("cb.txt^M");
+    assert!(!h.screen().contains("Preview"), "{}", h.screen());
+    assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 1));
+    h.keys("<A-z>l");
+    h.tick(6000);
+    let (row, col) = name(&h, "Buffer list");
+    h.click(row, col);
+    assert_eq!(popped_up(&h), None, "{}", h.screen());
+    // The next key is the list's: q closes it.
+    h.keys("q");
+    assert_eq!(h.text(), "bee\n");
+}
+
+/// With a menu up, one click on something else with a menu opens that, for
+/// its window; on what has none it only closes this one.
+#[test]
+fn a_click_goes_from_menu_to_menu() {
+    let mut h = new_set("a.md");
+    // Room for the ≡ menu clear of the mode lines.
+    h.editor.handle_resize(100, 70);
+    h.keys("<A-z>vb.txt^M");
+    let title = |h: &Harness| popped_up(h).map(|m| m.0);
+    press_button(&mut h, 1, '—');
+    assert_eq!(title(&h).as_deref(), Some("New window"));
+    press_button(&mut h, 1, '│');
+    assert_eq!(title(&h).as_deref(), Some("New pane"));
+    press_button(&mut h, 0, '—');
+    assert_eq!(title(&h).as_deref(), Some("New window"));
+    assert_eq!(h.text(), "# A\n");
+    press_button(&mut h, 0, '≡');
+    assert!(title(&h).unwrap().contains("Alt"), "{}", h.screen());
+    // The same again closes it, as does one that has no menu, which isn't
+    // pressed.
+    press_button(&mut h, 0, '≡');
+    assert_eq!(title(&h), None);
+    press_button(&mut h, 0, '—');
+    press_button(&mut h, 1, '×');
+    assert_eq!((title(&h), windows(&h)), (None, 2));
 }

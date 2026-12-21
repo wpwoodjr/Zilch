@@ -92,7 +92,7 @@ impl Editor {
             let b = self.add_buffer(Buffer::new(SESSION_LOG, None));
             self.start_readonly(b);
         }
-        self.visit_buffer_answer(SESSION_LOG, true)?;
+        self.visit_buffer_answer(SESSION_LOG, crate::prompt::Where::Below)?;
         Ok(self.current)
     }
 

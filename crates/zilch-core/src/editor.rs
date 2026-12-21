@@ -7,7 +7,7 @@ use crate::commands::{self, Command, CommandError, CommandResult, CountRule};
 use crate::encoding;
 use crate::keys::{Area, Base, Gesture, Key, Named};
 use crate::paths::Folders;
-use crate::prompt::{Prompt, Purpose, Recall, is_yes};
+use crate::prompt::{Prompt, Purpose, Recall, Where, is_yes};
 use crate::requests::{FolderEntry, IoError, IoErrorKind, Request, RequestId, Response};
 use crate::screen::{Frame, Kind, LineLayout, Row, Span, Style, columns, plain_row, row_of};
 use crate::text::Text;
@@ -99,7 +99,7 @@ pub(crate) enum Pending {
     /// folders, the last of `folders` now, to open what they name.
     OpenNamed {
         answer: String,
-        new_window: bool,
+        to: Where,
         folders: Vec<(String, Listing)>,
     },
 }
@@ -819,10 +819,11 @@ impl Editor {
 
     /// Runs what an event key is bound to in the current mode, if anything.
     pub(crate) fn fire_key(&mut self, key: Key) {
-        let Lookup::Found(action) = self.bindings.lookup(self.mode, &[key]) else {
-            return;
+        let action = match self.bindings.lookup(self.mode, &[key]) {
+            Lookup::Found(action) => action.clone(),
+            Lookup::Prefix => return self.begin_with_click(key),
+            Lookup::Unbound => return,
         };
-        let action = action.clone();
         self.last_key = key;
         // New: the keys a click types are for the window clicked on.
         if matches!(action, Action::Macro(_))
@@ -840,6 +841,23 @@ impl Editor {
         self.after_action(&action);
         if let Err(e) = result {
             self.fail(e);
+        }
+    }
+
+    /// A click that begins longer sequences (the `—` on a mode line): its
+    /// menu, at once, for the window clicked on.
+    fn begin_with_click(&mut self, key: Key) {
+        let Some(p) = self.pointer else {
+            return;
+        };
+        if self.switch_to_window_at_pointer().is_ok() {
+            self.check_focus();
+        }
+        // In the map of what's current now.
+        if self.bindings.lookup(self.mode, &[key]) == Lookup::Prefix {
+            self.clicked = Some((p.row, p.col));
+            self.prefix = vec![key];
+            self.macro_left_prefix();
         }
     }
 
@@ -1667,7 +1685,7 @@ impl Editor {
             (
                 Pending::OpenNamed {
                     answer,
-                    new_window,
+                    to,
                     mut folders,
                 },
                 Outcome::Listed(result),
@@ -1675,7 +1693,7 @@ impl Editor {
                 if let Some(last) = folders.last_mut() {
                     last.1 = Some(result);
                 }
-                if let Err(e) = self.open_named(answer, new_window, folders) {
+                if let Err(e) = self.open_named(answer, to, folders) {
                     self.fail(e);
                 }
                 self.check_focus();
@@ -2176,9 +2194,9 @@ impl Editor {
                 Ok(())
             }
             Purpose::Line => crate::lines::goto_line_answer(self, &answer),
-            Purpose::VisitFile { new_window } => self.open_named(answer, new_window, Vec::new()),
-            Purpose::VisitBuffer { new_window } => {
-                self.visit_buffer_answer(&answer, new_window)?;
+            Purpose::VisitFile { to } => self.open_named(answer, to, Vec::new()),
+            Purpose::VisitBuffer { to } => {
+                self.visit_buffer_answer(&answer, to)?;
                 self.log_visited()
             }
             Purpose::ReadFile(b) | Purpose::InsertFile(b) => {
@@ -3000,7 +3018,7 @@ impl Editor {
     pub(crate) fn has_button(&self, b: BufferId, area: Area) -> bool {
         let click = Key::Named(Named::Mouse(area, Gesture::Click));
         let map = self.map_of(b);
-        matches!(self.bindings.lookup(map, &[click]), Lookup::Found(_))
+        self.bindings.lookup(map, &[click]) != Lookup::Unbound
     }
 
     fn mode_line(&self, w: WindowId, width: usize) -> Row {
@@ -3039,8 +3057,7 @@ impl Editor {
         let several = self.panes_of(w).len() > 1;
         // The window's buttons are the window's; the gaps before and
         // between them, the pane's they're over.
-        let window_button =
-            |t: &Part| matches!(t.1, Some(a) if !matches!(a, Area::Readonly | Area::Modified));
+        let window_button = |t: &Part| matches!(t.1, Some(a) if !matches!(a, Area::Readonly | Area::Modified | Area::Name));
         let parts: Vec<_> = parts
             .iter()
             .map(|part| {
@@ -3050,6 +3067,10 @@ impl Editor {
                 let (plain, button, off) = looks(lit);
                 let style = match area {
                     None => plain,
+                    Some(Area::Name) => match self.names_are_buttons(*p) {
+                        true => button,
+                        false => plain,
+                    },
                     Some(area) if self.button_works(*p, *area) => button,
                     Some(_) => off,
                 };
@@ -3168,7 +3189,8 @@ impl Editor {
                 .map(|t| t.0.width())
                 .sum();
             // And a column between it and the buttons.
-            end > head + least
+            let sides = 2 * usize::from(self.names_are_buttons(p));
+            end > head + least + sides
         });
         let Some((buttons, ends, _)) = chosen else {
             let name = self.pane_name(lead, panes.len());
@@ -3237,6 +3259,12 @@ impl Editor {
         parts
     }
 
+    /// Whether a pane's name on the mode line is a button: its map binds a
+    /// click on it.
+    pub(crate) fn names_are_buttons(&self, p: WindowId) -> bool {
+        self.has_button(self.windows[p].buffer, Area::Name)
+    }
+
     /// What a pane's part of the mode line calls it: its buffer's name, or
     /// `Preview` for a preview beside other panes.
     fn pane_name(&self, p: WindowId, panes: usize) -> String {
@@ -3280,11 +3308,18 @@ impl Editor {
             };
             text = format!("{text}{gap}{mark}{gap} ");
         }
-        text.push_str(name);
-        if !star && buffer.is_modified() && !name.is_empty() {
-            text.push_str(" *");
+        let mut name = name.to_string();
+        if !name.is_empty() {
+            if !star && buffer.is_modified() {
+                name.push_str(" *");
+            }
+            // The same width in every window, so it stays put.
+            if self.names_are_buttons(p) {
+                name = format!(" {name} ");
+            }
         }
         parts.push((text, None, p));
+        parts.push((name, Some(Area::Name), p));
         parts.retain(|t| !t.0.is_empty());
         parts
     }

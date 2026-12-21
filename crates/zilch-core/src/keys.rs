@@ -100,6 +100,8 @@ pub enum Area {
     /// `*` beside it, bright when it's changed (each pane's own).
     Readonly,
     Modified,
+    /// New: the name of a pane's buffer, a button if a click on it is bound.
+    Name,
     /// New: the `│` between two panes.
     Divider,
 }
@@ -117,6 +119,7 @@ impl Area {
                 | Area::Close
                 | Area::Readonly
                 | Area::Modified
+                | Area::Name
         )
     }
 }
@@ -149,7 +152,7 @@ impl Gesture {
     }
 }
 
-const AREAS: [(Area, &str); 12] = [
+const AREAS: [(Area, &str); 13] = [
     (Area::ModeLine, "ModeLine"),
     (Area::MessageLine, "MessageLine"),
     (Area::Menu, "Menu"),
@@ -161,6 +164,7 @@ const AREAS: [(Area, &str); 12] = [
     (Area::Close, "Close"),
     (Area::Readonly, "Readonly"),
     (Area::Modified, "Modified"),
+    (Area::Name, "Name"),
     (Area::Text, ""),
 ];
 
@@ -243,6 +247,14 @@ pub(crate) fn char_key_name(c: char) -> Option<&'static str> {
 }
 
 impl Key {
+    /// Whether it's the mouse's, not a real key.
+    pub fn is_mouse(&self) -> bool {
+        matches!(
+            self,
+            Key::Named(Named::Mouse(..)) | Key::Mod(_, Base::Named(Named::Mouse(..)))
+        )
+    }
+
     /// The control character for `^c`, as in the original: `^A` is 1, `^[` is 27.
     pub fn ctrl(c: char) -> Key {
         match c.to_ascii_uppercase() {

@@ -11,7 +11,7 @@ mod file_list;
 use crate::bindings::{Action, Lookup};
 use crate::editor::{Editor, Input, Origin};
 use crate::help::{key_label, sequence};
-use crate::keys::{Key, Mods, Named};
+use crate::keys::{Area, Key, Mods, Named};
 use crate::mouse::{Button, Mouse, MouseKind};
 use crate::screen::{Row, Style, lay_over, row_of};
 use file_list::FileList;
@@ -40,6 +40,9 @@ pub(crate) struct Menu {
     title: String,
     entries: Vec<Entry>,
     selected: usize,
+    /// None is yet: it's from a click that does nothing a second time, while
+    /// the first of the others' is what theirs does.
+    unselected: bool,
     /// Where the click that opened it was.
     clicked: Option<(usize, usize)>,
     /// The place in it (row and column) the pointer was last on, if it was:
@@ -193,6 +196,10 @@ impl Editor {
         let entries = self.menu_entries();
         let typed = self.bindings.as_bound(self.mode, &self.prefix);
         let title = match self.bindings.menu_name(self.mode, &self.prefix) {
+            Some(name) if begun_by_click(&self.prefix) => {
+                let several = self.panes_of(self.current).len() > 1;
+                name.replace("{window}", if several { "pane" } else { "window" })
+            }
             // Its keys look like any others, so it says what they are.
             _ if self.ctrl_key_alone() => {
                 format!("{}: Ctrl with any of these keys", sequence(&typed))
@@ -203,10 +210,12 @@ impl Editor {
             }
             None => sequence(&typed),
         };
+        let unselected = begun_by_click(&self.prefix) && !self.second_click_does();
         self.menu = (!entries.is_empty()).then(|| Menu {
             title,
             entries,
             selected: 0,
+            unselected,
             clicked,
             hovered: None,
             place: Place::default(),
@@ -251,6 +260,7 @@ impl Editor {
                 title: p.label.split(" [").next().unwrap_or_default().to_string(),
                 entries: p.choices.iter().map(entry).collect(),
                 selected: p.current,
+                unselected: false,
                 clicked: self.clicked.or(self.menu_clicked),
                 hovered: None,
                 place: Place::default(),
@@ -360,6 +370,13 @@ impl Editor {
             // Nor is there any use in picking a key that's bound only to say
             // it can't do anything in readonly mode.
             if action.name() == "say_readonly" {
+                continue;
+            }
+            // In the menu a click opens: not the click again, nor a preview
+            // of what has none.
+            if begun_by_click(&self.prefix)
+                && (key.is_mouse() || action.name() == "preview" && !self.can_preview())
+            {
                 continue;
             }
             let keys = [self.prefix.as_slice(), &[key], &rest].concat();
@@ -485,10 +502,13 @@ impl Editor {
                     self.cancel_prefix();
                 }
             }
-            Key::Char('\r') => self.pick(at),
-            Key::Char('\x1b') => self.cancel_prefix(),
+            Key::Char('\r') if !menu.unselected => self.pick(at),
+            Key::Char('\r' | '\x1b') => self.cancel_prefix(),
             _ => match menu.moved(key) {
-                Some(to) => menu.selected = to,
+                Some(to) => {
+                    menu.selected = to;
+                    menu.unselected = false;
+                }
                 None => return false,
             },
         }
@@ -541,6 +561,7 @@ impl Editor {
         if let Some(menu) = &mut self.menu {
             let from = |e: &Entry| e.keys.iter().any(|k| k.folded() == key.folded());
             menu.selected = menu.entries.iter().position(from).unwrap_or(0);
+            menu.unselected = false;
         }
     }
 
@@ -573,8 +594,36 @@ impl Editor {
         }
     }
 
+    /// While the menu is up, a press on something else with a menu: this one
+    /// closes, and that one opens at the same click.
+    pub(crate) fn menu_for_another(&mut self, m: Mouse) -> bool {
+        let Some(menu) = &self.menu else {
+            return false;
+        };
+        let (row, col) = (m.row as usize, m.col as usize);
+        if (m.kind, m.button) != (MouseKind::Press, Button::Left)
+            || menu.choices.is_some()
+            || self.prompt.is_some()
+            || menu.covers(row, col)
+        {
+            return false;
+        }
+        let opened_by = match self.prefix.first() {
+            Some(&Key::Named(Named::Mouse(area, _))) => Some((area, self.current)),
+            _ => menu.clicked.map(|_| (Area::Menu, self.current)),
+        };
+        let at = self.menu_at(m.row, m.col);
+        if at.is_none() || at == opened_by {
+            return false;
+        }
+        self.last_press = None;
+        self.cancel_prefix();
+        true
+    }
+
     /// The mouse while the menu is up: the pointer selects, a click picks,
-    /// and one elsewhere closes the menu and does nothing more.
+    /// and one elsewhere closes the menu and does nothing more, but on what
+    /// has another menu (`menu_for_another`).
     pub(crate) fn menu_mouse(&mut self, m: Mouse) {
         let Some(menu) = &mut self.menu else {
             return;
@@ -585,6 +634,12 @@ impl Editor {
                 // Not the first of a double-click on what's underneath.
                 self.last_press = None;
                 self.drag = None;
+                if entry.is_none() && self.clicked_again(m) {
+                    return;
+                }
+                let Some(menu) = &self.menu else {
+                    return;
+                };
                 match entry {
                     Some(i) if m.button == Button::Left => {
                         if !m.mods.has(Mods::CTRL) || !self.add_file(i) {
@@ -601,6 +656,7 @@ impl Editor {
                     && let Some(i) = entry
                 {
                     menu.selected = i;
+                    menu.unselected = false;
                     menu.hovered = at;
                     // A list of files only shows where it is.
                     if menu.files().is_none() {
@@ -612,7 +668,9 @@ impl Editor {
             }
             MouseKind::ScrollUp | MouseKind::ScrollDown => {
                 let last = menu.entries.len() - 1;
+                let unselected = std::mem::take(&mut menu.unselected);
                 menu.selected = match m.kind {
+                    _ if unselected => 0,
                     MouseKind::ScrollUp => menu.selected.saturating_sub(1),
                     _ => (menu.selected + 1).min(last),
                 };
@@ -628,6 +686,36 @@ impl Editor {
             }
             _ => {}
         }
+    }
+
+    /// In the menu a click opened, the same click again, if that's bound to
+    /// something.
+    fn clicked_again(&mut self, m: Mouse) -> bool {
+        let &[key @ Key::Named(Named::Mouse(area, _))] = &self.prefix[..] else {
+            return false;
+        };
+        let again = m.button == Button::Left
+            && self.second_click_does()
+            && self.menu_at(m.row, m.col) == Some((area, self.current));
+        if again {
+            self.input.push_back(Input::Key(key, Origin::Typed));
+            self.process_input();
+        }
+        again
+    }
+
+    /// Whether a second click does something, in the menu a click opened.
+    fn second_click_does(&self) -> bool {
+        matches!(self.prefix[..], [key] if matches!(
+            self.bindings.lookup(self.mode, &[key, key]),
+            Lookup::Found(_)
+        ))
+    }
+
+    /// Whether the current buffer has a preview, or is one.
+    fn can_preview(&self) -> bool {
+        let b = self.buffer_id();
+        self.in_preview() || self.languages[self.buffers[b].language].preview
     }
 
     /// Works out where the menu goes: with all its entries showing, if they
@@ -773,7 +861,8 @@ impl Editor {
                     parts.push((" ".repeat(p.width), Style::Menu));
                     continue;
                 };
-                let unselected = menu.choices.as_ref().is_some_and(|c| c.no_match);
+                let unselected =
+                    menu.unselected || menu.choices.as_ref().is_some_and(|c| c.no_match);
                 let (key, text) = if i == menu.selected && !unselected {
                     // With a question, it's where the answer is typed.
                     if menu.choices.is_none() {
@@ -812,7 +901,7 @@ impl Editor {
             " Arrows and Return pick, Esc or Left closes "
         };
         put(p.top + 1 + p.rows, &border('└', hint, '┘', across));
-        if menu.choices.is_some() {
+        if menu.choices.is_some() || menu.unselected {
             return;
         }
         let width = self.width as usize;
@@ -842,6 +931,7 @@ impl Menu {
     fn moved(&self, key: Key) -> Option<usize> {
         let (n, at, rows) = (self.entries.len(), self.selected, self.place.rows);
         Some(match key {
+            Key::Named(Named::Down | Named::Right) if self.unselected => 0,
             Key::Named(Named::Down) => (at + 1) % n,
             Key::Named(Named::Up) => (at + n - 1) % n,
             Key::Named(Named::Right) => (at + rows).min(n - 1),
@@ -855,6 +945,13 @@ impl Menu {
     fn keys_width(&self) -> usize {
         let widths = self.entries.iter().map(|e| e.label.width());
         widths.max().unwrap_or(0)
+    }
+
+    /// Whether a place on the screen is under it, its border too.
+    fn covers(&self, row: usize, col: usize) -> bool {
+        let p = self.place;
+        (p.top..p.top + p.rows + 2).contains(&row)
+            && (p.left..p.left + p.width * p.columns + 2).contains(&col)
     }
 
     /// The row and column of the menu a screen cell is in.
@@ -873,6 +970,11 @@ impl Menu {
 }
 
 /// The top or bottom of the border, with text in it if it fits.
+/// Whether a sequence of keys begins with a click, on a mode line's button.
+fn begun_by_click(keys: &[Key]) -> bool {
+    keys.first().is_some_and(Key::is_mouse)
+}
+
 fn border(left: char, text: &str, right: char, width: usize) -> [(String, Style); 3] {
     let room = width.saturating_sub(2);
     let text = if text.width() < room { text } else { "" };

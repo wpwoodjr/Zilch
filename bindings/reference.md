@@ -166,9 +166,11 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `read_named_file` | Read a file in place of the text. |
 | `insert_named_file` | Insert a file at the cursor. |
 | `visit_file` | Visit a file in a new window, or several: after a comma, on the same page; after a space, on a new one. In the list, Ctrl+click adds one, or takes it out again. With wildcards (`*.rs`, `?`, `[a-c]`), every file that matches, each after the first on a new page. A name with a space or a comma goes in quotes. |
-| `change_file` | Show another file in this window, or several, separated by commas or spaces or added with Ctrl+click, as for visiting; wildcards too. |
+| `visit_file_beside` | Visit a file in a new pane beside this one, or several: the others go in new windows, as for `visit_file`. |
+| `change_file` | Show another file in this window or pane, or several, separated by commas or spaces or added with Ctrl+click, as for visiting; wildcards too. |
 | `visit_buffer` | Visit a buffer in a new window, or several: after a comma, on the same page; after a space, on a new one. In the list, Ctrl+click adds one, or takes it out again. A name with a space or a comma goes in quotes. |
-| `change_buffer` | Show another buffer in this window, or several, separated by commas or spaces or added with Ctrl+click, as for visiting. |
+| `visit_buffer_beside` | Visit a buffer in a new pane beside this one, or several: the others go in new windows, as for `visit_buffer`. |
+| `change_buffer` | Show another buffer in this window or pane, or several, separated by commas or spaces or added with Ctrl+click, as for visiting. |
 | `split_window` | Split the window in two. |
 | `split_pane` | Split the current pane in two side by side, the same buffer from the same top line in both. |
 | `next_pane` | Go to the pane on the right, or the leftmost from the last. |

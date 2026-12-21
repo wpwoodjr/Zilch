@@ -11,7 +11,7 @@
 //! on; `<Drag>` then comes each time the pointer reaches another cell, and
 //! `<Release>` when the button is let go. Unbound events do nothing.
 
-use crate::bindings::Mode;
+use crate::bindings::{Lookup, Mode};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::keys::{Area, Base, Gesture, Key, Mods, Named};
@@ -71,6 +71,9 @@ pub(crate) struct Pointer {
     pub pos: Option<usize>,
     /// The mode line, by place in the window order.
     pub mode_line: Option<usize>,
+    /// On the mode line, one of its window's buttons, which are for its
+    /// current pane, not the one they're over.
+    pub button: bool,
     pub row: usize,
     pub col: usize,
     /// Whether it's a drag, which may be beyond the window.
@@ -125,7 +128,7 @@ const DOUBLE_CLICK_MS: u64 = 500;
 
 impl Editor {
     pub fn handle_mouse(&mut self, mut m: Mouse) {
-        if self.menu.is_some() {
+        if self.menu.is_some() && !self.menu_for_another(m) {
             self.menu_mouse(m);
             self.track_prompt();
             return;
@@ -298,14 +301,17 @@ impl Editor {
             }
         };
         let key = |area, g| Key::with(m.mods, Base::Named(Named::Mouse(area, g)));
-        // The `R` and the `*` do what their window's map says.
-        if let Some((Area::Readonly | Area::Modified, Gesture::Click)) = event
+        // The `R`, the `*` and the name do what their window's map says.
+        if let Some((Area::Readonly | Area::Modified | Area::Name, Gesture::Click)) = event
             && let Some(w) = pointer.window
             && w != self.current
         {
             self.seal_groups();
             self.current = w;
             self.check_focus();
+        }
+        if let Some((Area::Name, Gesture::Click)) = event {
+            self.open_current_window();
         }
         if let Some((area, gesture)) = event
             && let Some(key) = key(area, gesture)
@@ -345,6 +351,25 @@ impl Editor {
         });
     }
 
+    /// What at a place on the screen has a menu when it's clicked, a button or
+    /// a name, and the window or pane it's for.
+    pub(crate) fn menu_at(&self, row: u16, col: u16) -> Option<(Area, WindowId)> {
+        let mut p = Pointer {
+            row: row as usize,
+            col: col as usize,
+            ..Pointer::default()
+        };
+        let area = self.hit(&mut p);
+        let w = match p.window.filter(|_| area.is_button())? {
+            w if p.button => self.current_pane_of(w),
+            w => w,
+        };
+        let click = Key::Named(Named::Mouse(area, Gesture::Click));
+        let map = self.map_of(self.windows[w].buffer);
+        let has = area == Area::Menu || self.bindings.lookup(map, &[click]) == Lookup::Prefix;
+        has.then_some((area, w))
+    }
+
     /// Fills in where a press or the wheel is, and says which area it's in.
     fn hit(&self, p: &mut Pointer) -> Area {
         match self.locate(p.row as u16, p.col as u16) {
@@ -369,12 +394,16 @@ impl Editor {
                     end += text.width();
                     p.col < end
                 });
-                let area = part.and_then(|&(_, area, _)| area);
-                // New: a pane's `R` and `*` are its own.
-                if let Some(&(_, Some(Area::Readonly | Area::Modified), pane)) = part {
-                    p.window = Some(pane);
+                let Some(&(_, Some(area), pane)) = part else {
+                    return Area::ModeLine;
+                };
+                match area {
+                    Area::Name if !self.names_are_buttons(pane) => return Area::ModeLine,
+                    // New: these are a pane's own.
+                    Area::Readonly | Area::Modified | Area::Name => p.window = Some(pane),
+                    _ => p.button = true,
                 }
-                area.unwrap_or(Area::ModeLine)
+                area
             }
             None => Area::MessageLine,
         }
@@ -435,6 +464,7 @@ impl Editor {
         let w = p.window.ok_or_else(CommandError::bell)?;
         // On a mode line, the pane above where it is (new).
         let w = match p.mode_line {
+            Some(_) if p.button => self.current_pane_of(w),
             Some(_) => self.pane_at(self.row_of(w), p.col).0,
             None => w,
         };

@@ -725,7 +725,7 @@ impl Editor {
         });
         match showing.first() {
             Some(&w) => self.current = w,
-            None => self.current = self.show_buffer(self.current, source),
+            None => self.show_buffer(self.current, source),
         }
         self.set_dot(pos);
         Ok(())

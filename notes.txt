@@ -113,39 +113,13 @@
 - alt-x v is the wrong place for readonly mode, should alt-z something because its buffer related.  need an audit.
 - ditto alt-z k should be alt-x (line #s on/off)
 - git diff and plain diff as a preview?
-- menus for preview, visit, change, etc
-- should we allow wv wc etc in panes? or are they only for views of the left window?
-  - I think wc should change only the pane you're in, so that two different files can sit side by side. wv should stay as it is.
-
-    ### What happens now
-    - wv opens a new window below, the full width of the screen, whichever pane you're in.
-    - wc changes the whole window. Every pane goes to the new file and any preview closes, because we started with panes as views of one buffer.
-  
-    That limit made sense for a first version, but side-by-side files are a big part of why people split an editor this way. Much of what it needs is there too: each pane already has its own name, R, * and X on the mode line, and the session already saves what each pane shows.
-
-    ### What I'd build
-
-    ```
-      ┌───────────────────────────────────┬─────────────────────────────────────────────────────────────────────────────────────┐
-      │             You're in             │                                    wc b.txt does                                    │
-      ├───────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────┤
-      │ one of two panes                  │ that pane shows b.txt; the other stays                                              │
-      ├───────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────┤
-      │ a file with its preview beside it │ that pane shows b.txt; the preview closes, unless another pane still shows its file │
-      ├───────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────┤
-      │ the preview                       │ b.txt takes the preview's place, beside the file                                    │
-      └───────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────┘
-    ```
-
-    - Opening a file beside the current one would be the │ button and then wc. That needs no new keys, and a single command for it could come later.
-    - Several names, such as wc b.txt, c.txt: the first goes in the pane, and the rest in new windows below, as now.
-    - Visiting a buffer or picking one from its list would follow the same rules.
-
-    The catch: if you've split a file to see two parts of it, wc now changes one pane, where today it changes both. It also means the window no longer has one buffer, so I'd check everything that
-  assumes it does, such as closing a window giving its lines to a neighbour with the same file.
+- read changes to buffer from outside Zilch
+- ≡ still starts with its first entry highlighted
 
 ## To-done
 
+- menus for preview, visit, change, etc
+- should we allow wv wc etc in panes? or are they only for views of the left window?
 - when a line is too long (has a $ on the right) and scrolls to the left, then when a down arrow moves the cursor down to the next line which is not too long, the cursor moves to its end as it should but the line itself moves left and is cut off on the left (with a $)
 - ^J and ^K take you to beginning of next/prev line - is that a good use for them?  What does vscode do?  ^J to terminal (xdcl), ^K to delete to end of line like bash and MAC
 - Current typing isn't always visible in Markdon preview - edit Notes at top of this file

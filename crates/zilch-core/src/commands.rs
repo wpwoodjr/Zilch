@@ -446,8 +446,10 @@ commands! {
     "previous_pane", Repeat, crate::panes::previous_pane;
     "set_minimum_pushed_size_of_window", Ignore, windows::set_minimum_size_of_window;
     "visit_file", Ignore, windows::visit_file;
+    "visit_file_beside", Ignore, windows::visit_file_beside;
     "change_file", Ignore, windows::change_file;
     "visit_buffer", Ignore, windows::visit_buffer;
+    "visit_buffer_beside", Ignore, windows::visit_buffer_beside;
     "change_buffer", Ignore, windows::change_buffer;
     "list_buffers", Ignore, windows::list_buffers;
     // New (rows.rs): wrapping long lines in this buffer, and line numbers.
