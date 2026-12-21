@@ -2628,6 +2628,7 @@ impl Editor {
         for w in self.all_windows() {
             self.place_window(w);
         }
+        self.align_previews();
     }
 
     /// The windows and their mode lines, and the cursor (column, row).

@@ -185,7 +185,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
 | `list_buffers` | List the buffers, to go to one. |
 | `change_mappings` | Change the buffer's language (from its file name or a `#!` first line: Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, or text). |
-| `preview` | Open a preview of a Markdown file below its window and go to it, or close it. In the file, it follows the cursor. |
+| `preview` | Open a preview of a Markdown file beside it, in its window, and go to it, or close that window's. In the file, it follows the cursor. |
 | `toggle_wrap` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
 | `toggle_line_numbers` | Line numbers on or off. |
 | `next_page` | Next page (each page has its own windows). |

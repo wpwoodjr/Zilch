@@ -327,3 +327,215 @@ fn a_loose_list_keeps_its_bullets_with_their_text() {
     assert_eq!(laid_out("- a\n  - b\n- c\n\nend\n"), "• a|  ◦ b|• c||end");
     assert_eq!(laid_out("- > q\n- ```\n  x\n  ```\n"), "• │ q||•     x");
 }
+
+/// Paragraphs of a line each in the source, some of three rows in a preview
+/// beside it, with headings, whose rules make the preview longer.
+fn uneven(n: usize) -> String {
+    let long = "words ".repeat(12);
+    let part = |i: usize| match i % 4 {
+        0 => format!("# Part {i}\n\n"),
+        1 => format!("Long {i} {long}\n\n"),
+        _ => format!("Short {i}.\n\n"),
+    };
+    (1..=n).map(part).collect()
+}
+
+/// The line the cursor is on in the source is about straight across in the
+/// preview, wherever the cursor goes.
+#[test]
+fn the_preview_scrolls_with_its_source() {
+    let mut h = editing("r.md", &uneven(80));
+    h.keys("xp");
+    for _ in 0..12 {
+        h.keys("wp7j3<Right>");
+        let (at, row) = (h.editor.cursor_position(), h.cursor().1);
+        h.keys("wn");
+        assert!(h.cursor().0 > 30);
+        assert!(h.cursor().1.abs_diff(row) <= 2, "{row}: {}", h.screen());
+        // Not moved in the preview, Return goes back exactly.
+        h.keys("^M");
+        assert_eq!(h.editor.cursor_position(), at);
+        h.keys("wn");
+    }
+    // Scrolled by itself, it stays there until the source's cursor moves.
+    h.keys("wp");
+    let right = h.columns(32, 60);
+    h.mouse(zilch_core::MouseKind::ScrollDown, 3, 45);
+    h.mouse(zilch_core::MouseKind::ScrollDown, 3, 45);
+    let scrolled = h.columns(32, 60);
+    assert_ne!(scrolled, right);
+    h.tick(1000);
+    assert_eq!(h.columns(32, 60), scrolled);
+    h.keys("j");
+    let row = h.cursor().1;
+    h.keys("wn");
+    assert!(h.cursor().1.abs_diff(row) <= 2);
+}
+
+/// What's typed shows in the preview, above everything that was there and at
+/// the end of a paragraph alike.
+#[test]
+fn what_is_typed_shows_in_the_preview() {
+    let mut h = editing("r.md", &uneven(40));
+    h.keys("xpwp`^M^M^M<Up><Up><Up>");
+    h.tick(1000);
+    h.keys("First");
+    h.tick(2000);
+    h.tick(3000);
+    assert_eq!(h.columns(32, 60)[0], "First");
+    // On the last row of the window, a new paragraph.
+    h.keys("^[17jmm`^M^MLast");
+    h.tick(4000);
+    h.tick(5000);
+    let row = h.cursor().1 as usize;
+    let right = h.columns(32, 60);
+    let at = right.iter().position(|r| r == "Last");
+    assert!(at.is_some_and(|a| a.abs_diff(row) <= 2), "{right:?}");
+}
+
+#[test]
+fn return_on_a_blank_line_goes_to_the_text_before_it() {
+    let mut h = editing("r.md", DOC);
+    h.keys("xp");
+    // The blank line after "Some bold text."
+    h.click(4, 32);
+    h.keys("^M");
+    assert_eq!(h.cursor().1, 2);
+}
+
+/// A preview goes with the panes of its own window only: the same file in
+/// another window, with a preview or not, moves nothing here.
+#[test]
+fn a_preview_follows_its_own_window_only() {
+    let mut h = Harness::empty(60, 30);
+    h.files.insert("r.md".into(), uneven(80).into_bytes());
+    h.open("r.md");
+    h.keys("xpwp40j");
+    // The same file in a second window, with one pane, at the same place.
+    h.keys("wbr.md^M");
+    let bar = h.mode_line_rows()[0];
+    let above = |h: &Harness| h.rows()[..bar].to_vec();
+    let before = above(&h);
+    assert!(before[0].contains('│'), "{before:?}");
+    h.keys("60j");
+    assert_eq!(above(&h), before);
+    // It has its own preview, though the first is still open, and that
+    // follows it.
+    h.keys("xp");
+    assert_eq!(h.screen().matches("┴ R  Prev").count(), 2);
+    let row = h.cursor().1;
+    h.keys("wp");
+    assert!(h.cursor().1.abs_diff(row) <= 2);
+    h.keys("20k");
+    let row = h.cursor().1;
+    assert_eq!(above(&h), before);
+    h.keys("wn");
+    assert!(h.cursor().1.abs_diff(row) <= 2);
+    // Return goes back to its own window's source; the first's, to its own.
+    h.keys("^M");
+    assert_eq!(h.cursor(), (0, row));
+    let below = h.rows()[bar + 1..28].to_vec();
+    h.keys("wnwnwn^M");
+    assert!((h.cursor().1 as usize) < bar);
+    h.keys("10k");
+    assert_eq!(h.rows()[bar + 1..28].to_vec(), below);
+    // Closing one leaves the other.
+    h.keys("xp");
+    assert_eq!(h.screen().matches("┴ R  Prev").count(), 1);
+}
+
+/// Typing in one window above what another's preview shows doesn't shift it.
+#[test]
+fn a_preview_keeps_its_place_as_another_window_types() {
+    let mut h = Harness::empty(60, 30);
+    h.files.insert("r.md".into(), uneven(80).into_bytes());
+    h.open("r.md");
+    h.keys("xpwp60j");
+    h.keys("wbr.md^M");
+    let bar = h.mode_line_rows()[0];
+    let before = h.columns(32, 60)[..bar].to_vec();
+    h.keys("90k`");
+    for i in 1..=12 {
+        h.keys("Some more words, and a whole paragraph of them.^M^M");
+        h.tick(i * 1000);
+    }
+    assert!(h.text().starts_with("Some more"));
+    assert_eq!(h.columns(32, 60)[..bar].to_vec(), before);
+}
+
+/// `xp` is about the current window only: a preview left alone in another,
+/// its file's pane closed, neither follows this one nor is closed by it.
+#[test]
+fn xp_leaves_other_windows_previews_alone() {
+    let mut h = Harness::empty(60, 30);
+    h.files.insert("r.md".into(), uneven(80).into_bytes());
+    h.open("r.md");
+    h.keys("wbr.md^M");
+    h.keys("wpxpwpwd");
+    // The preview alone, above; the file below, with none.
+    let bar = h.mode_line_rows()[0];
+    assert!(h.cursor().1 < bar as u16);
+    let before = h.rows()[..bar].to_vec();
+    assert!(!before[0].contains('│'), "{before:?}");
+    h.keys("wn40j");
+    assert_eq!(h.rows()[..bar], before);
+    h.keys("xp");
+    assert_eq!(h.rows()[..bar], before);
+    assert_eq!(h.screen().matches("┴ R  Prev").count(), 1);
+    h.keys("xp");
+    assert_eq!(h.screen().matches("┴ R  Prev").count(), 0);
+    assert_eq!(h.rows()[..bar], before);
+}
+
+/// On a screen too narrow for panes, the preview is a window below, which
+/// goes with the one it was opened from.
+#[test]
+fn a_preview_in_a_window_of_its_own_goes_with_its_source() {
+    let mut h = Harness::empty(30, 40);
+    h.files.insert("r.md".into(), uneven(80).into_bytes());
+    h.open("r.md");
+    h.keys("xp");
+    assert_eq!(h.mode_line_rows().len(), 2);
+    h.keys("wp40j");
+    let part = h.rows()[h.cursor().1 as usize].clone();
+    // A window opened between them changes nothing.
+    h.keys("wbother^Mwpjk");
+    let last = h.mode_line_rows()[1];
+    assert!(!part.is_empty());
+    let words = part.trim_start_matches("# ").to_string();
+    assert!(
+        h.rows()[last..]
+            .iter()
+            .any(|r| words.starts_with(r) && !r.is_empty()),
+        "{part}: {}",
+        h.screen()
+    );
+    h.keys("xp");
+    assert_eq!(h.mode_line_rows().len(), 2);
+}
+
+/// Two previews of a file of different widths have a buffer each; the extra
+/// one is gone once it's closed.
+#[test]
+fn an_extra_preview_goes_when_its_closed() {
+    let mut h = Harness::empty(60, 30);
+    h.files.insert("r.md".into(), DOC.as_bytes().to_vec());
+    h.open("r.md");
+    let previews = |h: &mut Harness| {
+        h.keys("wl");
+        let n = h.screen().matches("preview").count();
+        h.keys("q");
+        n
+    };
+    // Split with its window, it shares the buffer.
+    h.keys("xpwh");
+    assert_eq!(h.screen().matches("┴ R  Prev").count(), 2);
+    assert_eq!(previews(&mut h), 1);
+    // The file's pane closed below, that preview has the whole width.
+    h.keys("wpwd");
+    assert_eq!(h.screen().matches("┴ R  Prev").count(), 1);
+    assert_eq!(previews(&mut h), 2);
+    h.keys("wd");
+    assert_eq!(h.mode_line_rows().len(), 1);
+    assert_eq!(previews(&mut h), 1);
+}

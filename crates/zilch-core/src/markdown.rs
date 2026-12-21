@@ -760,7 +760,9 @@ impl Writer<'_> {
             }
             close(&mut out, &mut open, pos);
             out.text.push('\n');
-            out.source.push(line.last().map_or(0, |c| c.src));
+            // A blank line's is from where the one before it ends.
+            let before = out.source.last().copied().unwrap_or(0);
+            out.source.push(line.last().map_or(before, |c| c.src));
             pos += 1;
         }
         out

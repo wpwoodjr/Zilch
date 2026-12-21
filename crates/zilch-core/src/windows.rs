@@ -371,6 +371,7 @@ impl Editor {
     pub(crate) fn detach(&mut self, w: WindowId) {
         self.end_selection(w);
         self.set_shrunk_from(w, &[]);
+        self.stop_following(w);
         let win = &self.windows[w];
         let b = win.buffer;
         let shown_elsewhere = self

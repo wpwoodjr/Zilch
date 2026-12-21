@@ -13,10 +13,13 @@
 //! changes ([`PAUSE`]): typing never waits for it. The cursor going into a
 //! preview brings it up to date.
 //!
+//! It scrolls with its source: the line the cursor is on there is kept about
+//! straight across from it ([`Editor::align_previews`]).
+//!
 //! Help and the buffer list are previews too, of Markdown Zilch makes, so
 //! they fit the screen's width.
 
-use crate::buffer::{Buffer, BufferId};
+use crate::buffer::{Buffer, BufferId, PosId};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::window::WindowId;
@@ -34,6 +37,27 @@ pub enum Source {
     Text(Rc<str>),
 }
 
+/// How a window showing a preview goes with its source: with the source's
+/// panes in its own window (`Editor::follows`), whatever other windows show
+/// either.
+#[derive(Clone, Debug, Default)]
+pub struct Following {
+    /// The source's window it last followed, and the source's `edits` and
+    /// cursor then.
+    followed: Option<(WindowId, u64, usize)>,
+    /// The same when it was last scrolled to go with it, and the source's
+    /// top line and window's height.
+    aligned: Option<(WindowId, u64, usize, usize, usize)>,
+    /// Just opened from this window, to be scrolled to go with it.
+    opened: Option<WindowId>,
+    /// The window it was opened from: which it goes with if it's a window of
+    /// its own.
+    from: Option<WindowId>,
+    /// Its cursor and top line, as places in the source, which move with
+    /// edits there, for when it's laid out again.
+    places: Option<(BufferId, PosId, PosId)>,
+}
+
 /// What makes a buffer a preview.
 #[derive(Debug)]
 pub struct Preview {
@@ -45,8 +69,9 @@ pub struct Preview {
     /// The source's `edits` it's waiting to be laid out for, and when it
     /// will be, unless there are more.
     waiting: Option<(u64, u64)>,
-    /// The source's `edits` and cursor when its previews last followed it.
-    followed: Option<(u64, usize)>,
+    /// Another of its source's, for a window of a different width: gone once
+    /// no window shows it.
+    extra: bool,
 }
 
 impl Preview {
@@ -64,6 +89,23 @@ impl Preview {
             .iter()
             .position(|&s| s >= src)
             .unwrap_or(self.map.len())
+    }
+
+    /// Where the source's cursor at `cursor` is, on the line starting at
+    /// `bol`: at its character, or if that isn't shown (the end of a line,
+    /// or markup), after the last one before it on its line, so that what's
+    /// just been typed is where it is; else as [`Self::pos_for`].
+    fn pos_for_cursor(&self, bol: usize, cursor: usize) -> usize {
+        let mut last: Option<(usize, usize)> = None;
+        for (i, &s) in self.map.iter().enumerate() {
+            if s == cursor {
+                return i;
+            }
+            if (bol..cursor).contains(&s) && last.is_none_or(|(_, l)| s > l) {
+                last = Some((i, s));
+            }
+        }
+        last.map_or_else(|| self.pos_for(cursor), |(i, _)| i + 1)
     }
 
     /// Where the character at `pos` came from in the source.
@@ -123,7 +165,7 @@ impl Editor {
             built: None,
             map: Vec::new(),
             waiting: None,
-            followed: None,
+            extra: false,
         }));
         let b = self.add_buffer(buffer);
         // Laid out to the width already; a table too wide is cut off
@@ -205,7 +247,111 @@ impl Editor {
         self.current = current;
     }
 
+    /// Previews of the same width can share a buffer (a window split in two,
+    /// say); of another, each window has its own, laid out to its width.
+    fn part_previews(&mut self) {
+        let mut kept: Vec<(BufferId, usize)> = Vec::new();
+        for w in self.all_windows() {
+            let b = self.windows[w].buffer;
+            if self.preview_source(b).is_none() || self.windows[w].width == 0 {
+                continue;
+            }
+            let width = self.text_width(w);
+            let of = match kept.iter().find(|&&(k, _)| k == b) {
+                Some(&(_, width)) => width,
+                None => {
+                    // It stays with the window it was laid out for.
+                    let built = self.buffers[b].preview.as_ref().and_then(|p| p.built);
+                    let fits = |&w: &usize| built.is_some_and(|(_, laid_out)| laid_out == w);
+                    let showing = self.windows_showing(b).into_iter();
+                    let mut widths = showing
+                        .filter(|&x| self.windows[x].width > 0)
+                        .map(|x| self.text_width(x));
+                    let of = widths.find(fits).unwrap_or(width);
+                    kept.push((b, of));
+                    of
+                }
+            };
+            if width != of {
+                self.own_preview(w);
+            }
+        }
+        self.drop_extra_previews();
+    }
+
+    /// Drops the extra previews that no window on any page shows, but not
+    /// ones written to a file, or being written.
+    fn drop_extra_previews(&mut self) {
+        let extra = |b: &Buffer| b.preview.as_ref().is_some_and(|p| p.extra) && b.path.is_none();
+        let unused: Vec<BufferId> = self
+            .buffers
+            .iter()
+            .filter(|(id, b)| extra(b) && self.windows.values().all(|w| w.buffer != *id))
+            .map(|(id, _)| id)
+            .collect();
+        if self.pending.is_empty() {
+            for b in unused {
+                self.buffers.remove(b);
+            }
+        }
+    }
+
+    /// Gives window `w` a buffer of its own for its preview: a copy, at the
+    /// same places.
+    fn own_preview(&mut self, w: WindowId) {
+        let b = self.windows[w].buffer;
+        let Some(source) = self.preview_source(b) else {
+            return;
+        };
+        self.end_selection(w);
+        self.set_shrunk_from(w, &[]);
+        // One no window shows any more, if there is one.
+        let unused = self.buffers.iter().find(|(id, x)| {
+            let of_it = x.preview.as_ref().and_then(|p| p.source_buffer()) == Some(source);
+            of_it && self.windows.values().all(|w| w.buffer != *id)
+        });
+        let own = match unused.map(|(id, _)| id) {
+            Some(id) => id,
+            None => {
+                let name = format!("{} preview", self.buffers[source].name);
+                let own = self.new_preview(self.unique_name(&name), Source::Buffer(source));
+                if let Some(p) = &mut self.buffers[own].preview {
+                    p.extra = true;
+                }
+                own
+            }
+        };
+        let from = &self.buffers[b];
+        let text = from.text.to_string();
+        let (format, styles) = (from.format, from.styles.clone());
+        let (mode, previous_mode) = (from.mode, from.previous_mode);
+        let p = from.preview.as_ref().expect("a preview");
+        let (built, map) = (p.built, p.map.clone());
+        let win = &self.windows[w];
+        let (dot, top) = (from.pos(win.dot), from.pos(win.top));
+        for id in [win.dot, win.top] {
+            self.buffers[b].remove_position(id);
+        }
+        let to = &mut self.buffers[own];
+        to.set_text(&text, format);
+        (to.styles, to.mode, to.previous_mode) = (styles, mode, previous_mode);
+        if let Some(p) = &mut to.preview {
+            (p.built, p.map, p.waiting) = (built, map, None);
+        }
+        let (dot, top) = (to.new_position(dot), to.new_position(top));
+        let win = &mut self.windows[w];
+        (win.buffer, win.dot, win.top) = (own, dot, top);
+        // It's the same view: nothing was left or entered.
+        if let Some((x, f)) = &mut self.focus
+            && *x == w
+            && *f == b
+        {
+            *f = own;
+        }
+    }
+
     fn lay_out_previews(&mut self, wait: bool) {
+        self.part_previews();
         self.preview_due = None;
         let mut shown: Vec<BufferId> = self
             .all_windows()
@@ -215,13 +361,14 @@ impl Editor {
             .collect();
         shown.dedup();
         for b in shown {
-            // Laid out for the narrowest window showing it (new: a pane).
-            let width = self
-                .windows_showing(b)
-                .iter()
-                .map(|&w| self.text_width(w))
-                .min()
-                .unwrap_or(self.width as usize);
+            // All the windows showing it have the same, but for those
+            // squashed.
+            let showing = self.windows_showing(b).into_iter();
+            let width = showing
+                .filter(|&w| self.windows[w].width > 0)
+                .map(|w| self.text_width(w))
+                .min();
+            let Some(width) = width else { continue };
             let Some(p) = &self.buffers[b].preview else {
                 continue;
             };
@@ -267,27 +414,44 @@ impl Editor {
                 };
                 let layout = crate::markdown::layout_parsed(&parsed, width, &code);
                 let windows = self.windows_showing(b);
-                let buffer = &mut self.buffers[b];
-                let p = buffer.preview.as_ref().expect("a preview");
-                let places: Vec<(usize, usize)> = windows
+                let p = self.buffers[b].preview.as_ref().expect("a preview");
+                // The source changed since: where its edits moved them to.
+                let moved = |w: WindowId| {
+                    let (s, dot, top) = self.windows[w].following.places?;
+                    let src = self
+                        .buffers
+                        .get(s)
+                        .filter(|_| changed && Some(s) == source)?;
+                    Some((src.pos(dot), src.pos(top)))
+                };
+                let buffer = &self.buffers[b];
+                // Each with how far on it is in the preview, as a heading's
+                // rule and blank lines come from the text before them.
+                let places: Vec<[(usize, usize); 2]> = windows
                     .iter()
                     .map(|&w| {
                         let win = &self.windows[w];
-                        (
-                            p.source_pos(buffer.pos(win.dot)),
-                            p.source_pos(buffer.pos(win.top)),
-                        )
+                        let at = [win.dot, win.top].map(|x| buffer.pos(x));
+                        let from = at.map(|x| p.source_pos(x));
+                        let on = [0, 1].map(|i| at[i].saturating_sub(p.pos_for(from[i])));
+                        let from = moved(w).map_or(from, |(dot, top)| [dot, top]);
+                        [(from[0], on[0]), (from[1], on[1])]
                     })
                     .collect();
+                let buffer = &mut self.buffers[b];
                 buffer.set_text(&layout.text, buffer.format);
                 buffer.styles = layout.styles;
                 let p = buffer.preview.as_mut().expect("a preview");
                 p.map = layout.source;
                 p.built = Some((edits, width));
                 p.waiting = None;
-                for (&w, (dot, top)) in windows.iter().zip(places) {
+                for (&w, places) in windows.iter().zip(places) {
                     let p = buffer.preview.as_ref().expect("a preview");
-                    let (dot, top) = (p.pos_for(dot), p.pos_for(top));
+                    let [dot, top] = places.map(|(src, on)| {
+                        let pos = p.pos_for(src);
+                        let same = p.map.get(pos + on) == p.map.get(pos);
+                        if same { pos + on } else { pos }
+                    });
                     let win = &self.windows[w];
                     buffer.set_pos(win.dot, dot);
                     buffer.set_pos(win.top, top);
@@ -296,22 +460,145 @@ impl Editor {
                 self.place_restored(b);
             }
             // Following the source's cursor.
-            if let Some(source) = source
-                && self.windows[self.current].buffer == source
-            {
-                let cursor = self.buffers[source].pos(self.windows[self.current].dot);
-                let buffer = &mut self.buffers[b];
-                let p = buffer.preview.as_mut().expect("a preview");
-                if p.followed != Some((edits, cursor)) {
-                    p.followed = Some((edits, cursor));
-                    let pos = p.pos_for(cursor);
-                    for w in self.windows_showing(b) {
-                        let dot = self.windows[w].dot;
-                        self.buffers[b].set_pos(dot, pos);
-                    }
+            let Some(source) = source else { continue };
+            for w in self.windows_showing(b) {
+                if self.follows(w, self.current) {
+                    self.follow(w, source);
                 }
             }
         }
+    }
+
+    /// Whether the preview in window `w` goes with its source in window
+    /// `from`: beside it, a pane of the same window. One that's a window of
+    /// its own (on a narrow screen) goes with the one it was opened from, or
+    /// if that's not known (a session), the one above it. No others.
+    fn follows(&self, w: WindowId, from: WindowId) -> bool {
+        let Some(source) = self.preview_source(self.windows[w].buffer) else {
+            return false;
+        };
+        let on_source = |x: &WindowId| self.windows[*x].buffer == source;
+        if !self.windows.contains_key(from) || !on_source(&from) {
+            return false;
+        }
+        let panes = self.panes_of(w);
+        if panes.iter().any(on_source) {
+            return panes.contains(&from);
+        }
+        let opened_from = self.windows[w].following.from;
+        if let Some(o) = opened_from.filter(|o| self.windows.contains_key(*o)) {
+            return self.panes_of(o).contains(&from);
+        }
+        let above = self.index_of(self.row_of(w)).checked_sub(1);
+        above.is_some_and(|i| self.panes_of(self.window_order[i]).contains(&from))
+    }
+
+    /// Moves the cursor of preview window `w` to where the current window's
+    /// is in the source, if that's moved.
+    fn follow(&mut self, w: WindowId, source: BufferId) {
+        let text = &self.buffers[source];
+        let cursor = text.pos(self.windows[self.current].dot);
+        let now = Some((self.current, text.edits, cursor));
+        if self.windows[w].following.followed == now {
+            return;
+        }
+        let (b, dot) = (self.windows[w].buffer, self.windows[w].dot);
+        let bol = text.text.bol(cursor);
+        if let Some(p) = &self.buffers[b].preview {
+            let pos = p.pos_for_cursor(bol, cursor);
+            self.buffers[b].set_pos(dot, pos);
+            self.windows[w].following.followed = now;
+        }
+    }
+
+    /// Window `w` stops showing its preview, if it has one.
+    pub(crate) fn stop_following(&mut self, w: WindowId) {
+        let following = std::mem::take(&mut self.windows[w].following);
+        if let Some((s, dot, top)) = following.places
+            && let Some(source) = self.buffers.get_mut(s)
+        {
+            source.remove_position(dot);
+            source.remove_position(top);
+        }
+    }
+
+    /// Keeps where preview window `w` is in its source.
+    fn note_places(&mut self, w: WindowId, source: BufferId) {
+        let win = &self.windows[w];
+        let buffer = &self.buffers[win.buffer];
+        let Some(p) = &buffer.preview else { return };
+        let dot = p.source_pos(buffer.pos(win.dot));
+        let top = p.source_pos(buffer.pos(win.top));
+        let source_text = &mut self.buffers[source];
+        match win.following.places {
+            Some((s, d, t)) if s == source => {
+                source_text.set_pos(d, dot);
+                source_text.set_pos(t, top);
+            }
+            _ => {
+                let places = (source_text.new_position(dot), source_text.new_position(top));
+                self.windows[w].following.places = Some((source, places.0, places.1));
+            }
+        }
+    }
+
+    /// Scrolls the previews that go with the current window, once it's been
+    /// placed, so that the cursor's line is straight across from it (as far
+    /// down, if they're not the same height), give or take an eighth of the
+    /// window, so they don't shift at every line. Only when the cursor or
+    /// the source's window has moved: a preview scrolled by itself stays
+    /// there until then.
+    pub(crate) fn align_previews(&mut self) {
+        for w in self.all_windows() {
+            let b = self.windows[w].buffer;
+            let Some(source) = self.preview_source(b) else {
+                continue;
+            };
+            let edits = self.buffers[source].edits;
+            let built = self.buffers[b].preview.as_ref().and_then(|p| p.built);
+            if built.is_none_or(|(e, _)| e != edits) {
+                continue;
+            }
+            let from = self.windows[w].following.opened.unwrap_or(self.current);
+            if self.follows(w, from) {
+                let (win, text) = (&self.windows[from], &self.buffers[source]);
+                let (dot, top, height) = (text.pos(win.dot), text.pos(win.top), win.height);
+                let now = Some((from, edits, dot, top, height));
+                if self.windows[w].following.aligned != now {
+                    let row = self.rows_down(self.view(from), top, dot, height);
+                    self.align_preview(w, row.unwrap_or(0), height);
+                    self.windows[w].following.aligned = now;
+                    self.windows[w].following.opened = None;
+                }
+            }
+            self.note_places(w, source);
+        }
+    }
+
+    /// Puts the cursor of preview window `w` about as far down it as `row`
+    /// is in a window of `of` rows.
+    fn align_preview(&mut self, w: WindowId, row: usize, of: usize) {
+        let (v, win) = (self.view(w), &self.windows[w]);
+        if win.height == 0 || win.width == 0 || of == 0 {
+            return;
+        }
+        let height = win.height;
+        let row = row * height / of;
+        let buffer = &self.buffers[win.buffer];
+        let (dot, top) = (buffer.pos(win.dot), buffer.pos(win.top));
+        let now = self.rows_down(v, top, dot, height);
+        if now.is_some_and(|n| n.abs_diff(row) <= height / 8) {
+            return;
+        }
+        let mut top = self.row_at(v, dot).start;
+        for _ in 0..row {
+            match self.previous_row(v, top) {
+                Some(p) => top = p,
+                None => break,
+            }
+        }
+        let (b, t) = (win.buffer, win.top);
+        self.buffers[b].set_pos(t, top);
     }
 
     /// The buffer `b` is a preview of, if it's one and that's still there.
@@ -344,15 +631,19 @@ impl Editor {
         if !self.buffers.contains_key(source) {
             return Err(CommandError::msg("Its source is gone."));
         }
-        let pos = p.source_pos(self.dot());
-        // New: with panes, the source's beside the preview first, the one
-        // it followed last.
-        let followed = p.followed.map(|(_, cursor)| cursor);
-        let here = self.panes_of(self.current);
+        // Not moved from where it followed the source to: exactly back.
+        let text = &self.buffers[source];
+        let followed = self.windows[self.current].following.followed;
+        let back = followed.filter(|&(_, edits, cursor)| {
+            edits == text.edits && p.pos_for_cursor(text.text.bol(cursor), cursor) == self.dot()
+        });
+        let pos = back.map_or_else(|| p.source_pos(self.dot()), |(_, _, cursor)| cursor);
+        // New: the ones it goes with first, and of those the one it followed
+        // last.
         let mut showing = self.windows_showing(source);
         showing.sort_by_key(|&w| {
-            let at = self.buffers[source].pos(self.windows[w].dot);
-            (!here.contains(&w), Some(at) != followed)
+            let last = followed.is_some_and(|(f, _, _)| f == w);
+            (!self.follows(self.current, w), !last)
         });
         match showing.first() {
             Some(&w) => self.current = w,
@@ -376,10 +667,12 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
         let name = language.name.clone();
         return Err(CommandError::msg(format!("{name} has no preview.")));
     }
-    let p = e.preview_buffer(b);
-    if let Some(&w) = e.windows_showing(p).first() {
+    // This window's own: another onto the same file can have one too.
+    let mut all = e.all_windows().into_iter();
+    if let Some(w) = all.find(|&w| e.follows(w, e.current)) {
         return close_preview(e, w);
     }
+    let p = e.preview_buffer(b);
     // New: in a pane to the right of the source's, half its width; on a
     // screen too narrow for that, a window below.
     let source_window = e.current;
@@ -392,9 +685,8 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
     e.show_one_buffer(w, p);
     e.current = source_window;
     // Built now, and placed at the cursor, while that's still in the source.
-    if let Some(p) = &mut e.buffers[p].preview {
-        p.followed = None;
-    }
+    e.windows[w].following.opened = Some(source_window);
+    e.windows[w].following.from = Some(source_window);
     e.lay_out_previews(false);
     if let Some(message) = e.view_message(p, true) {
         e.set_message(&message);

@@ -1,5 +1,7 @@
 # Notes
 
+## To-do
+
 - its weird that esc puts you into insert mode, I'm used to esc exiting things
 - ESC in window list to exit?
 - Save vs save for save buffer?
@@ -12,7 +14,6 @@
 - ^T for writing a file?  Huh?  ^S better  Should work when in insert mode too
 - xp generates a preview but it all gets confusing when you write that buffer out to disk.  Is it still a preview?  Tracking the OG file?  Sounds like a good idea.
 - help buffer can be changed but xp buffers cannot
-- `>` arrows move in same col?  Is there a key for that already?
 - get rid of insert mode line split?  How would you know if you were in insert mode?
 - file completion when opening files etc
 - buffer styles are cleared on edit so help loses formatting on edit.  Is this a good choice?
@@ -53,30 +54,30 @@
 - should release remove the highlight? what if you want to delete the selected section?
 - use Zilch's word definitions for movement by word?
 - what new stuff can be backported to og-zilch, eg ^C, ^X, etc
-- `>` og-zilch should use selections to update save buffer; basically save buffer is a shadow of clipboard.  Or else replace save buffer with system clipboard.
+- \> og-zilch should use selections to update save buffer; basically save buffer is a shadow of clipboard.  Or else replace save buffer with system clipboard.
 - what is not using an event now to implement an action/command?
 - o/p examples a=b=(c-d)/4+3.14159 10x
 - why are ^D, ^A, ^E etc bound in readonly mode?
-- `>` clicking on a window's status bar should make it the current window
+- \> clicking on a window's status bar should make it the current window
 - ? ends any selection in the window
 - uparrow and i don't work quite like vscode.  on the last line, they don't reset on a second down-arrow
 - what are F3 and F4 keys? should they delete the selection?
 - what is fallout from search not setting the marks?  confusing b/c user thinks since they are selected they are marked? It is nice tho in macros to set mark, then search, then mark 2 and delete or cut or something.  That would require commands in default binding for handling marks and deleting between them, cutting, etc.
 - ^V doesn't work in prompt buffer nor does ^C
 - need to test system paste and focus events
-- `>`  ^X then undo doesn't restore the selection
+- \>  ^X then undo doesn't restore the selection
 - need mode numbers?
 - blinking cursor loses color of text underneath when its dark, so a blue text looks white
 - what to do with kill buffer in default bindings?
 - cursor doesn't blink when mouse is moving
-- `>`  check what happens when xv a modified file
+- \>  check what happens when xv a modified file
 - need to think about a "run of typing" rule - not at all like vscode; delete from control mode is an undo "group" which is weird
 - when you're in readonly and go to exit zilch, ^M takes you out of readonly which probably isn't what you want; maybe need xv again
 - search should bring highlighted text into the prompt buffer
 - undo and redo no work in prompt
 - need matching bracket? with the cursor on a {, ( or [, it jumps to the one that closes it, and back.
 - check prompt mode bindings too
-- `>` We bound Alt j/k but Alt-k doesn't work b/c it brings up the kbd.  I did tell it that!
+- \> We bound Alt j/k but Alt-k doesn't work b/c it brings up the kbd.  I did tell it that!
 - ESC exit read mode; Need an alternative to Alt-W; why Alt-K is necessary?
 - select all then arrow down then ctrl-d deletes whole buffer because marks are set - ogz only?
 - select some text, then shift-click to select more doesn't work - terminal issue? is it bound?
@@ -84,15 +85,15 @@
 - need a write_all_exit - Alt-Q?
 - how do you tab to current indent
 - It doesn't indent further after a { or :, as VS Code does?
-- `>` why doesn't ESC say it isn't bound in readonly mode?
+- \> why doesn't ESC say it isn't bound in readonly mode?
 - should clicking in the preview move the cursor in source, the way clicking in source moves cursor in preview?  Then we wouldn't need return?  Hmm scrolling source also moves preview if source is current window...
 - should undo also restore the Save buffer?
 - udk_0 - udk_9
 - do we need alt-x m when we have alt-x 0?
 - highlighted italic text (as in md files with >) is not italic
-- `>` the language mapping should default to current mapping
+- \> the language mapping should default to current mapping
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs etc
-- `>` Change ' ' to ' ' on a 150mb file crashed my terminal session
+- \> Change ' ' to ' ' on a 150mb file crashed my terminal session
 - should --recover be the default?  add --norecover?
 - Check help wording
 - should ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
@@ -114,54 +115,60 @@
 - git diff and plain diff as a preview?
 - when a line is too long (has a $ on the right) and scrolls to the left, then when a down arrow moves the cursor down to the next line which is not too long, the cursor moves to its end as it should but the line itself moves left and is cut off on the left (with a $)
 - menus for preview, visit, change, etc
-- Current typing isn't always visible in Markdon preview
+- Current typing isn't always visible in Markdon preview - edit Notes at top of this file
+- ^J and ^K take you to beginning of next/prev line - is that a good use for them?  What does vscode do?
+- should we allow wv wc etc in panes? or are they only for views of the left window?
 
-- `>` no need for min-columns and set --min-window-lines back to --window-lines
-- `>` squash windows to 0 lines
-- `>` need slightly brighter status line
-- `>` x$ put you in buffer instead of prompting
-- `>` alt-Q write all files exit? what do other editors do?
-- `>` wf should set the +/- button's status
-- `>` when you are at another dir in wv (maybe from a previous visit), how to easily get back to current dir - ^U
-- `>` wb,wx should allow multiple buffers like wv
-- `>` multiple select on files and buffers - ctrl-click
-- `>` zilch a, b opens a and b in separate pages, should be two windows on page 0
-- `>` what is the point of ./ - sometimes it exits wv, sometimes it doesn't, but it doesn't change anything?
+## To-done
 
-- `>` zilch --help should print correct binding help
-- `>` return starts under line above like vscode
-- `>` exit readonly mode (in buffer that was already in readonly mode from program start) with return leaves you in limbo
-- `>` also need a better way to enter/exit readonly mode; q, esc, return, xv exit readonly mode for help etc; q, esc, xv exit for previews; return switch back to source window for a preview; xv enter/exit when in a file
-- `>` better messages when typing in a RO buffer
-- `>` Type carriage-return to exit help - needs an update
-- `>` remember window tops when putting old sizes back
-- `>` its not always clear which window is active
-- `>` word movement: ctrl-left / right are bound in vscode (with shift for select), and alt-left / right are not bound. On Pixel, ctrl-left / right are bound (with shift), and alt-left / right sends ctrl-left / right, but shift for select isn't bound with alt.  On Mac, ctrl-left / right sends nothing, and alt-left / right are now bound to word movement.  Correct?
-- `>` icons bigger
-- `>` after a scroll +/- on status bar can indicate + when its really -   b/c the window can't get any bigger; probably the same when it can't get smaller?
-- `>` search efficiency is it using the gap or creating a new rope
-- `>` window can shrink itself via status bar
-- `>`  --defaults setting on command line; --readonly-default option
-- `>` need a file open dialog
-- `>` files in session log should use relative paths, not flatten to absolute paths unless access was via an absolute path
-- `>` file list should sit just above the prompt area; file list should start with ./ so when you go back to it you are in current dir
-- `>` wildcards in file list
-- `>`  ^U in prompt? yes bash uses it
-- `>` why ^B? - removed from new and default
-- `>` after wl, then wv, the RO keymap seems different, like its using the wl keymap
-- `>` double-click buffer name puts it in/out of readonly mode
-- `>` double-click * (modified indicator) saves file
-- `>` should icons dim when can't do anything, eg when 1 window on screen =, +, X have no purpose (except X in buffer list and help)
-- `>` Save buffer cannot be RO; yes it can
-- `>` zilch keys*,x.x doesn't match anything; try zilch "keys* , x.x"
-- `>` you should be able to delete a window on a page with only that window open, it removes the page too
-- `>` zilch command line help should only show command line stuff.  Maybe have another flag for bindings help? Maybe not
-- `>` search replace >5 remembered; undo, redo help; selected text is put in prompt
-- `>` bar cursor can blink?
+- no need for min-columns and set --min-window-lines back to --window-lines
+- squash windows to 0 lines
+- need slightly brighter status line
+- x$ put you in buffer instead of prompting
+- alt-Q write all files exit? what do other editors do?
+- wf should set the +/- button's status
+- when you are at another dir in wv (maybe from a previous visit), how to easily get back to current dir - ^U
+- wb,wx should allow multiple buffers like wv
+- multiple select on files and buffers - ctrl-click
+- zilch a, b opens a and b in separate pages, should be two windows on page 0
+- what is the point of ./ - sometimes it exits wv, sometimes it doesn't, but it doesn't change anything?
 
-- `>` ogz and default can have status bar icons?
-- `>` "readonly" mode for readonly buffers
-- `>` Readonly mode should show <R>, and buffer list should put an R in the left col
+- zilch --help should print correct binding help
+- return starts under line above like vscode
+- exit readonly mode (in buffer that was already in readonly mode from program start) with return leaves you in limbo
+- also need a better way to enter/exit readonly mode; q, esc, return, xv exit readonly mode for help etc; q, esc, xv exit for previews; return switch back to source window for a preview; xv enter/exit when in a file
+- better messages when typing in a RO buffer
+- Type carriage-return to exit help - needs an update
+- remember window tops when putting old sizes back
+- its not always clear which window is active
+- word movement: ctrl-left / right are bound in vscode (with shift for select), and alt-left / right are not bound. On Pixel, ctrl-left / right are bound (with shift), and alt-left / right sends ctrl-left / right, but shift for select isn't bound with alt.  On Mac, ctrl-left / right sends nothing, and alt-left / right are now bound to word movement.  Correct?
+- icons bigger
+- after a scroll +/- on status bar can indicate + when its really -   b/c the window can't get any bigger; probably the same when it can't get smaller?
+- search efficiency is it using the gap or creating a new rope
+- window can shrink itself via status bar
+-  --defaults setting on command line; --readonly-default option
+- need a file open dialog
+- files in session log should use relative paths, not flatten to absolute paths unless access was via an absolute path
+- file list should sit just above the prompt area; file list should start with ./ so when you go back to it you are in current dir
+- wildcards in file list
+-  ^U in prompt? yes bash uses it
+- why ^B? - removed from new and default
+- after wl, then wv, the RO keymap seems different, like its using the wl keymap
+- double-click buffer name puts it in/out of readonly mode
+- double-click * (modified indicator) saves file
+- should icons dim when can't do anything, eg when 1 window on screen =, +, X have no purpose (except X in buffer list and help)
+- Save buffer cannot be RO; yes it can
+- zilch keys*,x.x doesn't match anything; try zilch "keys* , x.x"
+- you should be able to delete a window on a page with only that window open, it removes the page too
+- zilch command line help should only show command line stuff.  Maybe have another flag for bindings help? Maybe not
+- search replace >5 remembered; undo, redo help; selected text is put in prompt
+- bar cursor can blink?
+
+- ogz and default can have status bar icons?
+- "readonly" mode for readonly buffers
+- Readonly mode should show <R>, and buffer list should put an R in the left col
+
+- arrows move in same col?  Is there a key for that already?
 
 this is a test of the emergency broadcast system
 

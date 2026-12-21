@@ -58,6 +58,8 @@ pub struct Window {
     pub narrowed: Vec<Squeeze>,
     /// The leftmost's: which of its panes was current, to go back to.
     pub last_pane: Option<WindowId>,
+    /// Showing a preview: how it goes with its source (preview.rs).
+    pub following: crate::preview::Following,
 }
 
 impl Window {
@@ -80,6 +82,7 @@ impl Window {
             panes: Vec::new(),
             narrowed: Vec::new(),
             last_pane: None,
+            following: Default::default(),
         }
     }
 }
