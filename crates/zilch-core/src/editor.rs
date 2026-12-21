@@ -3024,13 +3024,18 @@ impl Editor {
         // if it's the current pane, else the others'; the window's buttons,
         // at the end, as the window is.
         let several = self.panes_of(w).len() > 1;
-        let mut ends = false;
+        // The window's buttons begin with the gap before the first.
+        let window_button =
+            |t: &Part| matches!(t.1, Some(a) if !matches!(a, Area::Readonly | Area::Modified));
+        let ends = parts
+            .iter()
+            .position(window_button)
+            .map_or(parts.len(), |i| i.saturating_sub(1));
         let parts: Vec<_> = parts
             .iter()
-            .map(|(text, area, p)| {
-                let pane_part = !ends
-                    && !matches!(area, Some(a) if !matches!(a, Area::Readonly | Area::Modified));
-                ends |= !pane_part;
+            .enumerate()
+            .map(|(i, (text, area, p))| {
+                let pane_part = i < ends;
                 let lit = current && (!several || !pane_part || *p == self.current);
                 let (plain, button, off) = looks(lit);
                 let style = match area {

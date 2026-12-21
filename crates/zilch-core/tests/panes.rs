@@ -305,6 +305,10 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
     let lit = |h: &Harness| {
         let divider = |col| style_at(h, 0, col) == Style::CurrentDivider;
         let bar = |col| style_at(h, 18, col) == Style::ModeLine;
+        // The gap before the window's buttons is the window's, lit whichever
+        // pane is current.
+        let first = button(h, 18, '—') as usize - 1;
+        assert!(bar(first - 1), "the gap before the buttons");
         (
             [divider(25), divider(50)],
             [bar(20), bar(25), bar(40), bar(50), bar(60)],
