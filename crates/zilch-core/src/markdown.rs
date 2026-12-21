@@ -313,6 +313,10 @@ impl Writer<'_> {
             }
             Tag::Item => {
                 self.flush();
+                // Before the bullet, not between it and its text.
+                if self.blank {
+                    self.start_block(range.start);
+                }
                 self.block_src = self.char_at(range.start);
                 let depth = self.lists.len().saturating_sub(1);
                 let marker = match self.lists.last_mut() {
@@ -552,10 +556,11 @@ impl Writer<'_> {
         }
     }
 
-    /// Writes the waiting inline text as wrapped lines.
+    /// Writes the waiting inline text as wrapped lines. With none, a bullet
+    /// waits for the text to come.
     fn flush(&mut self) {
         let text = std::mem::take(&mut self.inline);
-        if text.iter().all(|c| c.c == ' ') && !self.prefixes.iter().any(|p| p.first.is_some()) {
+        if text.iter().all(|c| c.c == ' ') {
             return;
         }
         for line in self.wrap(&text) {

@@ -307,3 +307,23 @@ fn a_session_keeps_a_preview_without_its_file_s_window() {
     assert_eq!(bold(&h), ("Title".into(), "bold".into()));
     assert_eq!(bold(&restarted(&h, &["r.md"])), bold(&h));
 }
+
+/// A blank line between items spaces the whole list out, as Markdown has it,
+/// but each bullet stays with its text.
+#[test]
+fn a_loose_list_keeps_its_bullets_with_their_text() {
+    let laid_out = |src: &str| {
+        let mut h = editing("r.md", src);
+        h.keys("xp");
+        h.columns(32, 60)[..18]
+            .join("|")
+            .trim_end_matches('|')
+            .to_string()
+    };
+    assert_eq!(laid_out("- a\n- b\n- c\n"), "• a|• b|• c");
+    assert_eq!(laid_out("- a\n\n- b\n- c\n"), "• a||• b||• c");
+    assert_eq!(laid_out("1. a\n\n   more\n\n2. b\n"), "1. a||   more||2. b");
+    assert_eq!(laid_out("- a\n-\n- b\n"), "• a|•|• b");
+    assert_eq!(laid_out("- a\n  - b\n- c\n\nend\n"), "• a|  ◦ b|• c||end");
+    assert_eq!(laid_out("- > q\n- ```\n  x\n  ```\n"), "• │ q||•     x");
+}
