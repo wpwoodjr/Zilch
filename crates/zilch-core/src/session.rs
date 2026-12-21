@@ -111,6 +111,9 @@ pub struct SessionSqueeze {
     pub by_screen: bool,
     /// For the order they were taken in.
     pub when: u64,
+    /// Whether it was to make room to split a window.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub for_split: bool,
 }
 
 pub(crate) fn session_squeezes(squeezed: &[Squeeze], page: &[WindowId]) -> Vec<SessionSqueeze> {
@@ -119,6 +122,7 @@ pub(crate) fn session_squeezes(squeezed: &[Squeeze], page: &[WindowId]) -> Vec<S
         by: s.by.and_then(|by| page.iter().position(|&w| w == by)),
         by_screen: s.by.is_none(),
         when: s.when,
+        for_split: s.for_split,
     });
     squeezes.collect()
 }
@@ -132,6 +136,7 @@ pub(crate) fn squeezes_of(squeezed: &[SessionSqueeze], page: &[WindowId]) -> Vec
             false => Some(s.by.and_then(|i| page.get(i)).copied().unwrap_or_default()),
         },
         when: s.when,
+        for_split: s.for_split,
     });
     squeezes.collect()
 }
@@ -477,6 +482,7 @@ impl Editor {
                         lines: sw.open_height.max(1) as isize,
                         by: Some(WindowId::default()),
                         when: 0,
+                        for_split: false,
                     });
                 }
                 let last = squeezed.iter().map(|s| s.when).max();

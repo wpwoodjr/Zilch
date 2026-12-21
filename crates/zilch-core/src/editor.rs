@@ -303,10 +303,10 @@ pub struct Editor {
     /// New: files start in readonly mode when read (`--readonly`).
     pub(crate) readonly_files: bool,
     /// New: the fewest lines each window gets when several files are opened
-    /// at once (`--min-window-lines`).
+    /// at once (`--window-lines`).
     pub(crate) window_lines: usize,
-    /// New: the fewest columns a pane split from another gets
-    /// (`--min-pane-columns`).
+    /// New: the fewest columns each half of a split pane gets, and the other
+    /// panes are left.
     pub(crate) min_pane_columns: usize,
     exiting: bool,
 }
@@ -1023,12 +1023,15 @@ impl Editor {
         self.readonly_files = on;
     }
 
-    /// New: the fewest lines each window gets when several files or buffers
-    /// are opened at once; those there isn't room for go on new pages.
+    /// New: the fewest columns each half of a split pane gets, and the other
+    /// panes are left, else `panes::PANE_COLUMNS`. Zilch keeps that; the tests' screens are
+    /// narrower.
     pub fn set_min_pane_columns(&mut self, columns: usize) {
         self.min_pane_columns = columns.max(1);
     }
 
+    /// New: the fewest lines each window gets when several files or buffers
+    /// are opened at once; those there isn't room for go on new pages.
     pub fn set_window_lines(&mut self, lines: usize) {
         self.window_lines = lines.max(1);
     }
@@ -3076,18 +3079,8 @@ impl Editor {
         let several = self.window_order.len() > 1;
         match area {
             // A squashed one is opened first.
-            Area::Split => {
-                let height = match self.windows[w].height {
-                    0 => self.own_height(w),
-                    h => h,
-                };
-                height >= 3 && self.new_windows_fit(w) > 0
-            }
-            Area::SplitPane => {
-                let pane = self.current_pane_of(w);
-                let least = self.min_pane_columns.max(1);
-                self.windows[pane].width > least * 2
-            }
+            Area::Split => self.new_windows_fit(w) > 0,
+            Area::SplitPane => self.pane_splits(self.current_pane_of(w)),
             Area::Equalize | Area::Maximise => several,
             // A pane's own.
             Area::Readonly => {

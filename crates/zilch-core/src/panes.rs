@@ -13,8 +13,8 @@ use crate::editor::Editor;
 use crate::sizes::{Axis, Move};
 use crate::window::WindowId;
 
-/// The fewest columns a pane split from another gets, unless
-/// `--min-pane-columns` says.
+/// The fewest columns each half of a split pane gets, and the other panes are
+/// left when they make room for it.
 pub const PANE_COLUMNS: usize = 20;
 
 impl Editor {
@@ -110,12 +110,48 @@ impl Editor {
         }
     }
 
-    /// Splits pane `w` in two, the same buffer at the same top line in
-    /// both, the new one on the right, which becomes current.
-    pub(crate) fn split_pane(&mut self, w: WindowId) -> Result<WindowId, CommandError> {
-        let width = self.windows[w].width;
+    /// Whether there's room to split pane `w`: `min_pane_columns` for each
+    /// half, with what the window's other panes can spare above that.
+    pub(crate) fn pane_splits(&self, w: WindowId) -> bool {
         let least = self.min_pane_columns.max(1);
-        if width < least * 2 + 1 {
+        let others = self.panes_of(w).into_iter().filter(|&p| p != w);
+        let spare: usize = others
+            .map(|p| self.windows[p].width.saturating_sub(least))
+            .sum();
+        self.windows[w].width + spare > least * 2
+    }
+
+    /// Columns for pane `w` to be split, `p` being the new one: from the
+    /// other panes, the nearest first, those on the right before those on
+    /// the left, as a window's lines come from below first. They're `p`'s
+    /// to give back when it closes.
+    fn widen_to_split(&mut self, w: WindowId, p: WindowId) {
+        let least = self.min_pane_columns.max(1);
+        let ax = Axis::Columns(self.row_of(w));
+        let panes = self.panes_of(w);
+        let i = panes.iter().position(|&x| x == w).expect("a pane");
+        // What moves is the divider on that side: `p`'s, or the one before
+        // `w`.
+        let right = panes[i + 1..].iter().map(|&x| (x, p));
+        let left = panes[..i].iter().rev().map(|&x| (x, panes[i - 1]));
+        for (x, by) in right.chain(left) {
+            let short = (least * 2 + 1).saturating_sub(self.windows[w].width);
+            let taken = short.min(self.windows[x].width.saturating_sub(least));
+            if taken > 0 {
+                self.take_in(ax, x, taken, Some(by));
+                self.windows[w].width += taken;
+                if by != p {
+                    self.note_in(ax, p, -(taken as isize), Some(by));
+                }
+            }
+        }
+    }
+
+    /// Splits pane `w` in two, the same buffer at the same top line in
+    /// both, the new one on the right, which becomes current. If it's too
+    /// narrow, the others make room.
+    pub(crate) fn split_pane(&mut self, w: WindowId) -> Result<WindowId, CommandError> {
+        if !self.pane_splits(w) {
             return Err(CommandError::msg("Can't split pane!"));
         }
         let lead = self.row_of(w);
@@ -131,6 +167,8 @@ impl Editor {
         let (pd, pt) = (self.windows[p].dot, self.windows[p].top);
         buffer.set_pos(pd, dot);
         buffer.set_pos(pt, top);
+        self.widen_to_split(w, p);
+        let width = self.windows[w].width;
         let left = width / 2;
         self.windows[w].width = left;
         self.windows[p].width = width - left - 1;

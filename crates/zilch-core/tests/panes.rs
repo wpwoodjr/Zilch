@@ -74,8 +74,8 @@ fn the_pane_button_splits_side_by_side() {
     assert_eq!(h.cursor(), (0, 10));
     h.keys("wpwp");
     assert_eq!(h.cursor(), (17, 10));
-    // Too narrow to split again.
-    h.editor.set_min_pane_columns(8);
+    // No room for four panes of 15.
+    h.editor.set_min_pane_columns(15);
     h.click(18, split);
     assert_eq!(dividers(&h, 0), [15, 30]);
     assert!(h.message().contains("Can't split pane"), "{}", h.message());
@@ -489,4 +489,54 @@ fn other_files_from_a_window_with_panes() {
     assert_eq!(dividers(&h, 0), [30]);
     assert_eq!(dividers(&h, bars[0] + 1), [] as [usize; 0]);
     assert_eq!(h.text(), "# A\n");
+}
+
+/// A pane too narrow to split has columns from the others, which have them
+/// back when the new one closes.
+#[test]
+fn the_other_panes_make_room_for_a_split() {
+    let mut h = editing(&harness::numbered_lines(40));
+    h.editor.set_min_pane_columns(12);
+    let split = button(&h, 18, '│');
+    h.click(18, split);
+    h.click(18, split);
+    // 30 | 14 | 14, the last current: it needs 25. The nearest gives 2, to
+    // its 12, and the next the other 9.
+    assert_eq!(dividers(&h, 0), [30, 45]);
+    h.click(18, split);
+    assert_eq!(dividers(&h, 0), [21, 34, 47]);
+    assert_eq!(h.cursor().0, 49);
+    // No room for a fifth.
+    h.click(18, split);
+    assert!(h.message().contains("Can't split pane"), "{}", h.message());
+    assert_eq!(dividers(&h, 0), [21, 34, 47]);
+    h.keys("wd");
+    assert_eq!(dividers(&h, 0), [30, 45]);
+    // From the right first: the middle pane's 11 are from the last (2),
+    // then the first (9).
+    h.keys("wp");
+    assert_eq!(h.cursor().0, 32);
+    h.click(18, split);
+    assert_eq!(dividers(&h, 0), [21, 34, 47]);
+    assert_eq!(h.cursor().0, 36);
+    h.keys("wd");
+    assert_eq!(dividers(&h, 0), [30, 45]);
+}
+
+/// A pane already narrower than the least isn't narrowed further, nor
+/// widened.
+#[test]
+fn a_narrow_pane_is_left_alone_by_a_split() {
+    let mut h = editing(&harness::numbered_lines(40));
+    let split = button(&h, 18, '│');
+    h.click(18, split);
+    drag(&mut h, 3, 30, 4);
+    assert_eq!(dividers(&h, 0), [4]);
+    h.click(18, split);
+    assert_eq!(dividers(&h, 0), [4, 32]);
+    h.click(18, split);
+    assert_eq!(dividers(&h, 0), [4, 32, 46]);
+    // The last, of 13, needs 21: 3 from the 13 beside it, 5 from the next.
+    h.click(18, split);
+    assert_eq!(dividers(&h, 0), [4, 27, 38, 49]);
 }

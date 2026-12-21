@@ -18,7 +18,7 @@ use std::collections::HashMap;
 pub(crate) const BUFFER_LIST: &str = "Buffer list";
 
 /// The fewest lines a window gets when several files or buffers are opened
-/// at once, unless `--min-window-lines` says.
+/// at once, unless `--window-lines` says.
 pub const WINDOW_LINES: usize = 4;
 const HELP_NAME: &str = "Help";
 
@@ -609,19 +609,9 @@ impl Editor {
     /// Makes room for a new window below the current one, enlarging the
     /// current window first if it must (`WINDOW.RAT:87-94`).
     fn pop_up_window(&mut self) -> Result<WindowId, CommandError> {
-        if self.new_windows_fit(self.current) == 0 {
-            return Err(CommandError::msg("Can't make a new window!"));
-        }
-        let cur = self.current;
-        let before = self.windows[cur].squeezed.clone();
-        while self.windows[cur].height < 3 {
-            if !self.enlarge_window(cur, 1) {
-                break;
-            }
-        }
-        let grown = self.windows[cur].squeezed.clone();
-        let split = self.split_window();
-        let w = split.map_err(|_| CommandError::msg("Can't make a new window!"))?;
+        let w = self
+            .split_with_room(false)
+            .map_err(|_| CommandError::msg("Can't make a new window!"))?;
         // New: for another buffer, so one pane, not a copy of the current
         // window's.
         for p in self.windows[w].panes.clone() {
@@ -629,20 +619,29 @@ impl Editor {
         }
         self.windows[w].last_pane = None;
         self.current = w;
-        // It was for the new one that it was given lines, which go back with
-        // it.
-        let sum = |of: &[Squeeze], by| -> isize {
-            of.iter().filter(|s| s.by == by).map(|s| s.lines).sum()
-        };
-        let mut given: Vec<Squeeze> = Vec::new();
-        for s in &grown {
-            if given.iter().all(|g| g.by != s.by) {
-                let lines: isize = sum(&grown, s.by) - sum(&before, s.by);
-                given.push(Squeeze { lines, ..*s });
-            }
+        Ok(w)
+    }
+
+    /// Splits the current window, the others giving it the lines it needs
+    /// first if it's too low, which they have back when the new one closes;
+    /// or if they're to be two `halves` onto the same buffer, either.
+    pub(crate) fn split_with_room(&mut self, halves: bool) -> Result<WindowId, CommandError> {
+        let cur = self.row_of(self.current);
+        if self.new_windows_fit(cur) == 0 {
+            return Err(CommandError::msg("Can't split window!"));
         }
-        self.windows[w].squeezed = given.into_iter().filter(|s| s.lines < 0).collect();
-        self.windows[cur].squeezed = before.into_iter().filter(|s| s.lines < 0).collect();
+        let mut given = Vec::new();
+        if self.windows[cur].height < 3 {
+            let order = self.window_order.iter();
+            let before = order
+                .map(|&x| (x, self.windows[x].height, self.windows[x].squeezed.clone()))
+                .collect();
+            while self.windows[cur].height < 3 && self.enlarge_window(cur, 1) {}
+            self.sync_panes();
+            given = self.owe_for_split(cur, before, halves);
+        }
+        let w = self.split_window()?;
+        self.windows[w].squeezed = given;
         Ok(w)
     }
 
@@ -741,6 +740,7 @@ impl Editor {
         let mut lines = self.windows[w].height + 1;
         let joins = self.windows[heir].buffer == buffer && self.windows[heir].height > 0;
         if joins {
+            lines = self.repay_split(w, heir, lines);
             // What other mode lines gave it or took from it, the other has.
             for s in self.windows[w].squeezed.clone() {
                 if s.by != Some(w) && s.by != Some(heir) {
@@ -1145,7 +1145,7 @@ pub fn split_window(e: &mut Editor) -> CommandResult {
     if e.pointer.is_some_and(|p| p.window.is_some()) {
         e.switch_to_window_at_pointer()?;
     }
-    e.split_window().map(|_| ())
+    e.split_with_room(true).map(|_| ())
 }
 
 /// `wd`

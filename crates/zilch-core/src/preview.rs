@@ -386,7 +386,7 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
     let w = match e.split_pane(source_window) {
         Ok(w) => w,
         Err(_) => e
-            .split_window()
+            .split_with_room(false)
             .map_err(|_| CommandError::msg("No room for a preview!"))?,
     };
     e.show_one_buffer(w, p);

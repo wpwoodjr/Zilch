@@ -29,6 +29,10 @@ pub struct Squeeze {
     pub by: Option<WindowId>,
     /// For the order they were taken in.
     pub when: u64,
+    /// To make room to split a window in two onto the same buffer (`wh`):
+    /// they go back when either half closes, though the other half gets the
+    /// rest.
+    pub for_split: bool,
 }
 
 /// For a copy of a page: the windows that took lines are their copies.
@@ -103,7 +107,7 @@ impl Editor {
     /// Lines `by` has taken from `w`, or given it if less than nothing:
     /// first undoing the last it did the other way, then as a new entry,
     /// one with the last if nothing's happened in between.
-    fn note_in(&mut self, ax: Axis, w: WindowId, lines: isize, by: Option<WindowId>) {
+    pub(crate) fn note_in(&mut self, ax: Axis, w: WindowId, lines: isize, by: Option<WindowId>) {
         let mut left = lines;
         let squeezed = self.ledger_mut(ax, w);
         for s in squeezed.iter_mut().rev() {
@@ -123,7 +127,12 @@ impl Editor {
         let latest = self.squeezes;
         let squeezed = self.ledger_mut(ax, w);
         match squeezed.last_mut() {
-            Some(s) if s.by == by && s.when == latest && s.lines.signum() == left.signum() => {
+            Some(s)
+                if s.by == by
+                    && s.when == latest
+                    && !s.for_split
+                    && s.lines.signum() == left.signum() =>
+            {
                 s.lines += left;
             }
             _ => {
@@ -132,6 +141,7 @@ impl Editor {
                     lines: left,
                     by,
                     when,
+                    for_split: false,
                 });
                 self.squeezes = when;
             }
@@ -368,6 +378,76 @@ impl Editor {
             }
             squeezed.retain(|s| s.lines != 0);
             squeezed.sort_by_key(|s| s.when);
+        }
+        lines
+    }
+
+    /// What was taken from each window since `before`, to split `w`, is as if
+    /// it had been taken directly: owed in full, blank rows too, whatever
+    /// the mode lines that moved had given it, by `w`'s mode line, or for a
+    /// window above, the one above `w`'s, for the half below to give back.
+    /// That half's side of it. `halves`: they'll show the same buffer.
+    pub(crate) fn owe_for_split(
+        &mut self,
+        w: WindowId,
+        before: Vec<(WindowId, usize, Vec<Squeeze>)>,
+        halves: bool,
+    ) -> Vec<Squeeze> {
+        let at = self.index_of(w);
+        let above = at.checked_sub(1).map(|i| self.window_order[i]);
+        self.squeezes += 1;
+        let when = self.squeezes;
+        let mut given = Vec::new();
+        for (x, height, squeezed) in before {
+            let win = &mut self.windows[x];
+            win.squeezed = squeezed;
+            let lines = height.saturating_sub(win.height) as isize;
+            if x == w || lines == 0 {
+                continue;
+            }
+            let is_above = self.index_of(x) < at;
+            let owed = Squeeze {
+                lines,
+                by: if is_above { above } else { Some(w) },
+                when,
+                for_split: halves,
+            };
+            self.windows[x].squeezed.push(owed);
+            if is_above {
+                given.push(Squeeze {
+                    lines: -lines,
+                    ..owed
+                });
+            }
+        }
+        given
+    }
+
+    /// `w` is closing and `heir`, onto the same buffer, will have its lines,
+    /// `lines` of them: but if they're two halves the others made room for,
+    /// those have back what they gave. How many are left.
+    pub(crate) fn repay_split(&mut self, w: WindowId, heir: WindowId, mut lines: usize) -> usize {
+        let mut bars = vec![Some(w), Some(heir)];
+        for half in [w, heir] {
+            let squeezed = &mut self.windows[half].squeezed;
+            let given = squeezed.iter().filter(|s| s.for_split && s.lines < 0);
+            bars.extend(given.map(|s| s.by));
+            squeezed.retain(|s| !(s.for_split && s.lines < 0));
+        }
+        for x in self.window_order.clone() {
+            if x == w || x == heir {
+                continue;
+            }
+            let win = &mut self.windows[x];
+            for s in &mut win.squeezed {
+                if s.for_split && s.lines > 0 && bars.contains(&s.by) {
+                    let back = lines.min(s.lines as usize);
+                    s.lines -= back as isize;
+                    win.height += back;
+                    lines -= back;
+                }
+            }
+            win.squeezed.retain(|s| s.lines != 0);
         }
         lines
     }

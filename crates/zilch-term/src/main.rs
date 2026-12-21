@@ -34,7 +34,7 @@ use zilch_core::{
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
 
 FILE,FILE,... share a page, a window each (files that don't fit go on the
-next page: see --min-window-lines). Each word starts a new page, so zilch *
+next page: see --window-lines). Each word starts a new page, so zilch *
 puts each file on a page of its own: PAGE_KEYS go through them. Files are
 read when their page is first shown. Folders are skipped.
 
@@ -71,18 +71,12 @@ Options:
 
         DEFAULT_READONLY
 
-  --min-window-lines N
+  --window-lines N
         Give each window at least N lines when several files share a page,
         here or opened together in Zilch; those that don't fit go on new
         pages. Windows can be made smaller afterwards.
 
         DEFAULT_WINDOW_LINES
-
-  --min-pane-columns N
-        Split a pane side by side only if each half gets at least N
-        columns. Panes can be made narrower afterwards.
-
-        DEFAULT_PANE_COLUMNS
 
   --session FILE
   --no-session
@@ -166,7 +160,6 @@ struct Options {
     readonly: bool,
     /// The fewest lines a window gets when several files share a page.
     window_lines: usize,
-    pane_columns: usize,
     /// The options given that `--defaults` can save, each with its value.
     saveable: Vec<(String, Option<String>)>,
 }
@@ -186,7 +179,6 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
     let mut menus = MenuPopUp::AsBound;
     let mut readonly = false;
     let mut window_lines = zilch_core::windows::WINDOW_LINES;
-    let mut pane_columns = zilch_core::panes::PANE_COLUMNS;
     let mut help = false;
     let mut saveable = Vec::new();
     let mut args = words.into_iter();
@@ -255,14 +247,9 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
                 readonly = a == "--readonly";
                 Some(None)
             }
-            "--min-window-lines" => {
+            "--window-lines" => {
                 let n = args.next();
-                window_lines = count(n.clone(), "--min-window-lines", "lines")?;
-                Some(n)
-            }
-            "--min-pane-columns" => {
-                let n = args.next();
-                pane_columns = count(n.clone(), "--min-pane-columns", "columns")?;
+                window_lines = lines(n.clone())?;
                 Some(n)
             }
             "--test-keys" => {
@@ -301,7 +288,6 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
         menus,
         readonly,
         window_lines,
-        pane_columns,
         saveable,
     })
 }
@@ -395,12 +381,12 @@ fn milliseconds(arg: Option<String>) -> Result<u64, String> {
         .ok_or_else(|| "--popup-menu-delay needs a time in milliseconds, such as 1500".into())
 }
 
-/// What `--min-window-lines` or `--min-pane-columns` is given.
-fn count(arg: Option<String>, option: &str, of: &str) -> Result<usize, String> {
+/// What `--window-lines` is given.
+fn lines(arg: Option<String>) -> Result<usize, String> {
     arg.and_then(|a| a.parse::<u16>().ok())
         .filter(|&n| n > 0)
         .map(usize::from)
-        .ok_or_else(|| format!("{option} needs a number of {of}, 1 or more, such as 10"))
+        .ok_or_else(|| "--window-lines needs a number of lines, 1 or more, such as 10".into())
 }
 
 /// A path in the home folder as `~/...`, for showing.
@@ -413,7 +399,7 @@ fn tilde(path: &Path) -> String {
 }
 
 /// The settings the help gives defaults for, by their place in it.
-fn settings(o: &Options, menus: &str) -> [(&'static str, String); 11] {
+fn settings(o: &Options, menus: &str) -> [(&'static str, String); 10] {
     let flag = |on: bool, yes: &str, no: &str| if on { yes } else { no }.to_string();
     let file = |f: Option<String>| f.unwrap_or_else(|| "none".into());
     let bindings = match (&o.bindings, config_dir()) {
@@ -449,7 +435,6 @@ fn settings(o: &Options, menus: &str) -> [(&'static str, String); 11] {
             flag(o.readonly, "--readonly", "--no-readonly"),
         ),
         ("DEFAULT_WINDOW_LINES", o.window_lines.to_string()),
-        ("DEFAULT_PANE_COLUMNS", o.pane_columns.to_string()),
         ("DEFAULT_MOUSE", flag(o.mouse, "--mouse", "--no-mouse")),
         ("DEFAULT_POPUP_MENU", popup),
         ("DEFAULT_DELAY", delay),
@@ -821,7 +806,6 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     editor.set_shell_in_log(cfg!(unix));
     editor.set_readonly_files(options.readonly);
     editor.set_window_lines(options.window_lines);
-    editor.set_min_pane_columns(options.pane_columns);
     editor.set_menu_pop_up(options.menus);
     let now = || start.elapsed().as_millis() as u64;
     let files::Files {
@@ -1219,24 +1203,18 @@ mod tests {
     }
 
     #[test]
-    fn window_lines_and_pane_columns_are_numbers() {
-        let lines =
-            |n: Option<&str>| super::count(n.map(String::from), "--min-window-lines", "lines");
-        assert_eq!(lines(Some("1")), Ok(1));
-        assert_eq!(lines(Some("10")), Ok(10));
+    fn window_lines_are_a_number() {
+        assert_eq!(super::lines(Some("1".into())), Ok(1));
+        assert_eq!(super::lines(Some("10".into())), Ok(10));
         for bad in [None, Some("0"), Some("-1"), Some("a.txt"), Some("")] {
-            assert!(lines(bad).is_err());
+            assert!(super::lines(bad.map(String::from)).is_err());
         }
-        let o = super::parse_args(words("--min-window-lines 10 a.txt --min-window-lines 5"));
-        let o = o.unwrap();
+        let o = super::parse_args(words("--window-lines 10 a.txt --window-lines 5")).unwrap();
         assert_eq!((o.window_lines, o.files), (5, words("a.txt")));
         assert_eq!(
             super::write_defaults(&o.saveable),
-            "--min-window-lines 10\n--min-window-lines 5\n"
+            "--window-lines 10\n--window-lines 5\n"
         );
-        let o = super::parse_args(words("--min-pane-columns 30")).unwrap();
-        assert_eq!(o.pane_columns, 30);
-        assert!(super::parse_args(words("--window-lines 5")).is_err());
     }
 
     fn words(s: &str) -> Vec<String> {

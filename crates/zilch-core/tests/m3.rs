@@ -38,9 +38,49 @@ fn split_window() {
     h.keys("`X`");
     assert_eq!(h.rows()[1], "Xalpha");
     assert_eq!(h.rows()[7], "Xalpha");
-    h.keys("whwh");
+}
+
+/// New: a window too low to split has lines from the others, as for a new
+/// window (`WINDOW.RAT:87-94`); closing either half gives them back.
+#[test]
+fn a_low_window_splits_with_lines_from_the_others() {
+    for lines in [2, 1] {
+        for above in ["", "wpwp"] {
+            for other in ["", "wp"] {
+                let mut h = Harness::empty(40, 24);
+                for name in ["a.txt", "b.txt", "c.txt"] {
+                    h.files
+                        .insert(name.into(), harness::numbered_lines(40).into_bytes());
+                }
+                h.open("a.txt");
+                h.keys("wvb.txt^Mwvc.txt^Mw=");
+                h.keys(above);
+                while current_height(&h) > lines {
+                    h.keys("ws");
+                }
+                let before = h.mode_line_rows();
+                h.keys("wh");
+                assert_eq!(h.message(), "", "{before:?}");
+                assert_eq!(h.mode_line_rows().len(), 4);
+                assert_eq!(current_height(&h), 1);
+                h.keys(other);
+                h.keys("wd");
+                assert_eq!(h.mode_line_rows(), before, "{lines} {above} {other}");
+            }
+        }
+    }
+    // No room for another at all.
+    let mut h = Harness::new(40, 8, "x\n");
+    h.keys("whwhwhwh");
     assert_eq!(h.message(), "Can't split window!");
-    assert_eq!(h.bells, 1);
+}
+
+/// How many lines the window with the cursor has.
+fn current_height(h: &Harness) -> usize {
+    let row = h.cursor().1 as usize;
+    let bars = h.mode_line_rows();
+    let i = bars.iter().position(|&b| b > row).unwrap();
+    bars[i] - if i == 0 { 0 } else { bars[i - 1] + 1 }
 }
 
 #[test]
@@ -298,7 +338,7 @@ fn start_up_windows_get_four_lines() {
     assert_eq!(mode_lines(&h), [(4, "c.txt".into()), (9, "d.txt".into())]);
 }
 
-/// `--min-window-lines`: how many files share a page, at start-up and at `wv`,
+/// `--window-lines`: how many files share a page, at start-up and at `wv`,
 /// where the windows beside the current one keep their lines.
 #[test]
 fn window_lines_say_how_many_files_share_a_page() {

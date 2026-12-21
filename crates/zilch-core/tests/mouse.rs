@@ -2011,7 +2011,8 @@ fn buttons_with_nothing_to_do_are_dim() {
     while h.mode_line_rows()[0] > 2 {
         h.keys("we");
     }
-    assert_eq!(dim(&h), ["R*—", "R*"]);
+    // It can still be split: the other gives it a line.
+    assert_eq!(dim(&h), ["R*", "R*"]);
     h.keys("wo");
     assert_eq!(dim(&h), ["R*=+×"]);
     // With another page, it closes this one.
