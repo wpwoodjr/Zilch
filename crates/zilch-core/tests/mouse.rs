@@ -1689,9 +1689,9 @@ fn a_window_shrinks_itself_below_its_minimum() {
 }
 
 /// In the new keys, each mode line has a `+` that fits its window, or puts
-/// the sizes back, a `×` that closes it, a `—` that splits it and a `=` that
-/// makes all the windows the same size, at its end; the other sets have
-/// none.
+/// the sizes back, a `×` that closes it, and a `—` and `│` that split it, at
+/// its end; the other sets have none, but for `=`, which `new` has in the
+/// `—` menu instead.
 #[test]
 fn mode_lines_have_buttons() {
     let mode_rows = |h: &Harness| h.mode_line_rows();
@@ -1704,9 +1704,7 @@ fn mode_lines_have_buttons() {
     let (top, middle) = (start[0] as u16, start[1] as u16);
     let bar = &h.rows()[top as usize];
     assert!(
-        bar.starts_with("test.txt")
-            && bar.ends_with("≡   —   │   =   +   ×")
-            && !bar.contains("UTF"),
+        bar.starts_with("test.txt") && bar.ends_with("≡   │   —   +   ×") && !bar.contains("UTF"),
         "{bar}"
     );
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
@@ -1754,7 +1752,7 @@ fn mode_lines_have_buttons() {
         }
         blocks.into_iter().map(|b| b.1).collect::<Vec<_>>()
     };
-    let all = [" ≡ ", " — ", " │ ", " = ", " + ", " × "];
+    let all = [" ≡ ", " │ ", " — ", " + ", " × "];
     // The names too.
     let named = |row, style| {
         let blocks = blocks(row, style);
@@ -1778,15 +1776,15 @@ fn mode_lines_have_buttons() {
     } else {
         assert_eq!(two, one, "{}", h.screen());
     }
-    // — splits the window it's on when clicked twice (once is its menu); =
-    // evens them out, from any of them.
+    // — splits the window it's on when clicked twice (once is its menu); its
+    // menu's = evens them all out.
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
     h.editor.load_markdown_bindings("new", b);
     h.keys("<A-z>h");
     let start = mode_rows(&h);
     let bar = h.rows()[start[0]].clone();
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
-    let (split, even) = (col('—'), col('='));
+    let split = col('—');
     assert!(h.cursor().1 as usize > start[0]);
     h.click(start[0] as u16, split);
     h.click(start[0] as u16, split);
@@ -1797,14 +1795,15 @@ fn mode_lines_have_buttons() {
     assert_eq!(mode_rows(&h), [5, 8, 11, 22]);
     let row = h.cursor().1;
     assert!((9..11).contains(&row));
-    h.click(22, even);
+    h.click(11, split);
+    h.keys("=");
     assert_eq!(mode_rows(&h), [5, 11, 17, 22]);
     assert!((12..17).contains(&h.cursor().1), "still current");
     // Narrow, those two go first, then the encoding.
-    h.editor.handle_resize(39, 24);
+    h.editor.handle_resize(35, 24);
     let bar = h.rows()[22].clone();
-    assert!(bar.ends_with(" ≡   —   =   +   ×"), "{bar}");
-    h.editor.handle_resize(38, 24);
+    assert!(bar.ends_with(" ≡   —   +   ×"), "{bar}");
+    h.editor.handle_resize(34, 24);
     let bar = h.rows()[22].clone();
     assert!(bar.ends_with(" ≡   +   ×") && !bar.contains('—'), "{bar}");
     // Narrow, the buttons stay and the encoding goes.
@@ -1824,7 +1823,7 @@ fn mode_lines_have_buttons() {
         h.editor.load_markdown_bindings(set, b);
         let bar = h.rows()[22].clone();
         assert!(bar.starts_with("test.txt  "), "{set}: {bar}");
-        assert!(bar.ends_with("   —   │   =   +   ×"), "{set}: {bar}");
+        assert!(bar.ends_with("   │   —   =   +   ×"), "{set}: {bar}");
         assert!(!bar.contains('≡'), "{set}: {bar}");
         let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
         h.click(22, col('—'));
@@ -1971,8 +1970,8 @@ fn the_readonly_button_shows_the_mode() {
     }
 }
 
-/// On a narrow screen `—` and `=` go first, then the end of the name, and
-/// last the `R` and `*` buttons, the `*` then after the name.
+/// On a narrow screen `│` goes first, then `—`, then the end of the name,
+/// and last the `R` and `*` buttons, the `*` then after the name.
 #[test]
 fn a_narrow_mode_line_keeps_its_buttons() {
     let line = |width: u16| {
@@ -1984,8 +1983,10 @@ fn a_narrow_mode_line_keeps_its_buttons() {
         h.keys("y");
         h.screen().lines().nth(8).unwrap().to_string()
     };
-    assert_eq!(line(44), " R   *   long-name.txt    ≡   —   =   +   ×");
-    assert_eq!(line(43), " R   *   long-name.txt           ≡   +   ×");
+    assert_eq!(line(44), " R   *   long-name.txt    ≡   │   —   +   ×");
+    assert_eq!(line(43), " R   *   long-name.txt       ≡   —   +   ×");
+    assert_eq!(line(40), " R   *   long-name.txt    ≡   —   +   ×");
+    assert_eq!(line(39), " R   *   long-name.txt       ≡   +   ×");
     assert_eq!(line(34), " R   *   long-name.tx   ≡   +   ×");
     assert_eq!(line(31), " R   *   long-name   ≡   +   ×");
     assert_eq!(line(30), " long-name.txt *    ≡   +   ×");

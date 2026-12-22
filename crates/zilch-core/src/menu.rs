@@ -386,7 +386,8 @@ impl Editor {
                 "change_mappings" | "toggle_wrap" | "write_current_buffer" => self.in_preview(),
                 // Closing a pane, from a window with others; or a window, where
                 // its `×` could.
-                "delete_window" => self.panes_of(self.current).len() < 2,
+                "delete_window" | "delete_other_panes" => self.panes_of(self.current).len() < 2,
+                "delete_other_windows" => self.window_order.len() < 2,
                 "delete_whole_window" => !self.window_closes(self.current),
                 "write_named_file" | "revert_buffer" => {
                     self.in_preview() || self.buffers[self.buffer_id()].path.is_none()

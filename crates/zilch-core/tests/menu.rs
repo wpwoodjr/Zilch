@@ -2214,7 +2214,7 @@ fn the_split_buttons_have_menus() {
     press_button(&mut h, 0, '—');
     assert_eq!(
         popped_up(&h),
-        Some(("New window (Ctrl+Alt+W)".into(), "svb".into()))
+        Some(("This window (Ctrl+Alt+W)".into(), "svb=#".into()))
     );
     h.keys("vb.txt^M");
     assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 2));
@@ -2222,7 +2222,7 @@ fn the_split_buttons_have_menus() {
     press_button(&mut h, 1, '│');
     assert_eq!(
         popped_up(&h),
-        Some(("New pane (Ctrl+Alt+P)".into(), "svb".into()))
+        Some(("This pane (Ctrl+Alt+P)".into(), "svb".into()))
     );
     h.keys("vc.txt^M");
     assert!(h.rows()[12].contains("bee") && h.rows()[12].contains("see"));
@@ -2411,11 +2411,11 @@ fn a_click_goes_from_menu_to_menu() {
     h.keys("<A-z>vb.txt^M");
     let title = |h: &Harness| popped_up(h).map(|m| m.0);
     press_button(&mut h, 1, '—');
-    assert_eq!(title(&h).as_deref(), Some("New window (Ctrl+Alt+W)"));
+    assert_eq!(title(&h).as_deref(), Some("This window (Ctrl+Alt+W)"));
     press_button(&mut h, 1, '│');
-    assert_eq!(title(&h).as_deref(), Some("New pane (Ctrl+Alt+P)"));
+    assert_eq!(title(&h).as_deref(), Some("This pane (Ctrl+Alt+P)"));
     press_button(&mut h, 0, '—');
-    assert_eq!(title(&h).as_deref(), Some("New window (Ctrl+Alt+W)"));
+    assert_eq!(title(&h).as_deref(), Some("This window (Ctrl+Alt+W)"));
     assert_eq!(h.text(), "# A\n");
     press_button(&mut h, 0, '≡');
     assert_eq!(
@@ -2515,8 +2515,8 @@ fn keys_open_the_buttons_menus() {
     let title = |h: &Harness| popped_up(h).map(|(t, _)| t);
     for (key, name) in [
         ("<C-A-z>", "Zilch (Ctrl+Alt+Z)"),
-        ("<C-A-w>", "New window (Ctrl+Alt+W)"),
-        ("<C-A-p>", "New pane (Ctrl+Alt+P)"),
+        ("<C-A-w>", "This window (Ctrl+Alt+W)"),
+        ("<C-A-p>", "This pane (Ctrl+Alt+P)"),
         ("<C-A-f>", "This file (Ctrl+Alt+F)"),
     ] {
         h.keys(key);
@@ -2539,7 +2539,7 @@ fn keys_open_the_buttons_menus() {
     assert!(left(&h).unwrap() > file + 20);
     // Another's key switches to its menu.
     h.keys("<C-A-w>");
-    assert_eq!(title(&h).as_deref(), Some("New window (Ctrl+Alt+W)"));
+    assert_eq!(title(&h).as_deref(), Some("This window (Ctrl+Alt+W)"));
     h.keys("<Esc>");
     // Saving from the name's menu. Twice: splits the pane; and the name's
     // menu just closes.
@@ -2567,21 +2567,21 @@ fn the_split_menus_close_too() {
     let keys = |h: &Harness| popped_up(h).map(|(_, k)| k);
     // The only window on the only page, with one pane: neither.
     h.keys("<C-A-w>");
-    assert_eq!(keys(&h).as_deref(), Some("svb"));
+    assert_eq!(keys(&h).as_deref(), Some("svb=#"));
     h.keys("<Esc><C-A-p>");
     assert_eq!(keys(&h).as_deref(), Some("svb"));
     // Two panes: this one closes.
     h.keys("<Esc><C-A-p><C-A-p>");
     assert_eq!(h.rows()[0].matches("# A").count(), 2);
     h.keys("<C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("svbd"));
+    assert_eq!(keys(&h).as_deref(), Some("svbod"));
     h.keys("d");
     assert_eq!(h.rows()[0].matches("# A").count(), 1);
     // Two windows, one with two panes: the window closes, panes and all.
     h.keys("<C-A-p><C-A-p><C-A-w>vb.txt^M<A-z>p");
     assert_eq!((windows(&h), h.text()), (2, "# A\n".into()));
     h.keys("<C-A-w>");
-    assert_eq!(keys(&h).as_deref(), Some("svbd"));
+    assert_eq!(keys(&h).as_deref(), Some("svb=#od"));
     h.keys("d");
     assert_eq!((windows(&h), h.text()), (1, "bee\n".into()));
     assert!(!h.screen().contains("# A"), "{}", h.screen());
@@ -2643,4 +2643,32 @@ fn revert_reads_the_file_again() {
     h.keys("<Esc>");
     h.editor
         .load_markdown_bindings("new", zilch_core::md_bindings::built_in("new").unwrap());
+}
+
+/// The window and pane menus: the window's size kept, and the others
+/// closed.
+#[test]
+fn the_window_and_pane_menus() {
+    let mut h = new_set("b.txt");
+    h.files
+        .insert("b.txt".into(), harness::numbered_lines(40).into_bytes());
+    h.keys("<C-A-f>v");
+    let keys = |h: &Harness| popped_up(h).map(|(_, k)| k);
+    h.keys("<C-A-w>");
+    assert_eq!(keys(&h).as_deref(), Some("svb=#"));
+    h.keys("<Esc><C-A-p>");
+    assert_eq!(keys(&h).as_deref(), Some("svb"));
+    // Three panes, the middle one left.
+    h.keys("<Esc><C-A-p><C-A-p><C-A-p><C-A-p>");
+    let dividers = |h: &Harness| h.rows()[0].matches('│').count();
+    assert_eq!(dividers(&h), 2);
+    h.keys("<A-z>p<C-A-p>");
+    assert_eq!(keys(&h).as_deref(), Some("svbod"));
+    h.keys("o");
+    assert_eq!(dividers(&h), 0);
+    // Other windows.
+    h.keys("<C-A-w><C-A-w><C-A-w>");
+    assert!(keys(&h).unwrap().contains('o'));
+    h.keys("o");
+    assert_eq!(h.mode_line_rows().len(), 1);
 }

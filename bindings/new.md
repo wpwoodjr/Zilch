@@ -11,8 +11,8 @@
 %define 10 running
 %menu <A-z> Windows, buffers, files
 %menu <A-x> Macros, calculator and more
-%menu <SplitClick> New window
-%menu <SplitPaneClick> New pane
+%menu <SplitClick> This window
+%menu <SplitPaneClick> This pane
 %menu <NameClick> This {file}
 %menu <MenuClick> Zilch
 %menu <C-A-c> Ctrl keys: save, undo, copy, find, exit
@@ -285,12 +285,15 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | {{split_window <SplitClick><SplitClick> <SplitClick>s}} | Split the window in two, one below the other. |
 | {{visit_file <SplitClick>v}} | Visit a file in a new window. |
 | {{visit_buffer <SplitClick>b}} | Visit a buffer in a new window. |
+| {{equalize_windows <SplitClick>=}} | Make all windows the same size. |
+| {{set_minimum_pushed_size_of_window <SplitClick>\#}} | Keep this window's size when others push. |
+| {{delete_other_windows <SplitClick>o}} | Close the other windows. |
 | {{delete_whole_window <SplitClick>d}} | Close this window. |
 | {{split_pane <SplitPaneClick><SplitPaneClick> <SplitPaneClick>s}} | Split the pane in two, side by side. |
 | {{visit_file_beside <SplitPaneClick>v}} | Visit a file in a new pane. |
 | {{visit_buffer_beside <SplitPaneClick>b}} | Visit a buffer in a new pane. |
+| {{delete_other_panes <SplitPaneClick>o}} | Close the other panes. |
 | {{delete_window <SplitPaneClick>d}} | Close this pane. |
-| {{equalize_windows <EqualizeClick>}} | |
 | {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{move_divider <DividerDrag>}} | |

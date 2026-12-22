@@ -3237,15 +3237,15 @@ impl Editor {
         let panes = self.panes_of(lead);
         // The window's buttons are its current pane's map's.
         let b = self.windows[self.current_pane_of(lead)].buffer;
-        // ≡ opens the menu; — splits the window, │ its pane (new); = makes
+        // ≡ opens the menu; │ splits the pane (new), — the window; = makes
         // them all the same size; + fits the window, - puts the sizes back
         // (`toggle_fill_window`): plain characters, as terminals draw some
         // symbols two columns wide.
         let fit = if self.would_restore(lead) { '-' } else { '+' };
         let all: Vec<_> = [
             ('≡', Area::Menu),
-            ('—', Area::Split),
             ('│', Area::SplitPane),
+            ('—', Area::Split),
             ('=', Area::Equalize),
             (fit, Area::Maximise),
             ('×', Area::Close),

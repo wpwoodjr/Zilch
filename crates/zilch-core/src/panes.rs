@@ -379,6 +379,20 @@ pub fn close_pane(e: &mut Editor) -> CommandResult {
     e.close_pane_or_window(e.current)
 }
 
+/// New: `delete_other_panes`, all but the current pane of its window.
+pub fn delete_other_panes(e: &mut Editor) -> CommandResult {
+    let panes = e.panes_of(e.current);
+    if panes.len() < 2 {
+        return Err(CommandError::msg("No other pane!"));
+    }
+    e.seal_groups();
+    let current = e.current;
+    for p in panes.into_iter().filter(|&p| p != current) {
+        e.close_pane(p);
+    }
+    Ok(())
+}
+
 /// `next_pane` and `previous_pane`: the pane to the right, or left, round
 /// to the first, or last.
 pub fn next_pane(e: &mut Editor) -> CommandResult {

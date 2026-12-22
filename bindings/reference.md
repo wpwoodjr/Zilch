@@ -179,6 +179,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `delete_window` | Delete the window; the only one on a page, and the page goes too. Its buffer stays. Its lines go to a neighbour showing the same buffer, or else back to the windows it took them from, then to a neighbour. Of a window split side by side, just the current pane: its columns go back to the panes it took them from, then to its neighbour on the left (or right). |
 | `delete_whole_window` | Close the window with all its panes; the only one on a page, and the page goes too. Its buffers stay. |
 | `delete_other_windows` | Delete all the other windows. |
+| `delete_other_panes` | Close the window's other panes, leaving this one. |
 | `previous_window` | Previous window, or pane of a window split side by side. |
 | `next_window` | Next window, or pane of a window split side by side. |
 | `enlarge_window` | Enlarge the window by one line, as dragging its mode line down would, squashing others to their mode lines if it must. |

@@ -433,6 +433,7 @@ commands! {
     "split_window", Ignore, windows::split_window;
     "delete_window", Ignore, windows::delete_window;
     "delete_whole_window", Ignore, windows::delete_whole_window;
+    "delete_other_panes", Ignore, crate::panes::delete_other_panes;
     "delete_other_windows", Ignore, windows::delete_other_windows;
     "next_window", Repeat, windows::next_window;
     "previous_window", Repeat, windows::previous_window;
