@@ -261,7 +261,7 @@ fn the_language_changes_in_readonly_mode() {
     for (set, readonly, change) in [
         ("og-zilch", "xv", "wm"),
         ("default", "xv", "wm"),
-        ("new", "<C-A-f>o", "<A-z>m"),
+        ("new", "<C-A-f>o", "<C-A-f>l"),
     ] {
         let mut h = editing("a.md", "# One\n");
         let source = zilch_core::md_bindings::built_in(set).unwrap();
@@ -280,7 +280,7 @@ fn the_language_changes_in_readonly_mode() {
     for (set, view, change, name) in [
         ("og-zilch", "?", "wm", "Help"),
         ("og-zilch", "wl", "wm", "Buffer list"),
-        ("new", "<C-A-f>p", "<A-z>m", "a.md preview"),
+        ("new", "<C-A-f>p", "<C-A-f>l", "a.md preview"),
     ] {
         let mut h = editing("a.md", "# One\n");
         let source = zilch_core::md_bindings::built_in(set).unwrap();

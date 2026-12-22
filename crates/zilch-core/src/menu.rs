@@ -166,7 +166,12 @@ impl Editor {
             rec.extend(self.prefix.iter().map(|&k| Input::Key(k, Origin::Typed)));
         }
         if self.bindings.settings(self.mode).menu.is_some() {
-            self.open_menu(self.clicked);
+            // A button's menu, from its key in the macro, by the button.
+            let button = match self.prefix.first() {
+                Some(&Key::Named(Named::Mouse(area, _))) => self.button_place(area),
+                _ => None,
+            };
+            self.open_menu(self.clicked.or(button));
         }
     }
 
@@ -183,6 +188,11 @@ impl Editor {
         self.prefix_changed(false);
     }
 
+    /// Whether a menu of keys is up, not a prompt's list of answers.
+    pub(crate) fn menu_of_keys_up(&self) -> bool {
+        self.menu.as_ref().is_some_and(|m| m.choices.is_none())
+    }
+
     /// When the menu is to pop up, for `next_wakeup`.
     pub(crate) fn menu_wakeup(&self) -> Option<u64> {
         self.menu_due
@@ -191,7 +201,9 @@ impl Editor {
     pub(crate) fn menu_due(&mut self) {
         if self.menu_due.is_some_and(|due| due <= self.now) {
             self.menu_due = None;
-            self.open_menu(None);
+            // A key for a button's menu has it by the button.
+            let at = self.clicked.filter(|_| begun_by_click(&self.prefix));
+            self.open_menu(at);
         }
     }
 

@@ -888,23 +888,30 @@ impl Editor {
         if self.bindings.lookup(self.mode, &[click]) != Lookup::Prefix {
             return false;
         }
+        // From another menu, this one comes at once; otherwise after the
+        // wait, as for any key that begins longer sequences, by the button.
+        let switching = self.menu_of_keys_up();
         self.cancel_prefix();
         let typed = origin == Origin::Typed;
         self.prefix_typed = typed;
         self.prefix = vec![click];
-        self.prefix_changed(false);
-        let Key::Named(Named::Mouse(area, _)) = click else {
-            return true;
-        };
-        if typed && self.bindings.settings(self.mode).menu.is_some() {
+        // Typed, it's by the button, as a click's is. (`clicked` is only for
+        // what a click began: a macro's key is no click.)
+        if let Key::Named(Named::Mouse(area, _)) = click
+            && typed
+        {
             self.clicked = self.button_place(area);
+        }
+        self.prefix_changed(typed);
+        if typed && switching && self.menu.is_none() {
+            self.menu_due = None;
             self.open_menu(self.clicked);
         }
         true
     }
 
     /// Where a button of the current pane is on the screen, if it's shown.
-    fn button_place(&self, area: Area) -> Option<(usize, usize)> {
+    pub(crate) fn button_place(&self, area: Area) -> Option<(usize, usize)> {
         let (top, height) = self.rows_of(self.current);
         let own = matches!(
             area,

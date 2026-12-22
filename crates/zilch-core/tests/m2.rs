@@ -396,7 +396,7 @@ fn searches_of_several_lines() {
     assert_eq!(bottom(&h), "Search for: one");
     h.keys("<Esc><S-Down><S-Right>^C^F<Backspace>^V");
     assert_eq!(bottom(&h), "Search for: one<newline>t");
-    h.keys("<Esc><A-z>m");
+    h.keys("<Esc><C-A-f>l");
     h.paste("x\ny");
     assert!(bottom(&h).ends_with(" xy"), "{}", bottom(&h));
 }

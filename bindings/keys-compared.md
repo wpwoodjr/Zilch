@@ -45,7 +45,7 @@ Made on 2026-12-16 from `og-zilch.md`, `new.md` and `reference.md` as they were 
 | next_half_screen | `b` | no | – | – | – | – |
 | scroll_one_line_down | `Ctrl+K`, `Ctrl+Up` | – | `Ctrl+Up` | – | `Ctrl+Up` | – |
 | scroll_one_line_up | `Ctrl+J`, `Ctrl+Down` | – | `Ctrl+Down` | – | `Ctrl+Down` | – |
-| beginning_of_window | `wt` | no | `Alt+Z t` | no | – | – |
+| beginning_of_window | `wt` | no | `Ctrl+Alt+Z m t` | no | – | – |
 | save_location | `=` | – | `Alt+=` | – | – | – |
 | goto_save_location | `^` | no select version | `Alt+^` | no select version | ≈ `Alt+Left` (back to where you were) | no |
 | exchange_dot_and_save_location | `*` | no select version | `Alt+*` | no select version | – | – |
@@ -99,7 +99,7 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | add_text_before_cursor | insert: `Ctrl+A` | – | ≈ `Ctrl+V` |
 | write_text | `Ctrl+P` | `Ctrl+Alt+F m w` | – |
 | change_case | `x^` | `Ctrl+Alt+F m ^` | – |
-| toggle_buffer_case | `w^` | `Alt+Z ^` | – |
+| toggle_buffer_case | `w^` | `Ctrl+Alt+F ^` | – |
 
 ## Searching
 
@@ -176,12 +176,12 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
 | write_current_buffer | `Ctrl+T`, `Ctrl+S` | `Ctrl+S` | `Ctrl+S` |
-| write_all_modified_files | `wa` | `Alt+Z a` | `Ctrl+K S` |
-| write_named_file | `ww` | `Alt+Z w` | `Ctrl+Shift+S` |
-| visit_file | `wv` | `Ctrl+O`, `Alt+Z v` | `Ctrl+O` |
-| change_file | `wc` | `Alt+Z c` | ≈ `Ctrl+P` (find a file by name) |
-| read_named_file | `wr` | `Alt+Z r` | – |
-| insert_named_file | `wi` | `Alt+Z i` | – |
+| write_all_modified_files | `wa` | `Ctrl+Alt+Z a` | `Ctrl+K S` |
+| write_named_file | `ww` | `Ctrl+Alt+F a` | `Ctrl+Shift+S` |
+| visit_file | `wv` | `Ctrl+O` | `Ctrl+O` |
+| change_file | `wc` | `Ctrl+Alt+F c` | ≈ `Ctrl+P` (find a file by name) |
+| read_named_file | `wr` | `Ctrl+Alt+F r` | – |
+| insert_named_file | `wi` | `Ctrl+Alt+F i` | – |
 | checkpoint_modified_files | `!` | `Alt+!` | – |
 | exit | `Return` | `Ctrl+Q` | `Alt+F4` |
 | write_all_modified_files_and_exit | `Ctrl+Q` | – | – |
@@ -190,30 +190,30 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
-| list_buffers | `wl` | `Ctrl+P`, `Alt+Z l` | `Ctrl+K Ctrl+P` |
-| visit_buffer | `wb` | `Alt+Z b` | – |
-| change_buffer | `wx` | `Alt+Z x` | ≈ `Ctrl+Tab` (recent tabs) |
-| change_mappings | `wm` | `Alt+Z m` | `Ctrl+K M` |
+| list_buffers | `wl` | `Ctrl+P` | `Ctrl+K Ctrl+P` |
+| visit_buffer | `wb` | `Ctrl+Alt+W b` | – |
+| change_buffer | `wx` | `Ctrl+Alt+F x` | ≈ `Ctrl+Tab` (recent tabs) |
+| change_mappings | `wm` | `Ctrl+Alt+F l` | `Ctrl+K M` |
 | preview | `xp` | `Ctrl+Alt+F p` | `Ctrl+Shift+V`, `Ctrl+K V` |
-| toggle_wrap | `wu` | `Alt+Z u` | `Alt+Z` |
-| toggle_line_numbers | `wk` | `Alt+Z k` | – |
+| toggle_wrap | `wu` | `Ctrl+Alt+F w` | `Alt+Z` |
+| toggle_line_numbers | `wk` | `Ctrl+Alt+Z n` | – |
 | display_window_status | `%` | – | – |
 
 ## Windows
 
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
-| split_window | `wh` | `Alt+Z h`, — on the bar | ≈ `Ctrl+\` (side by side) |
-| delete_window | `wd` | `Alt+Z d` | `Ctrl+W` |
-| delete_other_windows | `wo` | `Alt+Z o` | – |
-| previous_window | `wp` | `Alt+Z p` | ≈ `Ctrl+K Ctrl+Up` (the one above) |
-| next_window | `wn` | `Alt+Z n` | ≈ `Ctrl+K Ctrl+Down` (the one below) |
-| enlarge_window | `we` | `Alt+Z e` | – |
-| shrink_window | `ws` | `Alt+Z s` | – |
-| fill_window | `wf` | `Alt+Z f` | – |
+| split_window | `wh` | `Ctrl+Alt+W s`, — on the bar twice | ≈ `Ctrl+\` (side by side) |
+| delete_window | `wd` | `Ctrl+Alt+P d` | `Ctrl+W` |
+| delete_other_windows | `wo` | `Ctrl+Alt+W o` | – |
+| previous_window | `wp` | `Alt+Shift+P` | ≈ `Ctrl+K Ctrl+Up` (the one above) |
+| next_window | `wn` | `Alt+Shift+N` | ≈ `Ctrl+K Ctrl+Down` (the one below) |
+| enlarge_window | `we` | `Alt+Shift+E` | – |
+| shrink_window | `ws` | `Alt+Shift+S` | – |
+| fill_window | `wf` | `Ctrl+Alt+Z m f` | – |
 | toggle_fill_window | double-click on the bar | double-click on the bar, + on the bar | ≈ `Ctrl+K Ctrl+M` (maximise, or put back) |
-| equalize_windows | `wq` | `Alt+Z q`, = on the bar | `Ctrl+K =` |
-| set_minimum_pushed_size_of_window | `w#` | `Alt+Z #` | – |
+| equalize_windows | `wq` | `Ctrl+Alt+W =` | `Ctrl+K =` |
+| set_minimum_pushed_size_of_window | `w#` | `Ctrl+Alt+W #` | – |
 
 ## Pages
 

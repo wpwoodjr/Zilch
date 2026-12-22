@@ -594,8 +594,8 @@ fn return_in_the_buffer_list_opens_a_buffer() {
         ("default", "wl", "wc", "wo"),
     ];
     let new = [
-        ("new", "^P", "<A-z>c", "<A-z>o"),
-        ("new", "<A-z>l", "<A-z>c", "<A-z>o"),
+        ("new", "^P", "<C-A-f>c", "<C-A-w>o"),
+        ("new", "^P", "<C-A-f>c", "<C-A-w>o"),
     ];
     for (set, list, change, only) in keys.into_iter().chain(new) {
         let mut h = Harness::empty(80, 14);

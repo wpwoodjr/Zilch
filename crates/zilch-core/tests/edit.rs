@@ -75,19 +75,23 @@ fn keys_other_editors_have() {
 /// `Alt+C` then a key is Alt with it, and either case will do.
 #[test]
 fn alt_c_stands_for_alt() {
-    for keys in [
-        "<A-z>h", "<A-Z>h", "<A-z>H", "<A-c>zh", "<A-c>ZH", "<A-C>zh",
-    ] {
+    // Alt+F, a word on.
+    for keys in ["<A-f>", "<A-F>", "<A-c>f", "<A-c>F", "<A-C>f"] {
+        let mut h = open("a.txt", "one two\n");
+        h.keys(keys);
+        assert_eq!(
+            (h.cursor(), h.text().as_str()),
+            ((3, 0), "one two\n"),
+            "{keys}"
+        );
+    }
+    for keys in ["<A-?>", "<A-c>?", "<A-C>?"] {
         let mut h = open("a.txt", "one\n");
         h.keys(keys);
-        let windows = h.rows().iter().filter(|r| r.contains("a.txt")).count();
-        assert_eq!(windows, 2, "{keys}: {}", h.screen());
-        assert_eq!(h.text(), "one\n", "{keys}");
-    }
-    for keys in ["<A-z>u", "<A-c>zu"] {
-        let mut h = open("a.rs", "one\n");
-        h.keys(keys);
-        assert_ne!(h.message(), "", "{keys}");
+        assert!(
+            h.message().ends_with("closes help; ^F searches it."),
+            "{keys}"
+        );
     }
     // On its own it waits; what isn't bound is named as typed.
     let mut h = open("a.txt", "one\n");
@@ -210,12 +214,18 @@ fn counts_are_digits_with_alt() {
 /// from the menu a key opens.
 #[test]
 fn macros_are_remembered_with_either_prefix() {
-    for (start, stop) in [("<C-A-z>m[", "<C-A-z>m]"), ("<C-A-z>m[", "<C-A-z><Down>m]")] {
+    for menu in [false, true] {
         let mut h = open("a.txt", "");
-        h.keys(&format!("{start}ab{stop}"));
+        h.keys("<C-A-z>m[ab<C-A-z>");
+        // Or with its menu up, moving in it first.
+        if menu {
+            h.wait();
+            h.keys("<Down>");
+        }
+        h.keys("m]");
         assert_eq!(h.message(), "Keyboard macro defined.");
         h.keys("<A-2><F4>");
-        assert_eq!(h.text(), "ababab", "{start}");
+        assert_eq!(h.text(), "ababab", "{menu}");
     }
 }
 
@@ -326,7 +336,7 @@ fn return_keeps_the_indentation() {
 fn esc_closes_help_lists_and_previews() {
     let mut h = open("a.md", "# one\n");
     h.keys("<S-Right>");
-    for key in ["<F1>", "<A-z>l"] {
+    for key in ["<F1>", "^P"] {
         h.keys(key);
         assert!(!h.screen().contains("# one"), "{key}: {}", h.screen());
         // With something selected, Esc ends that first.
@@ -337,7 +347,7 @@ fn esc_closes_help_lists_and_previews() {
         assert!(h.screen().contains("# one"), "{key}: {}", h.screen());
         assert_eq!(selected(&h), "#", "the file's selection is kept");
     }
-    h.keys("<A-z>lz");
+    h.keys("^Pz");
     assert_eq!(
         h.message(),
         "Can't be changed; Return goes to that buffer; q or Esc closes the list."
@@ -364,7 +374,7 @@ fn esc_closes_help_lists_and_previews() {
 /// them, asking about the file as it would from there.
 #[test]
 fn exit_exits_from_help_lists_and_previews() {
-    for key in ["<F1>", "<A-z>l", "<C-A-f>p"] {
+    for key in ["<F1>", "^P", "<C-A-f>p"] {
         let mut h = open("a.md", "# one\n");
         h.keys(key);
         h.keys("^Q");
@@ -383,9 +393,9 @@ fn exit_exits_from_help_lists_and_previews() {
     }
     // Text with no file yet is asked about from its preview too.
     let mut h = open("a.md", "# one\n");
-    h.keys("<A-z>bnotes<Return>");
+    h.keys("<C-A-w>bnotes<Return>");
     h.keys("two");
-    h.keys("<A-z>mmarkdown<Return><C-A-f>p^Q");
+    h.keys("<C-A-f>lmarkdown<Return><C-A-f>p^Q");
     assert!(!h.exited);
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
 }
@@ -394,7 +404,7 @@ fn exit_exits_from_help_lists_and_previews() {
 /// the buffer list too.
 #[test]
 fn alt_q_writes_everything_and_exits() {
-    for key in ["", "<F1>", "<A-z>l", "<C-A-f>o"] {
+    for key in ["", "<F1>", "^P", "<C-A-f>o"] {
         let mut h = open("a.md", "one\n");
         h.files.insert("b.md".into(), b"two\n".to_vec());
         h.keys("x^Ob.md<Return>y");
@@ -413,7 +423,7 @@ fn writing_everything_asks_about_text_with_no_file() {
     for key in ["", "<F1>"] {
         let start = || {
             let mut h = open("a.md", "one\n");
-            h.keys("x<A-z>bnotes<Return>two");
+            h.keys("x<C-A-w>bnotes<Return>two");
             h.keys(key);
             h.keys("<A-q>");
             assert!(!h.exited, "{key}");
@@ -435,7 +445,7 @@ fn writing_everything_asks_about_text_with_no_file() {
     }
     // Not if it isn't the current one.
     let mut h = open("a.md", "one\n");
-    h.keys("<A-z>bnotes<Return>two<A-z>p<A-q>");
+    h.keys("<C-A-w>bnotes<Return>two<A-P><A-q>");
     assert!(h.exited, "{}", h.screen());
 }
 
@@ -485,9 +495,7 @@ fn leaving_readonly_after_changing_bindings() {
 #[test]
 fn q_closes_help_lists_and_previews() {
     for (set, help, list, find, preview, next, exit) in [
-        (
-            "new", "<A-?>", "<A-z>l", "^F", "<C-A-f>p", "<A-z>n", "<C-A-f>o",
-        ),
+        ("new", "<A-?>", "^P", "^F", "<C-A-f>p", "<A-N>", "<C-A-f>o"),
         ("og-zilch", "?", "wl", "/", "xp", "wn", "xv"),
     ] {
         let mut h = open("a.md", "# one\n");
@@ -541,4 +549,38 @@ fn deleting_a_line_leaves_what_was_copied() {
         h.keys(&format!("<C-End>{key}"));
         assert_eq!(h.message(), "There's no line here to delete.");
     }
+}
+
+/// In a line that wraps, End goes to the end of the cursor's row first (on
+/// its last character), then the line's; Home to the row's start, then the
+/// line's first non-blank, then its start.
+#[test]
+fn home_and_end_go_by_rows_in_a_wrapped_line() {
+    let mut h = Harness::new(20, 10, "  aaaa bbbb cccc dddd eeee ffff gggg hhhh\nnext\n");
+    h.editor
+        .load_markdown_bindings("new", zilch_core::md_bindings::built_in("new").unwrap());
+    let at = |h: &mut Harness, keys: &str| {
+        h.keys(keys);
+        h.editor.cursor_position()
+    };
+    // The rows: "  aaaa bbbb cccc ", "dddd eeee ffff ", "gggg hhhh".
+    assert_eq!(at(&mut h, "<End>"), 16);
+    assert_eq!(at(&mut h, "<End>"), 41);
+    assert_eq!(at(&mut h, "<End>"), 41);
+    assert_eq!(at(&mut h, "<Home>"), 32);
+    assert_eq!(at(&mut h, "<Home>"), 2);
+    assert_eq!(at(&mut h, "<Home>"), 0);
+    assert_eq!(at(&mut h, "<Home>"), 2);
+    // Typed after End: on the end of the row's last word.
+    h.keys("<End>x");
+    assert!(
+        h.text().starts_with("  aaaa bbbb ccccx dddd"),
+        "{}",
+        h.text()
+    );
+    // Shift+End selects to the same place.
+    h.keys("<C-Home><Down><S-End>^C<End><End>^V");
+    assert!(h.text().contains("hhhhdddd eeee ffff\n"), "{}", h.text());
+    // A line that doesn't wrap is as before.
+    assert_eq!(at(&mut h, "<C-End><Up><End>"), h.text().len() - 1);
 }

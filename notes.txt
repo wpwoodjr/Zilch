@@ -5,7 +5,6 @@
 - How to open a new page with another file?  EG open README.md in its own page?
 - Search highlight text?
 - Mouse highlight sets ,. then unhighlights, maybe it should stay highlighted until you do something?
-- ^T for writing a file?  Huh?  ^S better  Should work when in insert mode too
 - xp generates a preview but it all gets confusing when you write that buffer out to disk.  Is it still a preview?  Tracking the OG file?  Sounds like a good idea.
 - help buffer can be changed but xp buffers cannot
 - get rid of insert mode line split?  How would you know if you were in insert mode?
@@ -108,15 +107,17 @@
 - ditto alt-z k should be alt-x (line #s on/off)
 - git diff and plain diff as a preview?
 - read changes to buffer from outside Zilch
-- ≡ still starts with its first entry highlighted
 - page left/right for files with no wrap? does vscode have this?
 - a wildcard match in wv should highlight all matching files, and should be a way to open them on same page
-- should end take you first to line end where it wraps, then to very end of line?
-- decide whether menus should pop up after X milliseconds.  Should be included in no-popups flag
 - need go to matching brace - then I can count all the test modules
+- look at keys which have >1 binding like ?
+- lots of stuff is not bound
 
 ## To-done
 
+- should end take you first to line end where it wraps, then to very end of line? home likewise except it goes to first non-blank then home?
+- what keys are not in menus?
+- decide whether menus should pop up after X milliseconds
 - shoud we add revert this file to file menu
 - Maybe add save to file menu not be separate, * can just save
 - should | and - menus have a delete option?
@@ -180,6 +181,7 @@
 - its weird that esc puts you into insert mode, I'm used to esc exiting things
 - ESC in window list to exit?
 - Save vs save for save buffer?
+- ^T for writing a file?  Huh?  ^S better  Should work when in insert mode too
 - ^S saves?
 - easy to go to page from wl
 - what page(s) should wl show for a buffer which is visible on more than one page? Should wl show all windows on each page or is it simply a list of buffers?

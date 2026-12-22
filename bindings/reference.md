@@ -22,8 +22,8 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `next_section` | Forward to a procedure, with the comments above it. |
 | `ends_of_line` | Start of the line, or its end if already there. |
 | `beginning_of_line` | Start of the line. |
-| `beginning_of_text_or_line` | The line's first character that isn't a space or tab, or its start if already there. |
-| `end_of_line` | End of the line. |
+| `beginning_of_text_or_line` | The line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first. |
+| `end_of_line` | End of the line; in a line that wraps, the end of the cursor's row first (on its last character). |
 | `goto_beginning_of_file` | Top of the file. |
 | `goto_last_lines_of_file` | The last screenful of the file, the cursor on its top line. |
 | `goto_end_of_file` | The very end of the file. |

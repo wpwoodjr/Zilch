@@ -32,12 +32,8 @@ impl Editor {
                 out.push((key, text));
             }
         };
-        // A letter with Alt is either case, unless both are bound.
-        let both = |key: Key| {
-            let other = |k: &Key| *k != key && k.folded() == key.folded();
-            b.log.iter().any(|(_, keys, _)| keys.iter().any(other))
-        };
-        let as_is = |key: Key| if both(key) { key } else { key.folded() };
+        // Keys as bound: `<A-x>` is typed as Alt+X, and `<A-X>`, which
+        // matches only the capital, as Alt+Shift+X.
         for (mode, keys, action) in &b.log {
             let name = action.name();
             // These take every key there is, or say why one does nothing.
@@ -60,13 +56,13 @@ impl Editor {
             let text = crate::menu::first_sentence(&text);
             let text = text.split(" (").next().unwrap_or_default().to_string();
             match keys.as_slice() {
-                [key] => add(as_is(*key), text),
+                [key] => add(*key, text),
                 [first, rest @ ..] => {
                     let menu = b.menu_name(*mode, &[*first]);
                     let begins = menu.map_or_else(|| "Begins longer ones".into(), String::from);
-                    add(as_is(*first), begins);
+                    add(*first, begins);
                     for key in rest {
-                        add(as_is(*key), format!("{}: {text}", sequence(keys)));
+                        add(*key, format!("{}: {text}", sequence(keys)));
                     }
                 }
                 [] => {}

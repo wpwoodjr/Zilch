@@ -672,7 +672,7 @@ fn the_log_is_readonly_until_the_user_says_otherwise() {
     for (set, run, again, edit) in [
         ("og-zilch", "x$", "x$", "xv"),
         ("default", "xdcl", "xdcl", "xv"),
-        ("new", "^J", "^J^J", "<A-z>n<C-A-f>o"),
+        ("new", "^J", "^J^J", "<A-N><C-A-f>o"),
     ] {
         let mut h = two_files();
         let source = zilch_core::md_bindings::built_in(set).unwrap();
@@ -805,7 +805,7 @@ fn only_what_is_typed_for_the_shell_can_be_changed() {
     assert_eq!(log_lines(&h), ["$ ls", "a b", "$"]);
     // A line cut elsewhere and pasted goes after the prompt, to be run by
     // Return.
-    h.keys("<A-z>p^X<A-z>n^V");
+    h.keys("<A-P>^X<A-N>^V");
     assert!(log_lines(&h)[2].starts_with("$ a"), "{:?}", log_lines(&h));
 }
 
@@ -838,7 +838,7 @@ fn c_in_the_log_goes_to_the_shell() {
     h.keys("bar<S-Left><S-Left>^C");
     assert_eq!(h.clipboard.as_deref(), Some("ar"));
     assert_eq!(h.sent.len(), 1);
-    h.keys("<C-Home><A-z>p^C");
+    h.keys("<C-Home><A-P>^C");
     assert_eq!(h.sent.len(), 1, "{}", h.message());
     assert_ne!(h.clipboard.as_deref(), Some("ar"));
 }
@@ -900,13 +900,13 @@ fn a_fitted_log_gives_back_its_lines() {
     let source = zilch_core::md_bindings::built_in("new").unwrap();
     h.editor.load_markdown_bindings("new", source);
     h.editor.set_shell_in_log(true);
-    h.keys("<A-z>n");
+    h.keys("<A-N>");
     let (before, cursor) = (h.mode_line_rows(), h.cursor());
     h.keys("^J");
     wrote(&mut h, &"output\r\n".repeat(50));
     wrote(&mut h, "$ ");
     let opened = h.mode_line_rows();
-    h.keys("<A-z>f<C-Home><A-z>f<C-End>");
+    h.keys("<C-A-z>mf<C-Home><C-A-z>mf<C-End>");
     assert_ne!(h.mode_line_rows(), opened, "{}", h.screen());
     h.keys("exit^M");
     shell_ended(&mut h);
@@ -938,7 +938,7 @@ fn the_log_closes_when_its_shell_ends() {
     // It's in the buffer it went back to that keys go to.
     h.keys("z");
     assert!(h.rows()[0].starts_with('z'));
-    h.keys("<A-z>l");
+    h.keys("^P");
     let rows = h.rows();
     let listed = rows.iter().find(|r| r.contains("Session log")).unwrap();
     assert!(listed.contains("R │ Session"), "{listed}");
@@ -950,7 +950,7 @@ fn the_log_closes_when_its_shell_ends() {
     assert_eq!(log_lines(&h), ["$ exit", "$ a"]);
     // From another window, back to it; it's the same shell.
     let second = h.log_shell;
-    h.keys("<A-z>p^Jb");
+    h.keys("<A-P>^Jb");
     assert_eq!(h.log_shell, second);
     assert_eq!(row(&h), "$ ab");
 }
@@ -969,7 +969,7 @@ fn visiting_the_log_starts_a_shell() {
 
     // By name, in a new window.
     let mut h = editor("new");
-    h.keys("<A-z>b\"Session log\"^M");
+    h.keys("<C-A-w>b\"Session log\"^M");
     assert_eq!(names(&h), ["a.txt", "Session"]);
     wrote(&mut h, "$ ");
     h.keys("exit^M");
@@ -977,7 +977,7 @@ fn visiting_the_log_starts_a_shell() {
     assert_eq!(names(&h), ["a.txt"]);
     // In place of the file in a window, which closes all the same.
     h.log_shell = None;
-    h.keys("<A-z>h<A-z>xSession log^M");
+    h.keys("<C-A-w>s<C-A-f>xSession log^M");
     assert!(h.log_shell.is_some());
     assert_eq!(names(&h), ["a.txt", "Session"]);
     h.keys("exit^M");
@@ -985,17 +985,17 @@ fn visiting_the_log_starts_a_shell() {
     assert_eq!(names(&h), ["a.txt"]);
     // In the only one, which can't: the log stays, to read.
     h.log_shell = None;
-    h.keys("<A-z>xSession log^M");
+    h.keys("<C-A-f>xSession log^M");
     assert_eq!(names(&h), ["Session"]);
     h.keys("exit^M");
     shell_ended(&mut h);
     assert_eq!(names(&h), ["Session"]);
     assert_eq!(h.message(), "The shell has ended; ^J starts another.");
-    h.keys("<A-z>xa.txt^M");
+    h.keys("<C-A-f>xa.txt^M");
 
     // From the buffer list.
     h.log_shell = None;
-    h.keys("<A-z>l");
+    h.keys("^P");
     assert!(h.log_shell.is_none());
     h.keys("<C-Home><Down><Down><Down>^M");
     assert!(h.log_shell.is_some(), "{}", h.screen());
@@ -1008,7 +1008,7 @@ fn visiting_the_log_starts_a_shell() {
     wrote(&mut h, "failed");
     shell_ended(&mut h);
     h.log_shell = None;
-    h.keys("<A-z>n<A-z>n");
+    h.keys("<A-N><A-N>");
     assert!(h.log_shell.is_none());
 
     // Nor in og-zilch, whose log is for reading.
@@ -1024,7 +1024,7 @@ fn visiting_the_log_starts_a_shell() {
 fn a_restored_log_starts_its_shell_when_visited() {
     let h = {
         let mut h = with_shell("new");
-        h.keys("ls^M<A-z>p");
+        h.keys("ls^M<A-P>");
         h
     };
     let session = h.editor.session().unwrap();
@@ -1043,7 +1043,7 @@ fn a_restored_log_starts_its_shell_when_visited() {
     assert!(n.log_shell.is_none());
     n.keys("<Down>");
     assert!(n.log_shell.is_none());
-    n.keys("<A-z>n");
+    n.keys("<A-N>");
     assert!(n.log_shell.is_some());
     wrote(&mut n, "$ ");
     n.keys("ls^M");
@@ -1053,7 +1053,7 @@ fn a_restored_log_starts_its_shell_when_visited() {
     assert_eq!(mode_lines(&n), [(10, "a.txt".into())]);
     // With the cursor in it already, at once.
     let mut h = h;
-    h.keys("<A-z>n");
+    h.keys("<A-N>");
     let n = restored(&h.editor.session().unwrap());
     assert!(n.log_shell.is_some());
 }
@@ -1097,7 +1097,7 @@ fn up_and_down_recall_commands() {
 #[test]
 fn closing_the_log_goes_to_its_neighbour() {
     let mut h = with_shell("new");
-    h.keys("<A-z>p<A-z>vb.txt^M");
+    h.keys("<A-P>^Ob.txt^M");
     let bars = mode_lines(&h);
     h.keys("^Jexit^M");
     shell_ended(&mut h);
@@ -1109,7 +1109,7 @@ fn closing_the_log_goes_to_its_neighbour() {
     assert!(rows[..b].iter().any(|r| r.starts_with('z')), "{rows:?}");
 
     let mut h = with_shell("new");
-    h.keys("<A-z>p<A-z>d");
+    h.keys("<A-P><C-A-p>d");
     assert_eq!(mode_lines(&h).len(), 1);
     h.keys("exit^M");
     shell_ended(&mut h);
@@ -1134,14 +1134,14 @@ fn ctrl_j_goes_to_the_log_and_back() {
     h.keys("^J");
     assert_eq!((h.log_shell, row(&h)), (shell, "$ ec".into()));
     // Back to the window it was gone to from, not the log's neighbour.
-    h.keys("^J<A-z>vb.txt^M^J");
+    h.keys("^J^Ob.txt^M^J");
     assert_eq!(names(&h), ["a.txt", "b.txt", "Session"]);
-    h.keys("^J<A-z>p^J^Jz");
+    h.keys("^J<A-P>^J^Jz");
     assert_eq!(names(&h), ["a.txt", "b.txt"]);
     assert!(h.rows()[0].starts_with('z'), "{}", h.screen());
     // Alone on its page it stays, and the page with it.
     let mut h = with_shell("new");
-    h.keys("<A-z>o<A-#>1^M<A-z>xa.txt^M^J");
+    h.keys("<C-A-w>o<A-#>1^M<C-A-f>xa.txt^M^J");
     assert_eq!(names(&h), ["a.txt", "Session"]);
     h.keys("<A-#>0^M^J");
     assert_eq!(names(&h), ["Session"]);
@@ -1151,7 +1151,7 @@ fn ctrl_j_goes_to_the_log_and_back() {
     assert_eq!(names(&h), ["a.txt"]);
     // As the only window there is too, and starts another shell.
     let mut h = with_shell("new");
-    h.keys("ec<A-z>o^J");
+    h.keys("ec<C-A-w>o^J");
     assert_eq!(
         (names(&h), row(&h)),
         (vec!["Session".into()], "$ ec".into())
@@ -1180,9 +1180,9 @@ fn the_prompt_stays_at_the_bottom() {
         wrote(&mut h, &format!("x\r\n{n}\r\n$ "));
     }
     assert_eq!(h.cursor().1 + 1, bar(&h));
-    h.keys("<A-z>f");
+    h.keys("<C-A-z>mf");
     assert_eq!((h.cursor().1 + 1, row(&h)), (bar(&h), "$".into()));
-    h.keys("<A-z>q");
+    h.keys("<C-A-w>=");
     assert_eq!(h.cursor().1 + 1, bar(&h));
     h.keys("<C-Home>");
     assert!(h.cursor().1 + 1 < bar(&h));
@@ -1512,7 +1512,7 @@ fn a_file_beside_the_buffer_list_has_its_own_keys() {
     for (set, show, open, change, next) in [
         ("og-zilch", "wl", "wv", "wc", "wn"),
         ("default", "?", "wv", "wc", "wn"),
-        ("new", "^P", "^O", "<A-z>c", "<A-z>n"),
+        ("new", "^P", "^O", "<C-A-f>c", "<A-N>"),
     ] {
         let mut h = start(set, show);
         h.keys(&format!("{open}^Ub.txt^M"));
@@ -1534,7 +1534,12 @@ fn a_file_beside_the_buffer_list_has_its_own_keys() {
         let mut h = start(set, show);
         h.keys(change);
         if set != "og-zilch" {
-            assert!(h.message().ends_with(" isn't bound to anything."), "{set}");
+            // In `new`, the c after a key that opens no menu in the list is
+            // typing.
+            let m = h.message();
+            let said =
+                m.ends_with(" isn't bound to anything.") || m.starts_with("Can't be changed;");
+            assert!(said, "{set}: {m}");
             continue;
         }
         h.keys("^Ub.txt^M");
@@ -1600,18 +1605,11 @@ fn the_buffer_list_has_its_own_menu() {
         h.tick(5000);
         h.screen()
     };
-    for (key, kept, dropped) in [
-        (
-            "<A-z>",
-            ["Visit a file in", "Write"],
-            ["Show another file", "List"],
-        ),
-        (
-            "<C-A-z>",
-            ["calculator", "Macros"],
-            ["List the buffers", "to go to one"],
-        ),
-    ] {
+    for (key, kept, dropped) in [(
+        "<C-A-z>",
+        ["calculator", "Macros"],
+        ["List the buffers", "to go to one"],
+    )] {
         let (file, list) = (menu("", key), menu("^P", key));
         for text in kept {
             assert!(file.contains(text) && list.contains(text), "{text} {list}");

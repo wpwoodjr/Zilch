@@ -1698,7 +1698,7 @@ fn mode_lines_have_buttons() {
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
     let b = zilch_core::md_bindings::built_in("new").unwrap();
     h.editor.load_markdown_bindings("new", b);
-    h.keys("<A-z>h<A-z>h");
+    h.keys("<C-A-w>s<C-A-w>s");
     let start = mode_rows(&h);
     assert_eq!(start.len(), 3);
     let (top, middle) = (start[0] as u16, start[1] as u16);
@@ -1780,7 +1780,7 @@ fn mode_lines_have_buttons() {
     // menu's = evens them all out.
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
     h.editor.load_markdown_bindings("new", b);
-    h.keys("<A-z>h");
+    h.keys("<C-A-w>s");
     let start = mode_rows(&h);
     let bar = h.rows()[start[0]].clone();
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
@@ -2161,7 +2161,7 @@ fn names_are_buttons() {
     h.open("a.txt");
     let new = zilch_core::md_bindings::built_in("new").unwrap();
     h.editor.load_markdown_bindings("new", new);
-    h.keys("<A-z>vb.txt^M");
+    h.keys("^Ob.txt^M");
     let style = |h: &Harness, name: &str| {
         let rows = h.editor.render().rows;
         let bars = h.mode_line_rows();
@@ -2175,6 +2175,6 @@ fn names_are_buttons() {
     };
     assert_eq!(style(&h, "b.txt"), (Style::ModeLineButton, true, 8));
     assert_eq!(style(&h, "a.txt"), (Style::OtherModeLineButton, true, 8));
-    h.keys("<A-z>l");
+    h.keys("^P");
     assert_eq!(style(&h, "Buffer list").0, Style::ModeLine);
 }

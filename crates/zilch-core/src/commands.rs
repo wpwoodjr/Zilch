@@ -608,6 +608,13 @@ fn beginning_of_text_or_line(e: &mut Editor) -> CommandResult {
         e.set_dot(start);
         return Ok(());
     }
+    // In a line that wraps, from a row after its first: that row's start,
+    // then on as below.
+    let row = e.row_at(e.view(e.current), e.dot());
+    if !row.first && e.dot() != row.start {
+        e.set_dot(row.start);
+        return Ok(());
+    }
     let t = e.text();
     let (dot, bol, eol) = (e.dot(), t.bol(e.dot()), t.eol(e.dot()));
     let mut first = bol;
@@ -782,8 +789,17 @@ fn beginning_of_line_command(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
+/// End: in a line that wraps, the end of the cursor's row first, on its
+/// last character (its end is the next row's start, and would be shown
+/// there), then the line's end.
 fn end_of_line_command(e: &mut Editor) -> CommandResult {
-    end_of_line(e);
+    let dot = e.dot();
+    let row = e.row_at(e.view(e.current), dot);
+    if !row.last && dot + 1 < row.end {
+        e.set_dot(row.end - 1);
+    } else {
+        end_of_line(e);
+    }
     Ok(())
 }
 

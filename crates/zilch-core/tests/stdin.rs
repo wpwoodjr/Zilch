@@ -74,7 +74,7 @@ fn leaving_readonly_mode_it_can_be_changed_and_saved() {
     assert_eq!(h.text(), "xone\ntwo\nythree\n");
     h.keys("^Q");
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
-    h.keys("<Esc><A-z>wout.txt<Return>");
+    h.keys("<Esc><C-A-f>aout.txt<Return>");
     assert_eq!(h.files["out.txt"], b"xone\ntwo\nythree\n");
     // What comes after it's written isn't in the file.
     arrives(&mut h, b"four\n");
@@ -114,7 +114,7 @@ fn other_files_can_be_opened_with_it() {
     // On its own, there's no session to save.
     let mut h = opened("new", &[STANDARD_INPUT]);
     arrives(&mut h, b"# Piped\n");
-    h.keys("<A-z>mmarkdown<Return><C-A-f>p");
+    h.keys("<C-A-f>lmarkdown<Return><C-A-f>p");
     assert!(h.screen().contains("┴ R   Preview"), "{}", h.screen());
     assert!(h.editor.session().is_none());
 }
@@ -136,7 +136,7 @@ fn encodings_line_ends_and_languages() {
     arrives(&mut h, b"caf\xe9\n");
     arrives(&mut h, "日本\n".as_bytes());
     assert_eq!(h.text(), "café\n日本\n");
-    h.keys("<A-z>wout.txt<Return>");
+    h.keys("<C-A-f>aout.txt<Return>");
     assert_eq!(h.files["out.txt"], "café\n日本\n".as_bytes());
 }
 

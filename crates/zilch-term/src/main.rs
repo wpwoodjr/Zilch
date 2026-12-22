@@ -91,18 +91,12 @@ Options:
 
         DEFAULT_MOUSE
 
-  --popup-menu
+  --popup-menu MS
   --no-popup-menu
-        Whether command menus pop up by themselves, or open only when asked
-        for (eg. ≡).
+        Whether command menus pop up by themselves, MS milliseconds after a
+        key such as Ctrl+Alt+F, or open only when asked for (eg. ≡).
 
         DEFAULT_POPUP_MENU
-
-  --popup-menu-delay MS
-        Pop them up after MS milliseconds, instead of the time the bindings
-        give.
-
-        DEFAULT_DELAY
 
   --macros FILE
         The keyboard macro file for xw, xg and start-up.
@@ -148,7 +142,7 @@ struct Options {
     session: Option<std::path::PathBuf>,
     /// Clicks, drags and the wheel (`--no-mouse` turns them off).
     mouse: bool,
-    /// When menus pop up (`--no-popup-menu`, `--popup-menu-delay`).
+    /// When menus pop up (`--popup-menu MS`, `--no-popup-menu`).
     menus: MenuPopUp,
     /// The macro file for `xw`, `xg` and start-up.
     macros: Option<std::path::PathBuf>,
@@ -221,17 +215,13 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
                 Some(None)
             }
             "--popup-menu" => {
-                menus = MenuPopUp::AsBound;
-                Some(None)
+                let ms = args.next();
+                menus = MenuPopUp::After(milliseconds(ms.clone())?);
+                Some(ms)
             }
             "--no-popup-menu" => {
                 menus = MenuPopUp::Never;
                 Some(None)
-            }
-            "--popup-menu-delay" => {
-                let ms = args.next();
-                menus = MenuPopUp::After(milliseconds(ms.clone())?);
-                Some(ms)
             }
             "--macros" => {
                 let file = value("a file")?;
@@ -375,10 +365,10 @@ fn save_defaults(words: Vec<String>) -> Result<String, String> {
     ))
 }
 
-/// What `--popup-menu-delay` is given.
+/// What `--popup-menu` is given.
 fn milliseconds(arg: Option<String>) -> Result<u64, String> {
     arg.and_then(|a| a.parse().ok())
-        .ok_or_else(|| "--popup-menu-delay needs a time in milliseconds, such as 1500".into())
+        .ok_or_else(|| "--popup-menu needs a time in milliseconds, such as 750".into())
 }
 
 /// What `--window-lines` is given.
@@ -399,7 +389,7 @@ fn tilde(path: &Path) -> String {
 }
 
 /// The settings the help gives defaults for, by their place in it.
-fn settings(o: &Options, menus: &str) -> [(&'static str, String); 10] {
+fn settings(o: &Options, menus: &str) -> [(&'static str, String); 9] {
     let flag = |on: bool, yes: &str, no: &str| if on { yes } else { no }.to_string();
     let file = |f: Option<String>| f.unwrap_or_else(|| "none".into());
     let bindings = match (&o.bindings, config_dir()) {
@@ -414,14 +404,10 @@ fn settings(o: &Options, menus: &str) -> [(&'static str, String); 10] {
         Some(p) => format!("--session {}", p.display()),
         None => "--no-session".into(),
     };
-    let popup = flag(
-        o.menus != MenuPopUp::Never,
-        "--popup-menu",
-        "--no-popup-menu",
-    );
-    let delay = match o.menus {
-        MenuPopUp::After(ms) => format!("{ms} ms"),
-        _ => menus.to_string(),
+    let popup = match o.menus {
+        MenuPopUp::After(ms) => format!("--popup-menu {ms}"),
+        MenuPopUp::AsBound => format!("--popup-menu: {menus}"),
+        MenuPopUp::Never => "--no-popup-menu".into(),
     };
     [
         ("DEFAULT_BINDINGS", bindings),
@@ -437,7 +423,6 @@ fn settings(o: &Options, menus: &str) -> [(&'static str, String); 10] {
         ("DEFAULT_WINDOW_LINES", o.window_lines.to_string()),
         ("DEFAULT_MOUSE", flag(o.mouse, "--mouse", "--no-mouse")),
         ("DEFAULT_POPUP_MENU", popup),
-        ("DEFAULT_DELAY", delay),
         ("DEFAULT_MACROS", file(o.macros.as_deref().map(tilde))),
         ("DEFAULT_INIT", file(o.init.clone())),
     ]
@@ -1224,14 +1209,15 @@ mod tests {
     /// The defaults file: an option a line, with its value after it.
     #[test]
     fn defaults_are_read_and_written() {
-        let text = "# mine\n\n--bindings new\n--no-mouse\n  --popup-menu-delay   1500 \n--session /a b/s.zil\n";
+        let text =
+            "# mine\n\n--bindings new\n--no-mouse\n  --popup-menu   1500 \n--session /a b/s.zil\n";
         assert_eq!(
             super::read_defaults(text),
             [
                 "--bindings",
                 "new",
                 "--no-mouse",
-                "--popup-menu-delay",
+                "--popup-menu",
                 "1500",
                 "--session",
                 "/a b/s.zil"
@@ -1282,11 +1268,15 @@ mod tests {
             "the page keys",
             "F1 or Alt+?",
             "750 ms",
-            &words("--no-mouse --popup-menu-delay 1500"),
+            &words("--no-mouse --popup-menu 1500"),
         );
         assert!(saved.contains("Default: --mouse\n        Current: --no-mouse\n"));
-        assert!(saved.contains("Default: 750 ms\n        Current: 1500 ms\n"));
-        assert!(saved.contains("Default/Current: --popup-menu\n"));
+        assert!(
+            saved.contains("Default: --popup-menu: 750 ms\n        Current: --popup-menu 1500\n"),
+            "{saved}"
+        );
+        assert!(super::parse_args(words("--popup-menu")).is_err());
+        assert!(super::parse_args(words("--popup-menu a.txt")).is_err());
         assert!(saved.lines().all(|l| l.chars().count() <= 80), "{saved}");
     }
 
@@ -1297,11 +1287,11 @@ mod tests {
         let o = super::parse_args(words(saved)).unwrap();
         assert!(o.readonly && !o.mouse && !o.cross_lines && o.session.is_none());
         assert_eq!(o.menus, super::MenuPopUp::Never);
-        let given = " --no-readonly --mouse --popup-menu --cross-lines --session s.zil";
+        let given = " --no-readonly --mouse --popup-menu 900 --cross-lines --session s.zil";
         let o = super::parse_args(words(&(saved.to_string() + given))).unwrap();
         assert!(!o.readonly && o.mouse && o.cross_lines);
         assert_eq!(o.session, Some("s.zil".into()));
-        assert_eq!(o.menus, super::MenuPopUp::AsBound);
+        assert_eq!(o.menus, super::MenuPopUp::After(900));
         assert!(super::parse_args(words("--defaults")).is_err());
     }
 

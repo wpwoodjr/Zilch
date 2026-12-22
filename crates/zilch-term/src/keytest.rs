@@ -915,7 +915,7 @@ mod tests {
     #[test]
     fn the_built_in_sets_keys_are_found() {
         for (name, some) in [
-            ("new", "Alt+Z"),
+            ("new", "Alt+Shift+N"),
             ("default", "Ctrl+S"),
             ("og-zilch", "Ctrl+J"),
         ] {
