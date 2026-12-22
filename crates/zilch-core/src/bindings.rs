@@ -340,9 +340,17 @@ impl Bindings {
     }
 
     /// The first keys the file binds to a command in `mode`, if they still
-    /// are.
+    /// are: keys, not a click (a menu's), if there are any.
     pub fn keys_for(&self, mode: Mode, command: &str) -> Option<&[Key]> {
-        self.all_keys_for(mode, command).next()
+        let typed = |keys: &&[Key]| !keys.first().is_some_and(Key::is_mouse);
+        let mut all = self.all_keys_for(mode, command);
+        let first = all.next()?;
+        Some(
+            std::iter::once(first)
+                .chain(all)
+                .find(typed)
+                .unwrap_or(first),
+        )
     }
 
     /// All the keys it binds to a command in `mode`, in its order.

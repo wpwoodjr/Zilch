@@ -74,6 +74,9 @@ pub(crate) struct Pointer {
     /// On the mode line, one of its window's buttons, which are for its
     /// current pane, not the one they're over.
     pub button: bool,
+    /// On the mode line, one of a pane's own: its `R`, `*`, name, `│` or
+    /// `×` (the rightmost pane's at the end); `window` is the pane.
+    pub own: bool,
     pub row: usize,
     pub col: usize,
     /// Whether it's a drag, which may be beyond the window.
@@ -301,8 +304,12 @@ impl Editor {
             }
         };
         let key = |area, g| Key::with(m.mods, Base::Named(Named::Mouse(area, g)));
-        // The `R`, the `*` and the name do what their window's map says.
-        if let Some((Area::Readonly | Area::Modified | Area::Name, Gesture::Click)) = event
+        // The `R`, the `*`, the name and `│` do what their pane's map says, for
+        // it.
+        if let Some((
+            Area::Readonly | Area::Modified | Area::Name | Area::SplitPane,
+            Gesture::Click,
+        )) = event
             && let Some(w) = pointer.window
             && w != self.current
         {
@@ -400,7 +407,14 @@ impl Editor {
                 match area {
                     Area::Name if !self.names_are_buttons(pane) => return Area::ModeLine,
                     // New: these are a pane's own.
-                    Area::Readonly | Area::Modified | Area::Name => p.window = Some(pane),
+                    Area::Readonly
+                    | Area::Modified
+                    | Area::Name
+                    | Area::SplitPane
+                    | Area::Close => {
+                        p.window = Some(pane);
+                        p.own = true;
+                    }
                     _ => p.button = true,
                 }
                 area
@@ -423,13 +437,18 @@ impl Editor {
             self.leave_special();
             return Ok(());
         }
-        // New: its current pane, if it has several.
-        if self.panes_of(w).len() > 1 {
-            let pane = self.current_pane_of(w);
+        // New: on a mode line, the pane whose `×` it is, if there are
+        // several; else the window's current pane.
+        let p = self.pointer()?;
+        let pane = match p.mode_line.is_some() && !p.own {
+            true => self.current_pane_of(w),
+            false => w,
+        };
+        if self.panes_of(pane).len() > 1 {
             self.close_pane(pane);
             return Ok(());
         }
-        self.delete_window(w)
+        self.delete_window(self.row_of(pane))
     }
 
     /// The pane of window `w` that's current, or was last.
@@ -465,6 +484,7 @@ impl Editor {
         // On a mode line, the pane above where it is (new).
         let w = match p.mode_line {
             Some(_) if p.button => self.current_pane_of(w),
+            Some(_) if p.own => w,
             Some(_) => self.pane_at(self.row_of(w), p.col).0,
             None => w,
         };

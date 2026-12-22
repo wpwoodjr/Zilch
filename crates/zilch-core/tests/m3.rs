@@ -187,10 +187,23 @@ fn buffer_list() {
     // A table now (Markdown, laid out), with the original's M and * (and R,
     // new, for readonly mode); the
     // current window's buffer is also in bold.
-    assert_eq!(rows[0], "MR │ Name  │ Language │ Size │ Pages │ File");
-    assert_eq!(rows[2], "   │ a.txt │ Text     │   12 │ 0     │ a.txt");
-    assert_eq!(rows[3], "M  │ b.txt │ Text     │   13 │ 0     │ b.txt");
-    assert_eq!(rows[4], "   │ notes │ Text     │    0 │ 0*    │");
+    // New: its lines, and its encoding.
+    assert_eq!(
+        rows[0],
+        "MR │ Name  │ Language │ Size │ Pages │ Lines │ Encoding │ File"
+    );
+    assert_eq!(
+        rows[2],
+        "   │ a.txt │ Text     │   12 │ 0     │     2 │ UTF-8    │ a.txt"
+    );
+    assert_eq!(
+        rows[3],
+        "M  │ b.txt │ Text     │   13 │ 0     │     2 │ UTF-8    │ b.txt"
+    );
+    assert_eq!(
+        rows[4],
+        "   │ notes │ Text     │    0 │ 0*    │     0 │ UTF-8    │"
+    );
     let bold: String = h.editor.render().rows[4]
         .spans
         .iter()

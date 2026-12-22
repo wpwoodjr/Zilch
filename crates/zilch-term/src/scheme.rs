@@ -125,8 +125,11 @@ impl Shades {
         // The contrasts of the fixed greys, on black, or nearly; less on a
         // background in the middle, so text on them can still be read.
         let most = far.contrast(back);
-        let bar_stands_out = 2.8f64.min(most / 4.6).max(1.5);
-        let other_stands_out = 1.0 + (bar_stands_out - 1.0) / 3.0;
+        let stands_out = 2.8f64.min(most / 4.6).max(1.5);
+        let other_stands_out = 1.0 + (stands_out - 1.0) / 3.0;
+        // The current window's a little further, to stand out from them,
+        // where its text can still be read on it.
+        let bar_stands_out = 3.4f64.min(most / 4.6).max(stands_out);
         let (bar, other_bar) = (shade(bar_stands_out), shade(other_stands_out));
         let off = |on: Pair| Pair {
             text: on.back.towards(on.text, 0.45),
@@ -146,7 +149,7 @@ impl Shades {
             other_button: shade(other_stands_out * 1.3),
             button_off: off(bar),
             other_button_off: off(other_bar),
-            menu: shade(1.0 + (bar_stands_out - 1.0) / 5.0),
+            menu: shade(1.0 + (stands_out - 1.0) / 5.0),
             quiet,
         }
     }

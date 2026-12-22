@@ -30,8 +30,10 @@ pub enum Style {
     /// One that would do nothing now, such as `×` on the only window.
     ModeLineButtonOff,
     OtherModeLineButtonOff,
-    /// New: the `│` between two panes, like a mode line on its side; and
-    /// beside the current pane, like the current window's.
+    /// New: the `│` between two panes, like a mode line on its side, and the
+    /// `┴` where it meets one; beside the current pane, like the current
+    /// window's. A front end can draw them blank, as the shade shows which is
+    /// lit.
     Divider,
     CurrentDivider,
     Message,

@@ -172,7 +172,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `visit_buffer_beside` | Visit a buffer in a new pane beside this one, or several: the others go in new windows, as for `visit_buffer`. |
 | `change_buffer` | Show another buffer in this window or pane, or several, separated by commas or spaces or added with Ctrl+click, as for visiting. |
 | `split_window` | Split the window in two. |
-| `split_pane` | Split the current pane in two side by side, the same buffer from the same top line in both. |
+| `split_pane` | Split the pane in two side by side (by a click, the pane whose `│` it was), the same buffer from the same top line in both. |
 | `next_pane` | Go to the pane on the right, or the leftmost from the last. |
 | `previous_pane` | Go to the pane on the left, or the rightmost from the first. |
 | `delete_window` | Delete the window; the only one on a page, and the page goes too. Its buffer stays. Its lines go to a neighbour showing the same buffer, or else back to the windows it took them from, then to a neighbour. Of a window split side by side, just the current pane: its columns go back to the panes it took them from, then to its neighbour on the left (or right). |
@@ -223,7 +223,7 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `select_word` | Select the word at the pointer, as moving by words sees words; or a run of spaces, or one other character. In the buffer list, go to the buffer there (in the window showing it, or a new one). |
 | `select_line` | Select the line at the pointer, with its line break. |
 | `switch_to_window_at_pointer` | Make the window whose mode line was clicked current, leaving its cursor and any selection as they were. |
-| `delete_window_at_pointer` | Close the current pane of the window whose mode line was clicked, or the window if it has only one, and its page if it has no other. Its buffer stays. |
+| `delete_window_at_pointer` | Close the pane whose `×` was clicked (at the end of the mode line, the rightmost), or the window if it has only one, and its page if it has no other. Its buffer stays. |
 | `move_divider` | Move the divider dragged between two panes to the pointer, as a mode line moves between windows, but blank columns aren't taken first. Clicking a divider opens a pane squashed to nothing beside it. |
 | `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. Those it's moved towards give lines: first the blank rows after the end of their files, which they don't get back, then any it gave them, then the nearest window's lines first (moved up, its own), down to the size it's set not to be pushed below, or to nothing but its mode line. Moved back, the windows it took lines from have them back, the nearest first. Going into a squashed window, or clicking its mode line, opens it. |
 | `scroll_up_at_pointer` | Scroll the window under the pointer back a few lines. |

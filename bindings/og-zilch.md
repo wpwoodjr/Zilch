@@ -276,7 +276,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 | {{exit_insert_mode_without_popping_mappings <ReadonlyClick>}} | |
 %mode overstrike
 | {{exit_overstrike_mode <ReadonlyClick>}} | |
-%mode readonly
+%mode readonly view
 | {{exit_readonly_mode <ReadonlyClick>}} | |
 %mode control insert overstrike readonly
 | {{write_current_buffer <ModifiedClick>}} | |

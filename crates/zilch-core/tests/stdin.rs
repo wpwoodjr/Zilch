@@ -125,7 +125,7 @@ fn encodings_line_ends_and_languages() {
     arrives(&mut h, b"#!/usr/bin/env python3\r\n");
     arrives(&mut h, b"x = 1\r\n");
     assert_eq!(h.text(), "#!/usr/bin/env python3\nx = 1\n");
-    h.keys("<A-%>");
+    // On the mode line, as it isn't plain UTF-8.
     assert!(h.screen().contains("CRLF"), "{}", h.screen());
     // Python, by its first line.
     let comment = Style::Kind(Kind::Comment);

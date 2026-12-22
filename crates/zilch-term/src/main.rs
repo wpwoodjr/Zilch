@@ -1402,22 +1402,23 @@ fn look(style: Style) -> Option<ContentStyle> {
         Style::Truncated if has_256_colours() => s.with(Color::Black).on(Color::AnsiValue(186)),
         Style::Truncated => s.with(Color::Black).on(Color::DarkYellow),
         Style::LineNumber => s.with(Color::DarkGrey),
-        // A grey (240 of the 256), else the theme's grey ("bright black");
-        // either is quieter than reverse video.
-        Style::ModeLine | Style::CurrentDivider if has_256_colours() => s.on(Color::AnsiValue(240)),
-        Style::ModeLine | Style::CurrentDivider => s.on(Color::DarkGrey),
-        // Other windows' a little darker (236), so the current one stands
-        // out; else the same grey, dimmed.
+        // A grey (242 of the 256), quieter than reverse video. With the 16
+        // there are two greys: the current window's the light one ("white"),
+        // with black on it, and the others' the dark ("bright black").
+        Style::ModeLine | Style::CurrentDivider if has_256_colours() => s.on(Color::AnsiValue(242)),
+        Style::ModeLine | Style::CurrentDivider => s.with(Color::Black).on(Color::Grey),
+        // Other windows' darker (236), so the current one stands out.
         Style::OtherModeLine | Style::Divider if has_256_colours() => s.on(Color::AnsiValue(236)),
-        Style::OtherModeLine | Style::Divider => s.on(Color::DarkGrey).attribute(Attribute::Dim),
-        // The buttons on them: bold, on a block a little lighter (245 and
-        // 239), else on the theme's light grey.
+        Style::OtherModeLine | Style::Divider => s.on(Color::DarkGrey),
+        // The buttons on them: bold, on a block a little lighter (247 and
+        // 239); with 16 colours, the next lighter of white, light grey and
+        // dark grey.
         Style::ModeLineButton if has_256_colours() => {
-            s.on(Color::AnsiValue(245)).attribute(Attribute::Bold)
+            s.on(Color::AnsiValue(247)).attribute(Attribute::Bold)
         }
         Style::ModeLineButton => s
             .with(Color::Black)
-            .on(Color::Grey)
+            .on(Color::White)
             .attribute(Attribute::Bold),
         Style::OtherModeLineButton if has_256_colours() => {
             s.on(Color::AnsiValue(239)).attribute(Attribute::Bold)
@@ -1425,17 +1426,16 @@ fn look(style: Style) -> Option<ContentStyle> {
         Style::OtherModeLineButton => s
             .with(Color::Black)
             .on(Color::Grey)
-            .attribute(Attribute::Dim),
+            .attribute(Attribute::Bold),
         // One with nothing to do: no block, the symbol just showing.
         Style::ModeLineButtonOff if has_256_colours() => {
-            s.with(Color::AnsiValue(246)).on(Color::AnsiValue(240))
+            s.with(Color::AnsiValue(248)).on(Color::AnsiValue(242))
         }
         Style::OtherModeLineButtonOff if has_256_colours() => {
             s.with(Color::AnsiValue(242)).on(Color::AnsiValue(236))
         }
-        Style::ModeLineButtonOff | Style::OtherModeLineButtonOff => {
-            s.on(Color::DarkGrey).attribute(Attribute::Dim)
-        }
+        Style::ModeLineButtonOff => s.with(Color::DarkGrey).on(Color::Grey),
+        Style::OtherModeLineButtonOff => s.on(Color::DarkGrey).attribute(Attribute::Dim),
         Style::Selected | Style::MenuSelected => s.attribute(Attribute::Reverse),
         // Between the theme's background and the mode line's grey.
         Style::Menu if has_256_colours() => s.on(Color::AnsiValue(235)),
@@ -1508,10 +1508,18 @@ impl Screen {
                 // each have their own span, so a terminal that draws one at an
                 // unexpected width can't shift what follows.
                 queue!(out, cursor::MoveTo(span.col, y as u16))?;
-                match look(span.style) {
-                    Some(style) => {
-                        queue!(out, PrintStyledContent(style.apply(span.text.as_str())))?
+                // A divider between panes is a shaded column, where the shade
+                // shows the side that's lit.
+                let blank;
+                let text = match span.style {
+                    Style::Divider | Style::CurrentDivider => {
+                        blank = " ".repeat(span.text.chars().count());
+                        blank.as_str()
                     }
+                    _ => span.text.as_str(),
+                };
+                match look(span.style) {
+                    Some(style) => queue!(out, PrintStyledContent(style.apply(text)))?,
                     None => queue!(out, Print(&span.text))?,
                 }
             }

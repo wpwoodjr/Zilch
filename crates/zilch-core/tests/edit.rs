@@ -103,15 +103,10 @@ fn alt_c_stands_for_alt() {
 #[test]
 fn alt_with_the_angle_brackets_goes_by_headings() {
     let mut h = open("a.md", "# One\n\ntext\n\n# Two\n\nmore\n\n# Three\n");
-    for (keys, to) in [
-        ("<A->>", "Line: 5/"),
-        ("<A-c>>", "Line: 9/"),
-        ("<A-<>", "Line: 5/"),
-        ("<A-c>\\<", "Line: 1/"),
-    ] {
+    for (keys, to) in [("<A->>", 5), ("<A-c>>", 9), ("<A-<>", 5), ("<A-c>\\<", 1)] {
         h.keys(keys);
-        h.keys("<A-%>");
-        assert!(h.message().contains(to), "{keys}: {}", h.message());
+        let before = &h.text()[..h.editor.cursor_position()];
+        assert_eq!(before.matches('\n').count() + 1, to, "{keys}");
     }
     h.keys("<A-v>");
     assert_eq!(h.message(), "Alt+V isn't bound to anything.");

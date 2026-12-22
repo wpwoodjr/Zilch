@@ -107,7 +107,7 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 |---|---|---|---|
 | search_forward | `/` | `Ctrl+F` | `Ctrl+F` |
 | search_reverse | `\` | `Alt+\` | ≈ `Shift+F3` (after `Ctrl+F`) |
-| query_replace_string | `c` | `Ctrl+R` | `Ctrl+H` |
+| query_replace_string | `c` | `Ctrl+R`, `Alt+%` | `Ctrl+H` |
 | *macro:* search forward again | `F2` | `F3` | `F3` |
 | *macro:* search backward again | `F1` | – | `Shift+F3` |
 
@@ -197,7 +197,7 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | preview | `xp` | `Alt+X p` | `Ctrl+Shift+V`, `Ctrl+K V` |
 | toggle_wrap | `wu` | `Alt+Z u` | `Alt+Z` |
 | toggle_line_numbers | `wk` | `Alt+Z k` | – |
-| display_window_status | `%` | `Alt+%` | – |
+| display_window_status | `%` | – | – |
 
 ## Windows
 

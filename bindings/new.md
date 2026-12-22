@@ -13,7 +13,9 @@
 %menu <A-x> Macros, calculator and more
 %menu <SplitClick> New window
 %menu <SplitPaneClick> New pane
-%menu <NameClick> Replace {window}
+%menu <NameClick> This {file}
+%menu <MenuClick> Zilch
+%menu <ModifiedClick> Save
 %menu <C-A-c> Ctrl keys: save, undo, copy, find, exit
 %mode edit
 
@@ -21,7 +23,7 @@
 
 Type `q`, Esc or Return to leave this help. Move around it with the usual keys; `^F` searches it.
 
-What you type goes into the text; commands are on Ctrl, Alt and the other keys. `Alt+C` then a key is that key with Alt, for where your system keeps an Alt key for itself: `Alt+C` `z` `v` is `Alt+Z` `v`. `Ctrl+Alt+C` then a key is that key with Ctrl: `Ctrl+Alt+C` `s` is `^S`. `Alt+Z` (Z for Zilch: windows, buffers and files) and `Alt+X` begin several commands: wait a moment after one, or press `Alt+C` or click the `≡` on a mode line for everything on Alt, or `Ctrl+Alt+C` for everything on Ctrl, and a menu pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+Z`, `Alt+X`, `Alt+C` or `Ctrl+Alt+C` switches to theirs, and Esc, or Left from the first, closes it. `zilch --popup-menu-delay` sets how long the wait is, in milliseconds, and with `--no-popup-menu` only `Alt+C`, `Ctrl+Alt+C` and the `≡` open menus. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+What you type goes into the text; commands are on Ctrl, Alt and the other keys. `Alt+C` then a key is that key with Alt, for where your system keeps an Alt key for itself: `Alt+C` `z` `v` is `Alt+Z` `v`. `Ctrl+Alt+C` then a key is that key with Ctrl: `Ctrl+Alt+C` `s` is `^S`. `Alt+Z` (Z for Zilch: windows, buffers and files) and `Alt+X` begin several commands: wait a moment after one, or press `Alt+C` for everything on Alt, or `Ctrl+Alt+C` for everything on Ctrl, and a menu pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+Z`, `Alt+X`, `Alt+C` or `Ctrl+Alt+C` switches to theirs, and Esc, or Left from the first, closes it. `zilch --popup-menu-delay` sets how long the wait is, in milliseconds, and with `--no-popup-menu` only `Alt+C`, `Ctrl+Alt+C` and the `≡` open menus. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## On a Mac
 
@@ -153,7 +155,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{search_reverse <A-\>}} | |
 | {{macro <F3> = ^F<Return>}} | Search forward again, as `^F` `Return` does. |
 %mode edit
-| {{query_replace_string ^R}} | |
+// Alt+% as in Emacs.
+| {{query_replace_string ^R <A-%>}} | |
 
 ## Files, windows and buffers
 
@@ -194,7 +197,6 @@ A buffer holds a file, or other text.
 | {{change_mappings <A-z>m}} | |
 | {{preview <A-x>p}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
 %mode edit readonly view
-| {{display_window_status <A-%>}} | |
 | {{checkpoint_modified_files <A-!>}} | |
 | {{exit ^Q}} | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all. |
 | {{write_all_modified_files_and_exit <A-q>}} | |
@@ -255,13 +257,21 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
 %mode edit
 | {{enter_readonly_mode <ReadonlyClick>}} | |
-%mode readonly
+%mode readonly view
 | {{exit_readonly_mode <ReadonlyClick>}} | |
 %mode edit readonly
-| {{write_current_buffer <ModifiedClick>}} | |
-// These clicks have menus, with a second click on — and │ splitting.
+// These clicks have menus, with a second click on *, — and │ doing the first entry.
+| {{write_current_buffer <ModifiedClick><ModifiedClick> <ModifiedClick>s}} | Save this {file}. |
+| {{write_named_file <ModifiedClick>w}} | Save this file as… |
+| {{write_all_modified_files <ModifiedClick>a}} | Save all modified files. |
 | {{change_file <NameClick>c}} | Show another file here. |
 | {{change_buffer <NameClick>x}} | Show another buffer here. |
+| {{toggle_wrap <NameClick>u}} | Wrap long lines, or not. |
+| {{change_mappings <NameClick>m}} | Change the {file}'s language. |
+%mode edit
+| {{read_named_file <NameClick>r}} | Read a file in place of the text. |
+| {{insert_named_file <NameClick>i}} | Insert a file at the cursor. |
+| {{toggle_buffer_case <NameClick>\^}} | Toggle the {file} between lower and upper case. |
 %mode edit readonly view
 | {{split_window <SplitClick><SplitClick> <SplitClick>s}} | Split the window in two, one below the other. |
 | {{visit_file <SplitClick>v}} | Visit a file in a new window. |
@@ -276,11 +286,31 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{move_divider <DividerDrag>}} | |
-| {{macro <MenuClick> = <A-c>}} | The menu of everything on Alt, for that window. |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
 
 `zilch --no-mouse` leaves the mouse to the terminal. Most terminals keep Shift with the mouse for selecting text their own way, so Shift+click may not reach Zilch.
+
+## The ≡ menu
+
+The `≡` on a mode line has a menu of what's useful with the mouse in hand, for that window. What the other buttons and the name do isn't in it: the name's menu is for its buffer.
+
+// In the order of the menu: buffers, line numbers, pages, macros, then Zilch.
+%mode edit readonly
+| {{list_buffers <MenuClick>l}} | List the buffers, to go to one. |
+%mode edit readonly view
+| {{toggle_session_shell <MenuClick>j}} | The Session log and its shell, or back. |
+| {{toggle_line_numbers <MenuClick>k}} | Line numbers on or off, in every window. |
+| {{next_page <MenuClick>+}} | Next page. |
+| {{previous_page <MenuClick>\-}} | Previous page. |
+| {{switch_to_page <MenuClick>\#}} | Go to a page by number. |
+| {{start_remembering <MenuClick>[}} | Start remembering keys. |
+| {{stop_remembering <MenuClick>]}} | Stop remembering keys. |
+| {{udk_0 <MenuClick>0}} | Run the remembered keys. |
+| {{enter_calc_mode <MenuClick>c}} | The calculator. |
+| {{help <MenuClick>?}} | The help screen: every key and what it does. |
+| {{write_all_modified_files_and_exit <MenuClick>q}} | Write all changed files and exit. |
+| {{exit <MenuClick>x}} | Exit Zilch, asking about changed files. |
 
 ## Miscellaneous
 

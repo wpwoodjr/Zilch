@@ -56,6 +56,7 @@ impl Editor {
             }
             let file = self.bindings_file.as_ref();
             let text = file.and_then(|f| f.describe(&name, keys)).unwrap_or(name);
+            let text = text.replace("{file}", "file");
             let text = crate::menu::first_sentence(&text);
             let text = text.split(" (").next().unwrap_or_default().to_string();
             match keys.as_slice() {

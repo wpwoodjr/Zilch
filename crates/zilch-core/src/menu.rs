@@ -198,7 +198,8 @@ impl Editor {
         let title = match self.bindings.menu_name(self.mode, &self.prefix) {
             Some(name) if begun_by_click(&self.prefix) => {
                 let several = self.panes_of(self.current).len() > 1;
-                name.replace("{window}", if several { "pane" } else { "window" })
+                let name = name.replace("{window}", if several { "pane" } else { "window" });
+                name.replace("{file}", self.file_or_buffer())
             }
             // Its keys look like any others, so it says what they are.
             _ if self.ctrl_key_alone() => {
@@ -373,10 +374,15 @@ impl Editor {
                 continue;
             }
             // In the menu a click opens: not the click again, nor a preview
-            // of what has none.
-            if begun_by_click(&self.prefix)
-                && (key.is_mouse() || action.name() == "preview" && !self.can_preview())
-            {
+            // of what has none, nor Save as for a buffer with no file, nor the
+            // language of a preview.
+            let left_out = match action.name().as_str() {
+                "preview" => !self.can_preview(),
+                "change_mappings" | "toggle_wrap" => self.in_preview(),
+                "write_named_file" => self.buffers[self.buffer_id()].path.is_none(),
+                _ => false,
+            };
+            if begun_by_click(&self.prefix) && (key.is_mouse() || left_out) {
                 continue;
             }
             let keys = [self.prefix.as_slice(), &[key], &rest].concat();
@@ -440,6 +446,7 @@ impl Editor {
         let file = self.bindings_file.as_ref();
         let text = file.and_then(|f| f.describe(&name, keys));
         let text = text.unwrap_or_else(|| name.clone());
+        let text = text.replace("{file}", self.file_or_buffer());
         // Shift+Left's says at its end that it selects, which the menu
         // hasn't room for.
         if name.starts_with("select_") && text.ends_with("Extends the selection.") {
@@ -710,6 +717,17 @@ impl Editor {
             self.bindings.lookup(self.mode, &[key, key]),
             Lookup::Found(_)
         ))
+    }
+
+    /// What the current buffer is called in a menu: `file`, or `preview`,
+    /// or `buffer` if it has no file.
+    fn file_or_buffer(&self) -> &'static str {
+        let buffer = &self.buffers[self.buffer_id()];
+        match buffer.path {
+            _ if buffer.preview.is_some() => "preview",
+            Some(_) => "file",
+            None => "buffer",
+        }
     }
 
     /// Whether the current buffer has a preview, or is one.

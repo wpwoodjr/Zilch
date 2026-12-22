@@ -236,7 +236,11 @@ isn't bound it closes the menu, which starts with nothing selected.
 `<NameClick>` is a click on a buffer's name, whose window or pane becomes
 current first. If it's bound the name is drawn as a button, and doesn't drag
 the mode line or take its double-clicks. `{window}` in the `%menu` line of a
-click is `pane` in a window split side by side, else `window`.
+click is `pane` in a window split side by side, else `window`; `{file}` there
+and in a row's description is `buffer` in its menu for a buffer with no file,
+`preview` for a preview, and `file` in help. Such a menu leaves out `write_named_file` for a buffer with
+no file, `preview` for one that can't have a preview, and `change_mappings`
+for a preview.
 
 `<MenuClick>` is a click on the `≡` near the end of a mode line, there when
 it's bound. In the menu, a key that begins longer sequences shows the description

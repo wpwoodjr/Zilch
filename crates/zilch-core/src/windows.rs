@@ -901,7 +901,7 @@ impl Editor {
 
     /// The buffer list, in Markdown (`BUFFER.RAT:355-444`, as a table):
     /// files first, then other buffers, each with its language, size and
-    /// every page showing it. As in the original, `M` marks a changed buffer
+    /// every page showing it (new: its lines and encoding too). As in the original, `M` marks a changed buffer
     /// (new: `R` one in readonly mode, or with `--readonly`, `W` one that
     /// isn't), and `*`
     /// after this page's number the current window's buffer, whose name is
@@ -917,7 +917,7 @@ impl Editor {
             false => "MR",
         };
         let mut s = format!(
-            "| {header} | Name | Language | Size | Pages | File |\n|---|---|---|--:|---|---|\n",
+            "| {header} | Name | Language | Size | Pages | Lines | Encoding | File |\n|---|---|---|--:|---|--:|---|---|\n",
         );
         for &id in &ids {
             let b = &self.buffers[id];
@@ -941,9 +941,17 @@ impl Editor {
             if id == current {
                 name = format!("**{name}**");
             }
-            let size = match b.load_state {
-                LoadState::Ready => b.len().to_string(),
-                _ => String::new(),
+            // What `display_window_status` says of it too. Its lines as `wc
+            // -l` counts them, not the empty one after the last newline.
+            let t = &b.text;
+            let last_empty = t.line_start(t.line_count() - 1) == t.len();
+            let (size, lines, format) = match b.load_state {
+                LoadState::Ready => (
+                    b.len().to_string(),
+                    (t.line_count() - usize::from(last_empty)).to_string(),
+                    b.format.describe(),
+                ),
+                _ => Default::default(),
             };
             let mut pages = self.pages_showing(id);
             pages.retain(|&n| n >= 0);
@@ -961,7 +969,7 @@ impl Editor {
             let file = escape_markdown(b.path.as_deref().unwrap_or(""));
             let language = escape_markdown(&self.languages[b.language].name);
             s.push_str(&format!(
-                "| {flag} | {name} | {language} | {size} | {} | {file} |\n",
+                "| {flag} | {name} | {language} | {size} | {} | {lines} | {format} | {file} |\n",
                 pages.join(", ")
             ));
         }

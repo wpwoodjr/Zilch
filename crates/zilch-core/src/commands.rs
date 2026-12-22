@@ -454,6 +454,10 @@ commands! {
     "list_buffers", Ignore, windows::list_buffers;
     // New (rows.rs): wrapping long lines in this buffer, and line numbers.
     "toggle_wrap", Ignore, |e| {
+        // A preview is laid out to its pane's width already.
+        if e.in_preview() {
+            return Err(CommandError::msg("A preview is laid out to fit; it doesn't wrap."));
+        }
         let b = e.buffer_id();
         let wrap = !e.buffers[b].wrap;
         e.buffers[b].wrap = wrap;

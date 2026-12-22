@@ -666,7 +666,8 @@ impl BindingsFile {
             if let Some(filled) = fill_description(&out, &names) {
                 out = filled;
             }
-            lines.push(out);
+            // In a menu, `buffer` for one with no file.
+            lines.push(out.replace("{file}", "file"));
         }
         drop_empty(lines)
     }

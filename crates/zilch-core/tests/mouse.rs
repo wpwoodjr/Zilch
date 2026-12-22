@@ -1906,7 +1906,12 @@ fn readonly_and_the_star_are_buttons() {
         for col in [4, 5, 6] {
             h.files.insert("a.txt".into(), Vec::new());
             h.click(20, 0);
+            // In new, a menu, whose first entry a second click does.
             h.click(row, col);
+            if set == "new" {
+                assert!(h.screen().contains("─ Save ─"), "{}", h.screen());
+                h.click(row, col);
+            }
             assert!(h.files["a.txt"].starts_with(b"x"), "{set} {col}");
             assert!(!star(&h, row as usize), "{set}");
             assert!(h.cursor().1 < row, "{set}");
@@ -1926,14 +1931,19 @@ fn readonly_and_the_star_are_buttons() {
         drag_bar(&mut h, fitted, row);
         assert_eq!(bar(&h, 0).0, row, "{set}");
 
-        // Help is always readonly: no button, but the same mark.
+        // Help is always readonly: a click on its `R` says so.
         h.keys(help);
         let row = h.mode_line_rows()[0];
         let line = h.screen().lines().nth(row).unwrap().to_string();
         assert!(line.starts_with(" R  "), "{set} {line}");
         let first = &h.editor.render().rows[row].spans[0];
-        assert_eq!(first.style, Style::ModeLine, "{set}");
+        assert_eq!(first.style, Style::ModeLineButton, "{set}");
         h.click(row as u16, 1);
+        let said = h.message();
+        assert!(
+            said.starts_with("Help can't be made writable"),
+            "{set} {said}"
+        );
         assert_eq!(h.screen().lines().nth(row).unwrap(), line, "{set}");
     }
 }

@@ -595,8 +595,19 @@ impl Editor {
     /// `exit_readonly_mode`: a file goes where the map's `exit=` says. Help,
     /// the buffer list and previews stay, saying what closes them.
     pub(crate) fn exit_readonly(&mut self) -> CommandResult {
-        if self.mode == Mode::ReadOnly && self.current_buffer_ref().preview.is_some() {
-            return Err(self.readonly_message());
+        // Not a preview, help or the buffer list.
+        let b = self.buffer_id();
+        if let Some(p) = &self.buffers[b].preview {
+            let what = match () {
+                _ if p.source_buffer().is_some() => "A preview",
+                _ if self.buffers[b].name == crate::windows::BUFFER_LIST => "The buffer list",
+                _ => "Help",
+            };
+            let ways = self.view_message(b, false);
+            return Err(CommandError::msg(match ways {
+                Some(ways) => format!("{what} can't be made writable; {ways}"),
+                None => format!("{what} can't be made writable."),
+            }));
         }
         self.exit_map(Mode::ReadOnly)
     }
@@ -711,7 +722,9 @@ impl Editor {
     pub fn help_keys(&self) -> Option<String> {
         let mode = self.map_of(self.windows[self.current].buffer);
         let all = self.bindings.all_keys_for(mode, "help");
-        let mut keys: Vec<String> = all.map(crate::help::sequence).collect();
+        // Keys, not the ≡ menu's click.
+        let typed = all.filter(|k| !k.first().is_some_and(Key::is_mouse));
+        let mut keys: Vec<String> = typed.map(crate::help::sequence).collect();
         keys.dedup();
         (!keys.is_empty()).then(|| keys.join(" or "))
     }
@@ -3056,8 +3069,13 @@ impl Editor {
         // at the end, as the window is.
         let several = self.panes_of(w).len() > 1;
         // The window's buttons are the window's; the gaps before and
-        // between them, the pane's they're over.
-        let window_button = |t: &Part| matches!(t.1, Some(a) if !matches!(a, Area::Readonly | Area::Modified | Area::Name));
+        // between them, the pane's they're over. A `│` or `×` is its pane's,
+        // lit only if it's current, the rightmost's at the end too.
+        let window_button = |t: &Part| match t.1 {
+            Some(Area::Readonly | Area::Modified | Area::Name | Area::SplitPane | Area::Close)
+            | None => false,
+            Some(_) => true,
+        };
         let parts: Vec<_> = parts
             .iter()
             .map(|part| {
@@ -3086,7 +3104,11 @@ impl Editor {
             let right = x + self.windows[p].width;
             if n + 1 < panes.len() && free(right, right + 1) {
                 let lit = current && (p == self.current || panes[n + 1] == self.current);
-                let piece = plain_row("┴", 1, looks(lit).0, false);
+                let style = match lit {
+                    true => Style::CurrentDivider,
+                    false => Style::Divider,
+                };
+                let piece = plain_row("┴", 1, style, false);
                 crate::screen::lay_over(&mut row, right, &piece, 1);
             }
             x = right + 1;
@@ -3105,7 +3127,8 @@ impl Editor {
         match area {
             // A squashed one is opened first.
             Area::Split => self.new_windows_fit(w) > 0,
-            Area::SplitPane => self.pane_splits(self.current_pane_of(w)),
+            // The pane's own, or the rightmost's at the end.
+            Area::SplitPane => self.pane_splits(pane),
             Area::Equalize | Area::Maximise => several,
             // A pane's own.
             Area::Readonly => {
@@ -3197,14 +3220,29 @@ impl Editor {
             return vec![(cut(&name, width), None, lead)];
         };
         let end = width - ends.len() * 4;
+        // The window's `│` and `×` are its rightmost pane's, and the others
+        // have their own, if there's room, at their right ends.
+        let rightmost = self.rightmost_pane(lead);
+        let own: Vec<(char, Area)> = all
+            .iter()
+            .filter(|(_, area)| matches!(area, Area::SplitPane | Area::Close))
+            .copied()
+            .collect();
         let mut parts: Vec<Part> = Vec::new();
         for (n, &(p, x, right)) in places.iter().enumerate() {
             if x >= end {
                 break;
             }
             let room = right.min(end) - x;
-            let mut head = self.pane_head(p, buttons, "");
             let used = |head: &[Part]| head.iter().map(|t| t.0.width()).sum::<usize>();
+            // Its own buttons if there's room for them and a little of the
+            // name; the `R` and `*` go first.
+            let own = match buttons && p != rightmost && room >= own.len() * 4 + 4 {
+                true => own.as_slice(),
+                false => &[],
+            };
+            let room = room - own.len() * 4;
+            let mut head = self.pane_head(p, buttons, "");
             // As much of the name as fits, or of the head.
             while used(&head) > room && !head.is_empty() {
                 head.remove(0);
@@ -3236,6 +3274,10 @@ impl Editor {
             let gap = " ".repeat(left - format.width());
             parts.extend(head);
             parts.push((gap + &format, None, p));
+            for &(c, area) in own {
+                parts.push((" ".into(), None, p));
+                parts.push((format!(" {c} "), Some(area), p));
+            }
             // Its divider, where the `┴` goes.
             if n + 1 < places.len() && right < end {
                 parts.push((" ".into(), None, p));
@@ -3253,10 +3295,22 @@ impl Editor {
             .find(|&&(_, x, _)| x < end)
             .map_or(lead, |&(p, _, _)| p);
         for &(c, area) in ends {
+            let owner = match area {
+                Area::SplitPane | Area::Close => rightmost,
+                _ => lead,
+            };
             parts.push((" ".into(), None, under));
-            parts.push((format!(" {c} "), Some(area), lead));
+            parts.push((format!(" {c} "), Some(area), owner));
         }
         parts
+    }
+
+    /// A window's rightmost pane not squashed to nothing, whose the `│` and
+    /// `×` at the end of its mode line are.
+    fn rightmost_pane(&self, w: WindowId) -> WindowId {
+        let panes = self.panes_of(w);
+        let open = panes.iter().rev().find(|&&p| self.windows[p].width > 0);
+        open.or(panes.last()).copied().unwrap_or(w)
     }
 
     /// Whether a pane's name on the mode line is a button: its map binds a

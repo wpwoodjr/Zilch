@@ -25,6 +25,11 @@ fn dividers(h: &Harness, row: usize) -> Vec<usize> {
 }
 
 /// The column of a button on the mode line at `row`.
+/// The first pane's own `│` or `×`, before its divider.
+fn own_button(h: &Harness, row: usize, c: char) -> u16 {
+    h.rows()[row].chars().position(|x| x == c).unwrap() as u16
+}
+
 fn button(h: &Harness, row: usize, c: char) -> u16 {
     let bar = &h.rows()[row];
     let from_end = bar.chars().rev().position(|x| x == c).unwrap();
@@ -63,8 +68,9 @@ fn the_pane_button_splits_side_by_side() {
     assert_eq!(h.cursor(), (32, 9));
     h.keys("wn");
     assert_eq!(h.cursor(), (0, 10));
-    // Again, on the left pane: three.
-    h.click(18, split);
+    // Again, by the left pane's own │: three. The window's is the right
+    // pane's.
+    h.click(18, own_button(&h, 18, '│'));
     assert_eq!(dividers(&h, 0), [15, 30]);
     assert_eq!(h.cursor(), (17, 10));
     // wn and wp go through them, round.
@@ -177,8 +183,7 @@ fn a_narrower_screen_takes_from_the_rightmost_pane() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
-    h.keys("wn");
-    h.click(18, split);
+    h.click(18, own_button(&h, 18, '│'));
     // 30 | 14 | 14, the leftmost current.
     assert_eq!(dividers(&h, 0), [15, 30]);
     h.editor.handle_resize(40, 20);
@@ -344,14 +349,20 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
     };
     let lit = |h: &Harness| {
         let divider = |col| style_at(h, 0, col) == Style::CurrentDivider;
-        let bar = |col| style_at(h, 18, col) == Style::ModeLine;
+        // The `┴` where a divider meets it is the divider's, lit as it is.
+        let bar = |col| {
+            matches!(
+                style_at(h, 18, col),
+                Style::ModeLine | Style::CurrentDivider
+            )
+        };
         // The gaps before and between the window's buttons are the
         // rightmost pane's, as the rest of its part is.
         let first = button(h, 18, '—') as usize - 1;
         assert_eq!(bar(first - 1), bar(first + 3), "between the buttons");
         (
             [divider(25), divider(50)],
-            [bar(20), bar(25), bar(40), bar(50), bar(60), bar(first - 1)],
+            [bar(10), bar(25), bar(40), bar(50), bar(60), bar(first - 1)],
         )
     };
     // The dividers beside the preview, and its part of the mode line, with
@@ -546,24 +557,39 @@ fn the_other_panes_make_room_for_a_split() {
     // 30 | 14 | 14, the last current: it needs 25. The nearest gives 2, to
     // its 12, and the next the other 9.
     assert_eq!(dividers(&h, 0), [30, 45]);
-    h.click(18, split);
+    h.click(18, button(&h, 18, '│'));
     assert_eq!(dividers(&h, 0), [21, 34, 47]);
     assert_eq!(h.cursor().0, 49);
     // No room for a fifth.
-    h.click(18, split);
+    h.click(18, button(&h, 18, '│'));
     assert!(h.message().contains("Can't split pane"), "{}", h.message());
     assert_eq!(dividers(&h, 0), [21, 34, 47]);
     h.keys("wd");
     assert_eq!(dividers(&h, 0), [30, 45]);
-    // From the right first: the middle pane's 11 are from the last (2),
-    // then the first (9).
-    h.keys("wp");
-    assert_eq!(h.cursor().0, 32);
-    h.click(18, split);
-    assert_eq!(dividers(&h, 0), [21, 34, 47]);
-    assert_eq!(h.cursor().0, 36);
+}
+
+/// A middle pane split by its own `│` has columns from the panes on its
+/// right first, then its left.
+#[test]
+fn a_middle_pane_borrows_from_the_right_first() {
+    let mut h = Harness::new(80, 20, &harness::numbered_lines(40));
+    h.editor.set_min_pane_columns(15);
+    h.click(18, button(&h, 18, '│'));
+    h.tick(3000);
+    h.click(18, button(&h, 18, '│'));
+    assert_eq!(dividers(&h, 0), [40, 60]);
+    // The middle pane's own: it needs 31, and has 19; the last gives 4, to
+    // its 15, and the first the other 8.
+    let middle = h.rows()[18]
+        .char_indices()
+        .filter(|&(_, c)| c == '│')
+        .nth(1);
+    let middle = h.rows()[18][..middle.unwrap().0].chars().count() as u16;
+    h.click(18, middle);
+    assert_eq!(dividers(&h, 0), [32, 48, 64]);
+    assert_eq!(h.cursor().0, 50);
     h.keys("wd");
-    assert_eq!(dividers(&h, 0), [30, 45]);
+    assert_eq!(dividers(&h, 0), [40, 60]);
 }
 
 /// A pane already narrower than the least isn't narrowed further, nor
