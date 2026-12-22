@@ -2211,16 +2211,14 @@ fn the_split_buttons_have_menus() {
     assert_eq!(popped_up(&h), Some(("New window".into(), "svb".into())));
     h.keys("vb.txt^M");
     assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 2));
-    // Beside, for the window whose button it is. Only a file with a preview
-    // has that.
+    // Beside, for the window whose button it is.
     press_button(&mut h, 1, '│');
     assert_eq!(popped_up(&h), Some(("New pane".into(), "svb".into())));
     h.keys("vc.txt^M");
     assert!(h.rows()[12].contains("bee") && h.rows()[12].contains("see"));
     press_button(&mut h, 0, '│');
-    assert_eq!(popped_up(&h).unwrap().1, "svbp");
-    h.keys("p");
-    assert!(h.rows()[h.mode_line_rows()[0]].contains("Preview"));
+    assert_eq!(popped_up(&h).unwrap().1, "svb");
+    h.keys("<Esc>");
     // A second click on the button splits, however much later.
     let mut h = new_set("b.txt");
     let at = button(&h, 0, '│');
@@ -2247,7 +2245,7 @@ fn a_click_on_the_name_changes_the_file() {
     let bar = |h: &Harness| h.mode_line_rows()[0] as u16;
     // After the R and the *.
     h.click(bar(&h), 9);
-    assert_eq!(popped_up(&h), Some(("This file".into(), "cxumri^".into())));
+    assert_eq!(popped_up(&h), Some(("This file".into(), "cxpumri^".into())));
     h.keys("cb.txt^M");
     // Room for its menu clear of the mode lines.
     h.editor.handle_resize(100, 60);
@@ -2361,8 +2359,7 @@ fn button_menus_are_for_the_current_pane() {
 #[test]
 fn which_names_have_menus() {
     let mut h = new_set("a.md");
-    press_button(&mut h, 0, '│');
-    h.keys("p");
+    h.keys("<A-x>p");
     h.tick(3000);
     let name = |h: &Harness, name: &str| {
         let row = *h.mode_line_rows().last().unwrap();
@@ -2372,7 +2369,7 @@ fn which_names_have_menus() {
     };
     let (row, col) = name(&h, "Preview");
     h.click(row, col);
-    assert_eq!(popped_up(&h), Some(("This preview".into(), "cx".into())));
+    assert_eq!(popped_up(&h), Some(("This preview".into(), "cxp".into())));
     h.keys("cb.txt^M");
     assert!(!h.screen().contains("Preview"), "{}", h.screen());
     assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 1));
@@ -2452,4 +2449,44 @@ fn the_star_of_a_buffer_with_no_file() {
     assert_eq!(popped_up(&h), Some(("Save".into(), "sa".into())));
     assert!(h.screen().contains("Save this buffer"), "{}", h.screen());
     assert!(!h.screen().contains("Save this file"));
+}
+
+/// The name menu's preview entry says whether it opens one or closes it.
+#[test]
+fn the_name_menu_says_open_or_close() {
+    let mut h = new_set("a.md");
+    let says = |h: &Harness| {
+        let rows = h.rows();
+        let p = rows.iter().find(|r| r.contains("│ p "));
+        p.map(|r| {
+            r.split("│ p ")
+                .nth(1)
+                .unwrap()
+                .trim()
+                .trim_end_matches('│')
+                .trim()
+                .to_string()
+        })
+    };
+    let click_name = |h: &mut Harness, name: &str| {
+        let row = h.mode_line_rows()[0];
+        let line = h.screen().lines().nth(row).unwrap().to_string();
+        let col = line[..line.find(name).unwrap()].chars().count();
+        h.click(row as u16, col as u16);
+    };
+    click_name(&mut h, "a.md");
+    assert_eq!(says(&h).as_deref(), Some("Open a preview"));
+    h.keys("p");
+    h.finish_work();
+    assert!(h.rows()[h.mode_line_rows()[0]].contains("Preview"));
+    // The file's, beside its preview, and the preview's.
+    click_name(&mut h, "a.md");
+    assert_eq!(says(&h).as_deref(), Some("Close the preview"));
+    h.keys("<Esc>");
+    click_name(&mut h, "Preview");
+    assert_eq!(says(&h).as_deref(), Some("Close the preview"));
+    h.keys("p");
+    assert_eq!(h.text(), "# A\n");
+    click_name(&mut h, "a.md");
+    assert_eq!(says(&h).as_deref(), Some("Open a preview"));
 }

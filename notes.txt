@@ -112,6 +112,7 @@
 - page left/right for files with no wrap? does vscode have this?
 - a wildcard match in wv should highlight all matching files, and should be a way to open them on same page
 - should end take you first to line end where it wraps, then to very end of line?
+- shoud we add revert this file to file menu
 
 ## To-done
 

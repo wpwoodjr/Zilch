@@ -447,6 +447,13 @@ impl Editor {
         let text = file.and_then(|f| f.describe(&name, keys));
         let text = text.unwrap_or_else(|| name.clone());
         let text = text.replace("{file}", self.file_or_buffer());
+        // Which it'll do, on a click's menu.
+        if name == "preview" && begun_by_click(&self.prefix) {
+            return match self.preview_closes() {
+                true => "Close the preview.".into(),
+                false => "Open a preview.".into(),
+            };
+        }
         // Shift+Left's says at its end that it selects, which the menu
         // hasn't room for.
         if name.starts_with("select_") && text.ends_with("Extends the selection.") {

@@ -735,6 +735,18 @@ impl Editor {
 /// `xp`: opens a preview of the current buffer below its window and goes to
 /// it, at the same place; or closes it if it's open; in a preview, closes
 /// that.
+impl Editor {
+    /// Whether `preview` would close one: from a preview, or a pane that
+    /// has one open.
+    pub(crate) fn preview_closes(&self) -> bool {
+        self.in_preview()
+            || self
+                .all_windows()
+                .into_iter()
+                .any(|w| self.follows(w, self.current))
+    }
+}
+
 pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
     let b = e.buffer_id();
     if e.in_preview() {

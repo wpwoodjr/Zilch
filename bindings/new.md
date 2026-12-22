@@ -195,7 +195,7 @@ A buffer holds a file, or other text.
 | {{toggle_line_numbers <A-z>k}} | |
 %mode edit readonly
 | {{change_mappings <A-z>m}} | |
-| {{preview <A-x>p}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
+| {{preview <A-x>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
 %mode edit readonly view
 | {{checkpoint_modified_files <A-!>}} | |
 | {{exit ^Q}} | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all. |
@@ -266,6 +266,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{write_all_modified_files <ModifiedClick>a}} | Save all modified files. |
 | {{change_file <NameClick>c}} | Show another file here. |
 | {{change_buffer <NameClick>x}} | Show another buffer here. |
+| {{preview <NameClick>p}} | Open a preview, or close it. |
 | {{toggle_wrap <NameClick>u}} | Wrap long lines, or not. |
 | {{change_mappings <NameClick>m}} | Change the {file}'s language. |
 %mode edit
@@ -279,9 +280,6 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{split_pane <SplitPaneClick><SplitPaneClick> <SplitPaneClick>s}} | Split the pane in two, side by side. |
 | {{visit_file_beside <SplitPaneClick>v}} | Visit a file in a new pane. |
 | {{visit_buffer_beside <SplitPaneClick>b}} | Visit a buffer in a new pane. |
-%mode edit readonly
-| {{preview <SplitPaneClick>p}} | Open a preview, or close it. |
-%mode edit readonly view
 | {{equalize_windows <EqualizeClick>}} | |
 | {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |

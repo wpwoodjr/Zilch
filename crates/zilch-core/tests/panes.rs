@@ -212,10 +212,14 @@ fn another_file_goes_in_the_current_pane_only() {
     assert_eq!(dividers(&h, 0).len(), 2);
     assert_eq!(h.text(), "b\n");
     assert_eq!(h.columns(0, 28)[0], "# A");
-    // In that one too: nothing here shows it, so the preview goes.
+    // In that one too: nothing here shows it, but the preview stays till
+    // it's closed.
     h.keys("wpwxb.txt^M");
-    assert_eq!(dividers(&h, 0).len(), 1);
+    assert_eq!(dividers(&h, 0).len(), 2);
     assert_eq!(h.rows()[0].matches('b').count(), 2, "{}", h.screen());
+    assert!(h.rows()[0].ends_with("│ A"), "{}", h.screen());
+    h.keys("wnwnqwp");
+    assert_eq!(dividers(&h, 0).len(), 1);
     // Two files side by side, over a restart too.
     h.keys("wxa.md^M");
     let side_by_side = |h: &Harness| {
@@ -529,8 +533,15 @@ fn other_files_from_a_window_with_panes() {
     assert_eq!(dividers(&h, 0), [30]);
     assert_eq!((h.text(), h.cursor()), ("b\n".into(), (32, 0)));
     assert_eq!(h.columns(0, 30)[0], "# A");
-    // From the file, the preview beside it goes.
+    // From the file, the preview beside it stays till it's closed.
     h.keys("wdxpwpwcb.txt^M");
+    assert_eq!(dividers(&h, 0), [30]);
+    assert!(
+        h.rows()[0].starts_with("b ") && h.rows()[0].ends_with("│ A"),
+        "{}",
+        h.screen()
+    );
+    h.keys("wnq");
     assert_eq!(dividers(&h, 0), [] as [usize; 0]);
     assert_eq!(h.rows()[0], "b");
     // A buffer in a new window below has a pane of its own, not copies of

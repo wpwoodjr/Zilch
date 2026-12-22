@@ -392,23 +392,9 @@ impl Editor {
     }
 
     /// Shows buffer `b` in window or pane `w`, its other panes staying as they
-    /// are, but for a preview of what it showed, which closes if no other
-    /// pane shows that.
+    /// are, a preview of what it showed too, till it's closed.
     pub(crate) fn show_buffer(&mut self, w: WindowId, b: BufferId) {
-        let old = self.windows[w].buffer;
-        if old == b {
-            return;
-        }
         self.show_one_buffer(w, b);
-        let panes = self.panes_of(w);
-        if panes.iter().any(|&p| self.windows[p].buffer == old) {
-            return;
-        }
-        for p in panes {
-            if p != w && self.preview_source(self.windows[p].buffer) == Some(old) {
-                self.close_pane(p);
-            }
-        }
     }
 
     /// The buffers a window's panes show, a preview's being its file's:

@@ -137,7 +137,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 | {{toggle_buffer_case w\^}} | |
 %mode control readonly
 | {{change_mappings wm}} | |
-| {{preview xp}} | Open a preview of a Markdown file below its window and go to it, or close it. In it, `Return` goes to the same place in the file and `q` closes it; in the file, it follows the cursor. |
+| {{preview xp}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Return` goes to the same place in the file and `q` closes it; in the file, it follows the cursor. |
 %mode control
 | {{indent_line ^B}} | |
 | {{exdent_line <S-Tab>}} | |
