@@ -86,6 +86,11 @@ pub(crate) enum Pending {
         buffer: BufferId,
         path: String,
     },
+    /// New: `revert_buffer`, reading the buffer's own file again.
+    Revert {
+        buffer: BufferId,
+        path: String,
+    },
     /// `wi`: inserting a file at the cursor.
     InsertFrom {
         buffer: BufferId,
@@ -1743,6 +1748,11 @@ impl Editor {
                     self.fail(e);
                 }
             }
+            (Pending::Revert { buffer, path }, Outcome::Read(result)) => {
+                if let Err(e) = self.revert_into(buffer, &path, result) {
+                    self.fail(e);
+                }
+            }
             (Pending::InsertFrom { buffer, path }, Outcome::Read(result)) => {
                 if let Err(e) = self.read_into(buffer, &path, result, true) {
                     self.fail(e);
@@ -2399,6 +2409,17 @@ impl Editor {
         let cursor = self.command_start();
         self.current_buffer().apply(&change, cursor);
         true
+    }
+
+    /// Replaces all the current buffer's text, as one change for undo, even
+    /// in a readonly map: `revert_buffer`, which shows what's on disk.
+    pub(crate) fn reload_text(&mut self, text: &str) {
+        let cursor = self.command_start();
+        let end = self.text().len();
+        let buffer = self.current_buffer();
+        buffer.apply(&Change::Delete { start: 0, end }, cursor);
+        let text = text.to_string();
+        buffer.apply(&Change::Insert { at: 0, text }, cursor);
     }
 
     /// Where the cursor was when the command began, for undo.
@@ -3169,6 +3190,15 @@ impl Editor {
         row
     }
 
+    /// Whether window `w` can close: there's another, or a page to go to,
+    /// or it shows help or the buffer list.
+    pub(crate) fn window_closes(&self, w: WindowId) -> bool {
+        let w = self.row_of(w);
+        self.window_order.len() > 1
+            || self.closes_special(w)
+            || self.page_after_deleting().is_some()
+    }
+
     /// Whether a button on `w`'s mode line has anything to do: with one
     /// window there are no others to size it with, and it can't be closed,
     /// unless it's the buffer list or help, or there's another page; and one
@@ -3190,12 +3220,7 @@ impl Editor {
                 map.nowrite || !map.indicator.is_empty()
             }
             Area::Modified => self.buffers[self.windows[pane].buffer].is_modified(),
-            Area::Close => {
-                several
-                    || self.panes_of(w).len() > 1
-                    || self.closes_special(w)
-                    || self.page_after_deleting().is_some()
-            }
+            Area::Close => self.panes_of(w).len() > 1 || self.window_closes(w),
             _ => true,
         }
     }

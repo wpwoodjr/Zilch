@@ -302,7 +302,7 @@ fn the_ctrl_key_has_a_menu_of_everything_on_ctrl() {
     let mut h = with("new");
     h.keys("<C-A-c>");
     assert!(h.screen().contains(TITLE), "{}", h.screen());
-    let save = row_of(&h, "s            Write the current file");
+    let save = row_of(&h, "s            Save the current file");
     let left = row_of(&h, "Shift+Left   Select: back a word");
     assert!(save > 0 && left > 0);
     row_of(&h, "x            Cut the selection");
@@ -352,7 +352,7 @@ fn the_ctrl_key_has_a_menu_of_everything_on_ctrl() {
     let mut h = with("new");
     h.keys("<A-x>v<C-A-c>");
     let screen = h.screen();
-    assert!(screen.contains("Write the current file"), "{screen}");
+    assert!(screen.contains("Save the current file"), "{screen}");
     for gone in ["Undo", "Cut the", "Delete the"] {
         assert!(!screen.contains(gone), "{gone}: {screen}");
     }
@@ -642,7 +642,7 @@ fn left_goes_back_a_level() {
     assert!(h.screen().contains("─ Alt+Z:"), "{}", h.screen());
     // From the second column, to the first; then back.
     h.keys("<Down><Right><Left>");
-    assert!(h.rows()[23].starts_with("Write all changed files"));
+    assert!(h.rows()[23].starts_with("Save all modified files"));
     h.keys("<Left>");
     assert!(
         h.screen().contains("─ Alt+C: Alt with any of these keys ─"),
@@ -2257,7 +2257,7 @@ fn a_click_on_the_name_changes_the_file() {
     h.click(bar(&h), 9);
     assert_eq!(
         popped_up(&h),
-        Some(("This file (Ctrl+Alt+F)".into(), "cxpumri^".into()))
+        Some(("This file (Ctrl+Alt+F)".into(), "swpmucxri^v".into()))
     );
     h.keys("cb.txt^M");
     // Room for its menu clear of the mode lines.
@@ -2316,7 +2316,7 @@ fn the_name_menu_starts_with_nothing_selected() {
     };
     let row = h.mode_line_rows()[0] as u16;
     let cursor = h.cursor();
-    for (key, first) in [("<Down>", 'c'), ("<Up>", '^'), ("<End>", '^')] {
+    for (key, first) in [("<Down>", 's'), ("<Up>", 'v'), ("<End>", 'v')] {
         h.click(row, 9);
         assert!(popped_up(&h).is_some());
         assert_eq!(
@@ -2329,6 +2329,8 @@ fn the_name_menu_starts_with_nothing_selected() {
     }
     h.click(row, 9);
     h.mouse(ScrollDown, row - 2, 12);
+    assert_eq!(selected(&h), Some('s'));
+    h.keys("<Down><Down><Down><Down><Down>");
     assert_eq!(selected(&h), Some('c'));
     h.keys("^M");
     assert!(h.message().contains("Change to file") || h.screen().contains("Change to file"));
@@ -2384,7 +2386,7 @@ fn which_names_have_menus() {
     h.click(row, col);
     assert_eq!(
         popped_up(&h),
-        Some(("This preview (Ctrl+Alt+F)".into(), "cxp".into()))
+        Some(("This preview (Ctrl+Alt+F)".into(), "pcx".into()))
     );
     h.keys("cb.txt^M");
     assert!(!h.screen().contains("Preview"), "{}", h.screen());
@@ -2431,7 +2433,8 @@ fn a_click_goes_from_menu_to_menu() {
     assert_eq!((title(&h), windows(&h)), (None, 2));
 }
 
-/// The `*` has Save and Save as, for its own pane.
+/// A click on the `*` saves its own pane's file; the name's menu has Save
+/// and Save as, and the `≡` Save all.
 #[test]
 fn the_star_saves() {
     let mut h = new_set("a.md");
@@ -2439,41 +2442,27 @@ fn the_star_saves() {
     h.files.insert("a.md".into(), Vec::new());
     let row = h.mode_line_rows()[0] as u16;
     h.click(row, 5);
-    assert_eq!(
-        popped_up(&h),
-        Some(("Save (Ctrl+Alt+S)".into(), "swa".into()))
-    );
-    for entry in [
-        "Save this file",
-        "Save this file as…",
-        "Save all modified files",
-    ] {
+    assert_eq!(popped_up(&h), None);
+    assert_eq!(h.files["a.md"], b"# A\n");
+    assert!(!h.files.contains_key("b.txt") || h.files["b.txt"] == b"bee\n");
+    h.keys("<C-A-f>");
+    for entry in ["Save this file", "Save this file as…"] {
         assert!(h.screen().contains(entry), "{}", h.screen());
     }
-    assert_eq!(h.text(), "# A\n");
     h.keys("w");
     assert!(h.screen().contains("Write"), "{}", h.screen());
-    h.keys("<Esc>");
-    h.tick(3000);
-    h.click(row, 5);
-    h.click(row, 5);
-    assert_eq!(
-        (popped_up(&h), h.files["a.md"].as_slice()),
-        (None, &b"# A\n"[..])
-    );
+    h.keys("<Esc><C-A-z>a");
+    assert_eq!(h.files["b.txt"], b"zbee\n");
 }
 
-/// For a buffer with no file: Save this buffer, and Save all.
+/// For a buffer with no file: Save this buffer, and no Save as.
 #[test]
-fn the_star_of_a_buffer_with_no_file() {
+fn the_name_of_a_buffer_with_no_file() {
     let mut h = new_set("a.md");
-    h.keys("<A-z>bnotes^Mz");
-    let row = *h.mode_line_rows().last().unwrap() as u16;
-    h.click(row, 5);
-    assert_eq!(
-        popped_up(&h),
-        Some(("Save (Ctrl+Alt+S)".into(), "sa".into()))
-    );
+    h.keys("<A-z>bnotes^Mz<C-A-f>");
+    let (title, keys) = popped_up(&h).unwrap();
+    assert_eq!(title, "This buffer (Ctrl+Alt+F)");
+    assert!(keys.starts_with("smucx"), "{keys}");
     assert!(h.screen().contains("Save this buffer"), "{}", h.screen());
     assert!(!h.screen().contains("Save this file"));
 }
@@ -2529,7 +2518,6 @@ fn keys_open_the_buttons_menus() {
         ("<C-A-w>", "New window (Ctrl+Alt+W)"),
         ("<C-A-p>", "New pane (Ctrl+Alt+P)"),
         ("<C-A-f>", "This file (Ctrl+Alt+F)"),
-        ("<C-A-s>", "Save (Ctrl+Alt+S)"),
     ] {
         h.keys(key);
         assert_eq!(title(&h).as_deref(), Some(name));
@@ -2539,22 +2527,23 @@ fn keys_open_the_buttons_menus() {
     // A click's menu has the key in its title too.
     let row = h.mode_line_rows()[0];
     let line = h.screen().lines().nth(row).unwrap().to_string();
-    let star = line.chars().position(|c| c == '*').unwrap();
-    h.click(row as u16, star as u16);
-    assert_eq!(title(&h).as_deref(), Some("Save (Ctrl+Alt+S)"));
+    let name = line[..line.find("a.md").unwrap()].chars().count();
+    h.click(row as u16, name as u16);
+    assert_eq!(title(&h).as_deref(), Some("This file (Ctrl+Alt+F)"));
     h.keys("<Esc>");
-    // By the button: the * is near the left, the ≡ near the right.
+    // By the button: the name is near the left, the ≡ near the right.
     let left = |h: &Harness| h.rows().iter().find_map(|r| r.find('┌'));
-    h.keys("<C-A-s>");
-    let save = left(&h).unwrap();
+    h.keys("<C-A-f>");
+    let file = left(&h).unwrap();
     h.keys("<Esc><C-A-z>");
-    assert!(left(&h).unwrap() > save + 20);
+    assert!(left(&h).unwrap() > file + 20);
     // Another's key switches to its menu.
     h.keys("<C-A-w>");
     assert_eq!(title(&h).as_deref(), Some("New window (Ctrl+Alt+W)"));
     h.keys("<Esc>");
-    // Twice: saves; splits the pane; and the name's menu just closes.
-    h.keys("x<C-A-s><C-A-s>");
+    // Saving from the name's menu. Twice: splits the pane; and the name's
+    // menu just closes.
+    h.keys("x<C-A-f>s");
     assert_eq!(h.files["a.md"], b"x# A\n");
     h.keys("<C-A-p><C-A-p>");
     assert_eq!(h.rows()[0].matches("x# A").count(), 2);
@@ -2569,4 +2558,89 @@ fn keys_open_the_buttons_menus() {
     h.keys("<A-x>m");
     h.finish_work();
     assert_eq!((h.text(), title(&h)), ("bee\n".into(), None));
+}
+
+/// The `—` and `│` menus close the window or the pane, when they can.
+#[test]
+fn the_split_menus_close_too() {
+    let mut h = new_set("a.md");
+    let keys = |h: &Harness| popped_up(h).map(|(_, k)| k);
+    // The only window on the only page, with one pane: neither.
+    h.keys("<C-A-w>");
+    assert_eq!(keys(&h).as_deref(), Some("svb"));
+    h.keys("<Esc><C-A-p>");
+    assert_eq!(keys(&h).as_deref(), Some("svb"));
+    // Two panes: this one closes.
+    h.keys("<Esc><C-A-p><C-A-p>");
+    assert_eq!(h.rows()[0].matches("# A").count(), 2);
+    h.keys("<C-A-p>");
+    assert_eq!(keys(&h).as_deref(), Some("svbd"));
+    h.keys("d");
+    assert_eq!(h.rows()[0].matches("# A").count(), 1);
+    // Two windows, one with two panes: the window closes, panes and all.
+    h.keys("<C-A-p><C-A-p><C-A-w>vb.txt^M<A-z>p");
+    assert_eq!((windows(&h), h.text()), (2, "# A\n".into()));
+    h.keys("<C-A-w>");
+    assert_eq!(keys(&h).as_deref(), Some("svbd"));
+    h.keys("d");
+    assert_eq!((windows(&h), h.text()), (1, "bee\n".into()));
+    assert!(!h.screen().contains("# A"), "{}", h.screen());
+}
+
+/// Revert reads the file again, as saved, keeping the cursor's line; undo
+/// takes it back. In readonly mode too, and not for a buffer with no file.
+#[test]
+fn revert_reads_the_file_again() {
+    use zilch_core::Style;
+    let mut h = new_set("b.txt");
+    h.files
+        .insert("b.txt".into(), b"one\ntwo\nthree\nfour\n".to_vec());
+    h.keys("<C-A-f>v");
+    assert_eq!(h.text(), "one\ntwo\nthree\nfour\n");
+    let modified = |h: &Harness| {
+        let row = h.mode_line_rows()[0];
+        let frame = h.editor.render();
+        let star = frame.rows[row]
+            .spans
+            .iter()
+            .find(|s| s.text == " * ")
+            .cloned();
+        star.unwrap().style == Style::ModeLineButton
+    };
+    assert!(!modified(&h));
+    h.keys("<Down><Down>xy");
+    assert!(modified(&h));
+    assert_eq!(h.cursor().1, 2);
+    // Its menu ends with it.
+    h.keys("<C-A-f>");
+    assert!(popped_up(&h).unwrap().1.ends_with('v'));
+    h.keys("v");
+    assert_eq!(h.text(), "one\ntwo\nthree\nfour\n");
+    assert_eq!(h.cursor(), (0, 2));
+    assert!(!modified(&h));
+    assert!(h.message().starts_with("Reverted"), "{}", h.message());
+    // Undo has the changes back.
+    h.keys("^Z");
+    assert_eq!(h.text(), "one\ntwo\nxythree\nfour\n");
+    assert!(modified(&h));
+    // Redo reverts again, the cursor on the same line.
+    h.keys("<Up><Up><C-S-z>");
+    assert_eq!(
+        (h.text(), h.cursor()),
+        ("one\ntwo\nthree\nfour\n".into(), (0, 2))
+    );
+    assert!(!modified(&h));
+    h.keys("^Z");
+    // In readonly mode, from a file changed outside Zilch.
+    h.keys("<C-A-f>v<A-x>v");
+    h.files.insert("b.txt".into(), b"new\n".to_vec());
+    h.keys("<C-A-f>v");
+    assert_eq!(h.text(), "new\n");
+    assert!(!modified(&h));
+    // A buffer with no file has none.
+    h.keys("<A-x>v<A-z>bnotes^M<C-A-f>");
+    assert!(!popped_up(&h).unwrap().1.contains('v'));
+    h.keys("<Esc>");
+    h.editor
+        .load_markdown_bindings("new", zilch_core::md_bindings::built_in("new").unwrap());
 }

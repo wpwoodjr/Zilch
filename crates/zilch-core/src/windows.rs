@@ -1142,6 +1142,18 @@ pub fn delete_window(e: &mut Editor) -> CommandResult {
     crate::panes::close_pane(e)
 }
 
+/// New: the window, with all its panes (the `—` menu's "Close this
+/// window"); help or the buffer list in it closes as `×` would close it.
+pub fn delete_whole_window(e: &mut Editor) -> CommandResult {
+    e.seal_groups();
+    let w = e.row_of(e.current);
+    if e.closes_special(w) {
+        e.leave_special();
+        return Ok(());
+    }
+    e.delete_window(w)
+}
+
 /// `wo`
 pub fn delete_other_windows(e: &mut Editor) -> CommandResult {
     let row = e.row_of(e.current);

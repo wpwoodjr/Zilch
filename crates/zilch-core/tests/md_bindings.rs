@@ -298,10 +298,7 @@ fn the_default_set_saves_with_ctrl_s() {
     assert_eq!(h.files["test.txt"], b"abone\n");
     assert_eq!(h.text(), "abcone\n");
     let help = h.editor.help_markdown();
-    assert!(
-        help.contains("| `^S` | Write the current file. |"),
-        "{help}"
-    );
+    assert!(help.contains("| `^S` | Save the current file. |"), "{help}");
 }
 
 #[test]

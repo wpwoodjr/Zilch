@@ -432,6 +432,7 @@ commands! {
     // Windows and buffers (WINDOW.RAT, BUFFER.RAT, FILEIO.RAT).
     "split_window", Ignore, windows::split_window;
     "delete_window", Ignore, windows::delete_window;
+    "delete_whole_window", Ignore, windows::delete_whole_window;
     "delete_other_windows", Ignore, windows::delete_other_windows;
     "next_window", Repeat, windows::next_window;
     "previous_window", Repeat, windows::previous_window;
@@ -471,6 +472,7 @@ commands! {
     };
     "help", Ignore, windows::help;
     "read_named_file", Ignore, files::read_named_file;
+    "revert_buffer", Ignore, files::revert_buffer;
     "insert_named_file", Ignore, files::insert_named_file;
     "write_named_file", Ignore, files::write_named_file;
 

@@ -15,14 +15,12 @@
 %menu <SplitPaneClick> New pane
 %menu <NameClick> This {file}
 %menu <MenuClick> Zilch
-%menu <ModifiedClick> Save
 %menu <C-A-c> Ctrl keys: save, undo, copy, find, exit
 // The menus of the mode line's buttons, from the keyboard.
 %click <C-A-z> <MenuClick>
 %click <C-A-w> <SplitClick>
 %click <C-A-p> <SplitPaneClick>
 %click <C-A-f> <NameClick>
-%click <C-A-s> <ModifiedClick>
 %mode edit
 
 # Zilch keys
@@ -251,7 +249,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## The mouse
 
-The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, `Ctrl+Alt+F` the name and `Ctrl+Alt+S` the `*`. Pressed again, it does what a second click does, or closes the menu: `Ctrl+Alt+S` twice saves.
+The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, and `Ctrl+Alt+F` the name. Pressed again, it does what a second click does, or closes the menu: `Ctrl+Alt+P` twice splits the pane. A click on the `*` saves.
 
 %mode edit readonly view
 
@@ -268,26 +266,30 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 %mode readonly view
 | {{exit_readonly_mode <ReadonlyClick>}} | |
 %mode edit readonly
-// These clicks have menus, with a second click on *, — and │ doing the first entry.
-| {{write_current_buffer <ModifiedClick><ModifiedClick> <ModifiedClick>s}} | Save this {file}. |
-| {{write_named_file <ModifiedClick>w}} | Save this file as… |
-| {{write_all_modified_files <ModifiedClick>a}} | Save all modified files. |
+// A click on * saves. The name, — and │ have menus, a second click on — or │
+// doing the first entry.
+| {{write_current_buffer <ModifiedClick> <NameClick>s}} | Save this {file}. |
+| {{write_named_file <NameClick>w}} | Save this file as… |
+| {{preview <NameClick>p}} | Open a preview, or close it. |
+| {{change_mappings <NameClick>m}} | Change the {file}'s language. |
+| {{toggle_wrap <NameClick>u}} | Wrap long lines, or not. |
 | {{change_file <NameClick>c}} | Show another file here. |
 | {{change_buffer <NameClick>x}} | Show another buffer here. |
-| {{preview <NameClick>p}} | Open a preview, or close it. |
-| {{toggle_wrap <NameClick>u}} | Wrap long lines, or not. |
-| {{change_mappings <NameClick>m}} | Change the {file}'s language. |
 %mode edit
 | {{read_named_file <NameClick>r}} | Read a file in place of the text. |
 | {{insert_named_file <NameClick>i}} | Insert a file at the cursor. |
 | {{toggle_buffer_case <NameClick>\^}} | Toggle the {file} between lower and upper case. |
+%mode edit readonly
+| {{revert_buffer <NameClick>v}} | Revert to the saved file. |
 %mode edit readonly view
 | {{split_window <SplitClick><SplitClick> <SplitClick>s}} | Split the window in two, one below the other. |
 | {{visit_file <SplitClick>v}} | Visit a file in a new window. |
 | {{visit_buffer <SplitClick>b}} | Visit a buffer in a new window. |
+| {{delete_whole_window <SplitClick>d}} | Close this window. |
 | {{split_pane <SplitPaneClick><SplitPaneClick> <SplitPaneClick>s}} | Split the pane in two, side by side. |
 | {{visit_file_beside <SplitPaneClick>v}} | Visit a file in a new pane. |
 | {{visit_buffer_beside <SplitPaneClick>b}} | Visit a buffer in a new pane. |
+| {{delete_window <SplitPaneClick>d}} | Close this pane. |
 | {{equalize_windows <EqualizeClick>}} | |
 | {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
@@ -315,7 +317,8 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 | {{udk_0 <MenuClick>0}} | Run the remembered keys. |
 | {{enter_calc_mode <MenuClick>c}} | The calculator. |
 | {{help <MenuClick>?}} | The help screen: every key and what it does. |
-| {{write_all_modified_files_and_exit <MenuClick>q}} | Write all changed files and exit. |
+| {{write_all_modified_files <MenuClick>a}} | Save all modified files. |
+| {{write_all_modified_files_and_exit <MenuClick>q}} | Save all modified files and exit. |
 | {{exit <MenuClick>x}} | Exit Zilch, asking about changed files. |
 
 ## Miscellaneous

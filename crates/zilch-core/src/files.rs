@@ -72,6 +72,71 @@ impl Editor {
     }
 }
 
+impl Editor {
+    /// The buffer's own file, read again: one edit, which undo takes back,
+    /// and the buffer as saved; the cursor and the top on the same lines.
+    pub(crate) fn revert_into(
+        &mut self,
+        b: BufferId,
+        path: &str,
+        result: Result<Vec<u8>, IoError>,
+    ) -> CommandResult {
+        let bytes = result.map_err(|_| CommandError::msg(format!("Can't read {path}")))?;
+        if b != self.buffer_id() {
+            return Err(CommandError::bell());
+        }
+        let (text, format) = encoding::decode(&bytes);
+        let (line, top) = {
+            let t = &self.buffers[b].text;
+            (t.line_of(self.dot()), t.line_of(self.top()))
+        };
+        if text != self.text().to_string() {
+            self.reload_text(&text);
+            let t = &self.buffers[b].text;
+            let last = t.line_count() - 1;
+            let (dot, top) = (t.line_start(line.min(last)), t.line_start(top.min(last)));
+            self.set_dot(dot);
+            self.set_top(top);
+            // After the cursor's back on its line, for redo to put it there.
+            self.seal_groups();
+        }
+        let buffer = &mut self.buffers[b];
+        buffer.format = format;
+        let token = buffer.undo.mark_save_point();
+        buffer.undo.saved_at(token);
+        let had_checkpoint = buffer.checkpoint.exists;
+        buffer.checkpoint = Default::default();
+        buffer.checkpoint.edits = buffer.edits;
+        if had_checkpoint {
+            self.requests.push(Request::DeleteCheckpoint {
+                path: path.to_string(),
+            });
+        }
+        self.message = format!("Reverted to {path}");
+        Ok(())
+    }
+}
+
+/// New: `revert_buffer`.
+pub fn revert_buffer(e: &mut Editor) -> CommandResult {
+    let b = e.buffer_id();
+    let buffer = &e.buffers[b];
+    let Some(path) = buffer.path.clone().filter(|_| buffer.preview.is_none()) else {
+        let name = &buffer.name;
+        return Err(CommandError::msg(format!(
+            "{name} has no file to revert to."
+        )));
+    };
+    let id = e.new_request_id();
+    e.requests.push(Request::ReadFile {
+        id,
+        path: path.clone(),
+    });
+    e.pending
+        .insert(id, crate::editor::Pending::Revert { buffer: b, path });
+    Ok(())
+}
+
 /// `wr`
 pub fn read_named_file(e: &mut Editor) -> CommandResult {
     let b = e.buffer_id();

@@ -1906,16 +1906,8 @@ fn readonly_and_the_star_are_buttons() {
         for col in [4, 5, 6] {
             h.files.insert("a.txt".into(), Vec::new());
             h.click(20, 0);
-            // In new, a menu, whose first entry a second click does.
+            // One click saves, in every set.
             h.click(row, col);
-            if set == "new" {
-                assert!(
-                    h.screen().contains("─ Save (Ctrl+Alt+S) ─"),
-                    "{}",
-                    h.screen()
-                );
-                h.click(row, col);
-            }
             assert!(h.files["a.txt"].starts_with(b"x"), "{set} {col}");
             assert!(!star(&h, row as usize), "{set}");
             assert!(h.cursor().1 < row, "{set}");
