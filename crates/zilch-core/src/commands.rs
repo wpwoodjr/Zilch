@@ -294,6 +294,7 @@ commands! {
 
     // Marks, regions, kill and Save (MARK.RAT, REGION.RAT).
     "set_mark1", Repeat, |e| region::set_mark(e, 0);
+    "select_between_marks", Ignore, Editor::select_between_marks;
     "set_mark2", Repeat, |e| region::set_mark(e, 1);
     "save_text", Repeat, region::save_text;
     "extract_text", Repeat, region::extract_text;

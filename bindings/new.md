@@ -10,11 +10,13 @@
 %define 8 view views indicator=R insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
 %define 10 running
 %menu <A-z> Windows, buffers, files
-%menu <A-x> Macros, calculator and more
 %menu <SplitClick> This window
 %menu <SplitPaneClick> This pane
 %menu <NameClick> This {file}
 %menu <MenuClick> Zilch
+%menu <NameClick>m Marks
+%menu <MenuClick>m Macros
+%menu <MenuClick>mr Rename macro 0
 %menu <C-A-c> Ctrl keys: save, undo, copy, find, exit
 // The menus of the mode line's buttons, from the keyboard.
 %click <C-A-z> <MenuClick>
@@ -135,17 +137,15 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_all ^A}} | |
 | {{end_selection_or_close <Esc>}} | |
 
-`^C` copies the selection, or with nothing selected the line, to the system clipboard as well as for `^V`; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste.
+`^C` copies the selection, or with nothing selected the line, to the system clipboard as well as for `^V`; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste. Writing the selection to a file and changing its case are in the name's Marks menu, `Ctrl+Alt+F` `m`.
 
 | | |
 |---|---|
 | {{copy ^C}} | |
-| {{write_text <A-x>s}} | Write the selection to a file. |
 %mode edit
 | {{cut ^X}} | |
 | {{paste_copied ^V}} | Put in what was copied: at the cursor, or a copied line above the cursor's line. |
 | {{paste <Paste>\|The terminal's paste}} | |
-| {{change_case <A-x>\^}} | Change the selection to the buffer's case. |
 %mode edit readonly view prompt change calc
 | {{clipboard_may_be_stale <FocusLost>\|The terminal losing focus}} | So `^V` won't put in an old copy. |
 
@@ -199,7 +199,6 @@ A buffer holds a file, or other text.
 | {{toggle_line_numbers <A-z>k}} | |
 %mode edit readonly
 | {{change_mappings <A-z>m}} | |
-| {{preview <A-x>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
 %mode edit readonly view
 | {{checkpoint_modified_files <A-!>}} | |
 | {{exit ^Q}} | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all. |
@@ -211,17 +210,15 @@ A buffer holds a file, or other text.
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Return` closes them, except that in a preview `Return` goes to that place in the file, and in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode.
+For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Return` closes them, except that in a preview `Return` goes to that place in the file, and in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode. In a file, the name's menu (`Ctrl+Alt+F`) has `o` to make it readonly or writable, as a click on the `R` does.
 
 %mode edit
 
 | | |
 |---|---|
-| {{enter_readonly_mode <A-x>v}} | |
 %mode readonly view
 | {{say_readonly \41-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^K ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
 %mode readonly
-| {{exit_readonly_mode <A-x>v}} | |
 %mode readonly view
 | {{close_view q}} | |
 | {{leave_view <Return> <S-Return>}} | |
@@ -232,17 +229,13 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## Keyboard macros
 
+`F4` runs the remembered keys. The rest is in the `≡` menu's Macros, `Ctrl+Alt+Z` `m`: start and stop remembering, macros 1 to 9, renaming macro 0 to one of them, saving them all to a file (`Return` for `~/.config/zilch/macros.json`, read at start-up) and getting them from one, and what does the same thing every time, for a macro to use. At a prompt, `^@` in a macro has you type the answer.
+
 %mode edit readonly view
 
 | | |
 |---|---|
-| {{start_remembering <A-x>[}} | |
-| {{stop_remembering <A-x>]}} | |
-| {{udk_0 <A-x>m <A-x>0}} | |
-| {{udk_replace_1 <A-x>r1}} {{udk_replace_2 <A-x>r2}} {{udk_replace_3 <A-x>r3}} {{udk_replace_4 <A-x>r4}} {{udk_replace_5 <A-x>r5}} {{udk_replace_6 <A-x>r6}} {{udk_replace_7 <A-x>r7}} {{udk_replace_8 <A-x>r8}} {{udk_replace_9 <A-x>r9}} | |
-| {{udk_1 <A-x>1}} {{udk_2 <A-x>2}} {{udk_3 <A-x>3}} {{udk_4 <A-x>4}} {{udk_5 <A-x>5}} {{udk_6 <A-x>6}} {{udk_7 <A-x>7}} {{udk_8 <A-x>8}} {{udk_9 <A-x>9}} | |
-| {{write_macros <A-x>w}} | Write all the macros to a file (`Return` for `~/.config/zilch/macros.json`, read at start-up). |
-| {{read_macros <A-x>g}} | |
+| {{udk_0 <F4>}} | Run the remembered keys, macro 0. |
 %mode prompt
 // Most terminals send Ctrl+Shift+2 as ^@.
 | {{pr_read_from_user ^@ <C-S-2>}} | |
@@ -269,16 +262,27 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 // A click on * saves. The name, — and │ have menus, a second click on — or │
 // doing the first entry.
 | {{write_current_buffer <ModifiedClick> <NameClick>s}} | Save this {file}. |
-| {{write_named_file <NameClick>w}} | Save this file as… |
-| {{preview <NameClick>p}} | Open a preview, or close it. |
-| {{change_mappings <NameClick>m}} | Change the {file}'s language. |
-| {{toggle_wrap <NameClick>u}} | Wrap long lines, or not. |
+| {{write_named_file <NameClick>a}} | Save this file as… |
+| {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
+| {{change_mappings <NameClick>l}} | Change the {file}'s language. |
+| {{toggle_wrap <NameClick>w}} | Wrap long lines, or not. |
 | {{change_file <NameClick>c}} | Show another file here. |
 | {{change_buffer <NameClick>x}} | Show another buffer here. |
+| {{save_location <NameClick>mr}} | Remember the cursor's place. |
+| {{goto_save_location <NameClick>mb}} | Back to the remembered place. |
+| {{exchange_dot_and_save_location <NameClick>ms}} | Swap the cursor and the remembered place. |
+| {{set_mark1 <NameClick>m1}} | Set mark 1. |
+| {{set_mark2 <NameClick>m2}} | Set mark 2. |
+| {{select_between_marks <NameClick>mm}} | Select between the marks. |
+| {{write_text <NameClick>mw}} | Write the selected or marked text to a file. |
 %mode edit
 | {{read_named_file <NameClick>r}} | Read a file in place of the text. |
 | {{insert_named_file <NameClick>i}} | Insert a file at the cursor. |
-| {{toggle_buffer_case <NameClick>\^}} | Toggle the {file} between lower and upper case. |
+| {{toggle_buffer_case <NameClick>\^}} | Type in upper case, or not. |
+| {{change_case <NameClick>m\^}} | Change the case of the selected or marked text. |
+| {{enter_readonly_mode <NameClick>o}} | Make this {file} readonly. |
+%mode readonly
+| {{exit_readonly_mode <NameClick>o}} | Make this {file} writable. |
 %mode edit readonly
 | {{revert_buffer <NameClick>v}} | Revert to the saved file. |
 %mode edit readonly view
@@ -311,13 +315,26 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 | {{list_buffers <MenuClick>l}} | List the buffers, to go to one. |
 %mode edit readonly view
 | {{toggle_session_shell <MenuClick>j}} | The Session log and its shell, or back. |
-| {{toggle_line_numbers <MenuClick>k}} | Line numbers on or off, in every window. |
+| {{toggle_line_numbers <MenuClick>n}} | Line numbers on or off, in every window. |
 | {{next_page <MenuClick>+}} | Next page. |
 | {{previous_page <MenuClick>\-}} | Previous page. |
 | {{switch_to_page <MenuClick>\#}} | Go to a page by number. |
-| {{start_remembering <MenuClick>[}} | Start remembering keys. |
-| {{stop_remembering <MenuClick>]}} | Stop remembering keys. |
-| {{udk_0 <MenuClick>0}} | Run the remembered keys. |
+// Macros, in a menu of their own, with what does the same thing every time,
+// for a macro, which can't know where it'll start: Home and the arrows
+// depend on the column, + on what was done before.
+| {{start_remembering <MenuClick>m[}} | Start remembering keys. |
+| {{stop_remembering <MenuClick>m]}} | Stop remembering keys. |
+| {{udk_0 <MenuClick>m0}} | Run the remembered keys, macro 0. |
+| {{udk_1 <MenuClick>m1}} {{udk_2 <MenuClick>m2}} {{udk_3 <MenuClick>m3}} {{udk_4 <MenuClick>m4}} {{udk_5 <MenuClick>m5}} {{udk_6 <MenuClick>m6}} {{udk_7 <MenuClick>m7}} {{udk_8 <MenuClick>m8}} {{udk_9 <MenuClick>m9}} | |
+| {{udk_replace_1 <MenuClick>mr1}} {{udk_replace_2 <MenuClick>mr2}} {{udk_replace_3 <MenuClick>mr3}} {{udk_replace_4 <MenuClick>mr4}} {{udk_replace_5 <MenuClick>mr5}} {{udk_replace_6 <MenuClick>mr6}} {{udk_replace_7 <MenuClick>mr7}} {{udk_replace_8 <MenuClick>mr8}} {{udk_replace_9 <MenuClick>mr9}} | Rename macro 0 to macro 1 to 9. |
+| {{write_macros <MenuClick>mw}} | Save the macros to a file. |
+| {{read_macros <MenuClick>mg}} | Get the macros from a file. |
+| {{beginning_of_line <MenuClick>mh}} | Start of the line. |
+| {{next_line <MenuClick>mj}} | Down a line, to its start. |
+| {{previous_line <MenuClick>mk}} | Up a line, to its start. |
+| {{beginning_of_window <MenuClick>mt}} | Cursor to the window's top line. |
+| {{fill_window <MenuClick>mf}} | Fit the window to the file. |
+| {{end_selection <MenuClick>me}} | End the selection. |
 | {{enter_calc_mode <MenuClick>c}} | The calculator. |
 | {{help <MenuClick>?}} | The help screen: every key and what it does. |
 | {{write_all_modified_files <MenuClick>a}} | Save all modified files. |
@@ -332,7 +349,6 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 |---|---|
 | {{repeat_count <A-0>-<A-9>}} | |
 | {{toggle_session_shell ^J}} | |
-| {{enter_calc_mode <A-x>c}} | |
 | {{redraw ^L <A-r>}} | |
 // Some terminals and keyboards have no F1.
 | {{help <F1> <A-?>}} | |

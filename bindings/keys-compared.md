@@ -97,8 +97,8 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | delete_text | `Ctrl+D` | – | ≈ `Delete` (the selection) |
 | add_text_after_cursor | `Ctrl+A` | – | ≈ `Ctrl+V` |
 | add_text_before_cursor | insert: `Ctrl+A` | – | ≈ `Ctrl+V` |
-| write_text | `Ctrl+P` | `Alt+X s` | – |
-| change_case | `x^` | `Alt+X ^` | – |
+| write_text | `Ctrl+P` | `Ctrl+Alt+F m w` | – |
+| change_case | `x^` | `Ctrl+Alt+F m ^` | – |
 | toggle_buffer_case | `w^` | `Alt+Z ^` | – |
 
 ## Searching
@@ -194,7 +194,7 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | visit_buffer | `wb` | `Alt+Z b` | – |
 | change_buffer | `wx` | `Alt+Z x` | ≈ `Ctrl+Tab` (recent tabs) |
 | change_mappings | `wm` | `Alt+Z m` | `Ctrl+K M` |
-| preview | `xp` | `Alt+X p` | `Ctrl+Shift+V`, `Ctrl+K V` |
+| preview | `xp` | `Ctrl+Alt+F p` | `Ctrl+Shift+V`, `Ctrl+K V` |
 | toggle_wrap | `wu` | `Alt+Z u` | `Alt+Z` |
 | toggle_line_numbers | `wk` | `Alt+Z k` | – |
 | display_window_status | `%` | – | – |
@@ -241,14 +241,14 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
-| start_remembering | `[` | `Alt+X [` | – |
-| stop_remembering | `]`; insert/overstrike: `Ctrl+]` | `Alt+X ]` | – |
-| udk_0 | `xm`, `x0` | `Alt+X m`, `Alt+X 0` | – |
-| udk_1 to 9 | `x1` to `x9` | `Alt+X 1` to `Alt+X 9` | – |
-| udk_replace_1 to 9 | `xr1` to `xr9` | `Alt+X r 1` to `Alt+X r 9` | – |
+| start_remembering | `[` | `Ctrl+Alt+Z m [` | – |
+| stop_remembering | `]`; insert/overstrike: `Ctrl+]` | `Ctrl+Alt+Z m ]` | – |
+| udk_0 | `xm`, `x0` | `F4`, `Ctrl+Alt+Z m 0` | – |
+| udk_1 to 9 | `x1` to `x9` | `Ctrl+Alt+Z m 1` to `9` | – |
+| udk_replace_1 to 9 | `xr1` to `xr9` | `Ctrl+Alt+Z m r 1` to `9` | – |
 | udk_replace_0 | – | – | – |
-| write_macros | `xw` | `Alt+X w` | – |
-| read_macros | `xg` | `Alt+X g` | – |
+| write_macros | `xw` | `Ctrl+Alt+Z m w` | – |
+| read_macros | `xg` | `Ctrl+Alt+Z m g` | – |
 
 ## Key maps
 
@@ -262,8 +262,8 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | exit_insert_mode_without_popping_mappings | insert: `Ctrl+Q`, leaving the window | – | – |
 | enter_overstrike_mode | `~` | – | `Insert` |
 | exit_overstrike_mode | overstrike: `Esc`, `` ` ``, `Ctrl+Q`, leaving the window | – | `Insert` |
-| enter_readonly_mode | `xv` | `Alt+X v` | – |
-| exit_readonly_mode | readonly: `xv` | readonly: `Alt+X v` | – |
+| enter_readonly_mode | `xv` | `Ctrl+Alt+F o` | – |
+| exit_readonly_mode | readonly: `xv` | readonly: `Ctrl+Alt+F o` | – |
 | close_view | readonly: `q` | readonly: `q` | – |
 | leave_view | – | readonly: `Return`, `Shift+Return` | – |
 | leave_view_or_exit | readonly: `Return` | – | – |
@@ -276,9 +276,9 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
-| execute_dcl_command | `x$`, `xdcl` | `Alt+X $` | ≈ `` Ctrl+` `` (terminal panel) |
+| execute_dcl_command | `x$`, `xdcl` | – (`^J`, the Session log's shell) | ≈ `` Ctrl+` `` (terminal panel) |
 | enter_dcl | `$`, `dcl` | `Alt+$` | ≈ `` Ctrl+` `` (terminal panel) |
-| enter_calc_mode | `xc` | `Alt+X c` | – |
+| enter_calc_mode | `xc` | `Ctrl+Alt+Z c` | – |
 | repeat_count | `0-9` | `Alt+0 to Alt+9` | – |
 | interrupt | `Ctrl+C` | `Ctrl+C` | – |
 | redraw | `r` | `Ctrl+L`, `Alt+R` | – |

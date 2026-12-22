@@ -371,6 +371,19 @@ impl Bindings {
             .filter(move |keys| matches!(self.lookup(mode, keys), Lookup::Found(a) if is(a)))
     }
 
+    /// The keys it binds to an action in `mode`, in its order.
+    pub fn keys_for_action<'a>(
+        &'a self,
+        mode: Mode,
+        action: &'a Action,
+    ) -> impl Iterator<Item = &'a [Key]> {
+        self.log
+            .iter()
+            .filter(move |(m, _, a)| *m == mode && a == action)
+            .map(|(_, keys, _)| keys.as_slice())
+            .filter(move |keys| matches!(self.lookup(mode, keys), Lookup::Found(a) if a == action))
+    }
+
     /// The click a key is (`%click`), if it's one.
     pub fn click_for(&self, key: Key) -> Option<Key> {
         let found = self

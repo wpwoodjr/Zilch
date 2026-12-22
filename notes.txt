@@ -112,6 +112,8 @@
 - page left/right for files with no wrap? does vscode have this?
 - a wildcard match in wv should highlight all matching files, and should be a way to open them on same page
 - should end take you first to line end where it wraps, then to very end of line?
+- decide whether menus should pop up after X milliseconds.  Should be included in no-popups flag
+- need go to matching brace - then I can count all the test modules
 
 ## To-done
 

@@ -154,8 +154,11 @@ fn lines_move_with_alt_and_shift_too() {
         h.keys(&format!("<C-Home><S-Down><S-Down>{down}"));
         assert_eq!(h.text(), "three\ntwo\none\n", "{down}");
         assert_eq!(selected(&h).replace('\n', ""), "twoone", "{down}");
-        h.keys(&format!("<A-x>v{down}"));
-        assert_eq!(h.message(), "a.txt is in readonly mode; Alt+X v leaves it.");
+        h.keys(&format!("<C-A-f>o{down}"));
+        assert_eq!(
+            h.message(),
+            "a.txt is in readonly mode; Ctrl+Alt+F o leaves it."
+        );
         assert_eq!(h.text(), "three\ntwo\none\n");
     }
 }
@@ -182,7 +185,7 @@ fn headings_and_paragraphs_are_selected_to() {
     assert_eq!(h.rows()[0], "# Two");
     // Text goes by paragraphs, and it's only looking, so readonly too.
     let mut h = open("a.txt", "one\ntwo\n\nthree\n");
-    h.keys("<A-x>v<C-S-Down>");
+    h.keys("<C-A-f>o<C-S-Down>");
     assert_eq!(selected(&h), "onetwo");
 }
 
@@ -203,15 +206,15 @@ fn counts_are_digits_with_alt() {
     assert_eq!(h.text(), "xxxyy7");
 }
 
-/// A remembered macro leaves out the keys that stop it, however they're
-/// typed.
+/// A remembered macro leaves out the keys that stop it, typed or picked
+/// from the menu a key opens.
 #[test]
 fn macros_are_remembered_with_either_prefix() {
-    for (start, stop) in [("<A-x>[", "<A-x>]"), ("<A-c>x[", "<A-c>x]")] {
+    for (start, stop) in [("<C-A-z>m[", "<C-A-z>m]"), ("<C-A-z>m[", "<C-A-z><Down>m]")] {
         let mut h = open("a.txt", "");
         h.keys(&format!("{start}ab{stop}"));
         assert_eq!(h.message(), "Keyboard macro defined.");
-        h.keys("<A-2><A-x>m");
+        h.keys("<A-2><F4>");
         assert_eq!(h.text(), "ababab", "{start}");
     }
 }
@@ -219,7 +222,7 @@ fn macros_are_remembered_with_either_prefix() {
 #[test]
 fn readonly_and_help() {
     let mut h = open("a.txt", "one\ntwo\n");
-    h.keys("<A-x>v");
+    h.keys("<C-A-f>o");
     assert!(h.rows().join("\n").contains("<R>"), "{}", h.screen());
     // Only the key for it takes a file out of readonly mode; the typing and
     // editing keys say which it is.
@@ -239,12 +242,18 @@ fn readonly_and_help() {
         "<A-c>/",
     ] {
         h.keys(key);
-        assert_eq!(h.message(), "a.txt is in readonly mode; Alt+X v leaves it.");
+        assert_eq!(
+            h.message(),
+            "a.txt is in readonly mode; Ctrl+Alt+F o leaves it."
+        );
         assert!(h.rows().join("\n").contains("<R>"), "{}", h.screen());
     }
     h.paste("x");
-    assert_eq!(h.message(), "a.txt is in readonly mode; Alt+X v leaves it.");
-    h.keys("<A-c>xvq");
+    assert_eq!(
+        h.message(),
+        "a.txt is in readonly mode; Ctrl+Alt+F o leaves it."
+    );
+    h.keys("<C-A-f>oq");
     assert_eq!(h.text(), "qone\ntwo\n");
     for key in ["<F1>", "<A-?>", "<A-c>?"] {
         h.keys(key);
@@ -335,7 +344,7 @@ fn esc_closes_help_lists_and_previews() {
     );
     h.keys("<Esc>");
     let rows = h.rows();
-    h.keys("<A-x>pz");
+    h.keys("<C-A-f>pz");
     assert_eq!(
         h.message(),
         "Return goes to this place in the file; q or Esc closes the preview."
@@ -343,8 +352,11 @@ fn esc_closes_help_lists_and_previews() {
     h.keys("<Esc>");
     assert_eq!(h.rows()[..10], rows[..10]);
     // A file stays in readonly mode.
-    h.keys("<Esc><A-x>v<Esc>z");
-    assert_eq!(h.message(), "a.md is in readonly mode; Alt+X v leaves it.");
+    h.keys("<Esc><C-A-f>o<Esc>z");
+    assert_eq!(
+        h.message(),
+        "a.md is in readonly mode; Ctrl+Alt+F o leaves it."
+    );
     assert_eq!(h.text(), "# one\n");
 }
 
@@ -352,7 +364,7 @@ fn esc_closes_help_lists_and_previews() {
 /// them, asking about the file as it would from there.
 #[test]
 fn exit_exits_from_help_lists_and_previews() {
-    for key in ["<F1>", "<A-z>l", "<A-x>p"] {
+    for key in ["<F1>", "<A-z>l", "<C-A-f>p"] {
         let mut h = open("a.md", "# one\n");
         h.keys(key);
         h.keys("^Q");
@@ -373,7 +385,7 @@ fn exit_exits_from_help_lists_and_previews() {
     let mut h = open("a.md", "# one\n");
     h.keys("<A-z>bnotes<Return>");
     h.keys("two");
-    h.keys("<A-z>mmarkdown<Return><A-x>p^Q");
+    h.keys("<A-z>mmarkdown<Return><C-A-f>p^Q");
     assert!(!h.exited);
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
 }
@@ -382,7 +394,7 @@ fn exit_exits_from_help_lists_and_previews() {
 /// the buffer list too.
 #[test]
 fn alt_q_writes_everything_and_exits() {
-    for key in ["", "<F1>", "<A-z>l", "<A-x>v"] {
+    for key in ["", "<F1>", "<A-z>l", "<C-A-f>o"] {
         let mut h = open("a.md", "one\n");
         h.files.insert("b.md".into(), b"two\n".to_vec());
         h.keys("x^Ob.md<Return>y");
@@ -440,8 +452,8 @@ fn the_help_keys_are_all_named() {
 #[test]
 fn leaving_readonly_after_changing_bindings() {
     for (saved, opened, enter, typed) in [
-        ("default", "new", "xv", "<A-x>vq"),
-        ("new", "default", "<A-x>v", "xv`q`"),
+        ("default", "new", "xv", "<C-A-f>oq"),
+        ("new", "default", "<C-A-f>o", "xv`q`"),
     ] {
         let mut h = Harness::empty(60, 12);
         let load = |h: &mut Harness, name| {
@@ -473,7 +485,9 @@ fn leaving_readonly_after_changing_bindings() {
 #[test]
 fn q_closes_help_lists_and_previews() {
     for (set, help, list, find, preview, next, exit) in [
-        ("new", "<A-?>", "<A-z>l", "^F", "<A-x>p", "<A-z>n", "<A-x>v"),
+        (
+            "new", "<A-?>", "<A-z>l", "^F", "<C-A-f>p", "<A-z>n", "<C-A-f>o",
+        ),
         ("og-zilch", "?", "wl", "/", "xp", "wn", "xv"),
     ] {
         let mut h = open("a.md", "# one\n");
@@ -500,7 +514,10 @@ fn q_closes_help_lists_and_previews() {
         assert!(h.message().contains(" the preview."), "{set}");
         assert_ne!(h.rows()[..10], before[..10], "{set}: still open");
         h.keys(&format!("q{help}{exit}"));
-        assert!(h.message().ends_with(" isn't bound to anything."), "{set}");
+        // In `new`, the o after a key that opens no menu in help is typing.
+        let m = h.message();
+        let said = m.ends_with(" isn't bound to anything.") || m.ends_with(" closes help.");
+        assert!(said, "{set}: {m}");
         assert!(!h.screen().contains("# one"), "{set}: still open");
     }
 }

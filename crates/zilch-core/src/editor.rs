@@ -737,6 +737,17 @@ impl Editor {
     /// The first key bound to a command in `mode`, as help writes it.
     pub(crate) fn key_text(&self, mode: Mode, command: &str) -> Option<String> {
         let keys = self.bindings.keys_for(mode, command)?;
+        // Only clicks: one in a menu a key opens (`%click`) is said as that
+        // key, Ctrl+Alt+F o, rather than the click.
+        if keys.first().is_some_and(Key::is_mouse) {
+            let typed = self.bindings.all_keys_for(mode, command).find_map(|keys| {
+                let key = self.bindings.key_for_click(*keys.first()?)?;
+                Some([&[key], &keys[1..]].concat())
+            });
+            if let Some(typed) = typed {
+                return Some(crate::help::sequence(&typed));
+            }
+        }
         Some(crate::help::sequence(keys))
     }
 

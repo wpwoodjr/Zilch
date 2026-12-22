@@ -105,6 +105,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 |---|---|
 | `set_mark1` | Set mark 1 (the start of a region). |
 | `set_mark2` | Set mark 2 (the end of a region). |
+| `select_between_marks` | Select from mark 1 to mark 2, the cursor at mark 2, for the everyday keys to act on. |
 | `save_text` | Save the region (and copy it to the clipboard). |
 | `extract_text` | Extract the region: save it, then delete it. |
 | `delete_text` | Delete the region. |
@@ -112,7 +113,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 | `add_text_before_cursor` | Put the saved text in before the cursor. |
 | `write_text` | Write the region to a file. |
 | `change_case` | Change the region to the buffer's case. |
-| `toggle_buffer_case` | Toggle the buffer between lower and upper case. |
+| `toggle_buffer_case` | Type in upper case in this buffer, or not: what's typed, and a template's letters (the text already there stays as it is). `change_case` goes by it. |
 
 ## Indenting
 
@@ -210,7 +211,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `stop_remembering` | Stop remembering keys. |
 | `udk_0` | Run the remembered keys. |
 | `udk_1` `udk_2` `udk_3` `udk_4` `udk_5` `udk_6` `udk_7` `udk_8` `udk_9` | Run macro 1 to 9. |
-| `udk_replace_1` `udk_replace_2` `udk_replace_3` `udk_replace_4` `udk_replace_5` `udk_replace_6` `udk_replace_7` `udk_replace_8` `udk_replace_9` | Keep the remembered keys as macro 1 to 9. |
+| `udk_replace_1` `udk_replace_2` `udk_replace_3` `udk_replace_4` `udk_replace_5` `udk_replace_6` `udk_replace_7` `udk_replace_8` `udk_replace_9` | Rename macro 0, the remembered keys, to macro 1 to 9: they're moved, not copied. |
 | `udk_replace_0` | Nothing: macro 0 is the remembered keys already. |
 | `write_macros` | Write all the macros to a file (an empty answer for `~/.config/zilch/macros.json`, read at start-up). |
 | `read_macros` | Get the macros from a file. |

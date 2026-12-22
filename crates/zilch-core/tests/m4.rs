@@ -672,7 +672,7 @@ fn the_log_is_readonly_until_the_user_says_otherwise() {
     for (set, run, again, edit) in [
         ("og-zilch", "x$", "x$", "xv"),
         ("default", "xdcl", "xdcl", "xv"),
-        ("new", "^J", "^J^J", "<A-z>n<A-x>v"),
+        ("new", "^J", "^J^J", "<A-z>n<C-A-f>o"),
     ] {
         let mut h = two_files();
         let source = zilch_core::md_bindings::built_in(set).unwrap();
@@ -1412,7 +1412,7 @@ fn unvisited_files_are_undecided() {
 /// New: Space pages down in readonly mode, as in `less`, in every set.
 #[test]
 fn space_pages_down_in_readonly_mode() {
-    for (set, readonly) in [("og-zilch", "xv"), ("default", "xv"), ("new", "<A-x>v")] {
+    for (set, readonly) in [("og-zilch", "xv"), ("default", "xv"), ("new", "<C-A-f>o")] {
         let source = zilch_core::md_bindings::built_in(set).unwrap();
         let text = harness::numbered_lines(100);
         let by = |keys: &str| {
@@ -1607,9 +1607,9 @@ fn the_buffer_list_has_its_own_menu() {
             ["Show another file", "List"],
         ),
         (
-            "<A-x>",
-            ["calculator", "macros"],
-            ["Leave readonly", "preview"],
+            "<C-A-z>",
+            ["calculator", "Macros"],
+            ["List the buffers", "to go to one"],
         ),
     ] {
         let (file, list) = (menu("", key), menu("^P", key));

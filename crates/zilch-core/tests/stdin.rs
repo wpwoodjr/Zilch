@@ -62,7 +62,7 @@ fn it_is_shown_readonly_as_it_arrives() {
 fn leaving_readonly_mode_it_can_be_changed_and_saved() {
     let mut h = opened("new", &[STANDARD_INPUT]);
     arrives(&mut h, b"one\n");
-    h.keys("<A-x>vx");
+    h.keys("<C-A-f>ox");
     // More of it is no change of the user's, for undoing.
     arrives(&mut h, b"two\n");
     h.keys("<C-End>y");
@@ -114,7 +114,7 @@ fn other_files_can_be_opened_with_it() {
     // On its own, there's no session to save.
     let mut h = opened("new", &[STANDARD_INPUT]);
     arrives(&mut h, b"# Piped\n");
-    h.keys("<A-z>mmarkdown<Return><A-x>p");
+    h.keys("<A-z>mmarkdown<Return><C-A-f>p");
     assert!(h.screen().contains("┴ R   Preview"), "{}", h.screen());
     assert!(h.editor.session().is_none());
 }

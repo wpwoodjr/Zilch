@@ -85,6 +85,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "select_word",
     "select_line",
     "select_all",
+    "select_between_marks",
     "copy",
     "clipboard_may_be_stale",
     // They end it themselves; undo may select again what it brings back.
@@ -319,6 +320,17 @@ impl Editor {
     pub(crate) fn select_ends(&mut self, anchor: usize, head: usize) {
         self.set_selection(anchor, head);
         self.mark_selection();
+    }
+
+    /// New: `select_between_marks`, from mark 1 to mark 2, the cursor at
+    /// mark 2, so the everyday keys act on the region.
+    pub(crate) fn select_between_marks(&mut self) -> CommandResult {
+        let b = self.current_buffer_ref();
+        let (Some(one), Some(two)) = (b.mark(0), b.mark(1)) else {
+            return Err(CommandError::msg("Both marks must be set!"));
+        };
+        self.select_ends(one, two);
+        Ok(())
     }
 
     /// `select_all`: the whole text. The cursor stays where it is, so the

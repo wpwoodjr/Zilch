@@ -32,6 +32,9 @@ struct Entry {
     label: String,
     /// What it does, in full; the menu shows the first sentence.
     text: String,
+    /// In a button's menu, a key that does it without the menu, shown at
+    /// the end: F4, ^S.
+    shortcut: String,
 }
 
 #[derive(Debug)]
@@ -200,9 +203,13 @@ impl Editor {
                 let several = self.panes_of(self.current).len() > 1;
                 let name = name.replace("{window}", if several { "pane" } else { "window" });
                 let name = name.replace("{file}", self.file_or_buffer());
-                // With the key that opens it too.
+                // With the keys that open it too: the click's, then any
+                // after it, for a menu within it.
                 match self.bindings.key_for_click(self.prefix[0]) {
-                    Some(key) => format!("{name} ({})", sequence(&[key])),
+                    Some(key) => {
+                        let keys = [&[key], &self.prefix[1..]].concat();
+                        format!("{name} ({})", sequence(&keys))
+                    }
                     None => name,
                 }
             }
@@ -255,6 +262,7 @@ impl Editor {
                 keys: Vec::new(),
                 label: String::new(),
                 text: text.clone(),
+                shortcut: String::new(),
             };
             let end = self.recording.as_ref().map_or(0, |r| r.len());
             // A click isn't in the macro.
@@ -389,6 +397,8 @@ impl Editor {
                 "delete_window" | "delete_other_panes" => self.panes_of(self.current).len() < 2,
                 "delete_other_windows" => self.window_order.len() < 2,
                 "delete_whole_window" => !self.window_closes(self.current),
+                // What can't be made writable.
+                "exit_readonly_mode" => self.in_preview() || self.in_special(),
                 "write_named_file" | "revert_buffer" => {
                     self.in_preview() || self.buffers[self.buffer_id()].path.is_none()
                 }
@@ -422,7 +432,13 @@ impl Editor {
                 let text = self.menu_group(key, &commands);
                 let label = format!("{}…", key_label(&key));
                 let keys = vec![key];
-                entries.push(Entry { keys, label, text });
+                let shortcut = String::new();
+                entries.push(Entry {
+                    keys,
+                    label,
+                    text,
+                    shortcut,
+                });
                 last = None;
                 continue;
             }
@@ -448,9 +464,25 @@ impl Editor {
                 keys: vec![key],
                 label: key_label(&key),
                 text,
+                shortcut: self.shortcut(action),
             });
         }
         entries
+    }
+
+    /// In a button's menu, the first key bound to the action that's typed
+    /// and doesn't open a menu itself, as help writes it.
+    fn shortcut(&self, action: &Action) -> String {
+        if !begun_by_click(&self.prefix) {
+            return String::new();
+        }
+        let b = &self.bindings;
+        let typed = |keys: &&[Key]| {
+            keys.first()
+                .is_some_and(|k| !k.is_mouse() && b.click_for(*k).is_none())
+        };
+        let mut keys = b.keys_for_action(self.mode, action);
+        keys.find(typed).map(sequence).unwrap_or_default()
     }
 
     fn menu_text(&self, action: &Action, keys: &[Key]) -> String {
@@ -800,8 +832,11 @@ impl Editor {
         };
         let natural = match &menu.choices {
             Some(_) => longest.max(menu.title.width() + part + 2).max(hint) + 2,
-            None => menu.keys_width() + longest + 4,
+            None => menu.keys_width() + longest + 4 + menu.shortcuts_width(),
         };
+        // A menu of one column is wide enough for its title, which says the
+        // keys that open it; one of more is wide anyway.
+        let titled = menu.title.width() + 4;
         let inside = across.saturating_sub(2);
         // How much of the descriptions doesn't fit in a column this wide.
         let cut = |width: usize| -> usize {
@@ -821,7 +856,11 @@ impl Editor {
             let mut place = Place {
                 rows,
                 columns,
-                width: natural.min(inside / columns),
+                width: match columns {
+                    1 => natural.max(titled),
+                    _ => natural,
+                }
+                .min(inside / columns),
                 ..Place::default()
             };
             place.left = col.min(across.saturating_sub(place.across()));
@@ -890,6 +929,7 @@ impl Editor {
         }
         put(p.top, &border('┌', &title, '┐', across));
         let keys = menu.keys_width();
+        let shortcuts = menu.shortcuts_width();
         for r in 0..p.rows {
             let mut parts = vec![("│".to_string(), Style::Menu)];
             for c in 0..p.columns {
@@ -920,10 +960,14 @@ impl Editor {
                 }
                 let pad = " ".repeat(keys - e.label.width());
                 parts.push((format!(" {}{pad}", e.label), key));
-                let room = p.width.saturating_sub(keys + 4);
+                let room = p.width.saturating_sub(keys + 4 + shortcuts);
                 let shown = short(&e.text, room);
                 let pad = " ".repeat(room - shown.width());
                 parts.push((format!("  {shown}{pad} "), text));
+                if shortcuts > 0 {
+                    let pad = " ".repeat(shortcuts - 1 - e.shortcut.width());
+                    parts.push((format!("{pad}{} ", e.shortcut), key));
+                }
             }
             parts.push(("│".to_string(), Style::Menu));
             put(p.top + 1 + r, &parts);
@@ -977,6 +1021,12 @@ impl Menu {
             Key::Named(Named::End) => n - 1,
             _ => return None,
         })
+    }
+
+    /// The column of keys at the end, with a space before them, if any.
+    fn shortcuts_width(&self) -> usize {
+        let widths = self.entries.iter().map(|e| e.shortcut.width());
+        widths.max().filter(|&w| w > 0).map_or(0, |w| w + 1)
     }
 
     fn keys_width(&self) -> usize {

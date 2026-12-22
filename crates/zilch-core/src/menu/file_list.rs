@@ -279,6 +279,7 @@ impl Editor {
             keys: Vec::new(),
             label: String::new(),
             text,
+            shortcut: String::new(),
         };
         self.menu = Some(Menu {
             title: self.list_title(p, path),
