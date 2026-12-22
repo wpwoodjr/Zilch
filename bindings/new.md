@@ -53,6 +53,10 @@ Alt is the Option key. The Mac's own Terminal needs some settings before all the
 
 macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option+Right move by words without them, and with Shift select; for Ctrl+Up and Ctrl+Down to scroll, turn off Mission Control's shortcuts in System Settings > Keyboard > Keyboard Shortcuts. `zilch --test-keys FILE` shows which keys arrive.
 
+## On Windows
+
+Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboards that type characters with AltGr: on a Polish one, `Ctrl+Alt+Z` types `ż`, and on a German one `Ctrl+Alt+Q` types `@`. Those keys then can't open the menus. In Windows Terminal, turn this off for your profile in Settings > Open JSON file, by adding `"altGrAliasing": false` to it; AltGr goes on typing those characters. In the older console window it can't be turned off, but the buttons on a mode line, and `Alt+C`, open the same menus.
+
 ## Typing
 
 | | |
