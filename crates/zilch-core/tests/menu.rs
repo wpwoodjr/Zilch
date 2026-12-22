@@ -194,7 +194,11 @@ fn a_click_opens_it() {
     h.finish_work();
     // Its own menu, for that window: the top one, whose cursor was at the
     // start.
-    assert!(h.screen().contains("─ Zilch ─"), "{}", h.screen());
+    assert!(
+        h.screen().contains("─ Zilch (Ctrl+Alt+Z) ─"),
+        "{}",
+        h.screen()
+    );
     let row = row_of(&h, "Line numbers on or off");
     let line = &h.rows()[row as usize];
     let col = line[..line.find("Line numbers").unwrap()].chars().count();
@@ -719,7 +723,7 @@ fn it_opens_next_to_where_you_are() {
         let mark = menu_mark(&h, row);
         press(&mut h, Button::Left, row, mark - 1);
         let of = |s: &str| h.rows().iter().position(|r| r.contains(s)).unwrap() as u16;
-        (of("─ Zilch ─"), of(HINT), bars(&h), row)
+        (of("─ Zilch (Ctrl+Alt+Z) ─"), of(HINT), bars(&h), row)
     };
     // Below the top window's bar; above the last one's, with no room below.
     let (top, _, bars, bar) = open("<A-z>h", 0);
@@ -825,7 +829,7 @@ fn macros_can_leave_it_open() {
         let title = if by_key {
             "─ Alt+X:"
         } else {
-            "─ Zilch ─"
+            "─ Zilch (Ctrl+Alt+Z) ─"
         };
         assert!(h.screen().contains(title), "{by_key}");
         h.keys("]");
@@ -2208,12 +2212,18 @@ fn popped_up(h: &Harness) -> Option<(String, String)> {
 fn the_split_buttons_have_menus() {
     let mut h = new_set("a.md");
     press_button(&mut h, 0, '—');
-    assert_eq!(popped_up(&h), Some(("New window".into(), "svb".into())));
+    assert_eq!(
+        popped_up(&h),
+        Some(("New window (Ctrl+Alt+W)".into(), "svb".into()))
+    );
     h.keys("vb.txt^M");
     assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 2));
     // Beside, for the window whose button it is.
     press_button(&mut h, 1, '│');
-    assert_eq!(popped_up(&h), Some(("New pane".into(), "svb".into())));
+    assert_eq!(
+        popped_up(&h),
+        Some(("New pane (Ctrl+Alt+P)".into(), "svb".into()))
+    );
     h.keys("vc.txt^M");
     assert!(h.rows()[12].contains("bee") && h.rows()[12].contains("see"));
     press_button(&mut h, 0, '│');
@@ -2245,7 +2255,10 @@ fn a_click_on_the_name_changes_the_file() {
     let bar = |h: &Harness| h.mode_line_rows()[0] as u16;
     // After the R and the *.
     h.click(bar(&h), 9);
-    assert_eq!(popped_up(&h), Some(("This file".into(), "cxpumri^".into())));
+    assert_eq!(
+        popped_up(&h),
+        Some(("This file (Ctrl+Alt+F)".into(), "cxpumri^".into()))
+    );
     h.keys("cb.txt^M");
     // Room for its menu clear of the mode lines.
     h.editor.handle_resize(100, 60);
@@ -2369,7 +2382,10 @@ fn which_names_have_menus() {
     };
     let (row, col) = name(&h, "Preview");
     h.click(row, col);
-    assert_eq!(popped_up(&h), Some(("This preview".into(), "cxp".into())));
+    assert_eq!(
+        popped_up(&h),
+        Some(("This preview (Ctrl+Alt+F)".into(), "cxp".into()))
+    );
     h.keys("cb.txt^M");
     assert!(!h.screen().contains("Preview"), "{}", h.screen());
     assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 1));
@@ -2393,14 +2409,19 @@ fn a_click_goes_from_menu_to_menu() {
     h.keys("<A-z>vb.txt^M");
     let title = |h: &Harness| popped_up(h).map(|m| m.0);
     press_button(&mut h, 1, '—');
-    assert_eq!(title(&h).as_deref(), Some("New window"));
+    assert_eq!(title(&h).as_deref(), Some("New window (Ctrl+Alt+W)"));
     press_button(&mut h, 1, '│');
-    assert_eq!(title(&h).as_deref(), Some("New pane"));
+    assert_eq!(title(&h).as_deref(), Some("New pane (Ctrl+Alt+P)"));
     press_button(&mut h, 0, '—');
-    assert_eq!(title(&h).as_deref(), Some("New window"));
+    assert_eq!(title(&h).as_deref(), Some("New window (Ctrl+Alt+W)"));
     assert_eq!(h.text(), "# A\n");
     press_button(&mut h, 0, '≡');
-    assert_eq!(title(&h).as_deref(), Some("Zilch"), "{}", h.screen());
+    assert_eq!(
+        title(&h).as_deref(),
+        Some("Zilch (Ctrl+Alt+Z)"),
+        "{}",
+        h.screen()
+    );
     // The same again closes it, as does one that has no menu, which isn't
     // pressed.
     press_button(&mut h, 0, '≡');
@@ -2418,7 +2439,10 @@ fn the_star_saves() {
     h.files.insert("a.md".into(), Vec::new());
     let row = h.mode_line_rows()[0] as u16;
     h.click(row, 5);
-    assert_eq!(popped_up(&h), Some(("Save".into(), "swa".into())));
+    assert_eq!(
+        popped_up(&h),
+        Some(("Save (Ctrl+Alt+S)".into(), "swa".into()))
+    );
     for entry in [
         "Save this file",
         "Save this file as…",
@@ -2446,7 +2470,10 @@ fn the_star_of_a_buffer_with_no_file() {
     h.keys("<A-z>bnotes^Mz");
     let row = *h.mode_line_rows().last().unwrap() as u16;
     h.click(row, 5);
-    assert_eq!(popped_up(&h), Some(("Save".into(), "sa".into())));
+    assert_eq!(
+        popped_up(&h),
+        Some(("Save (Ctrl+Alt+S)".into(), "sa".into()))
+    );
     assert!(h.screen().contains("Save this buffer"), "{}", h.screen());
     assert!(!h.screen().contains("Save this file"));
 }
@@ -2489,4 +2516,57 @@ fn the_name_menu_says_open_or_close() {
     assert_eq!(h.text(), "# A\n");
     click_name(&mut h, "a.md");
     assert_eq!(says(&h).as_deref(), Some("Open a preview"));
+}
+
+/// `%click` keys open the menus of the current pane's buttons, beside them,
+/// with the key in the title; again, they do what a second click does.
+#[test]
+fn keys_open_the_buttons_menus() {
+    let mut h = new_set("a.md");
+    let title = |h: &Harness| popped_up(h).map(|(t, _)| t);
+    for (key, name) in [
+        ("<C-A-z>", "Zilch (Ctrl+Alt+Z)"),
+        ("<C-A-w>", "New window (Ctrl+Alt+W)"),
+        ("<C-A-p>", "New pane (Ctrl+Alt+P)"),
+        ("<C-A-f>", "This file (Ctrl+Alt+F)"),
+        ("<C-A-s>", "Save (Ctrl+Alt+S)"),
+    ] {
+        h.keys(key);
+        assert_eq!(title(&h).as_deref(), Some(name));
+        h.keys("<Esc>");
+        assert_eq!(title(&h), None);
+    }
+    // A click's menu has the key in its title too.
+    let row = h.mode_line_rows()[0];
+    let line = h.screen().lines().nth(row).unwrap().to_string();
+    let star = line.chars().position(|c| c == '*').unwrap();
+    h.click(row as u16, star as u16);
+    assert_eq!(title(&h).as_deref(), Some("Save (Ctrl+Alt+S)"));
+    h.keys("<Esc>");
+    // By the button: the * is near the left, the ≡ near the right.
+    let left = |h: &Harness| h.rows().iter().find_map(|r| r.find('┌'));
+    h.keys("<C-A-s>");
+    let save = left(&h).unwrap();
+    h.keys("<Esc><C-A-z>");
+    assert!(left(&h).unwrap() > save + 20);
+    // Another's key switches to its menu.
+    h.keys("<C-A-w>");
+    assert_eq!(title(&h).as_deref(), Some("New window (Ctrl+Alt+W)"));
+    h.keys("<Esc>");
+    // Twice: saves; splits the pane; and the name's menu just closes.
+    h.keys("x<C-A-s><C-A-s>");
+    assert_eq!(h.files["a.md"], b"x# A\n");
+    h.keys("<C-A-p><C-A-p>");
+    assert_eq!(h.rows()[0].matches("x# A").count(), 2);
+    h.keys("<C-A-f><C-A-f>");
+    assert_eq!(title(&h), None);
+    assert_eq!(h.text(), "x# A\n");
+    // In a macro, as typed.
+    h.keys("<A-x>[<C-A-f>cb.txt^M<A-x>]");
+    assert_eq!(h.text(), "bee\n");
+    h.keys("<C-A-f>ca.md^M");
+    assert_eq!(h.text(), "x# A\n");
+    h.keys("<A-x>m");
+    h.finish_work();
+    assert_eq!((h.text(), title(&h)), ("bee\n".into(), None));
 }

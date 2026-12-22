@@ -273,6 +273,9 @@ pub struct Bindings {
     /// What keys that begin longer sequences are for, in their menus
     /// (`%menu`).
     pub menu_names: Vec<(Vec<Key>, String)>,
+    /// Keys that are a click on a button of the current pane's mode line
+    /// (`%click`), and the click.
+    pub key_clicks: Vec<(Key, Key)>,
 }
 
 /// Says whether a command name is built in.
@@ -288,6 +291,7 @@ impl Default for Bindings {
             log: Vec::new(),
             defined: Vec::new(),
             menu_names: Vec::new(),
+            key_clicks: Vec::new(),
         }
     }
 }
@@ -365,6 +369,23 @@ impl Bindings {
             .filter(move |(m, _, a)| *m == mode && is(a))
             .map(|(_, keys, _)| keys.as_slice())
             .filter(move |keys| matches!(self.lookup(mode, keys), Lookup::Found(a) if is(a)))
+    }
+
+    /// The click a key is (`%click`), if it's one.
+    pub fn click_for(&self, key: Key) -> Option<Key> {
+        let found = self
+            .key_clicks
+            .iter()
+            .find(|(k, _)| k.folded() == key.folded());
+        found.map(|&(_, click)| click)
+    }
+
+    /// The key that's a click (`%click`), if there is one.
+    pub fn key_for_click(&self, click: Key) -> Option<Key> {
+        self.key_clicks
+            .iter()
+            .find(|&&(_, c)| c == click)
+            .map(|&(k, _)| k)
     }
 
     /// The name `%menu` gives keys that begin longer sequences, if any.

@@ -192,14 +192,19 @@ impl Editor {
         }
     }
 
-    fn open_menu(&mut self, clicked: Option<(usize, usize)>) {
+    pub(crate) fn open_menu(&mut self, clicked: Option<(usize, usize)>) {
         let entries = self.menu_entries();
         let typed = self.bindings.as_bound(self.mode, &self.prefix);
         let title = match self.bindings.menu_name(self.mode, &self.prefix) {
             Some(name) if begun_by_click(&self.prefix) => {
                 let several = self.panes_of(self.current).len() > 1;
                 let name = name.replace("{window}", if several { "pane" } else { "window" });
-                name.replace("{file}", self.file_or_buffer())
+                let name = name.replace("{file}", self.file_or_buffer());
+                // With the key that opens it too.
+                match self.bindings.key_for_click(self.prefix[0]) {
+                    Some(key) => format!("{name} ({})", sequence(&[key])),
+                    None => name,
+                }
             }
             // Its keys look like any others, so it says what they are.
             _ if self.ctrl_key_alone() => {

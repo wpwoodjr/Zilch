@@ -857,6 +857,54 @@ impl Editor {
         }
     }
 
+    /// New: a key that's a click on a button of the current pane (`%click`),
+    /// one that opens a menu: the menu, at once, by the button. Again, with
+    /// the menu up, what a second click does, or else the menu closes. Whether
+    /// it was that.
+    fn key_click(&mut self, click: Key, origin: Origin) -> bool {
+        if self.prefix == [click] {
+            match self.bindings.lookup(self.mode, &[click, click]) {
+                Lookup::Found(_) => self.dispatch(click, origin),
+                _ => self.cancel_prefix(),
+            }
+            return true;
+        }
+        if self.bindings.lookup(self.mode, &[click]) != Lookup::Prefix {
+            return false;
+        }
+        self.cancel_prefix();
+        let typed = origin == Origin::Typed;
+        self.prefix_typed = typed;
+        self.prefix = vec![click];
+        self.prefix_changed(false);
+        let Key::Named(Named::Mouse(area, _)) = click else {
+            return true;
+        };
+        if typed && self.bindings.settings(self.mode).menu.is_some() {
+            self.clicked = self.button_place(area);
+            self.open_menu(self.clicked);
+        }
+        true
+    }
+
+    /// Where a button of the current pane is on the screen, if it's shown.
+    fn button_place(&self, area: Area) -> Option<(usize, usize)> {
+        let (top, height) = self.rows_of(self.current);
+        let own = matches!(
+            area,
+            Area::Readonly | Area::Modified | Area::Name | Area::SplitPane | Area::Close
+        );
+        let mut col = 0;
+        for (text, a, pane) in self.mode_line_layout(self.row_of(self.current), self.width as usize)
+        {
+            if a == Some(area) && (!own || pane == self.current) {
+                return Some((top + height, col + 1));
+            }
+            col += text.width();
+        }
+        None
+    }
+
     /// A click that begins longer sequences (the `—` on a mode line): its
     /// menu, at once, for the window clicked on.
     fn begin_with_click(&mut self, key: Key) {
@@ -1195,6 +1243,11 @@ impl Editor {
     fn dispatch(&mut self, key: Key, origin: Origin) {
         if let Some(r) = self.read_next.take() {
             self.read_next_key(r, key, origin);
+            return;
+        }
+        if let Some(click) = self.bindings.click_for(key)
+            && self.key_click(click, origin)
+        {
             return;
         }
         if self.prefix.is_empty() {

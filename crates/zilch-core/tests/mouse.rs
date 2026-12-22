@@ -1909,7 +1909,11 @@ fn readonly_and_the_star_are_buttons() {
             // In new, a menu, whose first entry a second click does.
             h.click(row, col);
             if set == "new" {
-                assert!(h.screen().contains("─ Save ─"), "{}", h.screen());
+                assert!(
+                    h.screen().contains("─ Save (Ctrl+Alt+S) ─"),
+                    "{}",
+                    h.screen()
+                );
                 h.click(row, col);
             }
             assert!(h.files["a.txt"].starts_with(b"x"), "{set} {col}");

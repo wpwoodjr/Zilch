@@ -251,6 +251,15 @@ name instead, which its own menu has as its title:
 %menu <A-x> Macros, calculator and more
 ```
 
+A `%click` line makes a key a click on a button of the current pane's mode
+line, one whose click opens a menu: the menu opens at once, by the button,
+its title followed by the key, and the key again does what a second click
+does, or closes the menu.
+
+```
+%click <C-A-s> <ModifiedClick>
+```
+
 These are different from the keys you remember with `[` and `]` and run
 with `xm`, which `udk_N` and `udk_replace_N` bind.
 

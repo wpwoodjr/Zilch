@@ -18,7 +18,7 @@ use crate::bindings::{
     parse_notation,
 };
 use crate::help::{drop_empty, keys_text, sequence};
-use crate::keys::{Base, Key, Named};
+use crate::keys::{Base, Gesture, Key, Named};
 use std::ops::Range;
 use std::sync::OnceLock;
 
@@ -203,6 +203,22 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                         error("%menu needs keys and a name: %menu <A-x> Macros".into());
                     } else {
                         b.menu_names.push((parsed, name.trim().to_string()));
+                    }
+                }
+                // `%click KEY CLICK`: the key is that click, on the current
+                // pane's button.
+                "click" => {
+                    let parsed = parse_notation(arg.trim());
+                    let click = |k: &Key| matches!(k, Key::Named(Named::Mouse(a, Gesture::Click)) if a.is_button());
+                    if let Some(bad) = unknown_key_name(arg) {
+                        error(format!("unknown key <{bad}> in %click"));
+                    } else if let [key, c] = parsed[..]
+                        && click(&c)
+                        && !key.is_mouse()
+                    {
+                        b.key_clicks.push((key, c));
+                    } else {
+                        error("%click needs a key and a button's click: %click <C-A-s> <ModifiedClick>".into());
                     }
                 }
                 "define" => match define(&b, arg) {

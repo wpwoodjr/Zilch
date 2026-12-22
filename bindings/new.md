@@ -17,6 +17,12 @@
 %menu <MenuClick> Zilch
 %menu <ModifiedClick> Save
 %menu <C-A-c> Ctrl keys: save, undo, copy, find, exit
+// The menus of the mode line's buttons, from the keyboard.
+%click <C-A-z> <MenuClick>
+%click <C-A-w> <SplitClick>
+%click <C-A-p> <SplitPaneClick>
+%click <C-A-f> <NameClick>
+%click <C-A-s> <ModifiedClick>
 %mode edit
 
 # Zilch keys
@@ -244,6 +250,8 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{pr_read_from_user ^@ <C-S-2>}} | |
 
 ## The mouse
+
+The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, `Ctrl+Alt+F` the name and `Ctrl+Alt+S` the `*`. Pressed again, it does what a second click does, or closes the menu: `Ctrl+Alt+S` twice saves.
 
 %mode edit readonly view
 

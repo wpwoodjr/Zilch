@@ -72,6 +72,14 @@ impl Editor {
                 [] => {}
             }
         }
+        // Keys that are a button's click (`%click`), for its menu.
+        for &(key, click) in &b.key_clicks {
+            let menus = b.log.iter().map(|&(mode, _, _)| mode);
+            let menu = menus.filter_map(|m| b.menu_name(m, &[click])).next();
+            let menu =
+                menu.map(|name| name.replace("{file}", "file").replace("{window}", "window"));
+            add(key, format!("Opens a menu: {}", menu.unwrap_or_default()));
+        }
         out
     }
 }
