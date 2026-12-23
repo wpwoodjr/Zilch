@@ -729,9 +729,9 @@ fn prompt(h: &Harness) -> String {
 /// The rows the list's entries are on, in order, by what they show.
 fn listed(h: &Harness, names: &[&str]) -> Vec<Option<usize>> {
     let rows = h.rows();
-    // With or without the mark of those named.
+    // With or without the cursor's mark.
     let is_on = |r: &str, name: &str| {
-        let r = r.replace("│•", "│ ");
+        let r = r.replace("│>", "│ ");
         r.contains(&format!("│ {name} "))
     };
     let on = |name: &str| rows.iter().position(|r| is_on(r, name));
@@ -744,7 +744,7 @@ fn highlighted(h: &Harness) -> String {
     let spans = frame.rows.iter().flat_map(|r| &r.spans);
     let on = spans.filter(|s| s.style == Style::MenuSelected);
     let text: String = on.map(|s| s.text.as_str()).collect();
-    text.trim_matches([' ', '•']).into()
+    text.trim_matches([' ', '>']).into()
 }
 
 /// New: a question for a file lists the folder typed at once, `../` then
@@ -754,7 +754,7 @@ fn highlighted(h: &Harness) -> String {
 fn a_question_for_a_file_lists_them() {
     let mut h = with_files();
     h.keys("wv");
-    assert!(h.screen().contains(" Tab completes "), "{}", h.screen());
+    assert!(h.screen().contains(" Tab selects "), "{}", h.screen());
     let rows = listed(
         &h,
         &[
@@ -772,7 +772,7 @@ fn a_question_for_a_file_lists_them() {
     assert_eq!(rows[6], None);
     // Just above the question, the names under the answer.
     let screen = h.rows();
-    let foot = screen.iter().position(|r| r.contains("Tab completes"));
+    let foot = screen.iter().position(|r| r.contains("Tab selects"));
     assert_eq!(foot, Some(screen.len() - 2), "{}", h.screen());
     let row = &screen[rows[0].unwrap()];
     let at = row.find("./").unwrap();
@@ -790,14 +790,14 @@ fn a_question_for_a_file_lists_them() {
             .all(Option::is_some)
     );
     h.keys("m<Tab>");
-    assert_eq!(prompt(&h), "Visit file: src/main.rs");
+    assert_eq!(prompt(&h), "Visit file: src/main.rs,src/");
     h.keys("<Return>");
     assert_eq!(h.text(), "fn main() {}\n");
-    assert!(!h.screen().contains(" Tab completes "));
+    assert!(!h.screen().contains("─ Tab "));
     // What matches nothing lists nothing, and Tab rings the bell.
     h.keys("wv^Uzz<Tab>");
     assert_eq!(prompt(&h), "Visit file: zz");
-    assert!(!h.screen().contains(" Tab completes "));
+    assert!(!h.screen().contains("─ Tab "));
     assert_eq!(h.bells, 1);
     h.keys("^G");
 }
@@ -984,7 +984,7 @@ fn the_question_starts_where_you_were() {
     let bells = h.bells;
     for keys in ["wv<Return>", "wc<Return>", "wvm<Backspace><Return>"] {
         h.keys(keys);
-        assert!(!h.screen().contains(" Tab completes "), "{}", h.screen());
+        assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
         assert_eq!((h.text(), h.bells), ("plan\n".to_string(), bells));
         assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
     }
@@ -996,10 +996,12 @@ fn the_question_starts_where_you_were() {
     h.keys("^U<Return>");
     assert_eq!(prompt(&h), "Visit file: ./");
     assert!(listed(&h, &["notes.txt"])[0].is_some(), "{}", h.screen());
+    assert_eq!(marked(&h), ["./"]);
     h.keys("^Z");
     assert_eq!(prompt(&h), "Visit file:");
     // So the first Down goes past it.
-    assert_eq!(highlighted(&h), "./");
+    assert_eq!(at(&h), "./");
+    assert_eq!(marked(&h), ["./"]);
     h.keys("<Down>");
     assert_eq!(
         (prompt(&h).as_str(), highlighted(&h).as_str()),
@@ -1012,7 +1014,7 @@ fn the_question_starts_where_you_were() {
     h.keys("^G");
     // For a macro file, nothing means the default.
     h.keys("xg<Return>");
-    assert!(!h.screen().contains(" Tab completes "), "{}", h.screen());
+    assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
     h.keys("wv^U");
     assert_eq!(prompt(&h), "Visit file:");
     assert!(listed(&h, &["notes.txt"])[0].is_some(), "{}", h.screen());
@@ -1072,10 +1074,10 @@ fn macros_answer_with_the_file_named() {
     let mut h = with_files();
     // While it's remembered, Return ends the question without an answer.
     h.keys("[wv^@^M]");
-    assert!(!h.screen().contains(" Tab completes "), "{}", h.screen());
+    assert!(!h.screen().contains(" Tab selects "), "{}", h.screen());
     h.keys("^G");
     h.keys("xm");
-    assert!(h.screen().contains(" Tab completes "), "{}", h.screen());
+    assert!(h.screen().contains(" Tab selects "), "{}", h.screen());
     h.keys("s<Tab>l<Tab>^M");
     assert_eq!(h.text(), "// lib\n");
 }
@@ -1175,8 +1177,6 @@ fn folders_and_picks_are_in_full() {
     h.keys("<Down>");
     assert_eq!(prompt(&h), "Visit file: ~/zilch/bindings/src/");
     h.keys("^Zno<Tab>");
-    assert_eq!(prompt(&h), "Visit file: ~/zilch/bindings/notes.txt");
-    h.keys(",");
     assert_eq!(
         prompt(&h),
         "Visit file: ~/zilch/bindings/notes.txt,~/zilch/bindings/"
@@ -1428,6 +1428,21 @@ fn wildcards_open_every_file_they_match() {
     assert!(on[3..].iter().all(Option::is_none), "{}", h.screen());
     assert!(h.screen().contains("src/ (3 files) "), "{}", h.screen());
     assert!(h.screen().contains(" Return opens all "), "{}", h.screen());
+    // All of them highlighted, as Return opens them all.
+    let lit = highlighted(&h);
+    assert!(
+        ["a.rs", "lib.rs", "main.rs"]
+            .iter()
+            .all(|n| lit.contains(n)),
+        "{lit}"
+    );
+    // Ctrl+click takes one out, naming the others; undo brings it back.
+    ctrl_click(&mut h, "lib.rs");
+    assert_eq!(prompt(&h), "Visit file: src/a.rs,src/main.rs,src/");
+    assert_eq!(marked(&h), ["a.rs", "main.rs"]);
+    h.keys("^Z");
+    assert_eq!(prompt(&h), "Visit file: ./src/*.rs");
+    assert!(h.screen().contains(" Return opens all "), "{}", h.screen());
     h.keys("<Return>");
     assert_eq!(h.text(), "src/a.rs\n");
     assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
@@ -1448,7 +1463,9 @@ fn wildcards_open_every_file_they_match() {
     h.keys("<Return>");
     assert_eq!(h.text(), "all:\n");
     assert_eq!(h.mode_line_rows().len(), 1);
-    h.keys("wc^U*.txt<Down><Return>");
+    h.keys("wc^U*.txt<Down>");
+    assert_eq!(highlighted(&h).matches(".txt").count(), 1, "{}", h.screen());
+    h.keys("<Return>");
     assert_eq!(h.text(), "notes\n");
     let here = h.message().to_string();
     assert!(!here.contains("Opened"), "{here}");
@@ -1546,7 +1563,7 @@ fn a_question_for_a_buffer_lists_them() {
     let on = listed(&h, &all);
     assert!(on[2].is_some() && on[1].is_none(), "{}", h.screen());
     h.keys("<Tab>");
-    assert_eq!(prompt(&h), "Visit buffer: notes.txt");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt,");
     h.keys("<Return>");
     assert_eq!(h.text(), "notes\n");
     assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
@@ -1557,12 +1574,12 @@ fn a_question_for_a_buffer_lists_them() {
     // Return with none named leaves you in the one you're in.
     h.keys("wx<Return>");
     assert_eq!(h.text(), "capital\n");
-    assert!(!h.screen().contains(" Tab completes "), "{}", h.screen());
+    assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
     // A buffer's name isn't a path: `/` and `~` are only characters.
     h.keys("wxa/../b/<Return>");
     assert_eq!(h.text(), "");
     h.keys("wx~<Return>wxa<Tab>");
-    assert_eq!(prompt(&h), "Change to buffer: a/../b/");
+    assert_eq!(prompt(&h), "Change to buffer: a/../b/,");
     h.keys("<Return>");
     h.keys("wx~<Return>wxtest.txt<Return>");
     assert_eq!(h.text(), "one\n");
@@ -1582,15 +1599,14 @@ fn several_buffers_at_once() {
         h
     };
     let mut h = start();
-    h.keys("wbno<Tab>,");
+    h.keys("wbno<Tab>");
     assert_eq!(prompt(&h), "Visit buffer: notes.txt,");
     let all = ["Makefile", "my notes", "notes.txt", "test.txt"];
     assert!(listed(&h, &all).iter().all(Option::is_some));
     h.keys("my<Tab>");
-    assert_eq!(prompt(&h), "Visit buffer: notes.txt,\"my notes\"");
-    // The one just named is highlighted, and Down and Up leave it.
-    h.keys(",");
-    assert_eq!(highlighted(&h), "my notes");
+    assert_eq!(prompt(&h), "Visit buffer: notes.txt,\"my notes\",");
+    // The list stays on the one just named, and Down and Up leave it.
+    assert_eq!(at(&h), "my notes");
     h.keys("<Down>");
     let named = "Visit buffer: notes.txt,\"my notes\",";
     assert_eq!(prompt(&h), format!("{named}notes.txt"));
@@ -1747,7 +1763,7 @@ fn the_next_name_starts_in_the_same_folder() {
     assert_eq!(prompt(&h), "Visit file: src/lib.rs src/");
     h.keys("<Up>");
     assert_eq!(prompt(&h), "Visit file: src/lib.rs ./");
-    h.keys("^Z^Z^Z^Z^Z");
+    h.keys("^Usrc/lib.rs");
     assert_eq!(prompt(&h), "Visit file: src/lib.rs");
     // Undoing, or deleting it, leaves the separator.
     h.keys(",^Z");
@@ -1779,7 +1795,7 @@ fn the_next_name_starts_in_the_same_folder() {
     h.keys("wv");
     assert_eq!(prompt(&h), "Visit file: \"my dir/");
     h.keys("<Return>");
-    assert!(!h.screen().contains(" Tab completes "), "{}", h.screen());
+    assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
     assert_eq!(names(&h).len(), 3);
     // Where only one file will do, a space is only a character.
     h.keys("wi^Usrc/x y,");
@@ -1794,22 +1810,21 @@ fn the_list_is_for_the_last_name() {
     let mut h = with_files();
     h.files.insert("Smith, John.txt".into(), b"john\n".to_vec());
     h.keys("wvno<Tab>");
-    assert_eq!(prompt(&h), "Visit file: notes.txt");
-    h.keys(",");
+    assert_eq!(prompt(&h), "Visit file: notes.txt,./");
     let on = listed(&h, &["./", "Makefile", "src/", "notes.txt"]);
     assert!(on.iter().all(Option::is_some), "{}", h.screen());
     // It starts on the one just named, which Up and Down leave, and Tab
-    // takes, as it does whatever's highlighted.
-    assert_eq!(highlighted(&h), "notes.txt");
+    // takes out again.
+    assert_eq!(at(&h), "notes.txt");
     h.keys("<Tab>");
-    assert_eq!(prompt(&h), "Visit file: notes.txt,notes.txt");
+    assert_eq!(prompt(&h), "Visit file: ./");
     h.keys("^Z<Down>");
     assert_eq!(prompt(&h), "Visit file: notes.txt,\"Smith, John.txt\"");
     h.keys("^Z<Up>");
     assert_eq!(prompt(&h), "Visit file: notes.txt,Makefile");
     // In another folder, on `./`, as ever.
     h.keys("^Zsrc/");
-    assert_eq!(highlighted(&h), "./");
+    assert_eq!(at(&h), "./");
     h.keys("<Backspace><Backspace><Backspace><Backspace>");
     assert_eq!(prompt(&h), "Visit file: notes.txt,./");
     h.keys("sr<Tab>");
@@ -1819,10 +1834,10 @@ fn the_list_is_for_the_last_name() {
     let picked = prompt(&h);
     h.keys("^Z^Y");
     assert_eq!(prompt(&h), picked);
-    h.keys("^Zl<Tab>,<Backspace><Backspace><Backspace><Backspace>M<Tab>");
-    assert_eq!(prompt(&h), "Visit file: notes.txt,src/lib.rs,Makefile");
+    h.keys("^Zl<Tab><Backspace><Backspace><Backspace><Backspace>M<Tab>");
+    assert_eq!(prompt(&h), "Visit file: notes.txt,src/lib.rs,Makefile,./");
     // A folder picked is listed by Return; a name starts over by itself.
-    h.keys(",src/..//");
+    h.keys("<Backspace><Backspace>src/..//");
     assert_eq!(
         prompt(&h),
         "Visit file: notes.txt,src/lib.rs,Makefile,/",
@@ -1847,14 +1862,14 @@ fn quotes_keep_a_comma_in_a_name() {
     h.files.insert("a,b/c d.txt".into(), b"deep\n".to_vec());
     h.files.insert("'tis.txt".into(), b"tis\n".to_vec());
     h.keys("wcSm<Tab>");
-    assert_eq!(prompt(&h), "Change to file: \"Smith, John.txt\"");
+    assert_eq!(prompt(&h), "Change to file: \"Smith, John.txt\",./");
     h.keys("<Return>");
     assert_eq!(h.text(), "john\n");
     h.keys("wca<Tab>");
     assert_eq!(prompt(&h), "Change to file: \"a,b/");
     h.keys("c<Tab>");
-    assert_eq!(prompt(&h), "Change to file: \"a,b/c d.txt\"");
-    h.keys(",^Zno<Tab><Return>");
+    assert_eq!(prompt(&h), "Change to file: \"a,b/c d.txt\",\"a,b/");
+    h.keys("<Backspace><Backspace><Backspace><Backspace><Backspace>no<Tab><Return>");
     assert_eq!(names(&h), ["c d.txt", "notes.txt"]);
     h.keys("wo");
     for (typed, text) in [
@@ -1899,7 +1914,7 @@ fn several_files_in_macros_and_views() {
 fn ctrl_click(h: &mut Harness, name: &str) {
     let rows = h.rows();
     let on = |r: &String| {
-        [" ", "•"]
+        [" ", ">"]
             .iter()
             .any(|m| r.contains(&format!("│{m}{name} ")))
     };
@@ -1917,11 +1932,19 @@ fn ctrl_click(h: &mut Harness, name: &str) {
 
 /// The entries of the list that are marked.
 fn marked(h: &Harness) -> Vec<String> {
-    let rows = h.rows();
-    let marked = rows.iter().filter_map(|r| r.split_once("│•"));
-    marked
-        .map(|(_, r)| r.split('│').next().unwrap_or("").trim().to_string())
+    let frame = h.editor.render();
+    let lit = frame.rows.iter().flat_map(|r| &r.spans);
+    let lit = lit.filter(|s| s.style == Style::MenuSelected);
+    lit.map(|s| s.text.trim_matches([' ', '>']).to_string())
         .collect()
+}
+
+/// The entry the list's cursor, its `>`, is on.
+fn at(h: &Harness) -> String {
+    let rows = h.rows();
+    let at = rows.iter().find_map(|r| r.split_once("│>"));
+    at.map(|(_, r)| r.split('│').next().unwrap_or("").trim().to_string())
+        .unwrap_or_default()
 }
 
 #[test]
@@ -1948,7 +1971,8 @@ fn ctrl_click_names_several() {
     assert_eq!(marked(&h), ["a b", "notes.txt"]);
     h.keys("^Z^Z");
     assert_eq!(prompt(&h), "Visit file: ~/zilch/");
-    assert!(marked(&h).is_empty());
+    // Only the current file, Return staying in it.
+    assert_eq!(marked(&h), ["test.txt"]);
     h.keys("^Y^Y<Return>");
     assert_eq!(names(&h), ["test.txt", "notes.txt", "a b"]);
 
@@ -2057,7 +2081,7 @@ fn the_split_buttons_have_menus() {
     press_button(&mut h, 0, '—');
     assert_eq!(
         popped_up(&h),
-        Some(("This window (Ctrl+Alt+W)".into(), "svbnp+-f=#".into()))
+        Some(("This window (Ctrl+Alt+W)".into(), "svbcxnp+-f=#".into()))
     );
     h.keys("vb.txt^M");
     assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 2));
@@ -2065,13 +2089,13 @@ fn the_split_buttons_have_menus() {
     press_button(&mut h, 1, '│');
     assert_eq!(
         popped_up(&h),
-        Some(("This pane (Ctrl+Alt+P)".into(), "svbnp+-f=#".into()))
+        Some(("This pane (Ctrl+Alt+P)".into(), "svbcxnp+-f=#".into()))
     );
     h.keys("vc.txt^M");
     let second = h.mode_line_rows()[0] + 1;
     assert!(h.rows()[second].contains("bee") && h.rows()[second].contains("see"));
     press_button(&mut h, 0, '│');
-    assert_eq!(popped_up(&h).unwrap().1, "svbnp+-f=#");
+    assert_eq!(popped_up(&h).unwrap().1, "svbcxnp+-f=#");
     h.keys("<Esc>");
     // A second click on the button splits, however much later.
     let mut h = new_set("b.txt");
@@ -2093,16 +2117,16 @@ fn the_split_buttons_have_menus() {
 }
 
 #[test]
-fn a_click_on_the_name_changes_the_file() {
+fn a_click_on_the_name_opens_its_menu() {
     let mut h = new_set("a.md");
     let bar = |h: &Harness| h.mode_line_rows()[0] as u16;
     // After the R and the *.
     h.click(bar(&h), 9);
     assert_eq!(
         popped_up(&h),
-        Some(("This file (Ctrl+Alt+F)".into(), "saplwcxmri^ov".into()))
+        Some(("This file (Ctrl+Alt+F)".into(), "saplwmri^ov".into()))
     );
-    h.keys("cb.txt^M");
+    h.keys("<Esc><C-A-w>cb.txt^M");
     // Room for its menu clear of the mode lines.
     h.editor.handle_resize(100, 60);
     assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 1));
@@ -2168,10 +2192,10 @@ fn the_name_menu_starts_with_nothing_selected() {
     h.click(row, 9);
     h.mouse(ScrollDown, row - 2, 12);
     assert_eq!(selected(&h), Some('s'));
-    h.keys("<Down><Down><Down><Down><Down>");
-    assert_eq!(selected(&h), Some('c'));
+    h.keys("<Down>");
+    assert_eq!(selected(&h), Some('a'));
     h.keys("^M");
-    assert!(h.message().contains("Change to file") || h.screen().contains("Change to file"));
+    assert!(h.screen().contains("Write to file"), "{}", h.screen());
     h.keys("<Esc>");
     // Return with none selected closes it.
     h.click(row, 9);
@@ -2223,9 +2247,9 @@ fn which_names_have_menus() {
     h.click(row, col);
     assert_eq!(
         popped_up(&h),
-        Some(("This preview (Ctrl+Alt+F)".into(), "pcxm".into()))
+        Some(("This preview (Ctrl+Alt+F)".into(), "pm".into()))
     );
-    h.keys("cb.txt^M");
+    h.keys("<Esc><C-A-p>cb.txt^M");
     assert!(!h.screen().contains("Preview"), "{}", h.screen());
     assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 1));
     h.keys("^P");
@@ -2299,7 +2323,7 @@ fn the_name_of_a_buffer_with_no_file() {
     h.keys("<C-A-w>bnotes^Mz<C-A-f>");
     let (title, keys) = popped_up(&h).unwrap();
     assert_eq!(title, "This buffer (Ctrl+Alt+F)");
-    assert!(keys.starts_with("slwcx"), "{keys}");
+    assert!(keys.starts_with("slwm"), "{keys}");
     assert!(h.screen().contains("Save this buffer"), "{}", h.screen());
     assert!(!h.screen().contains("Save this file"));
 }
@@ -2390,9 +2414,9 @@ fn keys_open_the_buttons_menus() {
     assert_eq!(title(&h), None);
     assert_eq!(h.text(), "x# A\n");
     // In a macro, as typed.
-    h.keys("<C-A-z>m[<C-A-f>cb.txt^M<C-A-z>m]");
+    h.keys("<C-A-z>m[<C-A-w>cb.txt^M<C-A-z>m]");
     assert_eq!(h.text(), "bee\n");
-    h.keys("<C-A-f>ca.md^M");
+    h.keys("<C-A-w>ca.md^M");
     assert_eq!(h.text(), "x# A\n");
     h.keys("<F4>");
     h.finish_work();
@@ -2406,21 +2430,21 @@ fn the_split_menus_close_too() {
     let keys = |h: &Harness| popped_up(h).map(|(_, k)| k);
     // The only window on the only page, with one pane: neither.
     h.keys("<C-A-w>");
-    assert_eq!(keys(&h).as_deref(), Some("svbnp+-f=#"));
+    assert_eq!(keys(&h).as_deref(), Some("svbcxnp+-f=#"));
     h.keys("<Esc><C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("svbnp+-f=#"));
+    assert_eq!(keys(&h).as_deref(), Some("svbcxnp+-f=#"));
     // Two panes: this one closes.
     h.keys("<Esc><C-A-p><C-A-p>");
     assert_eq!(h.rows()[0].matches("# A").count(), 2);
     h.keys("<C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("svbnp+-f=#od"));
+    assert_eq!(keys(&h).as_deref(), Some("svbcxnp+-f=#od"));
     h.keys("d");
     assert_eq!(h.rows()[0].matches("# A").count(), 1);
     // Two windows, one with two panes: the window closes, panes and all.
     h.keys("<C-A-p><C-A-p><C-A-w>vb.txt^M<A-P>");
     assert_eq!((windows(&h), h.text()), (2, "# A\n".into()));
     h.keys("<C-A-w>");
-    assert_eq!(keys(&h).as_deref(), Some("svbnp+-f=#od"));
+    assert_eq!(keys(&h).as_deref(), Some("svbcxnp+-f=#od"));
     h.keys("d");
     assert_eq!((windows(&h), h.text()), (1, "bee\n".into()));
     assert!(!h.screen().contains("# A"), "{}", h.screen());
@@ -2494,15 +2518,15 @@ fn the_window_and_pane_menus() {
     h.keys("<C-A-f>v");
     let keys = |h: &Harness| popped_up(h).map(|(_, k)| k);
     h.keys("<C-A-w>");
-    assert_eq!(keys(&h).as_deref(), Some("svbnp+-f=#"));
+    assert_eq!(keys(&h).as_deref(), Some("svbcxnp+-f=#"));
     h.keys("<Esc><C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("svbnp+-f=#"));
+    assert_eq!(keys(&h).as_deref(), Some("svbcxnp+-f=#"));
     // Three panes, the middle one left.
     h.keys("<Esc><C-A-p><C-A-p><C-A-p><C-A-p>");
     let dividers = |h: &Harness| h.rows()[0].matches('│').count();
     assert_eq!(dividers(&h), 2);
     h.keys("<A-P><C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("svbnp+-f=#od"));
+    assert_eq!(keys(&h).as_deref(), Some("svbcxnp+-f=#od"));
     h.keys("o");
     assert_eq!(dividers(&h), 0);
     // Other windows.
@@ -2747,4 +2771,83 @@ fn right_goes_across_the_columns() {
         "{}",
         h.screen()
     );
+}
+
+/// Where several can be named, Tab selects the file the `>` is on, or
+/// unselects it, as Ctrl+click does, the `>` staying there for Up and Down
+/// to go on from.
+#[test]
+fn tab_selects_a_file() {
+    let mut h = with_files();
+    h.editor.set_current_folder("/h/zilch");
+    h.editor.set_home_folder("/h");
+    h.keys("wv");
+    assert!(h.screen().contains(" Tab selects "));
+    assert_eq!(at(&h), "test.txt");
+    h.keys("<Up>");
+    h.keys("<Tab>");
+    assert_eq!(at(&h), "notes.txt");
+    assert_eq!(marked(&h), ["notes.txt"]);
+    // Undoing takes the move back with it, in one step.
+    h.keys("^Z");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/");
+    h.keys("^Y");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/notes.txt,~/zilch/");
+    h.keys("<Up>");
+    h.keys("<Tab>");
+    assert_eq!(at(&h), "Makefile");
+    assert_eq!(marked(&h), ["Makefile", "notes.txt"]);
+    assert_eq!(
+        prompt(&h),
+        "Visit file: ~/zilch/notes.txt,~/zilch/Makefile,~/zilch/"
+    );
+    // Again takes it out.
+    h.keys("<Tab>");
+    assert_eq!(at(&h), "Makefile");
+    assert_eq!(marked(&h), ["notes.txt"]);
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/notes.txt,~/zilch/");
+    // A folder it goes into, as ever.
+    h.keys("<Up>");
+    h.keys("<Tab>");
+    assert_eq!(prompt(&h), "Visit file: ~/zilch/notes.txt,~/zilch/src/");
+    assert!(listed(&h, &["lib.rs"])[0].is_some(), "{}", h.screen());
+    // Typed ahead of the list, a file's selected all the same.
+    h.keys("ma<Tab>li<Tab><Return>");
+    assert_eq!(names(&h), ["test.txt", "notes.txt", "main.rs", "lib.rs"]);
+
+    // Out of what wildcards match.
+    let mut h = with_files();
+    h.keys("wvsrc/*.rs");
+    h.keys("<Tab>");
+    assert_eq!(prompt(&h), "Visit file: src/main.rs,src/");
+    assert_eq!(at(&h), "lib.rs");
+
+    // Where only one can be named, it completes.
+    let mut h = with_files();
+    h.keys("wr");
+    assert!(h.screen().contains(" Tab completes "), "{}", h.screen());
+    h.keys("no<Tab>");
+    assert!(prompt(&h).ends_with(" notes.txt"), "{}", prompt(&h));
+}
+
+/// `wc` and `wx` are on the window and pane menus, but not in the buffer
+/// list or help, whose windows are only theirs.
+#[test]
+fn the_list_and_help_show_nothing_else_here() {
+    let mut h = new_set("a.md");
+    let keys = |h: &Harness| popped_up(h).map(|(_, k)| k);
+    for show in ["^P", "<F1>"] {
+        h.keys(show);
+        for menu in ["<C-A-w>", "<C-A-p>"] {
+            h.keys(menu);
+            let keys = keys(&h).unwrap();
+            assert!(
+                keys.starts_with("svbnp") && !keys.contains(['c', 'x']),
+                "{show}: {keys}"
+            );
+            h.keys("<Esc>");
+        }
+        h.keys("q");
+        assert_eq!(h.text(), "# A\n", "{show}");
+    }
 }

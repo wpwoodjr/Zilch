@@ -882,6 +882,15 @@ impl Editor {
         self.current = s.current;
         self.fit_windows();
         self.message.clear();
+        // New: leaving the buffer list, which shows every page's buffers,
+        // says which page it's back on, when there are several.
+        let list = self
+            .buffers
+            .get(s.buffer)
+            .is_some_and(|b| b.name == BUFFER_LIST);
+        if list && !self.pages.is_empty() {
+            self.message = format!("Page {}", self.page);
+        }
         true
     }
 

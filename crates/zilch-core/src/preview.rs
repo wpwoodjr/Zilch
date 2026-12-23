@@ -89,6 +89,15 @@ impl Preview {
         }
     }
 
+    /// It's of another buffer now, which took over the file of the one it
+    /// was of (`ww`): laid out again.
+    pub fn set_source_buffer(&mut self, b: BufferId) {
+        if let Source::Buffer(s) = &mut self.source {
+            *s = b;
+            self.built = None;
+        }
+    }
+
     /// The first character that comes from `src` or after it in the source.
     fn pos_for(&self, src: usize) -> usize {
         self.map

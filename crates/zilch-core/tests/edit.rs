@@ -574,3 +574,21 @@ fn f3_searches_again_the_same_way() {
     h.keys("<F3><F3>");
     assert_eq!(h.message(), "Can't find it!");
 }
+
+/// New: ^C cancels a prompt in `new` and `default`, as Esc does; in
+/// `og-zilch` it types itself, as in the original.
+#[test]
+fn ctrl_c_cancels_a_prompt() {
+    for (set, ask) in [("new", "^F"), ("default", "/")] {
+        let mut h = Harness::new(80, 10, "one\n");
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        h.keys(ask);
+        h.keys("ab^C");
+        assert_eq!(h.message(), "Aborted.", "{set}");
+        assert_eq!(h.text(), "one\n");
+    }
+    let mut h = Harness::new(80, 10, "one\n");
+    h.keys("/ab^C");
+    assert_eq!(h.rows().last().unwrap(), "Search for: ab^C");
+}

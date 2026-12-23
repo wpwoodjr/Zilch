@@ -28,6 +28,18 @@ pub enum Where {
 pub enum Purpose {
     /// "Save file [Y/n]?" while exiting.
     ExitSave(BufferId),
+    /// New: whether to write over a file another buffer has, which this one
+    /// then takes the place of.
+    WriteOverBuffer {
+        buffer: BufferId,
+        other: BufferId,
+        then: crate::editor::Then,
+    },
+    /// New: whether to write over a file changed outside since it was read.
+    WriteChanged {
+        buffer: BufferId,
+        then: crate::editor::Then,
+    },
     /// "Save 3 files before exiting [y/n]?"
     ExitAll,
     /// `^P`: the file to write the region of this buffer to.

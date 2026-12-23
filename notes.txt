@@ -8,93 +8,59 @@
 - xp generates a preview but it all gets confusing when you write that buffer out to disk.  Is it still a preview?  Tracking the OG file?  Sounds like a good idea.
 - help buffer can be changed but xp buffers cannot
 - get rid of insert mode line split?  How would you know if you were in insert mode?
-- file completion when opening files etc
 - buffer styles are cleared on edit so help loses formatting on edit.  Is this a good choice?
-- read-only buffers (is that a thing? should be?) like markdown previews shouldn't allow you to go into insert mode, possibly other operations too. Maybe each buffer could have its own set of allowed keys/ops
 - if its not going to wrap lines it needs to at least scroll them.  Did Zilch do that?
-- carriage-return - enter or return?
 - indicator of some sort that a buffer is not editable, maybe in status line as text and/or coloring
 - when is preview text regened?  If not on current page, no need, right? is there only ever one preview buffer for a given source buffer?  what triggers the preview to regen after the edit is made to the source buffer?
-- does it work like zilch where it doesn't do anything to the screen while there are commands in the queue (type-ahead, macros)?
-- esc cancel out of prompts?  ^G does now but why not ESC?
 - preview window should return to source buffer when you enter insert mode?  Right now it returns when you hit enter...
-- double-click mouse on the buffer name bar should do a wf
 - how does Zilch display the end of file?  Is there a marker like ~
-- how does help get generated for different bindings files?
 - how do you create and activate different bindings files?  Would be great to have a "starter" bindings file you could modify that knows all possible bindings.
 - how are the buffers laid out?  One global memory?
 - line #s? line count in status bar? 4/512
-- word wrap on some? all? files
-- cursor be a bar not a block - specified by mode
 - a subtle highlight in gutter for changed rows since last save?
-- searches should highlight the searched item
 - ^A just use system clipboard, no need for local clipboard?
 - return in a preview returns to source file... ?
 - how to enter non-ascii chars
 - scroll l-r fn
 - scroll bar on status line
-- split window vertically option (with status line activation)
 - re-read files that are changed?
-- reading two files a,b with wv doesn't seem to work
-- moving a status line w/mouse only moves it if the buffer above has room to move.  Should act like "we"
 - with xp, can it it be sync'd so moving in one moves in the other? Or at least jump to same spot when switching to the window - some of this is implemented, need to check
 - ^A etc just use paste buffer?
 - on phone kbd 2 finger scroll just scrolls the top window
-- readonly windows need window events to eg leave a window or delete it
-- xp moves to the preview window automatically
-- ESC to exit readonly?
-- interesting, do wl then open a regular buffer - you can edit it (expected) but return leaves it an wl buffer
 - should release remove the highlight? what if you want to delete the selected section?
 - use Zilch's word definitions for movement by word?
 - what new stuff can be backported to og-zilch, eg ^C, ^X, etc
-- \> og-zilch should use selections to update save buffer; basically save buffer is a shadow of clipboard.  Or else replace save buffer with system clipboard.
 - what is not using an event now to implement an action/command?
 - o/p examples a=b=(c-d)/4+3.14159 10x
 - why are ^D, ^A, ^E etc bound in readonly mode?
-- \> clicking on a window's status bar should make it the current window
-- ? ends any selection in the window
 - uparrow and i don't work quite like vscode.  on the last line, they don't reset on a second down-arrow
 - what are F3 and F4 keys? should they delete the selection?
 - what is fallout from search not setting the marks?  confusing b/c user thinks since they are selected they are marked? It is nice tho in macros to set mark, then search, then mark 2 and delete or cut or something.  That would require commands in default binding for handling marks and deleting between them, cutting, etc.
-- ^V doesn't work in prompt buffer nor does ^C
 - need to test system paste and focus events
-- \>  ^X then undo doesn't restore the selection
-- need mode numbers?
-- blinking cursor loses color of text underneath when its dark, so a blue text looks white
 - what to do with kill buffer in default bindings?
-- cursor doesn't blink when mouse is moving
-- \>  check what happens when xv a modified file
 - need to think about a "run of typing" rule - not at all like vscode; delete from control mode is an undo "group" which is weird
 - when you're in readonly and go to exit zilch, ^M takes you out of readonly which probably isn't what you want; maybe need xv again
 - search should bring highlighted text into the prompt buffer
 - undo and redo no work in prompt
 - need matching bracket? with the cursor on a {, ( or [, it jumps to the one that closes it, and back.
 - check prompt mode bindings too
-- \> We bound Alt j/k but Alt-k doesn't work b/c it brings up the kbd.  I did tell it that!
 - ESC exit read mode; Need an alternative to Alt-W; why Alt-K is necessary?
 - select all then arrow down then ctrl-d deletes whole buffer because marks are set - ogz only?
 - select some text, then shift-click to select more doesn't work - terminal issue? is it bound?
 - don't keep switching modes within a section
-- need a write_all_exit - Alt-Q?
 - how do you tab to current indent
 - It doesn't indent further after a { or :, as VS Code does?
-- \> why doesn't ESC say it isn't bound in readonly mode?
 - should clicking in the preview move the cursor in source, the way clicking in source moves cursor in preview?  Then we wouldn't need return?  Hmm scrolling source also moves preview if source is current window...
 - should undo also restore the Save buffer?
 - udk_0 - udk_9
 - do we need alt-x m when we have alt-x 0?
-- highlighted italic text (as in md files with >) is not italic
-- \> the language mapping should default to current mapping
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs etc
-- \> Change ' ' to ' ' on a 150mb file crashed my terminal session
-- should --recover be the default?  add --norecover?
 - Check help wording
 - should ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
 - after losing focus should first click be ignored?
 - ogz incoporated in new.md with new shiny things including prompt mode
 - setting marks? need for macros
 - menu on status bar is about windows, maybe links to other menus
-- should ^C cancel a prompt?
 - ^` for x$ or A-` or alt-` for xdcl or alt-~ for dcl
 - ^/ doesn't do comments?  ^7 does? A-/ does too
 - Alt_ maybe go back a page like alt-, ctrl-pgup/down
@@ -107,16 +73,22 @@
 - ditto alt-z k should be alt-x (line #s on/off)
 - git diff and plain diff as a preview?
 - wildcard matches should have a way to open them on same page
-- need go to matching brace - then I can count all the test modules
+- need go to matching brace - then I can count all the test modules; go to match and select?
 - look at keys which have >1 binding like ?
 - lots of stuff is not bound
 - panes that are too small don't show | and X controls
-- read changes to buffer from outside Zilch
 - page left/right for files with no wrap? does vscode have this?
-- a wildcard match in wv should highlight all matching files
+- ogz incorporated into new as default?
 
 ## To-done
 
+- wc and wx move to window menu
+- should ^C cancel a prompt? yes
+- a preview saves as a new file
+- saving as with a file name which is already in Zilch is detected
+- read changes to buffer from outside Zilch
+- macros are one step of undo
+- a wildcard match in wv should highlight all matching files
 - tweaks to menu key handling (right, pagedn, pageup)
 - right arrow should go into sub-menus
 - find again should go back or forward
@@ -196,6 +168,39 @@
 - ^S saves?
 - easy to go to page from wl
 - what page(s) should wl show for a buffer which is visible on more than one page? Should wl show all windows on each page or is it simply a list of buffers?
+- file completion when opening files etc
+- read-only buffers (is that a thing? should be?) like markdown previews shouldn't allow you to go into insert mode, possibly other operations too. Maybe each buffer could have its own set of allowed keys/ops
+- esc cancel out of prompts?  ^G does now but why not ESC?
+- does it work like zilch where it doesn't do anything to the screen while there are commands in the queue (type-ahead, macros)?
+- carriage-return - enter or return?
+- word wrap on some? all? files
+- cursor be a bar not a block - specified by mode
+- searches should highlight the searched item
+- split window vertically option (with status line activation)
+- reading two files a,b with wv doesn't seem to work
+- double-click mouse on the buffer name bar should do a wf
+- how does help get generated for different bindings files?
+- readonly windows need window events to eg leave a window or delete it
+- xp moves to the preview window automatically
+- og-zilch should use selections to update save buffer; basically save buffer is a shadow of clipboard.  Or else replace save buffer with system clipboard.
+- moving a status line w/mouse only moves it if the buffer above has room to move.  Should act like "we"
+- interesting, do wl then open a regular buffer - you can edit it (expected) but return leaves it an wl buffer
+- clicking on a window's status bar should make it the current window
+- ^X then undo doesn't restore the selection
+- check what happens when xv a modified file
+- We bound Alt j/k but Alt-k doesn't work b/c it brings up the kbd.  I did tell it that!
+- why doesn't ESC say it isn't bound in readonly mode?
+- the language mapping should default to current mapping
+- Change ' ' to ' ' on a 150mb file crashed my terminal session
+- ? ends any selection in the window
+- blinking cursor loses color of text underneath when its dark, so a blue text looks white
+- need mode numbers?
+- cursor doesn't blink when mouse is moving
+- need a write_all_exit - Alt-Q?
+- highlighted italic text (as in md files with >) is not italic
+- should --recover be the default?  add --norecover?
+- ^V doesn't work in prompt buffer nor does ^C
+- ESC to exit readonly? - no
 
 ## Other stuff
 this is a test of the emergency broadcast system

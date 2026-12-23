@@ -39,6 +39,18 @@ pub enum LoadState {
     ReadFailed,
 }
 
+/// New: what's been noticed of its file changing outside Zilch, while the
+/// buffer couldn't simply be read again (`outside.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Outside {
+    #[default]
+    Same,
+    /// It's changed since it was read or written: saving asks first.
+    Changed,
+    /// It's gone.
+    Gone,
+}
+
 #[derive(Debug)]
 pub struct Buffer {
     pub name: String,
@@ -93,6 +105,10 @@ pub struct Buffer {
     /// Highlights its text, from its language's engine. In a `RefCell` so
     /// drawing, which only reads the editor, can fill its cache.
     pub highlighter: Option<RefCell<Box<dyn Highlighter>>>,
+    /// New: how its file was when Zilch last read or wrote it, to notice it
+    /// changing outside; none if it hasn't been, or it's no file.
+    pub disk: Option<crate::requests::FileStamp>,
+    pub outside: Outside,
 }
 
 /// Checkpoint bookkeeping (plan section 1, "Checkpoints").
@@ -133,6 +149,8 @@ impl Buffer {
             like_terminal: false,
             mode: None,
             previous_mode: None,
+            disk: None,
+            outside: Outside::Same,
             wrap: false,
             preview: None,
             highlighter: None,
@@ -219,6 +237,41 @@ impl Buffer {
         for p in self.positions.values_mut() {
             *p = 0;
         }
+    }
+
+    /// New: its file's text, changed outside Zilch, read again: one change,
+    /// which undo takes back, the buffer then being as saved. Every position
+    /// stays on its line and column, as far as the new text goes, and one at
+    /// the end stays at the end, as `tail -f` does.
+    pub fn reload(&mut self, text: &str, format: FileFormat) {
+        let end = self.len();
+        let t = &self.text;
+        let place = |p: usize| (p < end).then(|| (t.line_of(p), p - t.bol(p)));
+        let places: Vec<_> = self
+            .positions
+            .iter()
+            .map(|(id, &p)| (id, place(p)))
+            .collect();
+        self.undo.seal(None);
+        self.apply(&Change::Delete { start: 0, end }, 0);
+        let text = text.to_string();
+        self.apply(&Change::Insert { at: 0, text }, 0);
+        self.undo.seal(None);
+        let t = &self.text;
+        let last = t.line_count() - 1;
+        for (id, place) in places {
+            let pos = match place {
+                Some((line, column)) => {
+                    let start = t.line_start(line.min(last));
+                    (start + column).min(t.eol(start))
+                }
+                None => t.len(),
+            };
+            self.positions[id] = pos;
+        }
+        self.format = format;
+        let token = self.undo.mark_save_point();
+        self.undo.saved_at(token);
     }
 
     /// The single choke point for every change to the text: updates the text,

@@ -1088,3 +1088,31 @@ fn windows_stay_put_between_keys_typed_ahead() {
     h.keys_ahead("wvb.txt^Mj`x`");
     assert_eq!(h.text(), "one\nxtwo\n");
 }
+
+/// Commands that make undo steps of their own, as moving a line or pasting
+/// does, are in a macro's step too, with a count as well.
+#[test]
+fn a_macro_that_moves_lines_undoes_in_one_step() {
+    let mut h = ten_rows("a\nb\nc\nd\n");
+    h.keys("jj[`X`<A-Up>]");
+    assert_eq!(h.text(), "a\nXc\nb\nd\n");
+    h.keys("jjxm");
+    assert_eq!(h.text(), "a\nXc\nXd\nb\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "a\nXc\nb\nd\n");
+    h.keys("^Y");
+    assert_eq!(h.text(), "a\nXc\nXd\nb\n");
+    // A count, typed or in the macro: the line goes up twice.
+    let mut h = ten_rows("a\nb\nc\nd\n");
+    h.keys("jjj2<A-Up>");
+    assert_eq!(h.text(), "a\nd\nb\nc\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "a\nb\nc\nd\n");
+    let mut h = ten_rows("a\nb\nc\nd\n");
+    h.keys("jjj[`Y`2<A-Up>]");
+    assert_eq!(h.text(), "a\nYd\nb\nc\n");
+    h.keys("jjxm");
+    assert_eq!(h.text(), "a\nYc\nYd\nb\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "a\nYd\nb\nc\n");
+}

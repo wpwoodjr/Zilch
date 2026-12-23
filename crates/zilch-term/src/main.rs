@@ -26,8 +26,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use zilch_core::{
-    Button, CursorShape, Editor, FolderEntry, Frame, IoError, IoErrorKind, Kind, Mouse, MouseKind,
-    Request, Response, Row, Style,
+    Button, CursorShape, Editor, FileStamp, FolderEntry, Frame, IoError, IoErrorKind, Kind, Mouse,
+    MouseKind, Request, Response, Row, Style,
 };
 
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
@@ -1021,6 +1021,9 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
             match r {
                 Request::ReadFile { id, path } => {
                     let path = home(&path);
+                    // Before reading, so a change while it's read is
+                    // noticed afterwards.
+                    let stamp = file_stamp(&path).ok();
                     let result = std::fs::read(&path).map_err(|e| {
                         // Windows says "access denied" for a folder.
                         if path.is_dir() {
@@ -1032,7 +1035,7 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                             io_error(e)
                         }
                     });
-                    editor.handle_response(Response::FileRead { id, result });
+                    editor.handle_response(Response::FileRead { id, result, stamp });
                 }
                 Request::WriteFile { id, path, bytes } => {
                     let p = &home(&path);
@@ -1043,7 +1046,15 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                         let _ = std::fs::create_dir_all(&dir);
                     }
                     let result = save::write_file(p, &bytes).map_err(io_error);
-                    editor.handle_response(Response::FileWritten { id, result });
+                    let stamp = file_stamp(p).ok();
+                    editor.handle_response(Response::FileWritten { id, result, stamp });
+                }
+                Request::CheckFiles { id, paths } => {
+                    let stamps = paths
+                        .iter()
+                        .map(|p| file_stamp(&home(p)).map_err(io_error))
+                        .collect();
+                    editor.handle_response(Response::FilesChecked { id, stamps });
                 }
                 Request::ListFolder { id, path } => {
                     let result = list_folder(&path).map_err(io_error);
@@ -1099,7 +1110,8 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                 Request::DeleteCheckpoint { path } => checkpoint::delete(&path),
                 Request::ReadCheckpoint { id, path } => {
                     let result = checkpoint::read(&path).map_err(io_error);
-                    editor.handle_response(Response::FileRead { id, result });
+                    let stamp = None;
+                    editor.handle_response(Response::FileRead { id, result, stamp });
                 }
                 Request::SetClipboard(text) => {
                     // OSC 52, which most modern terminals accept (tmux needs
@@ -1265,6 +1277,18 @@ mod tests {
         assert_eq!(super::base64(b"foo"), "Zm9v");
         assert_eq!(super::base64("é".as_bytes()), "w6k=");
     }
+}
+
+/// How a file is on disk, for the core to notice it changing outside: when
+/// it was last modified and its size.
+fn file_stamp(path: &std::path::Path) -> io::Result<FileStamp> {
+    let meta = std::fs::metadata(path)?;
+    let since = meta.modified()?.duration_since(std::time::UNIX_EPOCH);
+    let modified = since.map_or(0, |d| d.as_nanos() as u64);
+    Ok(FileStamp {
+        modified,
+        len: meta.len(),
+    })
 }
 
 fn io_error(e: io::Error) -> IoError {

@@ -664,7 +664,9 @@ impl Editor {
                 };
                 match entry {
                     Some(i) if m.button == Button::Left => {
-                        if !m.mods.has(Mods::CTRL) || !self.add_file(i) {
+                        if m.mods.has(Mods::CTRL) && self.add_file(i) {
+                            self.process_input();
+                        } else {
                             self.pick(i);
                         }
                     }
@@ -907,6 +909,7 @@ impl Editor {
         put(p.top, &border('┌', &title, '┐', across));
         let keys = menu.keys_width();
         let shortcuts = menu.shortcuts_width();
+        let lit = self.lit_files();
         for r in 0..p.rows {
             let mut parts = vec![("│".to_string(), Style::Menu)];
             for c in 0..p.columns {
@@ -917,7 +920,12 @@ impl Editor {
                 };
                 let unselected =
                     menu.unselected || menu.choices.as_ref().is_some_and(|c| c.no_match);
-                let (key, text) = if i == menu.selected && !unselected {
+                let at = i == menu.selected && !unselected;
+                let on = match menu.files() {
+                    Some(_) => lit.get(i) == Some(&true),
+                    None => at,
+                };
+                let (key, text) = if on {
                     // With a question, it's where the answer is typed.
                     if menu.choices.is_none() {
                         let col = p.left + 2 + c * p.width;
@@ -930,8 +938,8 @@ impl Editor {
                 if menu.choices.is_some() {
                     let shown = fit(&e.text, p.width.saturating_sub(2));
                     let pad = " ".repeat(p.width.saturating_sub(shown.width() + 1));
-                    let named = menu.files().is_some_and(|f| f.is_named(i));
-                    let mark = if named { '•' } else { ' ' };
+                    let files = menu.files().is_some();
+                    let mark = if files && at { '>' } else { ' ' };
                     parts.push((format!("{mark}{shown}{pad}"), text));
                     continue;
                 }
@@ -950,7 +958,11 @@ impl Editor {
             put(p.top + 1 + r, &parts);
         }
         let hint = if let Some(files) = menu.files() {
-            files.hint(n)
+            // The short one, where the long one doesn't fit.
+            match files.hint(n) {
+                h if h.width() + 2 >= across => file_list::HINT,
+                h => h,
+            }
         } else if menu.choices.is_some() {
             ""
         } else if self.prefix.len() > 1 {

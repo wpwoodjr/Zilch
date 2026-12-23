@@ -977,7 +977,7 @@ fn visiting_the_log_starts_a_shell() {
     assert_eq!(names(&h), ["a.txt"]);
     // In place of the file in a window, which closes all the same.
     h.log_shell = None;
-    h.keys("<C-A-w>s<C-A-f>xSession log^M");
+    h.keys("<C-A-w>s<C-A-w>xSession log^M");
     assert!(h.log_shell.is_some());
     assert_eq!(names(&h), ["a.txt", "Session"]);
     h.keys("exit^M");
@@ -985,13 +985,13 @@ fn visiting_the_log_starts_a_shell() {
     assert_eq!(names(&h), ["a.txt"]);
     // In the only one, which can't: the log stays, to read.
     h.log_shell = None;
-    h.keys("<C-A-f>xSession log^M");
+    h.keys("<C-A-w>xSession log^M");
     assert_eq!(names(&h), ["Session"]);
     h.keys("exit^M");
     shell_ended(&mut h);
     assert_eq!(names(&h), ["Session"]);
     assert_eq!(h.message(), "The shell has ended; ^J starts another.");
-    h.keys("<C-A-f>xa.txt^M");
+    h.keys("<C-A-w>xa.txt^M");
 
     // From the buffer list.
     h.log_shell = None;
@@ -1141,7 +1141,7 @@ fn ctrl_j_goes_to_the_log_and_back() {
     assert!(h.rows()[0].starts_with('z'), "{}", h.screen());
     // Alone on its page it stays, and the page with it.
     let mut h = with_shell("new");
-    h.keys("<C-A-w>o<A-#>1^M<C-A-f>xa.txt^M^J");
+    h.keys("<C-A-w>o<A-#>1^M<C-A-w>xa.txt^M^J");
     assert_eq!(names(&h), ["a.txt", "Session"]);
     h.keys("<A-#>0^M^J");
     assert_eq!(names(&h), ["Session"]);
@@ -1512,7 +1512,7 @@ fn a_file_beside_the_buffer_list_has_its_own_keys() {
     for (set, show, open, change, next) in [
         ("og-zilch", "wl", "wv", "wc", "wn"),
         ("default", "?", "wv", "wc", "wn"),
-        ("new", "^P", "^O", "<C-A-f>c", "<A-N>"),
+        ("new", "^P", "^O", "<C-A-w>c", "<A-N>"),
     ] {
         let mut h = start(set, show);
         h.keys(&format!("{open}^Ub.txt^M"));
@@ -1534,8 +1534,8 @@ fn a_file_beside_the_buffer_list_has_its_own_keys() {
         let mut h = start(set, show);
         h.keys(change);
         if set != "og-zilch" {
-            // In `new`, the c after a key that opens no menu in the list is
-            // typing.
+            // `wc` isn't one of the list's or help's keys in `new` or
+            // `default`.
             let m = h.message();
             let said =
                 m.ends_with(" isn't bound to anything.") || m.starts_with("Can't be changed;");
@@ -1619,4 +1619,36 @@ fn the_buffer_list_has_its_own_menu() {
             assert!(!list.contains(text), "{text} {list}");
         }
     }
+}
+
+/// New: leaving the buffer list says which page it's on, when there are
+/// several.
+#[test]
+fn leaving_the_list_says_the_page() {
+    let mut h = Harness::new(80, 20, "aaa\n");
+    h.files.insert("b.txt".into(), b"bbb\n".to_vec());
+    h.keys("wl\r");
+    assert_eq!(h.message(), "");
+    h.keys("wvb.txt\r#1\r");
+    h.keys("wlq");
+    assert_eq!(h.message(), "Page 1");
+    // Going to a buffer on another page: that one.
+    h.keys("wvc.txt\rwl");
+    let at = h
+        .rows()
+        .iter()
+        .position(|r| r.contains("│ b.txt "))
+        .unwrap();
+    h.click(at as u16, 8);
+    h.keys("\r");
+    assert_eq!((h.message(), h.text()), ("Page 1".into(), "bbb\n".into()));
+    h.keys("#0\rwl");
+    let at = h
+        .rows()
+        .iter()
+        .position(|r| r.contains("│ c.txt "))
+        .unwrap();
+    h.click(at as u16, 8);
+    h.keys("\r");
+    assert_eq!((h.message(), h.text()), ("Page 1".into(), "".into()));
 }

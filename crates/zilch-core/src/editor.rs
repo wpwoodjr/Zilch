@@ -1,7 +1,7 @@
 //! The editor: owns everything and reacts to events (plan sections 3.1, 3.3).
 
 use crate::bindings::{Action, Bindings, CursorShape, Exit, Lookup, Mode};
-use crate::buffer::{Buffer, BufferId, Change, LoadState};
+use crate::buffer::{Buffer, BufferId, Change, LoadState, Outside};
 use crate::column;
 use crate::commands::{self, Command, CommandError, CommandResult, CountRule};
 use crate::encoding;
@@ -31,6 +31,8 @@ pub(crate) enum Input {
         remaining: usize,
         /// A `select_` movement: the selection follows each.
         select: bool,
+        /// It's in the undo step of the command or macro it's part of.
+        one_step: bool,
     },
     /// Run a macro's keys, `remaining` times.
     Macro {
@@ -88,6 +90,11 @@ pub(crate) enum Pending {
     },
     /// New: `revert_buffer`, reading the buffer's own file again.
     Revert {
+        buffer: BufferId,
+        path: String,
+    },
+    /// New: reading a file again that's changed outside (`outside.rs`).
+    Reload {
         buffer: BufferId,
         path: String,
     },
@@ -155,7 +162,7 @@ pub struct Editor {
     pub(crate) mode: Mode,
     /// The map the current buffer was in before this one (`exit=previous`);
     /// kept per buffer, as the mode is.
-    previous_mode: Option<Mode>,
+    pub(crate) previous_mode: Option<Mode>,
     /// What the last command was, for undo: a run of typing, or of
     /// Backspace, is one step.
     last_run: Option<Run>,
@@ -170,6 +177,9 @@ pub struct Editor {
     pub(crate) preview_due: Option<u64>,
     /// Where the click was that opened the menu the last key was typed in.
     pub(crate) menu_clicked: Option<(usize, usize)>,
+    /// The entry a list of files made again starts on, as Ctrl+click or
+    /// `Tab` left it.
+    pub(crate) list_stays: Option<String>,
     /// A `select_` movement is running.
     pub(crate) selecting: bool,
     /// Whether menus pop up by themselves (`--no-popup-menu`).
@@ -177,6 +187,10 @@ pub struct Editor {
     /// Whether the first key of `prefix` was typed, or a macro left it
     /// waiting for a typed one.
     pub(crate) prefix_typed: bool,
+    /// The command running is a macro's, or has a repeat count: the commands
+    /// that close the undo group themselves (a paste, moving lines) leave it
+    /// open, so a macro run, or a command and its count, is one step.
+    pub(crate) one_step: bool,
     /// Where the pointer was, if the last input was the mouse's.
     pub(crate) clicked: Option<(usize, usize)>,
     /// The last key of the command being run (the original's
@@ -292,6 +306,10 @@ pub struct Editor {
     pub(crate) indent_step: usize,
     /// The front end's clock, from the last tick, in milliseconds.
     pub(crate) now: u64,
+    /// How the file was that the response being handled read or wrote.
+    pub(crate) stamp: Option<crate::requests::FileStamp>,
+    /// Looking for files changed outside (`outside.rs`).
+    pub(crate) outside: crate::outside::Watch,
     /// When input last arrived.
     pub(crate) last_input: u64,
     /// How long after a change a checkpoint is written, in milliseconds.
@@ -352,10 +370,14 @@ impl Editor {
             count: None,
             menu: None,
             preview_due: None,
+            stamp: None,
+            outside: Default::default(),
             menu_clicked: None,
+            list_stays: None,
             selecting: false,
             menus_pop_up: true,
             prefix_typed: false,
+            one_step: false,
             clicked: None,
             recorded_before: 0,
             last_key: Key::Char('\0'),
@@ -529,7 +551,7 @@ impl Editor {
         }
     }
 
-    fn buffer_mode(&self, b: BufferId) -> Mode {
+    pub(crate) fn buffer_mode(&self, b: BufferId) -> Mode {
         let buffer = &self.buffers[b];
         let start = match &buffer.preview {
             // The buffer list and help.
@@ -583,6 +605,9 @@ impl Editor {
             b.previous_mode = self.previous_mode;
         }
         let nb = self.windows[self.current].buffer;
+        if nb != ob {
+            self.check_files_soon();
+        }
         self.mode = self.buffer_mode(nb);
         self.previous_mode = self.buffers[nb].previous_mode;
         self.fire(Named::EnterWindow);
@@ -1036,6 +1061,7 @@ impl Editor {
     /// The terminal's window gained or lost focus: `<FocusGained>` or
     /// `<FocusLost>`, in the current mode.
     pub fn handle_focus(&mut self, gained: bool) {
+        self.focus_changed(gained);
         self.fire(if gained {
             Named::FocusGained
         } else {
@@ -1061,8 +1087,19 @@ impl Editor {
 
     pub fn handle_response(&mut self, response: Response) {
         let (id, outcome) = match response {
-            Response::FileRead { id, result } => (id, Outcome::Read(result)),
-            Response::FileWritten { id, result } => (id, Outcome::Written(result)),
+            Response::FileRead { id, result, stamp } => {
+                self.stamp = stamp;
+                (id, Outcome::Read(result))
+            }
+            Response::FileWritten { id, result, stamp } => {
+                self.stamp = stamp;
+                (id, Outcome::Written(result))
+            }
+            Response::FilesChecked { id, stamps } => {
+                self.files_checked(id, stamps);
+                self.update_shown();
+                return;
+            }
             Response::FolderListed { id, result } => (id, Outcome::Listed(result)),
             Response::CommandOutput { id, text } => {
                 self.command_output(id, &text);
@@ -1092,6 +1129,7 @@ impl Editor {
         if let Some(pending) = self.pending.remove(&id) {
             self.resume_pending(pending, outcome);
         }
+        self.stamp = None;
         self.process_input();
     }
 
@@ -1103,6 +1141,7 @@ impl Editor {
         self.checkpoint_due();
         self.repeat_drag();
         self.preview_due();
+        self.check_files_due();
     }
 
     /// When to call [`Editor::handle_tick`] next, in milliseconds on the
@@ -1112,6 +1151,7 @@ impl Editor {
             self.checkpoint_wakeup(),
             self.drag_repeat,
             self.preview_wakeup(),
+            self.check_files_wakeup(),
         ];
         wakeups.into_iter().flatten().min()
     }
@@ -1217,9 +1257,12 @@ impl Editor {
                     cmd,
                     remaining,
                     select,
+                    one_step,
                 } => {
                     self.selecting = select;
+                    self.one_step = one_step;
                     let r = (cmd.run)(self);
+                    self.one_step = false;
                     self.selecting = false;
                     if select {
                         self.extend_selection();
@@ -1229,6 +1272,7 @@ impl Editor {
                             cmd,
                             remaining: remaining - 1,
                             select,
+                            one_step,
                         }),
                         Ok(()) => {}
                         Err(e) => self.fail(e),
@@ -1361,7 +1405,9 @@ impl Editor {
         let count = self.count.take();
         self.message.clear();
         self.opened_several = false;
+        self.one_step = !self.prefix_typed || count.is_some_and(|n| n > 1);
         let result = self.run_action(&action, count);
+        self.one_step = false;
         self.after_action(&action);
         if let Err(e) = result {
             self.fail(e);
@@ -1463,6 +1509,7 @@ impl Editor {
                         cmd,
                         remaining: n - 1,
                         select,
+                        one_step: self.one_step,
                     });
                 }
                 Ok(())
@@ -1504,7 +1551,7 @@ impl Editor {
 
     /// An error stops everything pending, as in the original: the repeat
     /// count, the rest of a macro, and type-ahead.
-    fn fail(&mut self, e: CommandError) {
+    pub(crate) fn fail(&mut self, e: CommandError) {
         if !e.0.is_empty() {
             self.message = e.0;
         }
@@ -1643,6 +1690,7 @@ impl Editor {
                         let (text, format) = encoding::decode(&bytes);
                         buffer.set_text(&text, format);
                         buffer.load_state = LoadState::Ready;
+                        buffer.disk = self.stamp;
                         let readonly = self.readonly_files && buffer.restore.is_none();
                         if let Some(r) = &mut buffer.restore {
                             r.readonly |= r.readonly_if_exists;
@@ -1711,6 +1759,10 @@ impl Editor {
                 match result {
                     Ok(()) => {
                         buffer.undo.saved_at(token);
+                        if buffer.path.as_ref() == Some(&path) {
+                            buffer.disk = self.stamp;
+                            buffer.outside = Outside::Same;
+                        }
                         let had_checkpoint = buffer.checkpoint.exists;
                         buffer.checkpoint = Default::default();
                         buffer.checkpoint.edits = buffer.edits;
@@ -1785,6 +1837,9 @@ impl Editor {
                     self.fail(e);
                 }
             }
+            (Pending::Reload { buffer, path }, Outcome::Read(result)) => {
+                self.reload_from_outside(buffer, &path, result);
+            }
             (Pending::InsertFrom { buffer, path }, Outcome::Read(result)) => {
                 if let Err(e) = self.read_into(buffer, &path, result, true) {
                     self.fail(e);
@@ -1851,6 +1906,7 @@ impl Editor {
         rename: bool,
         then: Then,
     ) -> CommandResult {
+        let cleared = self.outside.cleared.take() == Some(b);
         let buffer = &mut self.buffers[b];
         match buffer.load_state {
             LoadState::Reading | LoadState::Unread { .. } => {
@@ -1863,6 +1919,21 @@ impl Editor {
             }
             LoadState::Ready | LoadState::ReadFailed => {}
         }
+        // New: changed outside since it was read, it's only written over if
+        // you say so.
+        if !rename && buffer.outside == Outside::Changed {
+            let label = format!(
+                "{} has changed on disk since it was read: write over it [y/N]? ",
+                buffer.name
+            );
+            self.ask(&label, Purpose::WriteChanged { buffer: b, then });
+            return Ok(());
+        }
+        // And looked at first, in case it's changed since it was last.
+        if !rename && !cleared && self.check_before_saving(b, &path, then) {
+            return Ok(());
+        }
+        let buffer = &mut self.buffers[b];
         let bytes = encoding::encode(buffer.text.chunks(), buffer.format)
             .map_err(|u| CommandError::msg(format!("Can't write {path}: {u}")))?;
         let token = buffer.undo.mark_save_point();
@@ -2247,6 +2318,19 @@ impl Editor {
             return Ok(());
         };
         match purpose {
+            Purpose::WriteChanged { buffer: b, then } => {
+                let Some(buffer) = self.buffers.get_mut(b) else {
+                    return Err(CommandError::bell());
+                };
+                match (is_yes(&answer, false), buffer.path.clone()) {
+                    (true, Some(path)) => {
+                        buffer.outside = Outside::Same;
+                        self.outside.cleared = Some(b);
+                        self.write_buffer_to(b, path, false, then)
+                    }
+                    _ => Err(CommandError::msg("Not written.")),
+                }
+            }
             Purpose::ExitSave(b) => {
                 if !is_yes(&answer, true) {
                     self.finish_exit();
@@ -2337,7 +2421,53 @@ impl Editor {
                 if !self.buffers.contains_key(buffer) {
                     return Err(CommandError::bell());
                 }
-                self.write_buffer_to(buffer, answer, true, then)
+                // New: another buffer has that file. One file stays one
+                // buffer: this one takes its place, if it has no changes to
+                // lose, and you say so.
+                if let Some(other) = self.buffer_for_file(&answer).filter(|&o| o != buffer) {
+                    let name = &self.buffers[other].name;
+                    // Its layout written over the file it lays out is
+                    // surely a slip.
+                    if self.preview_source(buffer) == Some(other) {
+                        return Err(CommandError::msg(format!(
+                            "{name} is what this is a preview of: it can't be saved over it."
+                        )));
+                    }
+                    if self.buffers[other].is_modified() {
+                        return Err(CommandError::msg(format!(
+                            "{name} has unsaved changes in another buffer: save or revert it first."
+                        )));
+                    }
+                    let label = format!("{name} is open in another buffer: write over it [y/N]? ");
+                    let purpose = Purpose::WriteOverBuffer {
+                        buffer,
+                        other,
+                        then,
+                    };
+                    self.ask(&label, purpose);
+                    return Ok(());
+                }
+                self.save_as(buffer, answer, then)
+            }
+            Purpose::WriteOverBuffer {
+                buffer,
+                other,
+                then,
+            } => {
+                let both = self.buffers.contains_key(buffer) && self.buffers.contains_key(other);
+                let path = both.then(|| self.buffers[other].path.clone()).flatten();
+                match (is_yes(&answer, false), path) {
+                    // Help or the buffer list, written, stays as it is.
+                    (true, Some(path)) if self.is_view(buffer) => {
+                        self.write_buffer_to(buffer, path, false, then)
+                    }
+                    (true, Some(path)) => {
+                        self.take_place_of(buffer, other);
+                        self.save_as(buffer, path, then)
+                    }
+                    (true, None) => Err(CommandError::bell()),
+                    (false, _) => Err(CommandError::msg("Not written.")),
+                }
             }
             Purpose::WriteRegion(b) => {
                 if answer.is_empty() {
@@ -2587,8 +2717,16 @@ impl Editor {
     }
 
     /// Closes the open undo group in every buffer; the next edit starts a
-    /// new one, returning the cursor to where it is now when undone.
+    /// new one, returning the cursor to where it is now when undone. Not in
+    /// a macro, whose run is one, nor between a command's repeats.
     pub(crate) fn seal_groups(&mut self) {
+        if !self.one_step {
+            self.seal_groups_now();
+        }
+    }
+
+    /// The same even in a macro: undoing and redoing there.
+    fn seal_groups_now(&mut self) {
         let current = self.buffer_id();
         let dot = self.dot();
         for (id, b) in self.buffers.iter_mut() {
@@ -2600,7 +2738,7 @@ impl Editor {
     /// `undo`; a step that replaced or deleted a selection selects it again.
     pub(crate) fn undo(&mut self) -> CommandResult {
         self.end_selection(self.current);
-        self.seal_groups();
+        self.seal_groups_now();
         let b = self.buffer_id();
         let dot = self.buffers[b]
             .undo()
@@ -2621,7 +2759,7 @@ impl Editor {
 
     pub(crate) fn redo(&mut self) -> CommandResult {
         self.end_selection(self.current);
-        self.seal_groups();
+        self.seal_groups_now();
         let b = self.buffer_id();
         let dot = self.buffers[b]
             .redo()

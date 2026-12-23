@@ -301,8 +301,6 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
 | {{change_mappings <NameClick>l}} | Change the {file}'s language. |
 | {{toggle_wrap <NameClick>w}} | Wrap long lines, or not. |
-| {{change_file <NameClick>c}} | Show another file here. |
-| {{change_buffer <NameClick>x}} | Show another buffer here. |
 | {{save_location <NameClick>mr}} | Remember the cursor's place. |
 | {{goto_save_location <NameClick>mb}} | Back to the remembered place. |
 | {{exchange_dot_and_save_location <NameClick>ms}} | Swap the cursor and the remembered place. |
@@ -324,6 +322,10 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | {{split_window <SplitClick><SplitClick> <SplitClick>s}} | Split the window in two, one below the other. |
 | {{visit_file <SplitClick>v}} | Visit a file in a new window. |
 | {{visit_buffer <SplitClick>b}} | Visit a buffer in a new window. |
+%mode edit readonly
+| {{change_file <SplitClick>c}} | Show another file here. |
+| {{change_buffer <SplitClick>x}} | Show another buffer here. |
+%mode edit readonly view
 | {{next_window <SplitClick>n}} | Go to the next window. |
 | {{previous_window <SplitClick>p}} | Go to the previous window. |
 | {{enlarge_window <SplitClick>+}} | Enlarge the window by one line. |
@@ -336,6 +338,10 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | {{split_pane <SplitPaneClick><SplitPaneClick> <SplitPaneClick>s}} | Split the pane in two, side by side. |
 | {{visit_file_beside <SplitPaneClick>v}} | Visit a file in a new pane. |
 | {{visit_buffer_beside <SplitPaneClick>b}} | Visit a buffer in a new pane. |
+%mode edit readonly
+| {{change_file <SplitPaneClick>c}} | Show another file here. |
+| {{change_buffer <SplitPaneClick>x}} | Show another buffer here. |
+%mode edit readonly view
 | {{next_pane <SplitPaneClick>n}} | Go to the next pane. |
 | {{previous_pane <SplitPaneClick>p}} | Go to the previous pane. |
 | {{enlarge_pane <SplitPaneClick>+}} | Enlarge the pane by one column. |
@@ -418,7 +424,7 @@ What to search for or replace can be of several lines: `^J` types a line break, 
 | {{pr_undo ^Z}} | |
 | {{pr_redo ^Y <C-S-z>}} | |
 | {{exit_prompt_mode <Return> <S-Return>}} | |
-| {{pr_abort <Esc>}} | |
+| {{pr_abort <Esc> ^C}} | |
 | {{pr_previous_character ^D <Left>}} | |
 | {{pr_next_character ^F <Right>}} | |
 // Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.

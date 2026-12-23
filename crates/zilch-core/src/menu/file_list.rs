@@ -8,13 +8,15 @@ use crate::buffer::BufferId;
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Input, Origin, Pending};
 use crate::keys::{Key, Named};
-use crate::paths::split_path;
+use crate::paths::{split_path, without_dot};
 use crate::prompt::{Folder, Name, Prompt, Purpose};
 use crate::requests::{FolderEntry, Request};
 use unicode_width::UnicodeWidthStr;
 
 /// What the list says at its foot.
-const HINT: &str = " Tab completes ";
+pub(super) const HINT: &str = " Tab completes ";
+/// The same where several can be named.
+const SELECTS: &str = " Tab selects ";
 
 /// What a menu of files has beside its entries.
 #[derive(Debug)]
@@ -26,6 +28,8 @@ pub(super) struct FileList {
     chose: Option<String>,
     /// It's the files that wildcards match, which Return opens.
     wild: bool,
+    /// Several can be named, so `Tab` selects.
+    several: bool,
     /// The entry highlighted before any is picked, and what it is.
     first: usize,
     starts: Starts,
@@ -47,16 +51,23 @@ enum Starts {
 }
 
 impl FileList {
-    /// Whether an entry is named already, for the list to mark it.
+    /// Whether an entry is named already.
     pub(super) fn is_named(&self, entry: usize) -> bool {
         self.named.contains(&entry)
     }
 
+    /// Whether Return opens every file listed, the ones wildcards match,
+    /// none having been picked.
+    pub(super) fn opens_all(&self) -> bool {
+        self.wild && self.chose.is_none()
+    }
+
     /// What it says at its foot, for `n` files.
     pub(super) fn hint(&self, n: usize) -> &'static str {
-        match (self.wild && self.chose.is_none(), n) {
+        match (self.opens_all(), n) {
             (true, 1) => " Return opens it ",
             (true, _) => " Return opens all ",
+            _ if self.several => SELECTS,
             _ => HINT,
         }
     }
@@ -245,6 +256,7 @@ impl Editor {
             return;
         };
         if self.listed_now().is_some() {
+            self.list_stays = None;
             self.pick_again();
             return;
         }
@@ -275,6 +287,9 @@ impl Editor {
             },
             _ => (0, Starts::Match),
         };
+        let stays = self.list_stays.take();
+        let stays = stays.and_then(|t| names.iter().position(|n| *n == t));
+        let (first, starts) = stays.map_or((first, starts), |i| (i, Starts::Place));
         let entry = |text: String| Entry {
             keys: Vec::new(),
             label: String::new(),
@@ -295,6 +310,7 @@ impl Editor {
                     folder: folder.path.clone(),
                     chose: None,
                     wild,
+                    several: p.takes_several(),
                     first,
                     starts,
                     named,
@@ -387,9 +403,54 @@ impl Editor {
         self.process_input();
     }
 
-    /// Ctrl+click on an entry, where several can be named: it's added, as if
-    /// picked and a comma typed, or if it's named already, taken out. False
-    /// if it can't be, so it's only a click.
+    /// Which entries the list highlights: what Return opens, or goes to. Those
+    /// named, the one picked or typed in full (`./` for the folder), every one wildcards
+    /// match, or the current file, Return staying in it. The cursor, which
+    /// Up and Down move, has a `>` of its own.
+    pub(super) fn lit_files(&self) -> Vec<bool> {
+        let (Some(menu), Some(p)) = (&self.menu, &self.prompt) else {
+            return Vec::new();
+        };
+        let Some(files) = menu.files() else {
+            return Vec::new();
+        };
+        let picked = self.file_picked();
+        let current = !picked && files.starts == Starts::Current && menu.selected == files.first;
+        // A folder after other names only starts the next.
+        let alone = p.names_before(&p.answer()).is_empty();
+        let entries = menu.entries.iter().enumerate();
+        let lit = |(i, e): (usize, &Entry)| {
+            files.opens_all()
+                || files.is_named(i)
+                || current && i == files.first
+                // The folder in the prompt, `./`, unless it's on the current
+                // file, which Return stays in.
+                || (picked || !current && (alone || !e.text.ends_with('/')))
+                    && self.in_prompt(p, files, e)
+                // With nothing there, Return puts in the folder listed.
+                || alone && p.unnamed() && !p.for_user && e.text == "./"
+        };
+        entries.map(lit).collect()
+    }
+
+    /// Whether an entry is the last name in the prompt.
+    fn in_prompt(&self, p: &Prompt, files: &FileList, entry: &Entry) -> bool {
+        let name = p.last_name(&p.answer()).text;
+        !name.is_empty() && {
+            let entry = p
+                .purpose
+                .answer_for(&files.folder, &entry.text, &self.folders);
+            match p.purpose.asks_for_buffer() {
+                true => entry == name,
+                false => entry == self.folders.in_full(&name),
+            }
+        }
+    }
+
+    /// Ctrl+click, or `Tab`, on an entry, where several can be named: it's added, as if
+    /// picked and a comma typed, or if it's named already, taken out. Taken
+    /// out of what wildcards match, the others are named in their place.
+    /// False if it can't be, so it's only a click.
     pub(super) fn add_file(&mut self, entry: usize) -> bool {
         let (Some(menu), Some(mut p)) = (&self.menu, self.prompt.clone()) else {
             return false;
@@ -402,24 +463,45 @@ impl Editor {
             return false;
         }
         let name = p.purpose.answer_for(&files.folder, &e.text, &self.folders);
-        if files.is_named(entry) {
+        // The folder for the next name, as short as the names.
+        let folder = |path: &str| match buffers {
+            true => String::new(),
+            false => p.quoted(&without_dot(&self.folders.folder_in_full(path))),
+        };
+        if files.opens_all() {
+            // The folder as the pattern has it.
+            let pattern = p.last_name(&p.answer()).text;
+            let path = p.purpose.split(&pattern).0.to_string();
+            let others = menu.entries.iter().enumerate().filter(|(i, _)| *i != entry);
+            let others = others.map(|(_, e)| {
+                let name = p.purpose.answer_for(&files.folder, &e.text, &self.folders);
+                p.quoted(&name) + ","
+            });
+            let others: String = others.collect();
+            p.set_answer(&format!("{}{others}{}", p.with_name(""), folder(&path)));
+        } else if files.is_named(entry) {
             let before = p.names_before(&p.answer());
             let is_it = |n: &&Name| self.name_listed(&p, &n.text) == name;
             if let Some(found) = before.iter().find(is_it).cloned() {
                 p.take_out(&found);
             }
         } else {
-            let folder = match buffers {
-                true => String::new(),
-                false => p.quoted(&self.folders.folder_in_full(&files.folder)),
-            };
-            p.set_answer(&format!("{},{folder}", p.with_name(&name)));
+            p.set_answer(&format!("{},{}", p.with_name(&name), folder(&files.folder)));
+        }
+        // The list made again starts where it was, Up and Down going on
+        // from it.
+        self.list_stays = Some(e.text.clone());
+        // Moves that picked a file only chose which: undoing takes them back
+        // with it.
+        if self.file_picked()
+            && let Some(before) = p.undo.pop()
+        {
+            p.seen = Some(before);
         }
         self.prompt = Some(p);
         self.track_prompt();
         self.record_prompt();
         self.follow_prompt(true);
-        self.process_input();
         true
     }
 
@@ -554,16 +636,7 @@ impl Editor {
             return;
         };
         let at_start = files.starts != Starts::Match && menu.selected == files.first;
-        let name = p.last_name(&p.answer()).text;
-        let in_prompt = !name.is_empty() && {
-            let entry = p
-                .purpose
-                .answer_for(&files.folder, &entry.text, &self.folders);
-            match p.purpose.asks_for_buffer() {
-                true => entry == name,
-                false => entry == self.folders.in_full(&name),
-            }
-        };
+        let in_prompt = self.in_prompt(p, files, entry);
         let to = match key {
             Key::Named(Named::Down) if !(picked || at_start || in_prompt) => Some(menu.selected),
             _ => menu.moved(key),
@@ -575,8 +648,13 @@ impl Editor {
 
     /// `Tab` at the prompt (new): the answer selected in the list, or else
     /// the first that begins with what's typed, in the prompt. A folder's
-    /// then listed. Without a list, as in the original, it types a tab.
+    /// then listed. Where several can be named, a file is selected, or
+    /// taken out, as with Ctrl+click: the next name starts after it. Without
+    /// a list, as in the original, it types a tab.
     pub(crate) fn complete_prompt(&mut self) -> CommandResult {
+        if let Some(selected) = self.select_on_tab() {
+            return selected;
+        }
         let p = self.prompt_mut()?;
         // A pick just brought back by undoing is taken as it is.
         if p.listed_for() != p.answer() {
@@ -594,9 +672,39 @@ impl Editor {
         };
         let answer = answer.ok_or_else(CommandError::bell)?;
         self.prompt_mut()?.set_answer(&answer);
+        let p = self.prompt.as_ref().ok_or_else(CommandError::bell)?;
+        // Typed ahead of the list, a file is selected all the same.
+        let name = p.last_name(&answer).text;
+        if listed && p.takes_several() && !name.ends_with(['/', '\\']) {
+            let next = match p.purpose.asks_for_buffer() {
+                true => String::new(),
+                false => {
+                    let path = p.purpose.split(&name).0;
+                    p.quoted(&without_dot(&self.folders.folder_in_full(path)))
+                }
+            };
+            self.prompt_mut()?.set_answer(&format!("{answer},{next}"));
+        }
         self.take_pick();
         self.record_prompt();
         Ok(())
+    }
+
+    /// `Tab` on a file in the list, where several can be named: it's
+    /// selected or taken out. None if it completes instead.
+    fn select_on_tab(&mut self) -> Option<CommandResult> {
+        let p = self.prompt.as_ref().filter(|p| p.takes_several())?;
+        let buffers = p.purpose.asks_for_buffer();
+        let (menu, _) = self.listed_now()?;
+        let entry = menu.entries.get(menu.selected)?;
+        if entry.text.ends_with('/') && !buffers {
+            return None;
+        }
+        let i = menu.selected;
+        Some(match self.add_file(i) {
+            true => Ok(()),
+            false => Err(CommandError::bell()),
+        })
     }
 
     /// The answer with the file `Tab` completes it with.

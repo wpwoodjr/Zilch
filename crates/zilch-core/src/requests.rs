@@ -78,6 +78,12 @@ pub enum Request {
         id: RequestId,
         path: String,
     },
+    /// New: how each file is now, to notice changes made outside Zilch.
+    /// Answer with [`Response::FilesChecked`], in the same order.
+    CheckFiles {
+        id: RequestId,
+        paths: Vec<String>,
+    },
     /// Put text on the system clipboard (plan 3.10). No answer.
     SetClipboard(String),
     /// Clear and repaint the whole screen.
@@ -88,13 +94,21 @@ pub enum Request {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Response {
+    /// With how the file was just before it was read, if that's known.
     FileRead {
         id: RequestId,
         result: Result<Vec<u8>, IoError>,
+        stamp: Option<FileStamp>,
     },
+    /// With how the file is just after it was written, if that's known.
     FileWritten {
         id: RequestId,
         result: Result<(), IoError>,
+        stamp: Option<FileStamp>,
+    },
+    FilesChecked {
+        id: RequestId,
+        stamps: Vec<Result<FileStamp, IoError>>,
     },
     FolderListed {
         id: RequestId,
@@ -127,6 +141,14 @@ pub enum Response {
         id: RequestId,
         result: Result<Option<i32>, IoError>,
     },
+}
+
+/// How a file is on disk, to tell whether it's changed: when it was last
+/// modified, in nanoseconds since 1970, and its size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FileStamp {
+    pub modified: u64,
+    pub len: u64,
 }
 
 /// What's in a folder: a file, or a folder in it.

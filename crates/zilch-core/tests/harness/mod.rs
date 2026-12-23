@@ -43,6 +43,9 @@ impl Harness {
     pub fn empty(width: u16, height: u16) -> Self {
         let mut editor = Editor::new(width, height);
         editor.line_numbers = false;
+        // Looking for files changed outside wakes the editor every few
+        // seconds, which tests of its timers don't expect: on where wanted.
+        editor.set_watch_files(false);
         // The tests type the original's keys.
         let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
         editor.load_markdown_bindings("og-zilch", og);
@@ -183,6 +186,12 @@ impl Harness {
                     Request::DeleteCheckpoint { path } => {
                         self.checkpoints.remove(&path);
                     }
+                    // At once, as files are looked at quickly.
+                    Request::CheckFiles { id, paths } => {
+                        let stamps = paths.iter().map(|p| self.stamp(p)).collect();
+                        self.editor
+                            .handle_response(Response::FilesChecked { id, stamps });
+                    }
                     // At once, as a folder is listed quickly.
                     Request::ListFolder { id, path } => {
                         let result = Ok(self.list_folder(&path));
@@ -230,6 +239,22 @@ impl Harness {
         found
     }
 
+    /// How a file is, as the terminal would say: from what's in it, so it
+    /// changes when that does.
+    fn stamp(&self, path: &str) -> Result<zilch_core::FileStamp, IoError> {
+        use std::hash::{Hash, Hasher};
+        let bytes = self.files.get(path).ok_or(IoError {
+            kind: IoErrorKind::NotFound,
+            message: "not found".into(),
+        })?;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        bytes.hash(&mut hasher);
+        Ok(zilch_core::FileStamp {
+            modified: hasher.finish(),
+            len: bytes.len() as u64,
+        })
+    }
+
     /// Answers requests held back while `answer_immediately` was false.
     pub fn answer(&mut self) {
         for r in std::mem::take(&mut self.waiting) {
@@ -257,18 +282,28 @@ impl Harness {
                         message: "not found".into(),
                     })
                 };
-                Response::FileRead { id, result }
+                let stamp = self.stamp(&path).ok();
+                Response::FileRead { id, result, stamp }
             }
             Request::ReadCheckpoint { id, path } => {
                 let result = self.checkpoints.get(&path).cloned().ok_or(IoError {
                     kind: IoErrorKind::NotFound,
                     message: "not found".into(),
                 });
-                Response::FileRead { id, result }
+                Response::FileRead {
+                    id,
+                    result,
+                    stamp: None,
+                }
             }
             Request::WriteFile { id, path, bytes } => {
-                self.files.insert(path, bytes);
-                Response::FileWritten { id, result: Ok(()) }
+                self.files.insert(path.clone(), bytes);
+                let stamp = self.stamp(&path).ok();
+                Response::FileWritten {
+                    id,
+                    result: Ok(()),
+                    stamp,
+                }
             }
             _ => return,
         };

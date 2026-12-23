@@ -440,7 +440,7 @@ What to search for or replace can be of several lines: `^J` types a line break, 
 | {{pr_undo ^Z}} | |
 | {{pr_redo ^Y <C-S-z>}} | |
 | {{exit_prompt_mode <Return> <S-Return>}} | |
-| {{pr_abort <Esc>}} | |
+| {{pr_abort <Esc> ^C}} | |
 | {{pr_previous_character ^D <Left>}} | |
 | {{pr_next_character ^F <Right>}} | |
 // Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
