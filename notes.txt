@@ -9,6 +9,7 @@
 - scroll l-r fn; page left/right for files with no wrap? does vscode have this?
 - uparrow and i don't work quite like vscode.  on the last line, they don't reset on a second down-arrow
 - use Zilch's word definitions for movement by word?
+- search speed: an ASCII fast path, comparing bytes when the search string is plain ASCII, as the OG's mask did (about 80 ms per 10 MB each way now); or search with the regex crate (already used, for highlighting), which finds with SIMD (memchr) and would give regular-expression search too (backlog 7); the catch is the text is a rope, in chunks, so a match across two chunks needs care
 
 ### Selection and the mouse
 
@@ -82,12 +83,12 @@
 
 ### Questions rather than building
 
-- what about OG search algorithm?
 - what is not using an event now to implement an action/command?
 - need to test system paste and focus events
 
 ## To-done
 
+- what about OG search algorithm? a plain scan with a case mask, no Boyer-Moore or assembly; ours is the same; reverse search now walks back once (59 ms for 10 MB, was 910)
 - reverse search on ^\ in new; Alt+\ gone
 - alt-` for xdcl, like zed: Alt+` goes to the Session log and back, in new and default
 - wc and wx move to window and pane menus

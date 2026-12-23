@@ -224,9 +224,27 @@ impl Text {
             return None;
         }
         let last = last.min(len - pat.len());
-        (0..=last)
-            .rev()
-            .find(|&s| self.rope.chars_at(s).zip(pat).all(|(c, &p)| fold(c) == p))
+        // Walking back once from the end of a match starting at `last`, as
+        // `matches` walks forward: not seeking to each place again.
+        let (&final_char, before) = pat.split_last()?;
+        let mut end = last + pat.len();
+        let mut chars = self.rope.chars_at(end).reversed();
+        while end >= pat.len() {
+            let c = chars.next()?;
+            end -= 1;
+            if fold(c) != final_char {
+                continue;
+            }
+            let mut behind = chars.clone();
+            if before
+                .iter()
+                .rev()
+                .all(|&p| behind.next().map(fold) == Some(p))
+            {
+                return Some(end + 1 - pat.len());
+            }
+        }
+        None
     }
 
     /// The text as string chunks, in order, for writing out.
@@ -247,6 +265,29 @@ impl std::fmt::Display for Text {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Searching backward finds what trying each place in turn would.
+    #[test]
+    fn find_backward_finds_the_last_match() {
+        let lower = |c: char| c.to_ascii_lowercase();
+        let texts = ["", "a", "aaa", "abcabc", "xAbaB\nab", "ééé é", "a\nb\na"];
+        let pats = ["a", "aa", "ab", "ba", "abc", "é", "é é", "\na", "zz"];
+        for text in texts {
+            let t = Text::new(text);
+            let chars: Vec<char> = text.chars().collect();
+            for pat in pats {
+                let pat: Vec<char> = pat.chars().collect();
+                for last in 0..=chars.len() + 1 {
+                    let want = (0..=last.min(chars.len()))
+                        .rev()
+                        .filter(|&s| s + pat.len() <= chars.len())
+                        .find(|&s| (0..pat.len()).all(|i| lower(chars[s + i]) == pat[i]));
+                    let got = t.find_backward(&pat, last, lower);
+                    assert_eq!(got, want, "{text:?} {pat:?} {last}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn lines_break_only_at_lf() {
