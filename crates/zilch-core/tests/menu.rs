@@ -585,9 +585,9 @@ fn the_alt_key_has_a_menu_of_everything_on_alt() {
         "{}",
         h.screen()
     );
-    // Keys with Shift as well as Alt, too.
-    row_of(&h, "Down        Move the line");
-    row_of(&h, "Shift+Down  Move the line");
+    // A command on a key with and without Shift has one row for both.
+    row_of(&h, "(Shift+)Down  Move the line");
+    row_of(&h, "(Shift+)Up    Move the line");
     row_of(&h, "0–9         A repeat count");
     let row = row_of(&h, "^C…         Ctrl keys");
     // The arrows are the menu's here, though Alt+Up and Alt+Down are bound:
@@ -602,7 +602,7 @@ fn the_alt_key_has_a_menu_of_everything_on_alt() {
         h.screen()
     );
     h.keys("<Esc><A-c>");
-    h.click(row_of(&h, "Shift+Down  Move the line"), 5);
+    h.click(row_of(&h, "(Shift+)Down  Move the line"), 5);
     assert_eq!(h.text(), "two\none\nthree\n");
     h.keys("<A-c><S-Down>");
     assert_eq!(h.text(), "two\nthree\none\n");

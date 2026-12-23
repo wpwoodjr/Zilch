@@ -23,7 +23,7 @@ const COLUMN: usize = 36;
 const TEXT: usize = 48;
 /// The widest keys get by sharing a line, as that narrows the descriptions
 /// of them all.
-const KEYS: usize = 10;
+const KEYS: usize = 12;
 /// Something that can come next.
 #[derive(Debug)]
 struct Entry {
@@ -439,6 +439,7 @@ impl Editor {
         }
         let mut entries: Vec<Entry> = Vec::new();
         let mut last = None;
+        let mut listed = Vec::new();
         for (key, more, commands) in found {
             if more {
                 let text = self.menu_group(key, &commands);
@@ -463,9 +464,15 @@ impl Editor {
                 let shared = label(&keys);
                 if shared.width() <= KEYS {
                     (e.keys, e.label) = (keys, shared);
-                    continue;
                 }
+                continue;
             }
+            // Nor a second line for a command already on one (`Alt+Up` and
+            // `Alt+Shift+Up`): the help has all its keys.
+            if listed.contains(action) {
+                continue;
+            }
+            listed.push(*action);
             last = Some(*action);
             let mut text = self.menu_text(action, keys);
             // Nine commands share a description, "Run macro 1 to 9."
@@ -1092,6 +1099,10 @@ fn label(keys: &[Key]) -> String {
     match keys {
         [first, .., last] if keys.len() > 2 && keys.windows(2).all(next) => {
             format!("{}–{}", key_label(first), key_label(last))
+        }
+        // A key with Shift as well, as `(Shift+)Down`.
+        [key, shifted] if key_label(shifted) == format!("Shift+{}", key_label(key)) => {
+            format!("(Shift+){}", key_label(key))
         }
         _ => keys.iter().map(key_label).collect::<Vec<_>>().join(" "),
     }
