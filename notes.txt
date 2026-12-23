@@ -19,11 +19,6 @@
 - select all then arrow down then ctrl-d deletes whole buffer because marks are set - ogz only?
 - after losing focus should first click be ignored?
 
-### Touch and phone scrolling
-
-- on phone kbd 2 finger scroll just scrolls the top window
-- touch scrolling should scroll current window, or window under touch target if possible
-
 ### Marks, search and clipboard
 
 - what is fallout from search not setting the marks?  confusing b/c user thinks since they are selected they are marked? It is nice tho in macros to set mark, then search, then mark 2 and delete or cut or something.  That would require commands in default binding for handling marks and deleting between them, cutting, etc.
@@ -88,6 +83,7 @@
 
 ## To-done
 
+- 2 finger scroll on the phone scrolled the top window: its terminal says every scroll is at row 1, column 1 (testfiles/mouse-test.sh shows it), so a scroll there scrolls the current window
 - what about OG search algorithm? a plain scan with a case mask, no Boyer-Moore or assembly; ours is the same; reverse search now walks back once (59 ms for 10 MB, was 910)
 - reverse search on ^\ in new; Alt+\ gone
 - alt-` for xdcl, like zed: Alt+` goes to the Session log and back, in new and default

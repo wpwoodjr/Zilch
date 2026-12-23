@@ -286,7 +286,15 @@ impl Editor {
             },
             MouseKind::Move => None,
             MouseKind::ScrollUp | MouseKind::ScrollDown => {
-                let area = self.hit(&mut pointer);
+                // New: a phone's terminal, scrolled by touch, says each scroll
+                // is at the top left, wherever it was; one there scrolls the
+                // current window (or pane), as a mouse is hardly ever there.
+                let area = if m.row == 0 && m.col == 0 {
+                    pointer.window = Some(self.current);
+                    Area::Text
+                } else {
+                    self.hit(&mut pointer)
+                };
                 // The window (or pane) under the pointer, or whose mode line
                 // it's on.
                 if pointer.window.is_none() {

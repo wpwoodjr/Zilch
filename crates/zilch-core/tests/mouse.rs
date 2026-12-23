@@ -125,6 +125,26 @@ fn the_wheel_scrolls_the_window_under_the_pointer() {
     assert!((6..11).contains(&row), "{row}");
 }
 
+/// New: a phone's terminal, scrolled by touch, says every scroll is at the
+/// top left: there the current window scrolls, not the top one.
+#[test]
+fn a_wheel_at_the_top_left_scrolls_the_current_window() {
+    let mut h = Harness::new(40, 12, &numbered_lines(40));
+    h.keys("wh");
+    // The bottom window (rows 6-10) is current.
+    h.mouse(ScrollDown, 0, 0);
+    assert_eq!(h.rows()[0].trim_end(), "line 1");
+    assert_eq!(h.rows()[6].trim_end(), "line 4");
+    // Anywhere else, the window under the pointer, as before.
+    h.mouse(ScrollDown, 0, 1);
+    assert_eq!(h.rows()[0].trim_end(), "line 4");
+    // A tap in the top window makes it current: then it's the one.
+    h.click(2, 3);
+    h.mouse(ScrollDown, 0, 0);
+    assert_eq!(h.rows()[0].trim_end(), "line 7");
+    assert_eq!(h.rows()[6].trim_end(), "line 4");
+}
+
 #[test]
 fn dragging_a_mode_line_resizes_windows() {
     let mut h = Harness::new(40, 12, &numbered_lines(40));
