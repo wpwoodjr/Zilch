@@ -213,6 +213,8 @@ A buffer holds a file, or other text.
 %mode control readonly view
 | {{session_shell x$ xdcl}} | |
 | {{enter_dcl $ dcl}} | |
+%mode control insert overstrike readonly view
+| {{toggle_session_shell <A-`>}} | |
 
 ## The calculator
 

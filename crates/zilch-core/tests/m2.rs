@@ -292,10 +292,7 @@ fn searches_start_with_the_text_selected() {
         on.map(|s| &*s.text).collect()
     };
     let bottom = |h: &Harness| h.rows().last().unwrap().clone();
-    for (set, find, back, replace) in [
-        ("og-zilch", "/", "\\\\", "c"),
-        ("new", "^F", "<A-\\>", "^R"),
-    ] {
+    for (set, find, back, replace) in [("og-zilch", "/", "\\\\", "c"), ("new", "^F", "^\\", "^R")] {
         let mut h = ten_rows("cat dog cat Cat ox\ncat\n");
         let source = zilch_core::md_bindings::built_in(set).unwrap();
         h.editor.load_markdown_bindings(set, source);

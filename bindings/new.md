@@ -163,7 +163,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | | |
 |---|---|
 | {{search_forward ^F}} | |
-| {{search_reverse <A-\>}} | |
+| {{search_reverse ^\}} | |
 | {{search_again <F3>}} | Search again, forward or backward as the last search went. |
 %mode edit
 // Alt+% as in Emacs.
@@ -403,7 +403,7 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 | | |
 |---|---|
 | {{repeat_count <A-0>-<A-9>}} | |
-| {{toggle_session_shell ^J}} | |
+| {{toggle_session_shell ^J <A-`>}} | |
 | {{redraw ^L <A-r>}} | |
 // Some terminals and keyboards have no F1.
 | {{help <F1> <A-?>}} | |

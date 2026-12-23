@@ -567,7 +567,7 @@ fn f3_searches_again_the_same_way() {
     let mut h = open("a.txt", "one x two x three x four\n");
     h.keys("^Fx^M<F3>");
     assert_eq!(h.editor.cursor_position(), 11);
-    h.keys("<End><A-\\>x^M");
+    h.keys("<End>^\\x^M");
     assert_eq!(h.editor.cursor_position(), 19);
     h.keys("<F3>");
     assert_eq!(h.editor.cursor_position(), 11);

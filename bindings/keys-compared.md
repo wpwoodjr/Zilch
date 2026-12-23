@@ -106,7 +106,7 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
 | search_forward | `/` | `Ctrl+F` | `Ctrl+F` |
-| search_reverse | `\` | `Alt+\` | ≈ `Shift+F3` (after `Ctrl+F`) |
+| search_reverse | `\` | `Ctrl+\` | ≈ `Shift+F3` (after `Ctrl+F`) |
 | query_replace_string | `c` | `Ctrl+R`, `Alt+%` | `Ctrl+H` |
 | search_again | – (`F2` forward, `F1` backward: macros) | `F3`, the way the last search went | `F3` |
 

@@ -2,87 +2,95 @@
 
 ## To-do
 
-- How to open a new page with another file?  EG open README.md in its own page?
-- Search highlight text?
-- Mouse highlight sets ,. then unhighlights, maybe it should stay highlighted until you do something?
-- xp generates a preview but it all gets confusing when you write that buffer out to disk.  Is it still a preview?  Tracking the OG file?  Sounds like a good idea.
-- help buffer can be changed but xp buffers cannot
-- get rid of insert mode line split?  How would you know if you were in insert mode?
-- buffer styles are cleared on edit so help loses formatting on edit.  Is this a good choice?
+### Moving and matching
+
+- need matching bracket? with the cursor on a {, ( or [, it jumps to the one that closes it, and back; go to match and select? then I can count all the test modules
 - if its not going to wrap lines it needs to at least scroll them.  Did Zilch do that?
-- indicator of some sort that a buffer is not editable, maybe in status line as text and/or coloring
-- when is preview text regened?  If not on current page, no need, right? is there only ever one preview buffer for a given source buffer?  what triggers the preview to regen after the edit is made to the source buffer?
-- preview window should return to source buffer when you enter insert mode?  Right now it returns when you hit enter...
-- how does Zilch display the end of file?  Is there a marker like ~
-- how do you create and activate different bindings files?  Would be great to have a "starter" bindings file you could modify that knows all possible bindings.
-- how are the buffers laid out?  One global memory?
-- line #s? line count in status bar? 4/512
-- a subtle highlight in gutter for changed rows since last save?
-- ^A just use system clipboard, no need for local clipboard?
-- return in a preview returns to source file... ?
-- how to enter non-ascii chars
-- scroll l-r fn
-- scroll bar on status line
-- re-read files that are changed?
-- with xp, can it it be sync'd so moving in one moves in the other? Or at least jump to same spot when switching to the window - some of this is implemented, need to check
-- ^A etc just use paste buffer?
-- on phone kbd 2 finger scroll just scrolls the top window
-- should release remove the highlight? what if you want to delete the selected section?
-- use Zilch's word definitions for movement by word?
-- what new stuff can be backported to og-zilch, eg ^C, ^X, etc
-- what is not using an event now to implement an action/command?
-- o/p examples a=b=(c-d)/4+3.14159 10x
-- why are ^D, ^A, ^E etc bound in readonly mode?
+- scroll l-r fn; page left/right for files with no wrap? does vscode have this?
 - uparrow and i don't work quite like vscode.  on the last line, they don't reset on a second down-arrow
-- what are F3 and F4 keys? should they delete the selection?
-- what is fallout from search not setting the marks?  confusing b/c user thinks since they are selected they are marked? It is nice tho in macros to set mark, then search, then mark 2 and delete or cut or something.  That would require commands in default binding for handling marks and deleting between them, cutting, etc.
-- need to test system paste and focus events
-- what to do with kill buffer in default bindings?
-- need to think about a "run of typing" rule - not at all like vscode; delete from control mode is an undo "group" which is weird
-- when you're in readonly and go to exit zilch, ^M takes you out of readonly which probably isn't what you want; maybe need xv again
-- search should bring highlighted text into the prompt buffer
-- undo and redo no work in prompt
-- need matching bracket? with the cursor on a {, ( or [, it jumps to the one that closes it, and back.
-- check prompt mode bindings too
-- ESC exit read mode; Need an alternative to Alt-W; why Alt-K is necessary?
-- select all then arrow down then ctrl-d deletes whole buffer because marks are set - ogz only?
+- use Zilch's word definitions for movement by word?
+
+### Selection and the mouse
+
 - select some text, then shift-click to select more doesn't work - terminal issue? is it bound?
-- don't keep switching modes within a section
-- how do you tab to current indent
-- It doesn't indent further after a { or :, as VS Code does?
-- should clicking in the preview move the cursor in source, the way clicking in source moves cursor in preview?  Then we wouldn't need return?  Hmm scrolling source also moves preview if source is current window...
-- should undo also restore the Save buffer?
-- udk_0 - udk_9
-- do we need alt-x m when we have alt-x 0?
-- Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs etc
-- Check help wording
-- should ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
+- Mouse highlight sets ,. then unhighlights, maybe it should stay highlighted until you do something?
+- should release remove the highlight? what if you want to delete the selected section?
+- select all then arrow down then ctrl-d deletes whole buffer because marks are set - ogz only?
 - after losing focus should first click be ignored?
-- ogz incoporated in new.md with new shiny things including prompt mode
-- setting marks? need for macros
-- menu on status bar is about windows, maybe links to other menus
-- ^` for x$ or A-` or alt-` for xdcl or alt-~ for dcl
-- ^/ doesn't do comments?  ^7 does? A-/ does too
-- Alt_ maybe go back a page like alt-, ctrl-pgup/down
-- what about OG search algorithm?
-- ctrl-shift-up/down - select by f & v - doesn't match with shift-alt-> amd <
-- what to do about ctrl keys in prompts
+
+### Touch and phone scrolling
+
+- on phone kbd 2 finger scroll just scrolls the top window
 - touch scrolling should scroll current window, or window under touch target if possible
-- j and k to next line, even long ones.  Arrows to beginning of line or in same col?  check vscode.  u and i?
-- alt-x v is the wrong place for readonly mode, should alt-z something because its buffer related.  need an audit.
-- ditto alt-z k should be alt-x (line #s on/off)
-- git diff and plain diff as a preview?
-- wildcard matches should have a way to open them on same page
-- need go to matching brace - then I can count all the test modules; go to match and select?
+
+### Marks, search and clipboard
+
+- what is fallout from search not setting the marks?  confusing b/c user thinks since they are selected they are marked? It is nice tho in macros to set mark, then search, then mark 2 and delete or cut or something.  That would require commands in default binding for handling marks and deleting between them, cutting, etc.
+- ^A etc just use system clipboard (paste buffer), no need for local clipboard?
+- what to do with kill buffer in default bindings?
+- should undo also restore the Save buffer?
+
+### Undo grouping
+
+- need to think about a "run of typing" rule - not at all like vscode; delete from control mode is an undo "group" which is weird
+
+### Key audit and the bindings files
+
 - look at keys which have >1 binding like ?
 - lots of stuff is not bound
+- check prompt mode bindings too
+- what to do about ctrl keys in prompts
+- why are ^D, ^A, ^E etc bound in readonly mode?
+- Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs (f & v) etc
+- should ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
+- Alt_ maybe go back a page like alt-, ctrl-pgup/down
+- udk_0 - udk_9 - these are specified individually in the bindings file, could use a shortcut
+- don't keep switching modes within a section
+
+### Merging the binding sets (big, undecided)
+
+- what new stuff can be backported to og-zilch, eg ^C, ^X, etc
+- ogz incorporated in new.md (as default?) with new shiny things including prompt mode
+
+### Help and documentation
+
+- Check help wording
+- o/p examples a=b=(c-d)/4+3.14159 10x
+- how to enter non-ascii chars
+
+### The screen, the mode line and the menus
+
 - panes that are too small don't show | and X controls
-- page left/right for files with no wrap? does vscode have this?
-- ogz incorporated into new as default?
+- scroll bar on status line
+- a subtle highlight in gutter for changed rows since last save?
+- how does Zilch display the end of file?  Is there a marker like ~
+- get rid of insert mode line split?  How would you know if you were in insert mode?
+- Zilch menu has link to Edit menu?
+
+### Previews and pages
+
+- should clicking in the preview move the cursor in source, the way clicking in source moves cursor in preview?  Then we wouldn't need return?  Hmm scrolling source also moves preview if source is current window...
+- preview window should return to source buffer when you enter insert mode?  Right now it returns when you hit enter...
+- How to open a new page with another file?  EG open README.md in its own page?
+- wildcard matches should have a way to open them on same page
+- git diff and plain diff as a preview?
+
+### Indenting
+
+- how do you tab to current indent
+- It doesn't indent further after a { or :, as VS Code does?
+
+### Questions rather than building
+
+- what about OG search algorithm?
+- what is not using an event now to implement an action/command?
+- need to test system paste and focus events
 
 ## To-done
 
-- wc and wx move to window menu
+- reverse search on ^\ in new; Alt+\ gone
+- alt-` for xdcl, like zed: Alt+` goes to the Session log and back, in new and default
+- wc and wx move to window and pane menus
 - should ^C cancel a prompt? yes
 - a preview saves as a new file
 - saving as with a file name which is already in Zilch is detected
@@ -201,6 +209,29 @@
 - should --recover be the default?  add --norecover?
 - ^V doesn't work in prompt buffer nor does ^C
 - ESC to exit readonly? - no
+- xp generates a preview but it all gets confusing when you write that buffer out to disk.  Is it still a preview?  Tracking the OG file? no
+- help buffer can be changed but xp buffers cannot
+- buffer styles are cleared on edit so help loses formatting on edit.  Is this a good choice?
+- indicator of some sort that a buffer is not editable, maybe in status line as text and/or coloring
+- when is preview text regened?  If not on current page, no need, right? is there only ever one preview buffer for a given source buffer?  what triggers the preview to regen after the edit is made to the source buffer?
+- how do you create and activate different bindings files?  Would be great to have a "starter" bindings file you could modify that knows all possible bindings.
+- how are the buffers laid out?  One global memory?
+- line #s? line count in status bar? 4/512
+- return in a preview returns to source file...
+- re-read files that are changed?
+- with xp, can it it be sync'd so moving in one moves in the other? Or at least jump to same spot when switching to the window - some of this is implemented, need to check
+- what are F3 and F4 keys? find again and run macro 0
+- when you're in readonly and go to exit zilch, ^M takes you out of readonly which probably isn't what you want; maybe need xv again
+- search should bring highlighted text into the prompt buffer
+- undo and redo no work in prompt
+- ESC exit read mode; Need an alternative to Alt-W
+- do we need alt-x m when we have alt-x 0?
+- setting marks? need for macros
+- menu on status bar is about windows, maybe links to other menus
+- ^/ doesn't do comments?  ^7 does? A-/ does too
+- j and k to next line, even long ones.  Arrows to beginning of line or in same col?  check vscode.  u and i?
+- alt-x v is the wrong place for readonly mode, should alt-z something because its buffer related.  need an audit.
+- ditto alt-z k should be alt-x (line #s on/off)
 
 ## Other stuff
 this is a test of the emergency broadcast system

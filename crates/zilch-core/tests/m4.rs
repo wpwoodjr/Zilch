@@ -1652,3 +1652,24 @@ fn leaving_the_list_says_the_page() {
     h.keys("\r");
     assert_eq!((h.message(), h.text()), ("Page 1".into(), "".into()));
 }
+
+/// New: Alt+` goes to the Session log and its shell, and back, in `new`
+/// (beside `^J`) and `default`, in each of its modes.
+#[test]
+fn alt_backquote_toggles_the_log() {
+    for (set, typing) in [("new", ""), ("default", "`"), ("default", "")] {
+        let mut h = two_files();
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        h.editor.set_shell_in_log(true);
+        h.keys(typing);
+        h.keys("<A-`>");
+        assert!(h.log_shell.is_some(), "{set} {typing:?}");
+        wrote(&mut h, "$ ");
+        let log = |h: &Harness| h.screen().contains("Session log");
+        assert!(log(&h), "{set} {typing:?}: {}", h.screen());
+        h.keys("<A-`>");
+        assert!(!log(&h), "{set} {typing:?}: {}", h.screen());
+        assert_eq!(h.text(), "apple\nalpha\n");
+    }
+}
