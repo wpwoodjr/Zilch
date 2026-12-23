@@ -906,7 +906,7 @@ fn a_fitted_log_gives_back_its_lines() {
     wrote(&mut h, &"output\r\n".repeat(50));
     wrote(&mut h, "$ ");
     let opened = h.mode_line_rows();
-    h.keys("<C-A-z>mf<C-Home><C-A-z>mf<C-End>");
+    h.keys("<C-A-w>f<C-Home><C-A-w>f<C-End>");
     assert_ne!(h.mode_line_rows(), opened, "{}", h.screen());
     h.keys("exit^M");
     shell_ended(&mut h);
@@ -1180,7 +1180,7 @@ fn the_prompt_stays_at_the_bottom() {
         wrote(&mut h, &format!("x\r\n{n}\r\n$ "));
     }
     assert_eq!(h.cursor().1 + 1, bar(&h));
-    h.keys("<C-A-z>mf");
+    h.keys("<C-A-w>f");
     assert_eq!((h.cursor().1 + 1, row(&h)), (bar(&h), "$".into()));
     h.keys("<C-A-w>=");
     assert_eq!(h.cursor().1 + 1, bar(&h));

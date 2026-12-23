@@ -2271,7 +2271,7 @@ fn the_split_buttons_have_menus() {
     press_button(&mut h, 0, '—');
     assert_eq!(
         popped_up(&h),
-        Some(("This window (Ctrl+Alt+W)".into(), "svb=#".into()))
+        Some(("This window (Ctrl+Alt+W)".into(), "svbf=#".into()))
     );
     h.keys("vb.txt^M");
     assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 2));
@@ -2635,7 +2635,7 @@ fn the_split_menus_close_too() {
     // The only window on the only page, with one pane: neither.
     h.keys("<C-A-w>");
     h.wait();
-    assert_eq!(keys(&h).as_deref(), Some("svb=#"));
+    assert_eq!(keys(&h).as_deref(), Some("svbf=#"));
     h.keys("<Esc><C-A-p>");
     h.wait();
     assert_eq!(keys(&h).as_deref(), Some("svb"));
@@ -2653,7 +2653,7 @@ fn the_split_menus_close_too() {
     assert_eq!((windows(&h), h.text()), (2, "# A\n".into()));
     h.keys("<C-A-w>");
     h.wait();
-    assert_eq!(keys(&h).as_deref(), Some("svb=#od"));
+    assert_eq!(keys(&h).as_deref(), Some("svbf=#od"));
     h.keys("d");
     assert_eq!((windows(&h), h.text()), (1, "bee\n".into()));
     assert!(!h.screen().contains("# A"), "{}", h.screen());
@@ -2730,7 +2730,7 @@ fn the_window_and_pane_menus() {
     let keys = |h: &Harness| popped_up(h).map(|(_, k)| k);
     h.keys("<C-A-w>");
     h.wait();
-    assert_eq!(keys(&h).as_deref(), Some("svb=#"));
+    assert_eq!(keys(&h).as_deref(), Some("svbf=#"));
     h.keys("<Esc><C-A-p>");
     h.wait();
     assert_eq!(keys(&h).as_deref(), Some("svb"));
@@ -2798,7 +2798,7 @@ fn the_macros_menu() {
     h.keys("m");
     assert_eq!(
         popped_up(&h),
-        Some(("Macros (Ctrl+Alt+Z m)".into(), "[]0rwghjktfe".into()))
+        Some(("Macros (Ctrl+Alt+Z m)".into(), "[]0rwghjkte".into()))
     );
     h.keys("r");
     assert_eq!(
@@ -2809,7 +2809,7 @@ fn the_macros_menu() {
     h.keys("<Esc><C-A-z>m[<C-A-z>mj<C-A-z>m]<C-A-z>mr2");
     h.keys("<C-A-z>m");
     h.wait();
-    assert_eq!(popped_up(&h).unwrap().1, "[]02rwghjktfe");
+    assert_eq!(popped_up(&h).unwrap().1, "[]02rwghjkte");
     h.keys("2");
     assert_eq!(h.cursor(), (0, 2));
 }
@@ -2875,4 +2875,36 @@ fn alt_shift_keys_for_windows() {
     assert_ne!(h.mode_line_rows(), first);
     h.keys("<A-n>");
     assert_eq!(h.message(), "Alt+N isn't bound to anything.");
+}
+
+/// `Ctrl+Alt+W` from beside a pane that isn't the one the window's `—` is
+/// over: by that pane's own `│`, where `Ctrl+Alt+P` opens; from the one it's
+/// over, by the `—`.
+#[test]
+fn the_window_menu_opens_under_the_current_pane() {
+    let mut h = Harness::new(140, 12, &"text line\n".repeat(30));
+    h.editor
+        .load_markdown_bindings("new", md_bindings::built_in("new").unwrap());
+    h.keys("<C-A-p>s");
+    h.wait();
+    let left_of = |h: &Harness, title: &str| {
+        let row = row_of(h, title) as usize;
+        let at = h.rows()[row].find('┌').unwrap();
+        h.rows()[row][..at].chars().count()
+    };
+    // In the right pane.
+    h.keys("<C-A-w>");
+    h.wait();
+    let right = left_of(&h, "─ This window (Ctrl+Alt+W) ─");
+    assert!(right > 70, "{}", h.screen());
+    // In the left one.
+    h.keys("<Esc><A-N>");
+    assert_eq!(h.cursor(), (0, 0));
+    h.keys("<C-A-p>");
+    h.wait();
+    let pane = left_of(&h, "─ This pane (Ctrl+Alt+P) ─");
+    h.keys("<Esc><C-A-w>");
+    h.wait();
+    assert_eq!(left_of(&h, "─ This window (Ctrl+Alt+W) ─"), pane);
+    assert!(pane < 70, "{}", h.screen());
 }

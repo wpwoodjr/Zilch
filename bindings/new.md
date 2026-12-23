@@ -274,6 +274,7 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | {{split_window <SplitClick><SplitClick> <SplitClick>s}} | Split the window in two, one below the other. |
 | {{visit_file <SplitClick>v}} | Visit a file in a new window. |
 | {{visit_buffer <SplitClick>b}} | Visit a buffer in a new window. |
+| {{fill_window <SplitClick>f}} | Fit the window to the file. |
 | {{equalize_windows <SplitClick>=}} | Make all windows the same size. |
 | {{set_minimum_pushed_size_of_window <SplitClick>\#}} | Keep this window's size when others push. |
 | {{delete_other_windows <SplitClick>o}} | Close the other windows. |
@@ -318,7 +319,6 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 | {{next_line <MenuClick>mj}} | Down a line, to its start. |
 | {{previous_line <MenuClick>mk}} | Up a line, to its start. |
 | {{beginning_of_window <MenuClick>mt}} | Cursor to the window's top line. |
-| {{fill_window <MenuClick>mf}} | Fit the window to the file. |
 | {{end_selection <MenuClick>me}} | End the selection. |
 | {{enter_calc_mode <MenuClick>c}} | The calculator. |
 | {{redraw <MenuClick>r}} | Redraw the screen. |

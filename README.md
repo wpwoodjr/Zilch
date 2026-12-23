@@ -5,7 +5,9 @@ Zilch editor developed at the Institute for Cancer Research in early 1980's
 
 ## Building
 
-Needs Rust (latest stable, via [rustup](https://rustup.rs)).
+On macOS or Linux, `./build.sh` builds `target/release/zilch`. It installs Rust with [rustup](https://rustup.rs) first if it isn't there, or updates it if it's too old (1.88 at least), and says what to install if there's no C compiler to link with (Apple's command line tools on a Mac).
+
+Or by hand, with Rust (latest stable, via [rustup](https://rustup.rs)):
 
 ```
 cargo build --release

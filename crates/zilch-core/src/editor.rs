@@ -917,15 +917,31 @@ impl Editor {
             area,
             Area::Readonly | Area::Modified | Area::Name | Area::SplitPane | Area::Close
         );
-        let mut col = 0;
-        for (text, a, pane) in self.mode_line_layout(self.row_of(self.current), self.width as usize)
-        {
-            if a == Some(area) && (!own || pane == self.current) {
-                return Some((top + height, col + 1));
+        let layout = self.mode_line_layout(self.row_of(self.current), self.width as usize);
+        let place = |wanted: &dyn Fn(Option<Area>, WindowId) -> bool| {
+            let mut col = 0;
+            for (text, a, pane) in &layout {
+                if wanted(*a, *pane) {
+                    return Some((top + height, col + 1));
+                }
+                col += text.width();
             }
-            col += text.width();
+            None
+        };
+        // The window's menu, typed, from beside another pane: under that
+        // pane, by its own `│`, not under the window's `—` at the far end.
+        // (The gap before a button is the pane's it's drawn over.)
+        let over = layout
+            .windows(2)
+            .find(|w| w[1].1 == Some(Area::Split))
+            .map(|w| w[0].2);
+        if area == Area::Split
+            && over.is_some_and(|p| p != self.current)
+            && let Some(at) = place(&|a, pane| a == Some(Area::SplitPane) && pane == self.current)
+        {
+            return Some(at);
         }
-        None
+        place(&|a, pane| a == Some(area) && (!own || pane == self.current))
     }
 
     /// A click that begins longer sequences (the `—` on a mode line): its
