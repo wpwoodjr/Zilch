@@ -17,7 +17,7 @@ use crate::bindings::{
     Action, Bindings, CursorShape, Exit, KnownFn, Lookup, MapSettings, Mode, NUM_MACROS, named_key,
     parse_notation,
 };
-use crate::help::{drop_empty, keys_text, sequence};
+use crate::help::{drop_empty, keys_text};
 use crate::keys::{Base, Gesture, Key, Named};
 use std::ops::Range;
 use std::sync::OnceLock;
@@ -262,7 +262,12 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                     error("a macro's row needs a description".into());
                 }
                 let body = parse_notation(body);
-                let free = (0..NUM_MACROS).rev().find(|n| !b.macros.contains_key(n));
+                // Rows typing the same keys share a macro, so they're one
+                // command, with each other's keys (in a menu, `F3`).
+                let same = b.macros.iter().find(|(_, keys)| **keys == body);
+                let free = same
+                    .map(|(&n, _)| n)
+                    .or_else(|| (0..NUM_MACROS).rev().find(|n| !b.macros.contains_key(n)));
                 let action = match (body.is_empty(), free) {
                     (true, _) => {
                         error("a macro needs keys to type".into());
@@ -301,21 +306,6 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                 }
             }
             rows.push(row);
-        }
-    }
-    // A map's `alt=` and `ctrl=` keys can't do anything of their own.
-    for (mode, settings) in &b.defined {
-        for (key, what) in [(settings.alt, "Alt"), (settings.ctrl, "Ctrl")] {
-            if let Some(k) = key
-                && let Lookup::Found(action) = b.lookup(*mode, &[k])
-            {
-                errors.push(format!(
-                    "{file}: {} is bound to {} in {}, so it can't stand for {what}",
-                    sequence(&[k]),
-                    action.name(),
-                    settings.name
-                ));
-            }
         }
     }
     // Commands that use an event's data are for that event's keys.
@@ -501,19 +491,10 @@ fn define(b: &Bindings, arg: &str) -> Result<(Mode, MapSettings), String> {
             ("cursor", "blinking-block") => s.cursor = CursorShape::BlinkingBlock,
             ("cursor", "blinking-bar") => s.cursor = CursorShape::BlinkingBar,
             ("cursor", "blinking-underline") => s.cursor = CursorShape::BlinkingUnderline,
-            (what @ ("alt" | "ctrl"), v) if !v.is_empty() => {
-                let key = match parse_notation(v).as_slice() {
-                    [k] if !matches!(k, Key::Char(c) if !c.is_control()) => Some(*k),
-                    _ => return Err(format!("%define: {what}= needs a key such as ^K, not {v}")),
-                };
-                if what == "alt" {
-                    s.alt = key;
-                } else {
-                    s.ctrl = key;
-                }
-                if s.alt == s.ctrl {
-                    return Err(format!("%define: {v} can't stand for both Alt and Ctrl"));
-                }
+            (what @ ("alt" | "ctrl"), _) => {
+                return Err(format!(
+                    "%define: {what}= is no more: a menu, `%menu`, has the commands instead"
+                ));
             }
             ("menu", "") if !word.contains('=') => s.menu = true,
             ("menu", _) => {

@@ -127,14 +127,6 @@ impl Harness {
         }
     }
 
-    /// The clock moves on to when the editor next wants to wake, if it
-    /// does: when a menu that waits pops up.
-    pub fn wait(&mut self) {
-        if let Some(ms) = self.editor.next_wakeup() {
-            self.tick(ms);
-        }
-    }
-
     /// The clock moves to `ms`.
     pub fn tick(&mut self, ms: u64) {
         self.editor.handle_tick(ms);

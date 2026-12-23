@@ -491,12 +491,13 @@ impl Editor {
 
 /// Keys.
 impl Editor {
-    /// A key typed while the list is up, if it's the list's: Up and Down
-    /// pick, and Return on a folder lists it. The rest are the prompt's.
+    /// A key typed while the list is up, if it's the list's: Up, Down and
+    /// the page keys pick, and Return on a folder lists it. The rest are the
+    /// prompt's.
     pub(super) fn file_key(&mut self, key: Key) -> bool {
         match key {
             Key::Char('\r') => self.list_on_return(),
-            Key::Named(Named::Up | Named::Down) => {
+            Key::Named(Named::Up | Named::Down | Named::PageUp | Named::PageDown) => {
                 self.move_in_files(key);
                 true
             }

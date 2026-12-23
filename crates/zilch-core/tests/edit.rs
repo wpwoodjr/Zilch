@@ -72,11 +72,10 @@ fn keys_other_editors_have() {
     assert_eq!(h.message(), "Can't find it!");
 }
 
-/// `Alt+C` then a key is Alt with it, and either case will do.
+/// Alt with a letter is either case.
 #[test]
-fn alt_c_stands_for_alt() {
-    // Alt+F, a word on.
-    for keys in ["<A-f>", "<A-F>", "<A-c>f", "<A-c>F", "<A-C>f"] {
+fn alt_is_either_case() {
+    for keys in ["<A-f>", "<A-F>"] {
         let mut h = open("a.txt", "one two\n");
         h.keys(keys);
         assert_eq!(
@@ -85,21 +84,6 @@ fn alt_c_stands_for_alt() {
             "{keys}"
         );
     }
-    for keys in ["<A-?>", "<A-c>?", "<A-C>?"] {
-        let mut h = open("a.txt", "one\n");
-        h.keys(keys);
-        assert!(
-            h.message().ends_with("closes help; ^F searches it."),
-            "{keys}"
-        );
-    }
-    // On its own it waits; what isn't bound is named as typed.
-    let mut h = open("a.txt", "one\n");
-    h.keys("<A-c>");
-    assert_eq!(h.message(), "");
-    h.keys("j");
-    assert_eq!(h.message(), "Alt+C j isn't bound to anything.");
-    assert_eq!(h.text(), "one\n");
 }
 
 /// `Alt+<` and `Alt+>` go back and forward by procedures or headings, where
@@ -107,7 +91,7 @@ fn alt_c_stands_for_alt() {
 #[test]
 fn alt_with_the_angle_brackets_goes_by_headings() {
     let mut h = open("a.md", "# One\n\ntext\n\n# Two\n\nmore\n\n# Three\n");
-    for (keys, to) in [("<A->>", 5), ("<A-c>>", 9), ("<A-<>", 5), ("<A-c>\\<", 1)] {
+    for (keys, to) in [("<A->>", 5), ("<A->>", 9), ("<A-<>", 5), ("<A-<>", 1)] {
         h.keys(keys);
         let before = &h.text()[..h.editor.cursor_position()];
         assert_eq!(before.matches('\n').count() + 1, to, "{keys}");
@@ -198,7 +182,6 @@ fn counts_are_digits_with_alt() {
     let mut h = open("a.txt", &numbered_lines(40));
     h.keys("<A-1><A-2><Down>");
     assert_eq!(h.message(), "");
-    h.keys("<A-c>w<A-c>");
     h.keys("^C^X");
     assert_eq!(h.message(), "Cut the line.");
     assert!(
@@ -206,7 +189,7 @@ fn counts_are_digits_with_alt() {
             .contains(numbered_lines(40).lines().nth(12).unwrap())
     );
     let mut h = open("a.txt", "");
-    h.keys("<A-3>x<A-c>2y7");
+    h.keys("<A-3>x<A-2>y7");
     assert_eq!(h.text(), "xxxyy7");
 }
 
@@ -219,7 +202,6 @@ fn macros_are_remembered_with_either_prefix() {
         h.keys("<C-A-z>m[ab<C-A-z>");
         // Or with its menu up, moving in it first.
         if menu {
-            h.wait();
             h.keys("<Down>");
         }
         h.keys("m]");
@@ -249,7 +231,7 @@ fn readonly_and_help() {
         "^V",
         "^X",
         "^D",
-        "<A-c>/",
+        "<A-/>",
     ] {
         h.keys(key);
         assert_eq!(
@@ -265,7 +247,7 @@ fn readonly_and_help() {
     );
     h.keys("<C-A-f>oq");
     assert_eq!(h.text(), "qone\ntwo\n");
-    for key in ["<F1>", "<A-?>", "<A-c>?"] {
+    for key in ["<F1>", "<A-?>"] {
         h.keys(key);
         assert!(h.screen().contains("Zilch keys"), "{key}: {}", h.screen());
         // Typing there doesn't close it.
@@ -293,14 +275,6 @@ fn a_file_can_tell_alt_from_alt_shift() {
     );
     h.editor.load_markdown_bindings("test", &source);
     assert_eq!(h.editor.binding_warnings(), [] as [&str; 0]);
-    h.editor.load_markdown_bindings(
-        "test",
-        &format!("%define 0 control alt=^K\n%mode control\n{{{{redraw ^K}}}}\n{prompt}"),
-    );
-    assert_eq!(
-        h.editor.binding_warnings(),
-        ["test: ^K is bound to redraw in control, so it can't stand for Alt"]
-    );
 }
 
 /// Return starts the new line under the one it leaves.
@@ -585,4 +559,18 @@ fn home_and_end_go_by_rows_in_a_wrapped_line() {
     assert!(h.text().contains("hhhhdddd eeee ffff\n"), "{}", h.text());
     // A line that doesn't wrap is as before.
     assert_eq!(at(&mut h, "<C-End><Up><End>"), h.text().len() - 1);
+}
+
+/// `F3` searches again the way the last search went.
+#[test]
+fn f3_searches_again_the_same_way() {
+    let mut h = open("a.txt", "one x two x three x four\n");
+    h.keys("^Fx^M<F3>");
+    assert_eq!(h.editor.cursor_position(), 11);
+    h.keys("<End><A-\\>x^M");
+    assert_eq!(h.editor.cursor_position(), 19);
+    h.keys("<F3>");
+    assert_eq!(h.editor.cursor_position(), 11);
+    h.keys("<F3><F3>");
+    assert_eq!(h.message(), "Can't find it!");
 }

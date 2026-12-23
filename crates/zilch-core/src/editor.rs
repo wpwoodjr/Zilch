@@ -283,6 +283,8 @@ pub struct Editor {
     pub(crate) macro_file: Option<String>,
     /// The search string, folded to lower case (`SEARCH.RAT`).
     pub(crate) search: Vec<char>,
+    /// Which way the last search went, for `search_again` (new).
+    pub(crate) search_forward: bool,
     /// A query replace in progress (`CHANGE.BND`).
     pub(crate) change: Option<crate::search::ChangeState>,
     /// Columns that `^B`, `^V` and insert-mode `^E`, `^W` indent by (the
@@ -402,6 +404,7 @@ impl Editor {
             held: Vec::new(),
             cancel_mark: None,
             search: Vec::new(),
+            search_forward: true,
             change: None,
             indent_step: 2,
             now: 0,
@@ -2269,6 +2272,7 @@ impl Editor {
                 selected,
             } => {
                 self.set_search(&answer)?;
+                self.search_forward = forward;
                 if selected {
                     self.search_from_selection();
                 }

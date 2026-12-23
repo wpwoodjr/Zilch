@@ -421,6 +421,17 @@ pub fn search_reverse(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
+/// New: the last string again, the way the last search went (`F3`), the
+/// match selected.
+pub fn search_again(e: &mut Editor) -> CommandResult {
+    let count = e.count_arg();
+    e.set_search("")?;
+    e.search_repeatedly(e.search_forward, count)?;
+    let end = e.dot();
+    e.select_match(end - e.search.len(), end);
+    Ok(())
+}
+
 /// `c`: query replace. With a count above 1, replaces that many without
 /// asking.
 pub fn query_replace_string(e: &mut Editor) -> CommandResult {

@@ -183,9 +183,7 @@ A line `%define N NAME SETTINGS` says what map N is like:
 | `insert=split` (or `nosplit`) | While inserting, the rest of the line shows on the next row, as the original's insert mode did |
 | `exit=previous` or `exit=NAME` | Where `exit_insert_mode`, `exit_overstrike_mode` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
 | `cursor=block`, `bar`, `underline` or `default` | The terminal's cursor in this map, where the terminal can change it (`default`: its own); `blinking-block`, `blinking-bar` and `blinking-underline` blink |
-| `alt=^K` | `^K` then a key is that key with Alt, for where Alt doesn't reach Zilch: with `{{visit_file <A-w>v}}`, `^K` `w` `v` works too (none unless given). With `menu`, it opens a menu of everything on Alt, where the keys work with Alt held or without. `^K` can't then run a command in this map |
-| `ctrl=<C-A-c>` | The same for Ctrl: `Ctrl+Alt+C` then `s` is `^S`, and with `menu` it opens a menu of everything on Ctrl. If it has Alt in it, the `alt=` key's menu leads to it too |
-| `menu` | After a key that begins longer sequences, such as `Ctrl+Alt+F` in `new`, a menu of the keys that can follow pops up at once (with `zilch --no-popup-menu` they open only when asked for, by the `alt=` or `ctrl=` key or a click), with what the file's rows or the reference say they do (none unless given). While it's up, the arrows, Home, End, Return and Esc are the menu's: Left goes back a level, or closes it at the first. A key that doesn't go on with those typed but begins longer sequences itself switches to its menu. In such a map, choosing a language (`change_mappings`) shows a menu of them too, at once: typing selects the first one that begins so |
+| `menu` | After a key that begins longer sequences, such as `Ctrl+Alt+E` in `new`, a menu of the keys that can follow pops up at once (with `zilch --no-popup-menu` they open only when asked for, by a click), with what the file's rows or the reference say they do (none unless given). While it's up, the arrows, Home, End, the page keys, Return and Esc are the menu's: the page keys move by as much as shows (to the end or the top of a menu that isn't scrolled), Right goes into the menu an entry leads to, or across a column, Left goes back a level, or closes it at the first. It starts with nothing selected, so Return does nothing, unless its key or click again does something: then that's the first entry, selected. A key that doesn't go on with those typed but begins longer sequences itself switches to its menu. In such a map, choosing a language (`change_mappings`) shows a menu of them too, at once: typing selects the first one that begins so |
 
 What a line doesn't say is the first of each: write, no indicator,
 `insert=nosplit`, `exit=previous`, `cursor=default`. A map
@@ -245,10 +243,14 @@ for a preview.
 `<MenuClick>` is a click on the `≡` near the end of a mode line, there when
 it's bound. In the menu, a key that begins longer sequences shows the description
 they share, or else the headings they're under; a `%menu` line gives it a
-name instead, which its own menu has as its title:
+name instead, which its own menu has as its title, followed by the keys that
+open it. In such a named menu, and a button's, each entry also shows a key
+that does the same without the menu, if there is one (`new`'s Editing menu,
+`Ctrl+Alt+E`, is made this way); the key that opens it, typed again, closes it:
 
 ```
-%menu <A-x> Macros, calculator and more
+%menu <C-A-e> Editing
+%menu <C-A-e>m Move
 ```
 
 A `%click` line makes a key a click on a button of the current pane's mode

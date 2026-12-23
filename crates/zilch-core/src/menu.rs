@@ -37,6 +37,13 @@ struct Entry {
     shortcut: String,
 }
 
+impl Entry {
+    /// Whether it leads to a menu of its own (`m…`).
+    fn leads_on(&self) -> bool {
+        self.label.ends_with('…')
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Menu {
     /// The keys typed so far, as help writes them.
@@ -97,16 +104,13 @@ impl Place {
 
 impl Editor {
     /// Whether menus pop up by themselves, in maps that have them (`menu`):
-    /// the command line's choice. If not, only when asked for, by the
-    /// `alt=` or `ctrl=` key or a click.
+    /// the command line's choice. If not, only when asked for, by a click.
     pub fn set_menus_pop_up(&mut self, on: bool) {
         self.menus_pop_up = on;
     }
 
     /// After each key: a sequence begun by a typed key has its menu, at
-    /// once, or if the menu is up already, changed to what follows now. The
-    /// `alt=` or `ctrl=` key alone is asking for its menu, so that opens even
-    /// without `--popup-menu`.
+    /// once, or if the menu is up already, changed to what follows now.
     pub(crate) fn prefix_changed(&mut self, typed: bool) {
         // A menu of answers is the prompt's, and goes with it.
         if self.menu.as_ref().is_some_and(|m| m.choices.is_some()) {
@@ -117,7 +121,6 @@ impl Editor {
         if typed && !self.prefix.is_empty() && self.bindings.settings(self.mode).menu {
             match up {
                 Some(menu) => self.open_menu(menu.clicked),
-                None if self.alt_key_alone() || self.ctrl_key_alone() => self.open_menu(None),
                 // A button's key has its menu by the button.
                 None if self.menus_pop_up => {
                     let at = self.clicked.filter(|_| begun_by_click(&self.prefix));
@@ -126,18 +129,6 @@ impl Editor {
                 None => {}
             }
         }
-    }
-
-    /// Whether only the map's `alt=` key has been typed.
-    fn alt_key_alone(&self) -> bool {
-        matches!(self.prefix[..], [k] if self.bindings.is_alt_key(self.mode, k))
-    }
-
-    /// Whether only the map's `ctrl=` key has been, or the `alt=` key and then
-    /// what makes it that.
-    fn ctrl_key_alone(&self) -> bool {
-        let keys = self.bindings.as_bound(self.mode, &self.prefix);
-        matches!(keys[..], [k] if self.bindings.is_ctrl_key(self.mode, k))
     }
 
     /// A macro has ended partway through a command (`<A-w>`): the keys are
@@ -179,8 +170,8 @@ impl Editor {
 
     pub(crate) fn open_menu(&mut self, clicked: Option<(usize, usize)>) {
         let entries = self.menu_entries();
-        let typed = self.bindings.as_bound(self.mode, &self.prefix);
-        let title = match self.bindings.menu_name(self.mode, &self.prefix) {
+        let typed = &self.prefix;
+        let title = match self.bindings.menu_name(&self.prefix) {
             Some(name) if begun_by_click(&self.prefix) => {
                 let several = self.panes_of(self.current).len() > 1;
                 let name = name.replace("{window}", if several { "pane" } else { "window" });
@@ -195,17 +186,12 @@ impl Editor {
                     None => name,
                 }
             }
-            // Its keys look like any others, so it says what they are.
-            _ if self.ctrl_key_alone() => {
-                format!("{}: Ctrl with any of these keys", sequence(&typed))
-            }
-            Some(name) => format!("{}: {name}", sequence(&typed)),
-            None if self.alt_key_alone() => {
-                format!("{}: Alt with any of these keys", sequence(&typed))
-            }
-            None => sequence(&typed),
+            Some(name) => format!("{name} ({})", sequence(typed)),
+            None => sequence(typed),
         };
-        let unselected = begun_by_click(&self.prefix) && !self.second_click_does();
+        // Nothing's selected, so Return does nothing, unless its key or
+        // click again does something: then that's selected, the first.
+        let unselected = !self.second_click_does();
         self.menu = (!entries.is_empty()).then(|| Menu {
             title,
             entries,
@@ -389,29 +375,12 @@ impl Editor {
             if begun_by_click(&self.prefix) && (key.is_mouse() || left_out) {
                 continue;
             }
-            // The menu of everything on Alt leaves out what a button's menu
-            // has (`Alt+Shift+N`, the window menu's `n`): it still works.
-            let alt_menu = self.alt_key_alone() && rest.is_empty();
-            if alt_menu && self.on_a_button_menu(action) {
-                continue;
-            }
             let keys = [self.prefix.as_slice(), &[key], &rest].concat();
-            let command = (action, self.bindings.as_bound(self.mode, &keys));
+            let command = (action, keys);
             match found.iter_mut().find(|(k, more, _)| *more && *k == key) {
                 Some((_, _, commands)) => commands.push(command),
                 None => found.push((key, !rest.is_empty(), vec![command])),
             }
-        }
-        // In the menu of everything on Alt, the keys that lead to more
-        // come first.
-        if self.alt_key_alone() {
-            found.sort_by_key(|(_, more, _)| !more);
-        }
-        // In that of everything on Ctrl, the letters do, but for `^H`, which
-        // is what many terminals send for Ctrl+Backspace.
-        if self.ctrl_key_alone() {
-            let letter = |k: &Key| matches!(k, Key::Char('a'..='z')) && *k != Key::Char('h');
-            found.sort_by_key(|(key, _, _)| !letter(key));
         }
         let mut entries: Vec<Entry> = Vec::new();
         let mut last = None;
@@ -465,24 +434,14 @@ impl Editor {
         entries
     }
 
-    /// Whether a button's menu has the action: keys for it begin with a
-    /// click that a `%click` key opens.
-    fn on_a_button_menu(&self, action: &Action) -> bool {
-        let b = &self.bindings;
-        let mut keys = b.keys_for_action(self.mode, action);
-        keys.any(|keys| keys.len() > 1 && b.key_for_click(keys[0]).is_some())
-    }
-
-    /// In a button's menu, the first key bound to the action that's typed
-    /// and doesn't open a menu itself, as help writes it.
+    /// The first key bound to the action that's typed and doesn't open a
+    /// menu itself, as help writes it.
     fn shortcut(&self, action: &Action) -> String {
-        if !begun_by_click(&self.prefix) {
-            return String::new();
-        }
         let b = &self.bindings;
+        let menu = self.prefix.first();
         let typed = |keys: &&[Key]| {
             keys.first()
-                .is_some_and(|k| !k.is_mouse() && b.click_for(*k).is_none())
+                .is_some_and(|k| !k.is_mouse() && b.click_for(*k).is_none() && Some(k) != menu)
         };
         let mut keys = b.keys_for_action(self.mode, action);
         keys.find(typed).map(sequence).unwrap_or_default()
@@ -516,7 +475,7 @@ impl Editor {
     /// under, the one with the most first.
     fn menu_group(&self, key: Key, commands: &[(&Action, Vec<Key>)]) -> String {
         let keys = [self.prefix.as_slice(), &[key]].concat();
-        if let Some(name) = self.bindings.menu_name(self.mode, &keys) {
+        if let Some(name) = self.bindings.menu_name(&keys) {
             return name.to_string();
         }
         let text = |(a, k): &(&Action, Vec<Key>)| self.menu_text(a, k);
@@ -564,6 +523,10 @@ impl Editor {
                 }
             }
             Key::Char('\r') if !menu.unselected => self.pick(at),
+            // Into the menu the entry leads to, as Return goes.
+            Key::Named(Named::Right) if !menu.unselected && menu.entries[at].leads_on() => {
+                self.pick(at)
+            }
             Key::Char('\r' | '\x1b') => self.cancel_prefix(),
             _ => match menu.moved(key) {
                 Some(to) => {
@@ -577,25 +540,24 @@ impl Editor {
     }
 
     /// A key that doesn't go on with the keys typed, but begins longer
-    /// sequences itself (`Alt+X` in the `Alt+Z` menu): instead of them, at
-    /// once, the menu of what can follow it. In the menu of everything on
-    /// Alt, any key held with Alt does what it does without the menu.
+    /// sequences itself (`Ctrl+Alt+W` in the Editing menu): instead of them,
+    /// at once, the menu of what can follow it.
     fn switch_menu(&mut self, key: Key) -> bool {
         let keys = [self.prefix.as_slice(), &[key]].concat();
         let ours = matches!(
             key,
             Key::Named(Named::Up | Named::Down | Named::Left | Named::Right)
-                | Key::Named(Named::Home | Named::End)
+                | Key::Named(Named::Home | Named::End | Named::PageUp | Named::PageDown)
                 | Key::Char('\r' | '\x1b')
         );
-        let with_alt = matches!(key, Key::Mod(mods, _) if mods.has(Mods::ALT));
-        let alone = match self.bindings.lookup(self.mode, &[key]) {
-            Lookup::Prefix => true,
-            Lookup::Unbound => false,
-            _ => with_alt && self.alt_key_alone(),
-        };
+        let alone = self.bindings.lookup(self.mode, &[key]) == Lookup::Prefix;
         if ours || !alone || self.bindings.lookup(self.mode, &keys) != Lookup::Unbound {
             return false;
+        }
+        // Its own key again closes it, as a button's does.
+        if self.prefix == [key] {
+            self.cancel_prefix();
+            return true;
         }
         let clicked = self.menu.as_ref().and_then(|m| m.clicked);
         self.cancel_prefix();
@@ -1030,10 +992,21 @@ impl Menu {
             Key::Named(Named::Down | Named::Right) if self.unselected => 0,
             Key::Named(Named::Down) => (at + 1) % n,
             Key::Named(Named::Up) => (at + n - 1) % n,
-            Key::Named(Named::Right) => (at + rows).min(n - 1),
+            // Across to the next column, if there's one; else it stays.
+            Key::Named(Named::Right) if (at / rows.max(1)) + 1 < self.place.columns => {
+                (at + rows).min(n - 1)
+            }
+            Key::Named(Named::Right) => at,
             Key::Named(Named::Left) => at.saturating_sub(rows),
             Key::Named(Named::Home) => 0,
             Key::Named(Named::End) => n - 1,
+            // By as much as shows: in a menu that isn't scrolled, to its
+            // end or its top.
+            Key::Named(Named::PageDown) if self.unselected => {
+                (rows * self.place.columns).min(n) - 1
+            }
+            Key::Named(Named::PageDown) => (at + rows * self.place.columns).min(n - 1),
+            Key::Named(Named::PageUp) => at.saturating_sub(rows * self.place.columns),
             _ => return None,
         })
     }

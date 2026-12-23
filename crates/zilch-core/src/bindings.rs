@@ -15,7 +15,7 @@
 //! New: named keys in angle brackets, such as `<Up>`, `<F1>` and `<C-S-z>`.
 //! `<A-x>` matches either case, as a letter does; `<A-X>` only the capital.
 
-use crate::keys::{Base, Key, Mods, char_key_name};
+use crate::keys::{Base, Key, Mods};
 use std::collections::{BTreeMap, HashMap};
 
 pub const NUM_MACROS: u8 = 100;
@@ -138,11 +138,6 @@ pub struct MapSettings {
     pub split: bool,
     pub exit: Exit,
     pub cursor: CursorShape,
-    /// A key after which the next is as if held with Alt (`alt=^K`), for
-    /// where Alt doesn't reach Zilch.
-    pub alt: Option<Key>,
-    /// The same for Ctrl (`ctrl=<C-A-c>`).
-    pub ctrl: Option<Key>,
     /// Whether a key that begins longer sequences opens a menu of those
     /// that can follow, at once (`menu`).
     pub menu: bool,
@@ -159,8 +154,6 @@ impl MapSettings {
             split: false,
             exit: Exit::Previous,
             cursor: CursorShape::Default,
-            alt: None,
-            ctrl: None,
             menu: false,
         }
     }
@@ -402,140 +395,39 @@ impl Bindings {
     }
 
     /// The name `%menu` gives keys that begin longer sequences, if any.
-    pub fn menu_name(&self, mode: Mode, keys: &[Key]) -> Option<&str> {
+    pub fn menu_name(&self, keys: &[Key]) -> Option<&str> {
         let folded = |k: &[Key]| k.iter().map(|k| k.folded()).collect::<Vec<_>>();
-        let keys = folded(&self.as_bound(mode, keys));
+        let keys = folded(keys);
         let named = self.menu_names.iter().find(|(k, _)| folded(k) == keys);
         named.map(|(_, name)| name.as_str())
-    }
-
-    /// The map's `alt=` key.
-    pub fn alt_key(&self, mode: Mode) -> Option<Key> {
-        self.defined.iter().find(|(m, _)| *m == mode)?.1.alt
-    }
-
-    /// Whether `key` is the map's `alt=` key, in either case if it's a
-    /// letter with Alt.
-    pub fn is_alt_key(&self, mode: Mode, key: Key) -> bool {
-        self.alt_key(mode)
-            .is_some_and(|k| k.folded() == key.folded())
-    }
-
-    /// The map's `ctrl=` key.
-    pub fn ctrl_key(&self, mode: Mode) -> Option<Key> {
-        self.defined.iter().find(|(m, _)| *m == mode)?.1.ctrl
-    }
-
-    /// Whether `key` is the map's `ctrl=` key.
-    pub fn is_ctrl_key(&self, mode: Mode, key: Key) -> bool {
-        self.ctrl_key(mode)
-            .is_some_and(|k| k.folded() == key.folded())
-    }
-
-    /// The keys as bound: with the map's `alt=` key and the next, that with
-    /// Alt; then with its `ctrl=` key and the next, that with Ctrl. Keys
-    /// without them are as they were.
-    pub fn as_bound(&self, mode: Mode, keys: &[Key]) -> Vec<Key> {
-        let mut keys = keys.to_vec();
-        for (is_it, with) in [
-            (
-                Self::is_alt_key as fn(&Self, Mode, Key) -> bool,
-                with_alt as fn(Key) -> Option<Key>,
-            ),
-            (Self::is_ctrl_key, with_ctrl),
-        ] {
-            if let [first, second, ..] = keys[..]
-                && is_it(self, mode, first)
-                && self.lookup_exactly(mode, &keys[..1]) == Lookup::Unbound
-                && let Some(held) = with(second)
-            {
-                keys.splice(..2, [held]);
-            }
-        }
-        keys
     }
 
     /// What can follow `prefix` in `mode`, in the order the file binds them:
     /// the next key, any after it, and what they do.
     pub fn following(&self, mode: Mode, prefix: &[Key]) -> Vec<(Key, Vec<Key>, &Action)> {
-        let prefix = self.as_bound(mode, prefix);
-        // The `alt=` or `ctrl=` key alone: everything on Alt, or on Ctrl.
-        let unbound = self.lookup_exactly(mode, &prefix) == Lookup::Unbound;
-        let alone = |is_it: fn(&Self, Mode, Key) -> bool| {
-            unbound && matches!(prefix[..], [k] if is_it(self, mode, k))
-        };
-        let (on_alt, on_ctrl) = (alone(Self::is_alt_key), alone(Self::is_ctrl_key));
         let n = prefix.len();
         let begins = |keys: &[Key]| {
             let same = |(a, b): (&Key, &Key)| a == b || a.folded() == b.folded();
-            keys.len() > n && keys.iter().zip(&prefix).all(same)
+            keys.len() > n && keys.iter().zip(prefix).all(same)
         };
         let mut out: Vec<(Key, Vec<Key>, &Action)> = Vec::new();
         for (_, keys, action) in self.log.iter().filter(|(m, _, _)| *m == mode) {
-            let (next, typed) = if on_ctrl {
-                match keys.first().and_then(|k| without_ctrl(*k)) {
-                    Some(k) => (k, keys.clone()),
-                    None => continue,
-                }
-            } else if on_alt {
-                match keys.first() {
-                    Some(&Key::Mod(mods, base)) if mods.has(Mods::ALT) => {
-                        match Key::with(Mods(mods.0 & !Mods::ALT), base) {
-                            Some(k) => (k, keys.clone()),
-                            None => continue,
-                        }
-                    }
-                    _ => continue,
-                }
-            } else if begins(keys) {
-                (keys[n], [prefix.as_slice(), &keys[n..]].concat())
-            } else {
+            if !begins(keys) {
                 continue;
-            };
+            }
+            let typed = [prefix, &keys[n..]].concat();
             // Only if a later binding didn't replace it.
-            let live = self.lookup_exactly(mode, &typed) == Lookup::Found(action);
-            let rest = if on_alt || on_ctrl {
-                &keys[1..]
-            } else {
-                &keys[n + 1..]
-            };
-            let entry = (next, rest.to_vec(), action);
+            let live = self.lookup(mode, &typed) == Lookup::Found(action);
+            let entry = (keys[n], keys[n + 1..].to_vec(), action);
             if live && !out.contains(&entry) {
                 out.push(entry);
-            }
-        }
-        // The `ctrl=` key's on Alt itself, if it has Alt in it.
-        if on_alt
-            && let Some(ctrl) = self.ctrl_key(mode)
-            && let Key::Mod(mods, base) = ctrl
-            && mods.has(Mods::ALT)
-            && let Some(next) = Key::with(Mods(mods.0 & !Mods::ALT), base)
-        {
-            for (k, rest, action) in self.following(mode, &[ctrl]) {
-                out.push((next, [&[k], rest.as_slice()].concat(), action));
             }
         }
         out
     }
 
-    /// What the keys typed so far do in `mode`. Where nothing is bound to
-    /// them as they are, the map's `alt=` key and the next are that with Alt,
-    /// and its `ctrl=` key and the next that with Ctrl.
+    /// What the keys typed so far do in `mode`.
     pub fn lookup(&self, mode: Mode, keys: &[Key]) -> Lookup<'_> {
-        let found = self.lookup_exactly(mode, keys);
-        if found != Lookup::Unbound {
-            return found;
-        }
-        let keys = self.as_bound(mode, keys);
-        match self.lookup_exactly(mode, &keys) {
-            Lookup::Unbound if matches!(keys[..], [k] if self.is_alt_key(mode, k) || self.is_ctrl_key(mode, k)) => {
-                Lookup::Prefix
-            }
-            found => found,
-        }
-    }
-
-    fn lookup_exactly(&self, mode: Mode, keys: &[Key]) -> Lookup<'_> {
         let Some(mut node) = self.modes.get(&mode) else {
             return Lookup::Unbound;
         };
@@ -598,46 +490,6 @@ impl Bindings {
         }
         bound
     }
-}
-
-/// A key as if held with Alt, if it can be.
-fn with_alt(key: Key) -> Option<Key> {
-    let base = match key {
-        Key::Char(c) => Base::Char(c),
-        Key::Named(n) if !n.is_event() => Base::Named(n),
-        // Shift+Up, say, for Alt+Shift+Up.
-        Key::Mod(mods, base) if !mods.has(Mods::ALT) => {
-            return Key::with(Mods(mods.0 | Mods::ALT), base);
-        }
-        _ => return None,
-    };
-    Key::with(Mods(Mods::ALT), base)
-}
-
-/// A key as if held with Ctrl, if it can be; a control character is already.
-fn with_ctrl(key: Key) -> Option<Key> {
-    match key {
-        Key::Char(c) if char_key_name(c).is_some() => Key::with(Mods(Mods::CTRL), Base::Char(c)),
-        Key::Char(c) if c.is_control() => Some(key),
-        Key::Char(c) => Key::control_char(c).or_else(|| Key::with(Mods(Mods::CTRL), Base::Char(c))),
-        Key::Named(n) if !n.is_event() => Key::with(Mods(Mods::CTRL), Base::Named(n)),
-        Key::Mod(mods, base) if mods.0 == Mods::SHIFT => Key::with(Mods(mods.0 | Mods::CTRL), base),
-        _ => None,
-    }
-}
-
-/// The key that [`with_ctrl`] makes `key` of, if there is one.
-fn without_ctrl(key: Key) -> Option<Key> {
-    let plain = match key {
-        Key::Char(c) if char_key_name(c).is_none() && (c as u32) < 32 => {
-            Key::Char(char::from(c as u8 + 0x40).to_ascii_lowercase())
-        }
-        Key::Mod(mods, base) if mods.has(Mods::CTRL) && !mods.has(Mods::ALT) => {
-            Key::with(Mods(mods.0 & !Mods::CTRL), base)?
-        }
-        _ => return None,
-    };
-    (with_ctrl(plain) == Some(key)).then_some(plain)
 }
 
 /// Splits keys written in notation at spaces and tabs that aren't escaped.

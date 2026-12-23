@@ -4,10 +4,10 @@
 
 %define 3 prompt
 %define 4 change
-%define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu
+%define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default menu
 %define 6 calc
-%define 7 edit write indicator= insert=nosplit exit=previous cursor=blinking-bar alt=<A-c> ctrl=<C-A-c> menu
-%define 8 view views indicator=R insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu
+%define 7 edit write indicator= insert=nosplit exit=previous cursor=blinking-bar menu
+%define 8 view views indicator=R insert=nosplit exit=previous cursor=default menu
 %define 10 running
 %menu <SplitClick> This window
 %menu <SplitPaneClick> This pane
@@ -16,7 +16,12 @@
 %menu <NameClick>m Marks
 %menu <MenuClick>m Macros
 %menu <MenuClick>mr Rename macro 0
-%menu <C-A-c> Ctrl keys: save, undo, copy, find, exit
+%menu <C-A-e> Editing
+%menu <C-A-e>d Delete
+%menu <C-A-e>l Lines
+%menu <C-A-e>m Move
+%menu <C-A-e>s Select
+%menu <C-A-e>f Find
 // The menus of the mode line's buttons, from the keyboard.
 %click <C-A-z> <MenuClick>
 %click <C-A-w> <SplitClick>
@@ -28,7 +33,7 @@
 
 Type `q`, Esc or Return to leave this help. Move around it with the usual keys; `^F` searches it.
 
-What you type goes into the text; commands are on Ctrl, Alt and the other keys, and in the menus of the buttons on a mode line, which `Ctrl+Alt` keys open too: `Ctrl+Alt+F` this file's, `Ctrl+Alt+W` this window's, `Ctrl+Alt+P` this pane's and `Ctrl+Alt+Z` Zilch's. `Alt+C` then a key is that key with Alt, for where your system keeps an Alt key for itself: `Alt+C` `q` is `Alt+Q`. `Ctrl+Alt+C` then a key is that key with Ctrl: `Ctrl+Alt+C` `s` is `^S`. After `Alt+C`, or `Ctrl+Alt+C`, a menu of everything on Alt, or on Ctrl, pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+C` or `Ctrl+Alt+C` switches to theirs, and Esc, or Left from the first, closes it. With `zilch --no-popup-menu`, menus open only when asked for: a click on a button, `Alt+C` or `Ctrl+Alt+C`. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+What you type goes into the text; commands are on Ctrl, Alt and the other keys, and in menus that `Ctrl+Alt` keys open: `Ctrl+Alt+E` the Editing menu, of what's done to the text and in it, and the menus of the buttons on a mode line, `Ctrl+Alt+F` this file's, `Ctrl+Alt+W` this window's, `Ctrl+Alt+P` this pane's and `Ctrl+Alt+Z` Zilch's. Each entry has its own key beside it. Pick from a menu with its letters, the arrow keys and `Return`, or the mouse; `Page Up` and `Page Down` go to its top and end, or by a page if it scrolls; Right goes into a menu that an entry leads to, Left back from it, another menu's key switches to it, and Esc, or Left from the first, closes it. With `zilch --no-popup-menu`, a menu opens only when its button is clicked, and its keys work as ever without it: `Ctrl+Alt+E` `u` undoes. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## On a Mac
 
@@ -55,7 +60,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 
 ## On Windows
 
-Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboards that type characters with AltGr: on a Polish one, `Ctrl+Alt+Z` types `ż`, and on a German one `Ctrl+Alt+Q` types `@`. Those keys then can't open the menus. In Windows Terminal, turn this off for your profile in Settings > Open JSON file, by adding `"altGrAliasing": false` to it; AltGr goes on typing those characters. In the older console window it can't be turned off, but the buttons on a mode line, and `Alt+C`, open the same menus.
+Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboards that type characters with AltGr: on a Polish one, `Ctrl+Alt+Z` types `ż`, and on a German one `Ctrl+Alt+Q` types `@`. Those keys then can't open the menus. In Windows Terminal, turn this off for your profile in Settings > Open JSON file, by adding `"altGrAliasing": false` to it; AltGr goes on typing those characters. In the older console window it can't be turned off, but the buttons on a mode line open the same menus, and what's in the Editing menu has keys of its own.
 
 ## Typing
 
@@ -159,10 +164,55 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 |---|---|
 | {{search_forward ^F}} | |
 | {{search_reverse <A-\>}} | |
-| {{macro <F3> = ^F<Return>}} | Search forward again, as `^F` `Return` does. |
+| {{search_again <F3>}} | Search again, forward or backward as the last search went. |
 %mode edit
 // Alt+% as in Emacs.
 | {{query_replace_string ^R <A-%>}} | |
+
+## The Editing menu
+
+`Ctrl+Alt+E` opens a menu of what's done to the text and in it, each with its own key beside it: undoing, copying, deleting, lines, moving, selecting and finding. What everyone knows, the arrows, `Home`, `End`, the page keys, `Backspace`, `Delete`, `Return` and `Tab`, isn't in it, nor what the buttons' menus have.
+
+%mode edit
+
+| | |
+|---|---|
+| {{undo <C-A-e>u}} | Undo. |
+| {{redo <C-A-e>r}} | Redo. |
+%mode edit readonly view
+| {{copy <C-A-e>c}} | Copy the selection, or the line. |
+%mode edit
+| {{cut <C-A-e>x}} | Cut the selection, or the line. |
+| {{paste_copied <C-A-e>v}} | Paste what was copied. |
+| {{delete_previous_word <C-A-e>db}} | The word before the cursor. |
+| {{delete_next_word <C-A-e>df}} | The word after the cursor. |
+| {{delete_line <C-A-e>dl}} | The line, or the selection's lines. |
+| {{kill_to_end_of_line <C-A-e>de}} | To the end of the line. |
+| {{toggle_comment <C-A-e>lc}} | Make the lines comments, or not. |
+| {{move_lines_up <C-A-e>lu}} | Move the lines up. |
+| {{move_lines_down <C-A-e>ld}} | Move the lines down. |
+%mode edit readonly view
+| {{previous_word <C-A-e>mb}} | Back a word. |
+| {{next_word <C-A-e>mf}} | Forward a word. |
+| {{previous_section <C-A-e>m\<}} | Back to a procedure. |
+| {{next_section <C-A-e>m>}} | Forward to a procedure. |
+| {{goto_beginning_of_file <C-A-e>mt}} | To the top of the file. |
+| {{goto_end_of_file <C-A-e>me}} | To the end of the file. |
+| {{goto_line <C-A-e>mg}} | To a line, by its number. |
+| {{scroll_one_line_down <C-A-e>md}} | Scroll the text down a line. |
+| {{scroll_one_line_up <C-A-e>mu}} | Scroll the text up a line. |
+| {{select_previous_word <C-A-e>sb}} | Back a word. |
+| {{select_next_word <C-A-e>sf}} | Forward a word. |
+| {{select_previous_section <C-A-e>s\<}} | Back to a procedure. |
+| {{select_next_section <C-A-e>s>}} | Forward to a procedure. |
+| {{select_goto_beginning_of_file <C-A-e>st}} | To the top of the file. |
+| {{select_goto_end_of_file <C-A-e>se}} | To the end of the file. |
+| {{select_all <C-A-e>sa}} | All of it. |
+| {{search_forward <C-A-e>ff}} | Search forward. |
+| {{search_reverse <C-A-e>fb}} | Search backward. |
+| {{search_again <C-A-e>fa}} | Search again, the same way. |
+%mode edit
+| {{query_replace_string <C-A-e>fr}} | Replace, asking each time. |
 
 ## Files, windows and buffers
 
@@ -227,7 +277,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## The mouse
 
-The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, and `Ctrl+Alt+F` the name. Pressed again, it does what a second click does, or closes the menu: `Ctrl+Alt+P` twice splits the pane. A click on the `*` saves.
+The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, and `Ctrl+Alt+F` the name. Pressed again, it does what a second click does, the menu's first entry, selected when it opens, or closes the menu: `Ctrl+Alt+P` twice splits the pane, and `Ctrl+Alt+Z` twice lists the buffers. A click on the `*` saves.
 
 %mode edit readonly view
 
@@ -308,8 +358,9 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 The `≡` on a mode line has a menu of what's useful with the mouse in hand, for that window. What the other buttons and the name do isn't in it: the name's menu is for its buffer.
 
 // In the order of the menu: buffers, line numbers, pages, macros, then Zilch.
+// A second click lists the buffers, as the first entry does.
 %mode edit readonly
-| {{list_buffers <MenuClick>l}} | List the buffers, to go to one. |
+| {{list_buffers <MenuClick><MenuClick> <MenuClick>l}} | List the buffers, to go to one. |
 %mode edit readonly view
 | {{toggle_session_shell <MenuClick>j}} | The Session log and its shell, or back. |
 | {{toggle_line_numbers <MenuClick>n}} | Line numbers on or off, in every window. |

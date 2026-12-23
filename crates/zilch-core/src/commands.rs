@@ -316,6 +316,7 @@ commands! {
     // Search and query replace (SEARCH.RAT, CHANGE.BND).
     "search_forward", Argument, search::search_forward;
     "search_reverse", Argument, search::search_reverse;
+    "search_again", Argument, search::search_again;
     "query_replace_string", Argument, search::query_replace_string;
     "sr_replace", Ignore, search::sr_replace;
     "sr_replace_all", Ignore, search::sr_replace_all;

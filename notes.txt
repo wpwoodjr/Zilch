@@ -106,17 +106,21 @@
 - alt-x v is the wrong place for readonly mode, should alt-z something because its buffer related.  need an audit.
 - ditto alt-z k should be alt-x (line #s on/off)
 - git diff and plain diff as a preview?
-- read changes to buffer from outside Zilch
-- page left/right for files with no wrap? does vscode have this?
-- a wildcard match in wv should highlight all matching files, and should be a way to open them on same page
+- wildcard matches should have a way to open them on same page
 - need go to matching brace - then I can count all the test modules
 - look at keys which have >1 binding like ?
 - lots of stuff is not bound
-- remove alt-c menu
 - panes that are too small don't show | and X controls
+- read changes to buffer from outside Zilch
+- page left/right for files with no wrap? does vscode have this?
+- a wildcard match in wv should highlight all matching files
 
 ## To-done
 
+- tweaks to menu key handling (right, pagedn, pageup)
+- right arrow should go into sub-menus
+- find again should go back or forward
+- remove alt-c menu (add edit menu)
 - pane bugs when at left and right
 - we don't want to update rust if its too old in build.sh, tell user how to do it
 - remove menu delay

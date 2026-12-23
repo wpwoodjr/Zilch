@@ -42,14 +42,6 @@ impl Editor {
             {
                 continue;
             }
-            for key in [b.alt_key(*mode), b.ctrl_key(*mode)].into_iter().flatten() {
-                let with = if b.is_alt_key(*mode, key) {
-                    "Alt"
-                } else {
-                    "Ctrl"
-                };
-                add(key, format!("Then a key: that key with {with}"));
-            }
             let file = self.bindings_file.as_ref();
             let text = file.and_then(|f| f.describe(&name, keys)).unwrap_or(name);
             let text = text.replace("{file}", "file");
@@ -58,7 +50,7 @@ impl Editor {
             match keys.as_slice() {
                 [key] => add(*key, text),
                 [first, rest @ ..] => {
-                    let menu = b.menu_name(*mode, &[*first]);
+                    let menu = b.menu_name(&[*first]);
                     let begins = menu.map_or_else(|| "Begins longer ones".into(), String::from);
                     add(*first, begins);
                     for key in rest {
@@ -70,8 +62,7 @@ impl Editor {
         }
         // Keys that are a button's click (`%click`), for its menu.
         for &(key, click) in &b.key_clicks {
-            let menus = b.log.iter().map(|&(mode, _, _)| mode);
-            let menu = menus.filter_map(|m| b.menu_name(m, &[click])).next();
+            let menu = b.menu_name(&[click]);
             let menu =
                 menu.map(|name| name.replace("{file}", "file").replace("{window}", "window"));
             add(key, format!("Opens a menu: {}", menu.unwrap_or_default()));

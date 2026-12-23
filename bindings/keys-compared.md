@@ -108,8 +108,7 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | search_forward | `/` | `Ctrl+F` | `Ctrl+F` |
 | search_reverse | `\` | `Alt+\` | ≈ `Shift+F3` (after `Ctrl+F`) |
 | query_replace_string | `c` | `Ctrl+R`, `Alt+%` | `Ctrl+H` |
-| *macro:* search forward again | `F2` | `F3` | `F3` |
-| *macro:* search backward again | `F1` | – | `Shift+F3` |
+| search_again | – (`F2` forward, `F1` backward: macros) | `F3`, the way the last search went | `F3` |
 
 ## In query replace
 
@@ -290,8 +289,7 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | interrupt | `Ctrl+C` | `Ctrl+C` | – |
 | redraw | `r` | `Ctrl+L`, `Alt+R` | – |
 | help | `?` | `F1`, `Alt+?` | ≈ `Ctrl+K Ctrl+S` (list of shortcuts) |
-| *key map setting:* then a key: that key with Alt, or its menu | – | `Alt+C`, ≡ on the bar | ≈ `F1`, `Ctrl+Shift+P` (command palette) |
-| *key map setting:* then a key: that key with Ctrl, or its menu | – | `Ctrl+Alt+C` | ≈ `F1`, `Ctrl+Shift+P` (command palette) |
+| *the Editing menu:* undo, copy, delete, lines, move, select, find, each with its key | – | `Ctrl+Alt+E` | ≈ `F1`, `Ctrl+Shift+P` (command palette) |
 
 ## At a prompt
 
