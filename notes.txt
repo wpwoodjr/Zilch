@@ -113,9 +113,11 @@
 - look at keys which have >1 binding like ?
 - lots of stuff is not bound
 - remove alt-c menu
+- panes that are too small don't show | and X controls
 
 ## To-done
 
+- pane bugs when at left and right
 - we don't want to update rust if its too old in build.sh, tell user how to do it
 - remove menu delay
 - add next, prev, enlarge, shrink, fill, eq, # for panes

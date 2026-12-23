@@ -148,12 +148,15 @@ impl Editor {
 
     /// The columns before window `w`'s text: its line numbers; or, in a
     /// pane after a divider without them, a blank one, to keep the text off
-    /// the divider (new).
+    /// the divider (new). None in a pane too narrow for them and a column of
+    /// text, so the numbers don't spill into the next pane, and a column's
+    /// left for a line's `$`.
     pub(crate) fn window_gutter(&self, w: WindowId) -> usize {
-        match self.gutter(self.windows[w].buffer) {
+        let g = match self.gutter(self.windows[w].buffer) {
             0 if self.row_of(w) != w => 1,
             g => g,
-        }
+        };
+        if g < self.windows[w].width { g } else { 0 }
     }
 
     /// What window `w` shows, for working out its rows.

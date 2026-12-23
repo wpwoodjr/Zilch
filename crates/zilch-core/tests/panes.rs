@@ -684,3 +684,30 @@ fn windows_and_panes_are_stepped_through_apart() {
     h.keys("<C-A-p>p<A-N><A-P>");
     assert_eq!(h.cursor().0, 0);
 }
+
+/// A pane too narrow for its line numbers drops them, rather than drawing
+/// them over the next pane; and one column is left for a line's `$`, not
+/// spent on the blank before a pane's text.
+#[test]
+fn a_narrow_pane_drops_its_gutter() {
+    let long = "a line too long for a pane of one column\n\n";
+    let mut h = Harness::empty(60, 14);
+    h.files.insert("a.md".into(), long.repeat(6).into_bytes());
+    h.open("a.md");
+    h.keys("wkxp");
+    h.finish_work();
+    let at = dividers(&h, 0)[0] as u16;
+    // The preview to the right edge but one: a `$` on its rows of text.
+    drag(&mut h, 2, at, 58);
+    assert_eq!(dividers(&h, 0), [58]);
+    let ends: String = (0..12)
+        .filter_map(|r| h.rows()[r].chars().nth(59))
+        .collect();
+    assert!(ends.contains('$'), "{}", h.screen());
+    // And all the way left: no numbers through the preview.
+    drag(&mut h, 2, 58, 0);
+    assert_eq!(dividers(&h, 0), [0]);
+    for row in &h.rows()[..12] {
+        assert!(!row.chars().any(|c| c.is_ascii_digit()), "{}", h.screen());
+    }
+}
