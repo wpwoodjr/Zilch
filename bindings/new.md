@@ -4,10 +4,10 @@
 
 %define 3 prompt
 %define 4 change
-%define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
+%define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu
 %define 6 calc
-%define 7 edit write indicator= insert=nosplit exit=previous cursor=blinking-bar alt=<A-c> ctrl=<C-A-c> menu=750
-%define 8 view views indicator=R insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu=750
+%define 7 edit write indicator= insert=nosplit exit=previous cursor=blinking-bar alt=<A-c> ctrl=<C-A-c> menu
+%define 8 view views indicator=R insert=nosplit exit=previous cursor=default alt=<A-c> ctrl=<C-A-c> menu
 %define 10 running
 %menu <SplitClick> This window
 %menu <SplitPaneClick> This pane
@@ -28,7 +28,7 @@
 
 Type `q`, Esc or Return to leave this help. Move around it with the usual keys; `^F` searches it.
 
-What you type goes into the text; commands are on Ctrl, Alt and the other keys, and in the menus of the buttons on a mode line, which `Ctrl+Alt` keys open too: `Ctrl+Alt+F` this file's, `Ctrl+Alt+W` this window's, `Ctrl+Alt+P` this pane's and `Ctrl+Alt+Z` Zilch's, after a moment's wait, so that, typed quickly, `Ctrl+Alt+F` `s` saves without one. `Alt+C` then a key is that key with Alt, for where your system keeps an Alt key for itself: `Alt+C` `q` is `Alt+Q`. `Ctrl+Alt+C` then a key is that key with Ctrl: `Ctrl+Alt+C` `s` is `^S`. Wait a moment after `Alt+C`, or `Ctrl+Alt+C`, and a menu of everything on Alt, or on Ctrl, pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+C` or `Ctrl+Alt+C` switches to theirs, and Esc, or Left from the first, closes it. `zilch --popup-menu MS` sets how long the wait is, in milliseconds, and with `--no-popup-menu` menus open only when asked for: a click on a button, `Alt+C` or `Ctrl+Alt+C`. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+What you type goes into the text; commands are on Ctrl, Alt and the other keys, and in the menus of the buttons on a mode line, which `Ctrl+Alt` keys open too: `Ctrl+Alt+F` this file's, `Ctrl+Alt+W` this window's, `Ctrl+Alt+P` this pane's and `Ctrl+Alt+Z` Zilch's. `Alt+C` then a key is that key with Alt, for where your system keeps an Alt key for itself: `Alt+C` `q` is `Alt+Q`. `Ctrl+Alt+C` then a key is that key with Ctrl: `Ctrl+Alt+C` `s` is `^S`. After `Alt+C`, or `Ctrl+Alt+C`, a menu of everything on Alt, or on Ctrl, pops up, to pick from with the arrow keys and `Return`, or the mouse; Left goes back from a menu that another led to, `Alt+C` or `Ctrl+Alt+C` switches to theirs, and Esc, or Left from the first, closes it. With `zilch --no-popup-menu`, menus open only when asked for: a click on a button, `Alt+C` or `Ctrl+Alt+C`. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## On a Mac
 
@@ -274,6 +274,10 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | {{split_window <SplitClick><SplitClick> <SplitClick>s}} | Split the window in two, one below the other. |
 | {{visit_file <SplitClick>v}} | Visit a file in a new window. |
 | {{visit_buffer <SplitClick>b}} | Visit a buffer in a new window. |
+| {{next_window <SplitClick>n}} | Go to the next window. |
+| {{previous_window <SplitClick>p}} | Go to the previous window. |
+| {{enlarge_window <SplitClick>+}} | Enlarge the window by one line. |
+| {{shrink_window <SplitClick>\-}} | Shrink the window by one line. |
 | {{fill_window <SplitClick>f}} | Fit the window to the file. |
 | {{equalize_windows <SplitClick>=}} | Make all windows the same size. |
 | {{set_minimum_pushed_size_of_window <SplitClick>\#}} | Keep this window's size when others push. |
@@ -282,6 +286,13 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | {{split_pane <SplitPaneClick><SplitPaneClick> <SplitPaneClick>s}} | Split the pane in two, side by side. |
 | {{visit_file_beside <SplitPaneClick>v}} | Visit a file in a new pane. |
 | {{visit_buffer_beside <SplitPaneClick>b}} | Visit a buffer in a new pane. |
+| {{next_pane <SplitPaneClick>n}} | Go to the next pane. |
+| {{previous_pane <SplitPaneClick>p}} | Go to the previous pane. |
+| {{enlarge_pane <SplitPaneClick>+}} | Enlarge the pane by one column. |
+| {{shrink_pane <SplitPaneClick>\-}} | Shrink the pane by one column. |
+| {{fill_pane <SplitPaneClick>f}} | Fit the pane to the file's widest line. |
+| {{equalize_panes <SplitPaneClick>=}} | Make the panes all the same width. |
+| {{set_minimum_pushed_size_of_pane <SplitPaneClick>\#}} | Keep this pane's width when others push. |
 | {{delete_other_panes <SplitPaneClick>o}} | Close the other panes. |
 | {{delete_window <SplitPaneClick>d}} | Close this pane. |
 | {{delete_window_at_pointer <CloseClick>}} | |

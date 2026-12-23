@@ -181,14 +181,19 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `delete_whole_window` | Close the window with all its panes; the only one on a page, and the page goes too. Its buffers stay. |
 | `delete_other_windows` | Delete all the other windows. |
 | `delete_other_panes` | Close the window's other panes, leaving this one. |
-| `previous_window` | Previous window, or pane of a window split side by side. |
-| `next_window` | Next window, or pane of a window split side by side. |
+| `previous_window` | Go to the window above, or the bottom one from the top, to the pane last used in it. |
+| `next_window` | Go to the window below, or the top one from the bottom, to the pane last used in it. |
 | `enlarge_window` | Enlarge the window by one line, as dragging its mode line down would, squashing others to their mode lines if it must. |
 | `shrink_window` | Shrink the window by one line, giving it back where it came from. |
 | `fill_window` | Fit the window to the file's end, squashing the others to their mode lines if it must. |
 | `toggle_fill_window` | Fit the window to the end of the file, or put the sizes back, if no window has been resized since. |
 | `equalize_windows` | Make all windows the same size. |
 | `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
+| `enlarge_pane` | Widen the pane by one column, as dragging its divider would, squashing others if it must. |
+| `shrink_pane` | Narrow the pane by one column, giving it back where it came from. |
+| `fill_pane` | Fit the pane to the file's widest line, taking columns from the other panes, or giving them back. |
+| `equalize_panes` | Make the window's panes all the same width. |
+| `set_minimum_pushed_size_of_pane` | Don't let other panes push this one below its current width. |
 | `list_buffers` | List the buffers, to go to one. |
 | `change_mappings` | Change the buffer's language (from its file name or a `#!` first line: Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, or text). |
 | `preview` | Open a preview of a Markdown file beside it, in its window, and go to it, or close that window's. In the file, it follows the cursor. |

@@ -171,6 +171,9 @@ pub struct SessionWindow {
     /// was also a window's without one.
     #[serde(default, skip_serializing)]
     pub min_height: usize,
+    /// With panes, its leftmost pane's `#` width, if that's been set.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub smallest_width: usize,
     pub cursor: Place,
     /// The first line shown.
     pub top: usize,
@@ -202,6 +205,9 @@ pub struct SessionPane {
     pub width: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub narrowed: Vec<SessionSqueeze>,
+    /// Its `#` width, if that's been set.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub smallest: usize,
     pub cursor: Place,
     pub top: usize,
     /// For a preview, the cursor and the top as places in its file: line and
@@ -343,6 +349,7 @@ impl Editor {
                         shows: shows(self, &self.buffers[self.windows[p].buffer]),
                         width: self.windows[p].width,
                         narrowed: pane_squeezes(p),
+                        smallest: self.windows[p].min_width,
                         cursor: pp.cursor,
                         top: pp.top,
                         in_source: pp.in_source,
@@ -355,6 +362,7 @@ impl Editor {
                     open_height: 0,
                     smallest: win.min_height,
                     min_height: 0,
+                    smallest_width: if with_panes { win.min_width } else { 0 },
                     cursor: places.cursor,
                     top: places.top,
                     earlier_tops: places.earlier_tops,
@@ -592,6 +600,7 @@ impl Editor {
             let p = self.new_window(b, self.windows[w].height);
             let win = &mut self.windows[p];
             win.width = sp.width;
+            win.min_width = sp.smallest;
             win.restore = Some(WindowPlaces {
                 cursor: sp.cursor,
                 top: sp.top,
@@ -602,6 +611,7 @@ impl Editor {
         }
         let all: Vec<WindowId> = std::iter::once(w).chain(panes.iter().copied()).collect();
         self.windows[w].width = sw.width;
+        self.windows[w].min_width = sw.smallest_width;
         self.windows[w].narrowed = squeezes_of(&sw.narrowed, &all);
         for (sp, &p) in sw.panes.iter().zip(&panes) {
             self.windows[p].narrowed = squeezes_of(&sp.narrowed, &all);

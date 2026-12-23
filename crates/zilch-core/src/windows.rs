@@ -1179,17 +1179,20 @@ pub fn previous_window(e: &mut Editor) -> CommandResult {
     step_window(e, false)
 }
 
-/// New: through each window's panes too, left to right, so the keyboard
-/// reaches a preview beside its file.
+/// Window to window, each to the pane last current in it; `next_pane` and
+/// `previous_pane` go between panes. (Till 2026-12-23 these went through
+/// every pane too.)
 fn step_window(e: &mut Editor, forward: bool) -> CommandResult {
-    let all = e.all_windows();
-    let n = all.len();
-    let i = all.iter().position(|&w| w == e.current).unwrap_or(0);
-    e.current = all[if forward {
+    let order = e.window_order.clone();
+    let n = order.len();
+    let row = e.row_of(e.current);
+    let i = order.iter().position(|&w| w == row).unwrap_or(0);
+    let to = order[if forward {
         (i + 1) % n
     } else {
         (i + n - 1) % n
     }];
+    e.current = e.current_pane_of(to);
     Ok(())
 }
 

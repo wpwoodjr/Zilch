@@ -515,14 +515,10 @@ fn define(b: &Bindings, arg: &str) -> Result<(Mode, MapSettings), String> {
                     return Err(format!("%define: {v} can't stand for both Alt and Ctrl"));
                 }
             }
-            ("menu", v) if word.contains('=') => match v.parse() {
-                Ok(ms) => s.menu = Some(ms),
-                Err(_) => {
-                    return Err(format!(
-                        "%define: menu= needs a time in milliseconds, not {v}"
-                    ));
-                }
-            },
+            ("menu", "") if !word.contains('=') => s.menu = true,
+            ("menu", _) => {
+                return Err("%define: menu takes no time: menus open at once".into());
+            }
             ("exit", "previous") => s.exit = Exit::Previous,
             ("exit", to) if !to.is_empty() => {
                 let target = (to.eq_ignore_ascii_case(name))

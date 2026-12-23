@@ -240,12 +240,13 @@ impl Editor {
         }
         // How low each may go: the current window keeps a line, the others
         // their `w#` sizes, but a window's own mode line dragged can take it
-        // lower, as can `ws`. Panes can all go (`move_divider`).
+        // lower, as can `ws`. Panes can all go (`move_divider`), but for
+        // their own `#` sizes.
         let floor = |e: &Editor, w: WindowId, text: bool| {
             let own = (w == bar && m.to.is_none()) || m.only == Some(w);
             let set = match ax {
                 Axis::Rows => e.windows[w].min_height,
-                Axis::Columns(_) => 0,
+                Axis::Columns(_) => e.windows[w].min_width,
             };
             let min = if own { 0 } else { set.max(m.least) };
             let min = if text { min } else { min.max(1) };

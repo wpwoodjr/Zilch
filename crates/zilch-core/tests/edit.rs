@@ -495,8 +495,10 @@ fn leaving_readonly_after_changing_bindings() {
 #[test]
 fn q_closes_help_lists_and_previews() {
     for (set, help, list, find, preview, next, exit) in [
-        ("new", "<A-?>", "^P", "^F", "<C-A-f>p", "<A-N>", "<C-A-f>o"),
-        ("og-zilch", "?", "wl", "/", "xp", "wn", "xv"),
+        (
+            "new", "<A-?>", "^P", "^F", "<C-A-f>p", "<C-A-p>n", "<C-A-f>o",
+        ),
+        ("og-zilch", "?", "wl", "/", "xp", "w>", "xv"),
     ] {
         let mut h = open("a.md", "# one\n");
         let source = zilch_core::md_bindings::built_in(set).expect(set);

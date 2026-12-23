@@ -415,3 +415,159 @@ fn step_pane(e: &mut Editor, right: bool) -> CommandResult {
     e.current = panes[j];
     Ok(())
 }
+
+impl Editor {
+    /// `n` more columns for pane `w`, as if the divider after it were
+    /// dragged right, then the one before it left, if those that way can't
+    /// spare enough: first what it gave them, then the nearest, squashing
+    /// them if they must, but for their `#` widths. How many it had.
+    pub(crate) fn enlarge_pane(&mut self, w: WindowId, n: usize) -> usize {
+        let lead = self.row_of(w);
+        let panes = self.panes_of(lead);
+        let Some(i) = panes.iter().position(|&x| x == w) else {
+            return 0;
+        };
+        let m = Move {
+            axis: Axis::Columns(lead),
+            lines: n,
+            to: Some(w),
+            ..Move::default()
+        };
+        let mut got = 0;
+        if i + 1 < panes.len() {
+            got += self.move_bar(i, Move { down: true, ..m });
+        }
+        if got < n && i > 0 {
+            got += self.move_bar(
+                i - 1,
+                Move {
+                    lines: n - got,
+                    ..m
+                },
+            );
+        }
+        got
+    }
+
+    /// `n` columns less for pane `w`, given back by the divider that last
+    /// gave it columns, as `ws` gives a window's lines: else by its own
+    /// divider dragged left, or the rightmost's, the one before it right.
+    /// It keeps one. How many it gave.
+    pub(crate) fn shrink_pane(&mut self, w: WindowId, n: usize) -> usize {
+        let lead = self.row_of(w);
+        let panes = self.panes_of(lead);
+        let Some(i) = panes.iter().position(|&x| x == w) else {
+            return 0;
+        };
+        let n = n.min(self.windows[w].width.saturating_sub(1));
+        if n == 0 || panes.len() < 2 {
+            return 0;
+        }
+        let before = i.checked_sub(1).map(|j| panes[j]);
+        let given = self.windows[w].narrowed.iter().rev().find(|s| s.lines < 0);
+        let last = i + 1 == panes.len();
+        let left = match given.and_then(|s| s.by) {
+            Some(by) if by == w && !last => true,
+            Some(by) if Some(by) == before => false,
+            _ => !last,
+        };
+        let m = Move {
+            axis: Axis::Columns(lead),
+            lines: n,
+            only: Some(w),
+            ..Move::default()
+        };
+        match left {
+            true => self.move_bar(i, m),
+            false => self.move_bar(i - 1, Move { down: true, ..m }),
+        }
+    }
+
+    /// The columns pane `w` needs to show its buffer's widest line whole:
+    /// its line numbers, the line, and one more for the cursor after it.
+    fn widest_line(&self, w: WindowId) -> usize {
+        let text = &self.buffers[self.windows[w].buffer].text;
+        let widest = (0..text.line_count())
+            .map(|line| {
+                let start = text.line_start(line);
+                crate::rows::advance(text, start, text.eol(start), 0)
+            })
+            .max()
+            .unwrap_or(0);
+        self.window_gutter(w) + widest + 1
+    }
+}
+
+/// The pane commands need a window split side by side.
+fn other_panes(e: &Editor) -> CommandResult {
+    match e.panes_of(e.current).len() {
+        1 => Err(CommandError::msg("No other pane!")),
+        _ => Ok(()),
+    }
+}
+
+/// New: `enlarge_pane`, a column wider, as `we` makes a window a line
+/// taller: a message, not an error, when it can't.
+pub fn enlarge_pane(e: &mut Editor) -> CommandResult {
+    other_panes(e)?;
+    e.seal_groups();
+    if e.enlarge_pane(e.current, 1) == 0 {
+        e.set_message("Can't enlarge pane!");
+    }
+    Ok(())
+}
+
+/// New: `shrink_pane`, a column narrower, as `ws`.
+pub fn shrink_pane(e: &mut Editor) -> CommandResult {
+    other_panes(e)?;
+    e.seal_groups();
+    if e.shrink_pane(e.current, 1) == 0 {
+        e.set_message("Can't shrink pane!");
+    }
+    Ok(())
+}
+
+/// New: `fill_pane`, as `wf` fits a window to its file: as wide as its
+/// widest line, taking columns from the other panes, or giving them back,
+/// as far as they go.
+pub fn fill_pane(e: &mut Editor) -> CommandResult {
+    other_panes(e)?;
+    e.seal_groups();
+    let w = e.current;
+    let (want, has) = (e.widest_line(w), e.windows[w].width);
+    if want > has {
+        e.enlarge_pane(w, want - has);
+    } else if want < has {
+        e.shrink_pane(w, has - want);
+    }
+    Ok(())
+}
+
+/// New: `equalize_panes`, as `wq` does windows: the window's width shared
+/// out, spare columns to the leftmost.
+pub fn equalize_panes(e: &mut Editor) -> CommandResult {
+    other_panes(e)?;
+    e.seal_groups();
+    let panes = e.panes_of(e.current);
+    let n = panes.len();
+    let columns = (e.width as usize).saturating_sub(n - 1);
+    for (k, &p) in panes.iter().enumerate() {
+        let win = &mut e.windows[p];
+        win.width = columns / n + usize::from(k < columns % n);
+        win.narrowed.clear();
+    }
+    Ok(())
+}
+
+/// New: `set_minimum_pushed_size_of_pane`, as `w#`: the other panes'
+/// dividers don't push this one narrower than it is now.
+pub fn set_minimum_size_of_pane(e: &mut Editor) -> CommandResult {
+    other_panes(e)?;
+    let n = e.windows[e.current].width;
+    e.windows[e.current].min_width = n;
+    let s = if n == 1 { "" } else { "s" };
+    e.set_message(&format!(
+        "Pane width will not be pushed below {n} column{s}."
+    ));
+    Ok(())
+}

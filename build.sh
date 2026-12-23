@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds Zilch (target/release/zilch) on macOS or Linux, installing Rust
-# with rustup first if it isn't there, or updating it if it's too old.
+# with rustup first if it isn't there; if it's too old, it says how to
+# update it.
 set -eu
 
 need_major=1
@@ -56,24 +57,20 @@ if ! command -v cargo >/dev/null 2>&1; then
     installed=yes
 fi
 
-# Recent enough?
+# Recent enough? If not, it says how to update it, and leaves that to you.
 version=$(rustc --version | cut -d' ' -f2)
 major=$(echo "$version" | cut -d. -f1)
 minor=$(echo "$version" | cut -d. -f2)
 if [ "$major" -lt "$need_major" ] || { [ "$major" -eq "$need_major" ] && [ "$minor" -lt "$need_minor" ]; }; then
+    rustc_at=$(command -v rustc)
     if command -v rustup >/dev/null 2>&1; then
-        say "Rust $version is too old; updating"
-        rustup update stable
-        rustup default stable
-        version=$(rustc --version | cut -d' ' -f2)
-        minor=$(echo "$version" | cut -d. -f2)
-        major=$(echo "$version" | cut -d. -f1)
-        if [ "$major" -eq "$need_major" ] && [ "$minor" -lt "$need_minor" ]; then
-            fail "rustc is still $version: another, older Rust comes first on PATH ($(command -v rustc))"
-        fi
+        how="update it with: rustup update stable, then run ./build.sh again"
+    elif command -v brew >/dev/null 2>&1 && case "$rustc_at" in "$(brew --prefix)"/*) true ;; *) false ;; esac; then
+        how="it's Homebrew's: update it with: brew upgrade rust, then run ./build.sh again"
     else
-        fail "Rust $version is too old (needs $need_major.$need_minor); it isn't from rustup, so update it the way it was installed, or remove it and run ./build.sh again to get rustup's"
+        how="it came from your system's packages ($rustc_at), which may not have $need_major.$need_minor yet: update it the way it was installed, or remove it and run ./build.sh again, which then installs Rust with rustup"
     fi
+    fail "Rust $version is too old to build Zilch (it needs $need_major.$need_minor or later); $how"
 fi
 
 say "building with $(rustc --version)"

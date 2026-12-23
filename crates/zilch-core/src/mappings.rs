@@ -677,7 +677,7 @@ pub fn change_mappings(e: &mut Editor) -> CommandResult {
     // New: Return alone keeps the language it has, named last.
     let now = e.language().name.clone();
     // Where there are menus, one of them all.
-    if e.bindings.settings(e.mode).menu.is_some() {
+    if e.bindings.settings(e.mode).menu {
         e.ask(&format!("Language [{now}]? "), Purpose::Language);
         let current = names.iter().position(|n| *n == now).unwrap_or(0);
         let prompt = e.prompt_mut()?;

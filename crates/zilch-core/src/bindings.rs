@@ -143,9 +143,9 @@ pub struct MapSettings {
     pub alt: Option<Key>,
     /// The same for Ctrl (`ctrl=<C-A-c>`).
     pub ctrl: Option<Key>,
-    /// How long after a key that begins longer sequences the menu of those
-    /// that can follow pops up, in milliseconds (`menu=500`); else never.
-    pub menu: Option<u64>,
+    /// Whether a key that begins longer sequences opens a menu of those
+    /// that can follow, at once (`menu`).
+    pub menu: bool,
 }
 
 impl MapSettings {
@@ -161,7 +161,7 @@ impl MapSettings {
             cursor: CursorShape::Default,
             alt: None,
             ctrl: None,
-            menu: None,
+            menu: false,
         }
     }
 

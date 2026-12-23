@@ -25,7 +25,6 @@ use crossterm::{cursor, execute, queue};
 use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
-use zilch_core::menu::MenuPopUp;
 use zilch_core::{
     Button, CursorShape, Editor, FolderEntry, Frame, IoError, IoErrorKind, Kind, Mouse, MouseKind,
     Request, Response, Row, Style,
@@ -91,10 +90,11 @@ Options:
 
         DEFAULT_MOUSE
 
-  --popup-menu MS
+  --popup-menu
   --no-popup-menu
-        Whether command menus pop up by themselves, MS milliseconds after a
-        key such as Ctrl+Alt+F, or open only when asked for (eg. ≡).
+        Whether command menus pop up by themselves, at once after a key such
+        as Ctrl+Alt+F, in bindings that have them (new), or open only when
+        asked for (eg. ≡).
 
         DEFAULT_POPUP_MENU
 
@@ -142,8 +142,8 @@ struct Options {
     session: Option<std::path::PathBuf>,
     /// Clicks, drags and the wheel (`--no-mouse` turns them off).
     mouse: bool,
-    /// When menus pop up (`--popup-menu MS`, `--no-popup-menu`).
-    menus: MenuPopUp,
+    /// Whether menus pop up (`--popup-menu`, `--no-popup-menu`).
+    menus: bool,
     /// The macro file for `xw`, `xg` and start-up.
     macros: Option<std::path::PathBuf>,
     /// Keys to run at start-up.
@@ -170,7 +170,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
     let mut init = None;
     let mut test_keys = None;
     let mut mouse = true;
-    let mut menus = MenuPopUp::AsBound;
+    let mut menus = true;
     let mut readonly = false;
     let mut window_lines = zilch_core::windows::WINDOW_LINES;
     let mut help = false;
@@ -214,13 +214,8 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
                 mouse = a == "--mouse";
                 Some(None)
             }
-            "--popup-menu" => {
-                let ms = args.next();
-                menus = MenuPopUp::After(milliseconds(ms.clone())?);
-                Some(ms)
-            }
-            "--no-popup-menu" => {
-                menus = MenuPopUp::Never;
+            "--popup-menu" | "--no-popup-menu" => {
+                menus = a == "--popup-menu";
                 Some(None)
             }
             "--macros" => {
@@ -365,12 +360,6 @@ fn save_defaults(words: Vec<String>) -> Result<String, String> {
     ))
 }
 
-/// What `--popup-menu` is given.
-fn milliseconds(arg: Option<String>) -> Result<u64, String> {
-    arg.and_then(|a| a.parse().ok())
-        .ok_or_else(|| "--popup-menu needs a time in milliseconds, such as 750".into())
-}
-
 /// What `--window-lines` is given.
 fn lines(arg: Option<String>) -> Result<usize, String> {
     arg.and_then(|a| a.parse::<u16>().ok())
@@ -389,7 +378,7 @@ fn tilde(path: &Path) -> String {
 }
 
 /// The settings the help gives defaults for, by their place in it.
-fn settings(o: &Options, menus: &str) -> [(&'static str, String); 9] {
+fn settings(o: &Options) -> [(&'static str, String); 9] {
     let flag = |on: bool, yes: &str, no: &str| if on { yes } else { no }.to_string();
     let file = |f: Option<String>| f.unwrap_or_else(|| "none".into());
     let bindings = match (&o.bindings, config_dir()) {
@@ -404,11 +393,6 @@ fn settings(o: &Options, menus: &str) -> [(&'static str, String); 9] {
         Some(p) => format!("--session {}", p.display()),
         None => "--no-session".into(),
     };
-    let popup = match o.menus {
-        MenuPopUp::After(ms) => format!("--popup-menu {ms}"),
-        MenuPopUp::AsBound => format!("--popup-menu: {menus}"),
-        MenuPopUp::Never => "--no-popup-menu".into(),
-    };
     [
         ("DEFAULT_BINDINGS", bindings),
         (
@@ -422,7 +406,10 @@ fn settings(o: &Options, menus: &str) -> [(&'static str, String); 9] {
         ),
         ("DEFAULT_WINDOW_LINES", o.window_lines.to_string()),
         ("DEFAULT_MOUSE", flag(o.mouse, "--mouse", "--no-mouse")),
-        ("DEFAULT_POPUP_MENU", popup),
+        (
+            "DEFAULT_POPUP_MENU",
+            flag(o.menus, "--popup-menu", "--no-popup-menu"),
+        ),
         ("DEFAULT_MACROS", file(o.macros.as_deref().map(tilde))),
         ("DEFAULT_INIT", file(o.init.clone())),
     ]
@@ -450,17 +437,13 @@ fn wrap_help(line: &str) -> String {
 
 /// The help for the options, each setting with its default: the one the
 /// saved defaults give, else Zilch's own.
-/// `menus` is the bindings' time for menus to pop up, as the help says it.
-fn usage(page_keys: &str, help_keys: &str, menus: &str, saved: &[String]) -> String {
+fn usage(page_keys: &str, help_keys: &str, saved: &[String]) -> String {
     let own = parse_args(Vec::new()).expect("no options");
     let saved = parse_args(saved.to_vec()).unwrap_or_else(|_| parse_args(Vec::new()).unwrap());
     let mut text = USAGE
         .replace("PAGE_KEYS", page_keys)
         .replace("HELP_KEYS", help_keys);
-    for ((mark, now), (_, theirs)) in settings(&saved, menus)
-        .into_iter()
-        .zip(settings(&own, menus))
-    {
+    for ((mark, now), (_, theirs)) in settings(&saved).into_iter().zip(settings(&own)) {
         // Zilch's own, and the saved one where it differs.
         let said = if now == theirs {
             wrap_help(&format!("Default/Current: {now}"))
@@ -483,12 +466,7 @@ fn main() {
         })
         .unwrap_or_default();
     let fail = |e: String| -> ! {
-        let usage = usage(
-            "the page keys",
-            "the help key",
-            "the time the bindings give",
-            &saved.1,
-        );
+        let usage = usage("the page keys", "the help key", &saved.1);
         eprintln!("zilch: {e}\n{usage}");
         std::process::exit(2);
     };
@@ -548,12 +526,8 @@ fn main() {
         // The keys of the set chosen.
         let (keys, help) = (editor.page_keys(), editor.help_keys());
         let help = help.as_deref().unwrap_or("the help key");
-        let menus = match editor.menu_delay() {
-            Some(ms) => format!("{ms} ms, from the bindings"),
-            None => "none: these bindings' menus don't pop up".into(),
-        };
         let keys = keys.as_deref().unwrap_or("the page keys");
-        let usage = usage(keys, help, &menus, &saved.1);
+        let usage = usage(keys, help, &saved.1);
         let defaults = if saved.1.is_empty() {
             String::new()
         } else {
@@ -791,7 +765,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     editor.set_shell_in_log(cfg!(unix));
     editor.set_readonly_files(options.readonly);
     editor.set_window_lines(options.window_lines);
-    editor.set_menu_pop_up(options.menus);
+    editor.set_menus_pop_up(options.menus);
     let now = || start.elapsed().as_millis() as u64;
     let files::Files {
         groups,
@@ -1179,15 +1153,6 @@ mod tests {
     }
 
     #[test]
-    fn menu_delays_are_milliseconds() {
-        assert_eq!(super::milliseconds(Some("0".into())), Ok(0));
-        assert_eq!(super::milliseconds(Some("1500".into())), Ok(1500));
-        for bad in [None, Some("soon"), Some("-1"), Some("1.5"), Some("")] {
-            assert!(super::milliseconds(bad.map(String::from)).is_err());
-        }
-    }
-
-    #[test]
     fn window_lines_are_a_number() {
         assert_eq!(super::lines(Some("1".into())), Ok(1));
         assert_eq!(super::lines(Some("10".into())), Ok(10));
@@ -1210,15 +1175,15 @@ mod tests {
     #[test]
     fn defaults_are_read_and_written() {
         let text =
-            "# mine\n\n--bindings new\n--no-mouse\n  --popup-menu   1500 \n--session /a b/s.zil\n";
+            "# mine\n\n--bindings new\n--no-mouse\n  --macros   m.json \n--session /a b/s.zil\n";
         assert_eq!(
             super::read_defaults(text),
             [
                 "--bindings",
                 "new",
                 "--no-mouse",
-                "--popup-menu",
-                "1500",
+                "--macros",
+                "m.json",
                 "--session",
                 "/a b/s.zil"
             ]
@@ -1253,7 +1218,7 @@ mod tests {
     /// The help gives each setting's default, and says which are saved.
     #[test]
     fn the_help_gives_the_defaults() {
-        let own = super::usage("the page keys", "F1 or Alt+?", "750 ms", &[]);
+        let own = super::usage("the page keys", "F1 or Alt+?", &[]);
         assert!(!own.contains("DEFAULT_"), "{own}");
         assert!(
             own.contains("start Zilch and press F1 or Alt+?.\n"),
@@ -1267,16 +1232,13 @@ mod tests {
         let saved = super::usage(
             "the page keys",
             "F1 or Alt+?",
-            "750 ms",
-            &words("--no-mouse --popup-menu 1500"),
+            &words("--no-mouse --no-popup-menu"),
         );
         assert!(saved.contains("Default: --mouse\n        Current: --no-mouse\n"));
         assert!(
-            saved.contains("Default: --popup-menu: 750 ms\n        Current: --popup-menu 1500\n"),
+            saved.contains("Default: --popup-menu\n        Current: --no-popup-menu\n"),
             "{saved}"
         );
-        assert!(super::parse_args(words("--popup-menu")).is_err());
-        assert!(super::parse_args(words("--popup-menu a.txt")).is_err());
         assert!(saved.lines().all(|l| l.chars().count() <= 80), "{saved}");
     }
 
@@ -1286,12 +1248,12 @@ mod tests {
         let saved = "--readonly --no-mouse --no-popup-menu --no-cross-lines --no-session";
         let o = super::parse_args(words(saved)).unwrap();
         assert!(o.readonly && !o.mouse && !o.cross_lines && o.session.is_none());
-        assert_eq!(o.menus, super::MenuPopUp::Never);
-        let given = " --no-readonly --mouse --popup-menu 900 --cross-lines --session s.zil";
+        assert!(!o.menus);
+        let given = " --no-readonly --mouse --popup-menu --cross-lines --session s.zil";
         let o = super::parse_args(words(&(saved.to_string() + given))).unwrap();
         assert!(!o.readonly && o.mouse && o.cross_lines);
         assert_eq!(o.session, Some("s.zil".into()));
-        assert_eq!(o.menus, super::MenuPopUp::After(900));
+        assert!(o.menus);
         assert!(super::parse_args(words("--defaults")).is_err());
     }
 

@@ -206,14 +206,21 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | split_window | `wh` | `Ctrl+Alt+W s`, — on the bar twice | ≈ `Ctrl+\` (side by side) |
 | delete_window | `wd` | `Ctrl+Alt+P d` | `Ctrl+W` |
 | delete_other_windows | `wo` | `Ctrl+Alt+W o` | – |
-| previous_window | `wp` | `Alt+Shift+P` | ≈ `Ctrl+K Ctrl+Up` (the one above) |
-| next_window | `wn` | `Alt+Shift+N` | ≈ `Ctrl+K Ctrl+Down` (the one below) |
-| enlarge_window | `we` | `Alt+Shift+E` | – |
-| shrink_window | `ws` | `Alt+Shift+S` | – |
-| fill_window | `wf` | `Ctrl+Alt+Z m f` | – |
+| previous_window | `wp` | `Alt+Shift+P`, `Ctrl+Alt+W p` | ≈ `Ctrl+K Ctrl+Up` (the one above) |
+| next_window | `wn` | `Alt+Shift+N`, `Ctrl+Alt+W n` | ≈ `Ctrl+K Ctrl+Down` (the one below) |
+| enlarge_window | `we` | `Alt+Shift+E`, `Ctrl+Alt+W +` | – |
+| shrink_window | `ws` | `Alt+Shift+S`, `Ctrl+Alt+W -` | – |
+| fill_window | `wf` | `Ctrl+Alt+W f` | – |
 | toggle_fill_window | double-click on the bar | double-click on the bar, + on the bar | ≈ `Ctrl+K Ctrl+M` (maximise, or put back) |
 | equalize_windows | `wq` | `Ctrl+Alt+W =` | `Ctrl+K =` |
 | set_minimum_pushed_size_of_window | `w#` | `Ctrl+Alt+W #` | – |
+| next_pane | `w>` | `Ctrl+Alt+P n` | ≈ `Ctrl+K Ctrl+Right` (the group on the right) |
+| previous_pane | `w<` | `Ctrl+Alt+P p` | ≈ `Ctrl+K Ctrl+Left` (the group on the left) |
+| enlarge_pane | – | `Ctrl+Alt+P +` | – |
+| shrink_pane | – | `Ctrl+Alt+P -` | – |
+| fill_pane | – | `Ctrl+Alt+P f` | – |
+| equalize_panes | – | `Ctrl+Alt+P =` | ≈ `Ctrl+K =` |
+| set_minimum_pushed_size_of_pane | – | `Ctrl+Alt+P #` | – |
 
 ## Pages
 

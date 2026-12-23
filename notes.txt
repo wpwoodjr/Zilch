@@ -112,8 +112,13 @@
 - need go to matching brace - then I can count all the test modules
 - look at keys which have >1 binding like ?
 - lots of stuff is not bound
+- remove alt-c menu
 
 ## To-done
+
+- we don't want to update rust if its too old in build.sh, tell user how to do it
+- remove menu delay
+- add next, prev, enlarge, shrink, fill, eq, # for panes
 
 - should end take you first to line end where it wraps, then to very end of line? home likewise except it goes to first non-blank then home?
 - what keys are not in menus?

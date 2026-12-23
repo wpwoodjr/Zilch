@@ -29,6 +29,8 @@ pub struct Window {
     /// Other windows growing don't push this one below this size (`w#`), if
     /// it's been set; or else 0: below one line only by dragging.
     pub min_height: usize,
+    /// The same for a pane's width, pushed by the others' dividers.
+    pub min_width: usize,
     /// From a restored session: the cursor and top line, placed once the
     /// file has been read.
     pub restore: Option<crate::session::WindowPlaces>,
@@ -72,6 +74,7 @@ impl Window {
             height,
             squeezed: Vec::new(),
             min_height: 0,
+            min_width: 0,
             restore: None,
             slide: 0,
             placed: 0,

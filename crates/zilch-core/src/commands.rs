@@ -448,6 +448,11 @@ commands! {
     "next_pane", Repeat, crate::panes::next_pane;
     "previous_pane", Repeat, crate::panes::previous_pane;
     "set_minimum_pushed_size_of_window", Ignore, windows::set_minimum_size_of_window;
+    "enlarge_pane", Repeat, crate::panes::enlarge_pane;
+    "shrink_pane", Repeat, crate::panes::shrink_pane;
+    "fill_pane", Ignore, crate::panes::fill_pane;
+    "equalize_panes", Ignore, crate::panes::equalize_panes;
+    "set_minimum_pushed_size_of_pane", Ignore, crate::panes::set_minimum_size_of_pane;
     "visit_file", Ignore, windows::visit_file;
     "visit_file_beside", Ignore, windows::visit_file_beside;
     "change_file", Ignore, windows::change_file;

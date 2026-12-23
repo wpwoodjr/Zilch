@@ -66,19 +66,19 @@ fn the_pane_button_splits_side_by_side() {
     // Each has its own cursor.
     h.keys("k");
     assert_eq!(h.cursor(), (32, 9));
-    h.keys("wn");
+    h.keys("w>");
     assert_eq!(h.cursor(), (0, 10));
     // Again, by the left pane's own │: three. The window's is the right
     // pane's.
     h.click(18, own_button(&h, 18, '│'));
     assert_eq!(dividers(&h, 0), [15, 30]);
     assert_eq!(h.cursor(), (17, 10));
-    // wn and wp go through them, round.
-    h.keys("wn");
+    // w> and w< go through them, round.
+    h.keys("w>");
     assert_eq!(h.cursor(), (32, 9));
-    h.keys("wn");
+    h.keys("w>");
     assert_eq!(h.cursor(), (0, 10));
-    h.keys("wpwp");
+    h.keys("w<w<");
     assert_eq!(h.cursor(), (17, 10));
     // No room for four panes of 15.
     h.editor.set_min_pane_columns(15);
@@ -107,7 +107,7 @@ fn panes_close_and_give_their_columns_back() {
     assert_eq!(h.mode_line_rows(), [18]);
     // The leftmost closing, the next is the window.
     h.click(18, split);
-    h.keys("wpwd");
+    h.keys("w<wd");
     assert_eq!(dividers(&h, 0), [] as [usize; 0]);
     assert_eq!(h.cursor().0, 0);
     h.keys("wd");
@@ -208,17 +208,17 @@ fn another_file_goes_in_the_current_pane_only() {
     h.keys("xp");
     assert_eq!(dividers(&h, 0).len(), 2);
     // The other pane shows the file still, so its preview stays.
-    h.keys("wpwcb.txt^M");
+    h.keys("w<wcb.txt^M");
     assert_eq!(dividers(&h, 0).len(), 2);
     assert_eq!(h.text(), "b\n");
     assert_eq!(h.columns(0, 28)[0], "# A");
     // In that one too: nothing here shows it, but the preview stays till
     // it's closed.
-    h.keys("wpwxb.txt^M");
+    h.keys("w<wxb.txt^M");
     assert_eq!(dividers(&h, 0).len(), 2);
     assert_eq!(h.rows()[0].matches('b').count(), 2, "{}", h.screen());
     assert!(h.rows()[0].ends_with("│ A"), "{}", h.screen());
-    h.keys("wnwnqwp");
+    h.keys("w>w>qw<");
     assert_eq!(dividers(&h, 0).len(), 1);
     // Two files side by side, over a restart too.
     h.keys("wxa.md^M");
@@ -339,7 +339,7 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
     h.open("a.md");
     let split = button(&h, 18, '│');
     h.click(18, split);
-    h.keys("wpxp");
+    h.keys("w<xp");
     // a.md | preview | a.md, the preview current.
     assert_eq!(dividers(&h, 0), [25, 50]);
     let style_at = |h: &Harness, row: usize, col: usize| {
@@ -401,7 +401,7 @@ fn the_current_pane_can_be_squashed_too() {
     h.click(18, split);
     // In the left pane, its divider dragged to the screen's edge: it's
     // squashed, and the right one, which has its columns, is current.
-    h.keys("wp5j");
+    h.keys("w<5j");
     drag(&mut h, 5, 30, 0);
     assert_eq!(dividers(&h, 0), [0]);
     assert_eq!(h.cursor(), (2, 0));
@@ -418,7 +418,7 @@ fn clicking_a_divider_goes_to_its_window_s_last_pane() {
     h.click(18, split);
     // Two windows, each with two panes; in the top one the left pane was
     // last used, and the lower one is current.
-    h.keys("wp3jwh");
+    h.keys("w<3jwh");
     let bars = h.mode_line_rows();
     assert!(h.cursor().1 as usize > bars[0]);
     h.keys("ll");
@@ -534,14 +534,14 @@ fn other_files_from_a_window_with_panes() {
     assert_eq!((h.text(), h.cursor()), ("b\n".into(), (32, 0)));
     assert_eq!(h.columns(0, 30)[0], "# A");
     // From the file, the preview beside it stays till it's closed.
-    h.keys("wdxpwpwcb.txt^M");
+    h.keys("wdxpw<wcb.txt^M");
     assert_eq!(dividers(&h, 0), [30]);
     assert!(
         h.rows()[0].starts_with("b ") && h.rows()[0].ends_with("│ A"),
         "{}",
         h.screen()
     );
-    h.keys("wnq");
+    h.keys("w>q");
     assert_eq!(dividers(&h, 0), [] as [usize; 0]);
     assert_eq!(h.rows()[0], "b");
     // A buffer in a new window below has a pane of its own, not copies of
@@ -619,4 +619,68 @@ fn a_narrow_pane_is_left_alone_by_a_split() {
     // The last, of 13, needs 21: 3 from the 13 beside it, 5 from the next.
     h.click(18, split);
     assert_eq!(dividers(&h, 0), [4, 27, 38, 49]);
+}
+
+/// `new`'s keys, with the pane menu's (`Ctrl+Alt+P` then a letter).
+fn new_set(text: &str) -> Harness {
+    let mut h = editing(text);
+    h.editor
+        .load_markdown_bindings("new", zilch_core::md_bindings::built_in("new").unwrap());
+    h
+}
+
+/// The pane versions of `we`, `ws`, `w=`, `wf` and `w#`.
+#[test]
+fn panes_are_sized_from_the_keyboard() {
+    let long = format!("{}\nshort\n", "x".repeat(40));
+    let mut h = new_set(&long);
+    h.keys("<C-A-p>s");
+    let at = dividers(&h, 0)[0];
+    // In the right pane: a column wider, then narrower.
+    h.keys("<C-A-p>+");
+    assert_eq!(dividers(&h, 0), [at - 1]);
+    h.keys("<C-A-p>-<C-A-p>-");
+    assert_eq!(dividers(&h, 0), [at + 1]);
+    h.keys("<C-A-p>=");
+    assert_eq!(dividers(&h, 0), [at]);
+    // Fitted: the 40 columns, the blank one before them, and one for the
+    // cursor after the line.
+    h.keys("<C-A-p>f");
+    assert_eq!(dividers(&h, 0), [60 - 42 - 1]);
+    h.keys("<C-A-p>=");
+    // Kept: the left pane, at its width, isn't pushed narrower.
+    h.keys("<C-A-p>p<C-A-p>#");
+    assert!(
+        h.message()
+            .starts_with("Pane width will not be pushed below")
+    );
+    h.keys("<C-A-p>n<C-A-p>+");
+    assert_eq!(dividers(&h, 0), [at]);
+    assert_eq!(h.message(), "Can't enlarge pane!");
+    // With no other pane, they say so.
+    h.keys("<C-A-p>o<C-A-p>+");
+    assert_eq!(h.message(), "No other pane!");
+}
+
+/// `wn` and `wp` go window to window, each to the pane last used in it;
+/// the pane menu's `n` and `p` between panes.
+#[test]
+fn windows_and_panes_are_stepped_through_apart() {
+    let mut h = new_set(&harness::numbered_lines(40));
+    h.keys("<C-A-w>s<A-P><C-A-p>s");
+    // The top window's right pane; down and back up, to it again.
+    let right = h.cursor();
+    h.keys("<A-N>");
+    assert!(h.cursor().1 > 9, "{:?}", h.cursor());
+    h.keys("<A-N>");
+    assert_eq!(h.cursor(), right);
+    h.keys("<A-P><A-P>");
+    assert_eq!(h.cursor(), right);
+    // Between the panes, round.
+    h.keys("<C-A-p>n");
+    assert_eq!(h.cursor().0, 0);
+    h.keys("<C-A-p>n");
+    assert_eq!(h.cursor(), right);
+    h.keys("<C-A-p>p<A-N><A-P>");
+    assert_eq!(h.cursor().0, 0);
 }

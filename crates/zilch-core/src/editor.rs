@@ -164,16 +164,16 @@ pub struct Editor {
     pub(crate) prefix: Vec<Key>,
     /// Repeat count being typed.
     count: Option<usize>,
-    /// The menu of keys that can follow `prefix`, and when it's to pop up.
+    /// The menu of keys that can follow `prefix`.
     pub(crate) menu: Option<crate::menu::Menu>,
-    pub(crate) menu_due: Option<u64>,
     /// When the next preview waiting for a pause is laid out.
     pub(crate) preview_due: Option<u64>,
     /// Where the click was that opened the menu the last key was typed in.
     pub(crate) menu_clicked: Option<(usize, usize)>,
     /// A `select_` movement is running.
     pub(crate) selecting: bool,
-    pub(crate) menu_pop_up: crate::menu::MenuPopUp,
+    /// Whether menus pop up by themselves (`--no-popup-menu`).
+    pub(crate) menus_pop_up: bool,
     /// Whether the first key of `prefix` was typed, or a macro left it
     /// waiting for a typed one.
     pub(crate) prefix_typed: bool,
@@ -349,11 +349,10 @@ impl Editor {
             prefix: Vec::new(),
             count: None,
             menu: None,
-            menu_due: None,
             preview_due: None,
             menu_clicked: None,
             selecting: false,
-            menu_pop_up: Default::default(),
+            menus_pop_up: true,
             prefix_typed: false,
             clicked: None,
             recorded_before: 0,
@@ -707,14 +706,13 @@ impl Editor {
         })
     }
 
-    /// The keys for the next and previous pages in the current buffer's
-    /// map, as help writes them: "+ and -".
-    /// How long the start map waits before its menus pop up, in
-    /// milliseconds, if they pop up at all (`menu=`), for `--help`.
-    pub fn menu_delay(&self) -> Option<u64> {
+    /// Whether the start map has menus that pop up (`menu`), for `--help`.
+    pub fn has_menus(&self) -> bool {
         self.bindings.settings(self.bindings.start).menu
     }
 
+    /// The keys for the next and previous pages in the current buffer's
+    /// map, as help writes them: "+ and -".
     pub fn page_keys(&self) -> Option<String> {
         let mode = self.map_of(self.windows[self.current].buffer);
         let next = self.key_text(mode, "next_page")?;
@@ -888,8 +886,8 @@ impl Editor {
         if self.bindings.lookup(self.mode, &[click]) != Lookup::Prefix {
             return false;
         }
-        // From another menu, this one comes at once; otherwise after the
-        // wait, as for any key that begins longer sequences, by the button.
+        // Its menu opens by the button, as for any key that begins longer
+        // sequences; from another menu, even with `--no-popup-menu`.
         let switching = self.menu_of_keys_up();
         self.cancel_prefix();
         let typed = origin == Origin::Typed;
@@ -904,7 +902,6 @@ impl Editor {
         }
         self.prefix_changed(typed);
         if typed && switching && self.menu.is_none() {
-            self.menu_due = None;
             self.open_menu(self.clicked);
         }
         true
@@ -1102,7 +1099,6 @@ impl Editor {
         self.now = now_ms;
         self.checkpoint_due();
         self.repeat_drag();
-        self.menu_due();
         self.preview_due();
     }
 
@@ -1112,7 +1108,6 @@ impl Editor {
         let wakeups = [
             self.checkpoint_wakeup(),
             self.drag_repeat,
-            self.menu_wakeup(),
             self.preview_wakeup(),
         ];
         wakeups.into_iter().flatten().min()

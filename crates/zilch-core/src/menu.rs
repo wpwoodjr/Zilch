@@ -95,28 +95,18 @@ impl Place {
     }
 }
 
-/// When menus pop up by themselves, in maps that have them (`menu=`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum MenuPopUp {
-    /// After the time the map gives.
-    #[default]
-    AsBound,
-    /// After this many milliseconds instead.
-    After(u64),
-    /// Not at all: only when asked for, by the `alt=` key or a click.
-    Never,
-}
-
 impl Editor {
-    /// When menus pop up by themselves (the command line's choice).
-    pub fn set_menu_pop_up(&mut self, when: MenuPopUp) {
-        self.menu_pop_up = when;
+    /// Whether menus pop up by themselves, in maps that have them (`menu`):
+    /// the command line's choice. If not, only when asked for, by the
+    /// `alt=` or `ctrl=` key or a click.
+    pub fn set_menus_pop_up(&mut self, on: bool) {
+        self.menus_pop_up = on;
     }
 
-    /// After each key: a sequence begun by a typed key has its menu coming,
-    /// or if the menu is up already, changed to what follows now. The
-    /// `alt=` or `ctrl=` key alone is asking for its menu, so that opens at
-    /// once.
+    /// After each key: a sequence begun by a typed key has its menu, at
+    /// once, or if the menu is up already, changed to what follows now. The
+    /// `alt=` or `ctrl=` key alone is asking for its menu, so that opens even
+    /// without `--popup-menu`.
     pub(crate) fn prefix_changed(&mut self, typed: bool) {
         // A menu of answers is the prompt's, and goes with it.
         if self.menu.as_ref().is_some_and(|m| m.choices.is_some()) {
@@ -124,22 +114,16 @@ impl Editor {
         }
         let up = self.menu.take();
         self.menu_clicked = up.as_ref().and_then(|m| m.clicked);
-        self.menu_due = None;
-        if typed
-            && !self.prefix.is_empty()
-            && let Some(wait) = self.bindings.settings(self.mode).menu
-        {
+        if typed && !self.prefix.is_empty() && self.bindings.settings(self.mode).menu {
             match up {
                 Some(menu) => self.open_menu(menu.clicked),
                 None if self.alt_key_alone() || self.ctrl_key_alone() => self.open_menu(None),
-                None => {
-                    let wait = match self.menu_pop_up {
-                        MenuPopUp::AsBound => Some(wait),
-                        MenuPopUp::After(ms) => Some(ms),
-                        MenuPopUp::Never => None,
-                    };
-                    self.menu_due = wait.map(|ms| self.now.saturating_add(ms));
+                // A button's key has its menu by the button.
+                None if self.menus_pop_up => {
+                    let at = self.clicked.filter(|_| begun_by_click(&self.prefix));
+                    self.open_menu(at);
                 }
+                None => {}
             }
         }
     }
@@ -165,7 +149,7 @@ impl Editor {
             self.recorded_before = rec.len();
             rec.extend(self.prefix.iter().map(|&k| Input::Key(k, Origin::Typed)));
         }
-        if self.bindings.settings(self.mode).menu.is_some() {
+        if self.bindings.settings(self.mode).menu {
             // A button's menu, from its key in the macro, by the button.
             let button = match self.prefix.first() {
                 Some(&Key::Named(Named::Mouse(area, _))) => self.button_place(area),
@@ -191,20 +175,6 @@ impl Editor {
     /// Whether a menu of keys is up, not a prompt's list of answers.
     pub(crate) fn menu_of_keys_up(&self) -> bool {
         self.menu.as_ref().is_some_and(|m| m.choices.is_none())
-    }
-
-    /// When the menu is to pop up, for `next_wakeup`.
-    pub(crate) fn menu_wakeup(&self) -> Option<u64> {
-        self.menu_due
-    }
-
-    pub(crate) fn menu_due(&mut self) {
-        if self.menu_due.is_some_and(|due| due <= self.now) {
-            self.menu_due = None;
-            // A key for a button's menu has it by the button.
-            let at = self.clicked.filter(|_| begun_by_click(&self.prefix));
-            self.open_menu(at);
-        }
     }
 
     pub(crate) fn open_menu(&mut self, clicked: Option<(usize, usize)>) {
@@ -419,6 +389,12 @@ impl Editor {
             if begun_by_click(&self.prefix) && (key.is_mouse() || left_out) {
                 continue;
             }
+            // The menu of everything on Alt leaves out what a button's menu
+            // has (`Alt+Shift+N`, the window menu's `n`): it still works.
+            let alt_menu = self.alt_key_alone() && rest.is_empty();
+            if alt_menu && self.on_a_button_menu(action) {
+                continue;
+            }
             let keys = [self.prefix.as_slice(), &[key], &rest].concat();
             let command = (action, self.bindings.as_bound(self.mode, &keys));
             match found.iter_mut().find(|(k, more, _)| *more && *k == key) {
@@ -487,6 +463,14 @@ impl Editor {
             });
         }
         entries
+    }
+
+    /// Whether a button's menu has the action: keys for it begin with a
+    /// click that a `%click` key opens.
+    fn on_a_button_menu(&self, action: &Action) -> bool {
+        let b = &self.bindings;
+        let mut keys = b.keys_for_action(self.mode, action);
+        keys.any(|keys| keys.len() > 1 && b.key_for_click(keys[0]).is_some())
     }
 
     /// In a button's menu, the first key bound to the action that's typed
@@ -618,7 +602,6 @@ impl Editor {
         self.input.push_back(Input::Key(key, Origin::Typed));
         self.process_input();
         if !self.prefix.is_empty() {
-            self.menu_due = None;
             self.open_menu(clicked);
         }
         true
@@ -863,15 +846,27 @@ impl Editor {
             let over = |e: &Entry| text(e).saturating_sub(room);
             menu.entries.iter().map(over).sum()
         };
-        type Cost = (bool, bool, usize, usize, usize, bool);
+        // A button's menu never covers the button, which a second click
+        // may be for: it scrolls instead.
+        let button = menu.clicked.is_some() && !files;
+        type Cost = (bool, bool, bool, usize, usize, usize, bool);
         let mut best: Option<(Cost, Place)> = None;
         // A list of files is one column, read down, scrolling if it must.
         let most = match files {
             true => 1,
             false => (inside / COLUMN).max(1),
         };
-        for columns in 1..=most {
-            let rows = n.div_ceil(columns).min(room);
+        // Its heights: all of it, as much as the room allows; for a
+        // button's, also what fits above the button, and below.
+        let heights = |columns: usize| {
+            let all = n.div_ceil(columns).min(room);
+            let above = row.saturating_sub(2);
+            let under = below.saturating_sub(row + 3);
+            let more = [above, under].into_iter();
+            let more = more.filter(move |&r| button && r > 0 && r < all);
+            std::iter::once(all).chain(more)
+        };
+        for (columns, rows) in (1..=most).flat_map(|c| heights(c).map(move |r| (c, r))) {
             let mut place = Place {
                 rows,
                 columns,
@@ -895,6 +890,7 @@ impl Editor {
                     (true, 0)
                 };
                 let cost = (
+                    button && on_row,
                     rows * columns < n,
                     on_row,
                     away,

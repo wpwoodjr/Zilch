@@ -84,6 +84,7 @@ impl Editor {
     fn copy_window(&mut self, w: WindowId) -> WindowId {
         let win = &self.windows[w];
         let (b, height, min_height) = (win.buffer, win.height, win.min_height);
+        let min_width = win.min_width;
         let squeezed = win.squeezed.clone();
         let (restore, placed) = (win.restore.clone(), win.placed);
         let (width, narrowed, last_pane) = (win.width, win.narrowed.clone(), win.last_pane);
@@ -98,6 +99,7 @@ impl Editor {
         self.windows.insert(Window {
             squeezed,
             min_height,
+            min_width,
             restore,
             placed,
             shrunk_from,

@@ -173,6 +173,8 @@ A buffer holds a file, or other text.
 | {{delete_other_windows wo}} | |
 | {{previous_window wp}} | |
 | {{next_window wn}} | |
+| {{previous_pane w\<}} | |
+| {{next_pane w>}} | |
 | {{enlarge_window we}} | |
 | {{shrink_window ws}} | |
 | {{fill_window wf}} | |
