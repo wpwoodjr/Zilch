@@ -27,6 +27,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `goto_beginning_of_file` | Top of the file. |
 | `goto_last_lines_of_file` | The last screenful of the file, the cursor on its top line. |
 | `goto_end_of_file` | The very end of the file. |
+| `goto_matching_bracket` | To the bracket that matches the one at the cursor, or just before it; inside brackets, to the one that closes them. Brackets in strings and comments are passed over. |
 | `goto_line` | Go to a line by its number. |
 | `previous_screen` | Up a window's height, less one line. |
 | `next_screen` | The cursor's line to the top of the window; at the top, the bottom line to the top. |
@@ -93,6 +94,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 |---|---|
 | `select_` | Before a command that moves the cursor (one under *Moving the cursor*: `select_next_line`, `select_next_word`), extend the selection as it moves, starting one at the cursor if there's none. |
 | `select_all` | Select the whole file, the cursor staying where it is. |
+| `select_to_matching_bracket` | Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between. Again, select the whole lines they're on, with a signature or `else` that goes with them. |
 | `end_selection` | End the selection, leaving the cursor where it is. |
 | `end_selection_or_close` | End the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
 | `copy` | Copy the selection, or with nothing selected the cursor's line (with a count, that many lines), to `Save` and the system clipboard. |

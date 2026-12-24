@@ -682,7 +682,10 @@ fn query_replace_does_not_undo_a_whole_macro() {
     h.keys("xm");
     assert_eq!(h.text(), "b a a a\nb b a a\n");
     // Like any error it stopped the macro, so the replace is still going.
-    assert!(h.message().starts_with("Nothing to undo. ' 'change"));
+    assert!(
+        h.message()
+            .starts_with("The macro stopped: Nothing to undo. ' 'change")
+    );
     h.keys("q^Z");
     assert_eq!(h.text(), "b a a a\na a a a\n");
 }
@@ -880,9 +883,26 @@ fn an_error_stops_a_macro() {
     // `l` ends the selected match, so "!" goes in after it.
     h.keys("[/x^Ml`!`]t99xm");
     // The first run adds a second "!"; the second can't find an "x" after
-    // the cursor, which stops the other 97.
+    // the cursor, which stops the other 97, and says so.
     assert_eq!(h.text(), "a x!!\nb\n");
-    assert_eq!(h.message(), "Can't find it!");
+    assert_eq!(h.message(), "The macro stopped: Can't find it!");
+}
+
+/// New: why it stopped, in a readonly file, as in `new`.
+#[test]
+fn a_macro_says_it_stopped() {
+    let mut h = ten_rows("one\ntwo\nthree\n");
+    let source = zilch_core::md_bindings::built_in("new").unwrap();
+    h.editor.load_markdown_bindings("new", source);
+    h.keys("<C-A-z>m[z<Down><C-A-z>m]");
+    assert_eq!(h.text(), "zone\ntwo\nthree\n");
+    h.keys("<C-A-f>o<F4>");
+    assert!(
+        h.message().starts_with("The macro stopped: ") && h.message().contains("readonly"),
+        "{}",
+        h.message()
+    );
+    assert_eq!(h.cursor().1, 1, "the Down after it isn't run");
 }
 
 // ---- Long repeats and the interrupt key ------------------------------------

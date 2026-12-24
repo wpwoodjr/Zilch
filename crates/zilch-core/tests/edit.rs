@@ -592,3 +592,153 @@ fn ctrl_c_cancels_a_prompt() {
     h.keys("/ab^C");
     assert_eq!(h.rows().last().unwrap(), "Search for: ab^C");
 }
+
+/// New: `^]` in `new` goes from a bracket to its match and back, passing
+/// over brackets in strings and comments; from inside brackets, to the one
+/// that closes them; `Ctrl+Alt+E s ]` selects the same way.
+/// A macro run is one undo step, and undoing it puts back the selection as
+/// it was when it began: none, if the macro made the ones it deleted.
+#[test]
+fn undoing_a_macro_selects_what_was_selected_before_it() {
+    let mut h = open("a.txt", "aa X1 bb\ncc X2 dd\nee X3 ff\n");
+    let source = zilch_core::md_bindings::built_in("new").unwrap();
+    h.editor.load_markdown_bindings("new", source);
+    h.keys("<C-A-z>m[^FX^M<S-Right><Backspace><C-A-z>m]");
+    assert_eq!(h.text(), "aa  bb\ncc X2 dd\nee X3 ff\n");
+    h.keys("<A-2><F4>");
+    assert_eq!(h.text(), "aa  bb\ncc  dd\nee  ff\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "aa  bb\ncc X2 dd\nee X3 ff\n");
+    assert_eq!(selected(&h), "");
+    // One that deletes the selection it started with selects it again.
+    h.keys("<C-Home><S-Right><C-A-z>m[<Backspace><C-A-z>m]");
+    assert_eq!(h.text(), "a  bb\ncc X2 dd\nee X3 ff\n");
+    h.keys("^Z<C-Home><S-Right><S-Right><F4>");
+    assert_eq!(h.text(), "  bb\ncc X2 dd\nee X3 ff\n");
+    h.keys("^Z");
+    assert_eq!(selected(&h), "aa");
+}
+
+#[test]
+fn the_matching_bracket() {
+    let code = "fn f() {\n    let s = \"}\"; // {\n    g(a[1]);\n}\nx\n";
+    let mut h = open("a.rs", code);
+    let at = |h: &Harness| h.editor.cursor_position();
+    let open_brace = code.find('{').unwrap();
+    let close_brace = code.rfind('}').unwrap();
+    go(&mut h, open_brace);
+    h.keys("^]");
+    assert_eq!(at(&h), close_brace);
+    h.keys("^]");
+    assert_eq!(at(&h), open_brace);
+    // Just after a bracket counts too.
+    let paren = code.find("g(").unwrap() + 1;
+    go(&mut h, code.find(");").unwrap() + 1);
+    h.keys("^]");
+    assert_eq!(at(&h), paren);
+    // Inside brackets: to the one that closes them, then back.
+    go(&mut h, code.find("let").unwrap());
+    h.keys("^]");
+    assert_eq!(at(&h), close_brace);
+    h.keys("^]");
+    assert_eq!(at(&h), open_brace);
+    // One in a string or comment matches only within it.
+    go(&mut h, code.find("\"}").unwrap() + 1);
+    h.keys("^]");
+    assert_eq!(h.message(), "Nothing matches this bracket.");
+    go(&mut h, code.find('x').unwrap());
+    h.keys("^]");
+    assert_eq!(h.message(), "Not inside brackets.");
+    // Selecting, both brackets included.
+    go(&mut h, paren);
+    h.keys("<C-A-e>s]");
+    assert_eq!(selected(&h), "(a[1])");
+    h.keys("<Left>");
+    go(&mut h, paren);
+    h.keys("<A-]>");
+    assert_eq!(selected(&h), "(a[1])");
+    h.keys("<Left>");
+    go(&mut h, code.find("a[").unwrap() + 2);
+    h.keys("<C-A-e>m]");
+    assert_eq!(at(&h), code.find("1]").unwrap() + 1);
+
+    // In a comment, its own brackets match.
+    let code = "x(1); // (a (b) c)\n";
+    let mut h = open("c.rs", code);
+    go(&mut h, code.find("(a").unwrap());
+    h.keys("^]");
+    assert_eq!(at(&h), code.rfind(')').unwrap());
+
+    // Over more lines than are looked at together, both ways.
+    let body = "    x(y);\n".repeat(700);
+    let long = format!("{{\n{body}}}\n");
+    let mut h = open("b.rs", &long);
+    h.keys("^]");
+    assert_eq!(at(&h), long.len() - 2);
+    h.keys("^]");
+    assert_eq!(at(&h), 0);
+    h.keys("^G350^M");
+    h.keys("^]");
+    assert_eq!(at(&h), long.len() - 2);
+}
+
+/// A language's own pairs (`%brackets`).
+#[test]
+fn a_language_names_its_brackets() {
+    let mut h = Harness::empty(60, 12);
+    let source = zilch_core::md_bindings::built_in("new").expect("new");
+    h.editor.load_markdown_bindings("new", source);
+    h.editor
+        .load_mapping("x.map", "%language Angles\n%extensions txt\n%brackets <>\n");
+    assert!(
+        h.editor.mapping_warnings().is_empty(),
+        "{:?}",
+        h.editor.mapping_warnings()
+    );
+    h.files.insert("a.txt".into(), b"<a (b> c)\n".to_vec());
+    h.open("a.txt");
+    h.keys("^]");
+    assert_eq!(h.editor.cursor_position(), 5);
+    go(&mut h, 3);
+    h.keys("^]");
+    assert_eq!(h.editor.cursor_position(), 5);
+    go(&mut h, 7);
+    h.keys("^]");
+    assert_eq!(h.message(), "Not inside brackets.");
+}
+
+/// Goes to `pos` by keys.
+/// Pressed again, Alt+] takes the whole lines: a function with its
+/// signature, an if with its else.
+#[test]
+fn the_matching_bracket_again_takes_whole_lines() {
+    let f = "fn f(\n    a: u8,\n) -> u8 {\n    if a > 1 {\n        2\n    } else {\n        3\n    }\n}\n";
+    let code = format!("// one\n{f}x\n");
+    let mut h = open("a.rs", &code);
+    h.editor.handle_resize(60, 30);
+    // Inside the function's braces, not in the if.
+    go(&mut h, code.find("    if").unwrap());
+    h.keys("<A-]>");
+    // (What's selected, without the line breaks between rows.)
+    let flat = |s: &str| s.replace('\n', "");
+    assert!(selected(&h).starts_with("{    if"), "{}", selected(&h));
+    assert_eq!(h.editor.cursor_position(), code.find("{\n    if").unwrap());
+    h.keys("<A-]>");
+    assert_eq!(selected(&h), flat(f));
+    assert_eq!(h.editor.cursor_position(), code.find(f).unwrap());
+    // From the else's closing brace: the if comes too.
+    h.keys("<Left>");
+    go(&mut h, code.find("    }\n}").unwrap() + 4);
+    h.keys("<A-]>");
+    assert_eq!(selected(&h), "{        3    }");
+    h.keys("<A-]>");
+    let lines = "    if a > 1 {\n        2\n    } else {\n        3\n    }\n";
+    assert_eq!(selected(&h), flat(lines));
+    assert_eq!(h.editor.cursor_position(), code.find(lines).unwrap());
+}
+
+fn go(h: &mut Harness, pos: usize) {
+    h.keys("<C-Home>");
+    h.keys(&"<Right>".repeat(pos));
+    assert_eq!(h.editor.cursor_position(), pos);
+}

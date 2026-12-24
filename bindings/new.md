@@ -109,6 +109,7 @@ Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboa
 | {{goto_beginning_of_file <C-Home>}} | |
 | {{goto_end_of_file <C-End>}} | |
 | {{goto_line ^G}} | |
+| {{goto_matching_bracket ^]}} | |
 | {{scroll_one_line_down <C-Up>}} | |
 | {{scroll_one_line_up <C-Down>}} | |
 // Not the original's f and v with Alt: Alt+V doesn't reach Zilch on the Pixel.
@@ -141,6 +142,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_next_section <C-S-Down>}} | |
 | {{select_goto_beginning_of_file <C-S-Home>}} | |
 | {{select_goto_end_of_file <C-S-End>}} | |
+| {{select_to_matching_bracket <A-]>}} | |
 | {{select_all ^A}} | |
 | {{end_selection_or_close <Esc>}} | |
 
@@ -199,6 +201,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{goto_beginning_of_file <C-A-e>mt}} | To the top of the file. |
 | {{goto_end_of_file <C-A-e>me}} | To the end of the file. |
 | {{goto_line <C-A-e>mg}} | To a line, by its number. |
+| {{goto_matching_bracket <C-A-e>m]}} | To the matching bracket. |
 | {{scroll_one_line_down <C-A-e>md}} | Scroll the text down a line. |
 | {{scroll_one_line_up <C-A-e>mu}} | Scroll the text up a line. |
 | {{select_previous_word <C-A-e>sb}} | Back a word. |
@@ -208,6 +211,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_goto_beginning_of_file <C-A-e>st}} | To the top of the file. |
 | {{select_goto_end_of_file <C-A-e>se}} | To the end of the file. |
 | {{select_all <C-A-e>sa}} | All of it. |
+| {{select_to_matching_bracket <C-A-e>s]}} | To the matching bracket. |
 | {{search_forward <C-A-e>ff}} | Search forward. |
 | {{search_reverse <C-A-e>fb}} | Search backward. |
 | {{search_again <C-A-e>fa}} | Search again, the same way. |

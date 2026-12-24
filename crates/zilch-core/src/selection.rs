@@ -92,6 +92,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "select_line",
     "select_all",
     "select_between_marks",
+    "select_to_matching_bracket",
     "copy",
     "clipboard_may_be_stale",
     // They end it themselves; undo may select again what it brings back.
@@ -260,7 +261,9 @@ impl Editor {
     /// The undo step being made began with this selection: undoing it
     /// selects it again. After the step's first edit, before it's sealed.
     pub(crate) fn select_on_undo(&mut self, ends: Option<(usize, usize)>) {
-        if let Some(ends) = ends {
+        if let Some(ends) = ends
+            && self.group_selection == Some(ends)
+        {
             self.current_buffer().undo.select_on_undo(ends);
         }
     }
@@ -384,6 +387,10 @@ impl Editor {
         let (start, end) = (a.min(h), a.max(h));
         self.set_dot(start);
         self.seal_groups();
+        if !self.one_step {
+            // It was there when this step began, though ended just now.
+            self.group_selection = Some((a, h));
+        }
         self.delete(start, end);
         self.select_on_undo(Some((a, h)));
         true

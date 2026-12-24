@@ -126,6 +126,8 @@ commands! {
     "end_of_line", Ignore, end_of_line_command;
     "beginning_of_text_or_line", Ignore, beginning_of_text_or_line;
     "goto_end_of_file", Ignore, goto_end_of_file;
+    "goto_matching_bracket", Ignore, crate::brackets::goto_matching_bracket;
+    "select_to_matching_bracket", Ignore, crate::brackets::select_to_matching_bracket;
     "delete_next_character", Repeat, delete_next_character;
     "kill_to_beginning_of_line", Repeat, kill_to_beginning_of_line;
 

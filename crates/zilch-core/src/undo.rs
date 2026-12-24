@@ -160,6 +160,9 @@ pub struct Group {
     /// A selection the group began by replacing or deleting (anchor, head),
     /// for undo to select again.
     pub selection: Option<(usize, usize)>,
+    /// Commands before the one running that edited in it: a selection only
+    /// the first replaced is where it was once the whole group is undone.
+    earlier: usize,
     /// The selection its last command kept, for redo to select again.
     pub kept: Option<(usize, usize)>,
     /// The first match, if it's a query replace's: undo selects it, and redo
@@ -239,6 +242,7 @@ impl UndoLog {
                 before: cursor,
                 after: cursor,
                 selection: None,
+                earlier: 0,
                 kept: None,
                 replaced: None,
             });
@@ -279,9 +283,12 @@ impl UndoLog {
     pub fn command_done(&mut self, cursor: Option<usize>) {
         if std::mem::take(&mut self.touched)
             && self.open
-            && let (Some(c), Some(g)) = (cursor, self.done.last_mut())
+            && let Some(g) = self.done.last_mut()
         {
-            g.after = c;
+            g.earlier += 1;
+            if let Some(c) = cursor {
+                g.after = c;
+            }
         }
     }
 
@@ -290,6 +297,7 @@ impl UndoLog {
     pub fn select_on_undo(&mut self, selection: (usize, usize)) {
         if self.open
             && let Some(g) = self.done.last_mut()
+            && g.earlier == 0
         {
             g.selection = Some(selection);
         }

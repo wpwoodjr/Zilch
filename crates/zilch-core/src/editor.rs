@@ -191,6 +191,9 @@ pub struct Editor {
     /// that close the undo group themselves (a paste, moving lines) leave it
     /// open, so a macro run, or a command and its count, is one step.
     pub(crate) one_step: bool,
+    /// New: the key being run came from a macro, so a failure says the
+    /// macro stopped.
+    from_macro: bool,
     /// Where the pointer was, if the last input was the mouse's.
     pub(crate) clicked: Option<(usize, usize)>,
     /// The last key of the command being run (the original's
@@ -218,6 +221,9 @@ pub struct Editor {
     hug: Option<usize>,
     /// Where the cursor was when the current undo group began.
     group_start: Option<(BufferId, usize)>,
+    /// New: the selection then, the only one undoing the step selects
+    /// again: one a macro made and deleted wasn't there before it.
+    pub(crate) group_selection: Option<(usize, usize)>,
     /// The count given to a command that takes it as an argument.
     arg: Option<usize>,
     /// Typed input since `[`, while defining a keyboard macro.
@@ -378,6 +384,7 @@ impl Editor {
             menus_pop_up: true,
             prefix_typed: false,
             one_step: false,
+            from_macro: false,
             clicked: None,
             recorded_before: 0,
             last_key: Key::Char('\0'),
@@ -391,6 +398,7 @@ impl Editor {
             folders: Folders::default(),
             hug: None,
             group_start: None,
+            group_selection: None,
             arg: None,
             recording: None,
             keyboard_macros: Default::default(),
@@ -1247,6 +1255,9 @@ impl Editor {
                 rec.push(input.clone());
             }
             let typed = matches!(input, Input::Key(_, Origin::Typed) | Input::Paste(_));
+            if !matches!(input, Input::Repeat { .. }) {
+                self.from_macro = matches!(input, Input::Key(_, Origin::Macro));
+            }
             match input {
                 Input::Key(k, origin) => self.dispatch(k, origin),
                 Input::Paste(text) => {
@@ -1552,7 +1563,20 @@ impl Editor {
     /// An error stops everything pending, as in the original: the repeat
     /// count, the rest of a macro, and type-ahead.
     pub(crate) fn fail(&mut self, e: CommandError) {
-        if !e.0.is_empty() {
+        // New: a macro cut short by one of its own keys says so, as the rest
+        // are dropped (not when the interrupt key stops it, or after it's
+        // ended).
+        let in_macro = self.from_macro
+            && self
+                .input
+                .iter()
+                .any(|i| matches!(i, Input::Macro { .. } | Input::Key(_, Origin::Macro)));
+        if in_macro {
+            self.message = match e.0.is_empty() {
+                true => "The macro stopped.".into(),
+                false => format!("The macro stopped: {}", e.0),
+            };
+        } else if !e.0.is_empty() {
             self.message = e.0;
         }
         self.request(Request::Bell);
@@ -2733,6 +2757,7 @@ impl Editor {
             b.undo.seal((id == current).then_some(dot));
         }
         self.group_start = Some((current, dot));
+        self.group_selection = self.selection_ends();
     }
 
     /// `undo`; a step that replaced or deleted a selection selects it again.
@@ -2754,6 +2779,7 @@ impl Editor {
             self.show_replaced(first, n, "undone");
         }
         self.group_start = Some((b, self.dot()));
+        self.group_selection = self.selection_ends();
         Ok(())
     }
 
@@ -2775,6 +2801,7 @@ impl Editor {
             self.show_replaced(first, n, "redone");
         }
         self.group_start = Some((b, self.dot()));
+        self.group_selection = self.selection_ends();
         Ok(())
     }
 

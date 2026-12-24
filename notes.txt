@@ -4,7 +4,6 @@
 
 ### Moving and matching
 
-- need matching bracket? with the cursor on a {, ( or [, it jumps to the one that closes it, and back; go to match and select? then I can count all the test modules
 - if its not going to wrap lines it needs to at least scroll them.  Did Zilch do that?
 - scroll l-r fn; page left/right for files with no wrap? does vscode have this?
 - uparrow and i don't work quite like vscode.  on the last line, they don't reset on a second down-arrow
@@ -83,7 +82,21 @@
 
 ## To-done
 
+### Moving and matching
+
+- matching bracket: ^] in new, and the Editing menu (m] goes, s] selects); inside brackets, to the one that closes them; strings and comments passed over; Alt+] selects, again the whole lines (a whole fn, signature and else too), cursor at the start
+
+### Macros and undo
+
+- macro to delete the next test module: it worked, F3 had been pressed instead of F4; a macro cut short now says "The macro stopped: " and why
+- undoing a macro run 31 times left the wrong text selected; undo now selects only what was selected when the step began
+
+### Touch and phone scrolling
+
 - 2 finger scroll on the phone scrolled the top window: its terminal says every scroll is at row 1, column 1 (testfiles/mouse-test.sh shows it), so a scroll there scrolls the current window
+
+### Earlier
+
 - what about OG search algorithm? a plain scan with a case mask, no Boyer-Moore or assembly; ours is the same; reverse search now walks back once (59 ms for 10 MB, was 910)
 - reverse search on ^\ in new; Alt+\ gone
 - alt-` for xdcl, like zed: Alt+` goes to the Session log and back, in new and default

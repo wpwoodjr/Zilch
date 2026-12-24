@@ -4,6 +4,7 @@
 //! events and carries out its requests. See `architecture-plan.md`.
 
 pub mod bindings;
+mod brackets;
 pub mod buffer;
 pub mod calc;
 pub mod checkpoint;

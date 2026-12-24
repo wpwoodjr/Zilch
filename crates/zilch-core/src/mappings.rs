@@ -96,6 +96,9 @@ pub struct Language {
     /// After its indentation, what a wrapped line's later rows start
     /// under too (a list marker).
     pub wrap_indent: Option<Regex>,
+    /// New: what `goto_matching_bracket` matches (`%brackets`), each pair
+    /// opening then closing.
+    pub brackets: Vec<(char, char)>,
 }
 
 impl Language {
@@ -118,6 +121,7 @@ impl Language {
             first_line: None,
             wrap: false,
             wrap_indent: None,
+            brackets: vec![('(', ')'), ('[', ']'), ('{', '}')],
         }
     }
 
@@ -216,6 +220,22 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                     Ok(re) => lang.wrap_indent = Some(re),
                     Err(e) => warn(format!("%wrap_indent: {e}")),
                 },
+                "brackets" => {
+                    let c: Vec<char> = value.chars().filter(|c| !c.is_whitespace()).collect();
+                    let pairs: Vec<(char, char)> = c
+                        .chunks(2)
+                        .filter(|p| p.len() == 2)
+                        .map(|p| (p[0], p[1]))
+                        .collect();
+                    if c.len() % 2 == 1 || pairs.iter().any(|(o, c)| o == c) {
+                        warn(
+                            "%brackets needs pairs of different characters, opening then closing"
+                                .into(),
+                        );
+                    } else {
+                        lang.brackets = pairs;
+                    }
+                }
                 "first_line" => match Regex::new(value) {
                     Ok(re) => lang.first_line = Some(re),
                     Err(e) => warn(format!("%first_line: {e}")),

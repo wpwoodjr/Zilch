@@ -24,6 +24,7 @@ with the same `%language` replaces one, and others add languages.
 | `%not_definition REGEX` | Lines that aren't definitions after all |
 | `%wrap on` or `off` | Long lines go on over more rows (else they're cut off, the cursor's line sliding sideways); `wu` changes it for a buffer |
 | `%wrap_indent REGEX` | After a wrapped line's indentation, what its later rows start under too: a list marker |
+| `%brackets ()[]{}` | The pairs `goto_matching_bracket` matches, each opening then closing (else these) |
 | `%preview markdown` | `xp` shows a preview, laid out as Markdown |
 | `%highlighter NAME` | The engine that highlights it: `markdown`, or `rules` for the rules below |
 
