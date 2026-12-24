@@ -275,6 +275,13 @@ commands! {
     "switch_to_window_at_pointer", Ignore, |e| e.switch_to_window_at_pointer();
     "scroll_up_at_pointer", Ignore, |e| e.scroll_at_pointer(false);
     "scroll_down_at_pointer", Ignore, |e| e.scroll_at_pointer(true);
+    // New: sideways, in a buffer that doesn't wrap.
+    "scroll_left_at_pointer", Ignore, |e| e.scroll_sideways_at_pointer(false);
+    "scroll_right_at_pointer", Ignore, |e| e.scroll_sideways_at_pointer(true);
+    "scroll_screen_left", Ignore, |e| e.scroll_screen(false);
+    "scroll_screen_right", Ignore, |e| e.scroll_screen(true);
+    "scroll_sideways_to_start", Ignore, |e| e.scroll_sideways_all_the_way(false);
+    "scroll_sideways_to_end", Ignore, |e| e.scroll_sideways_all_the_way(true);
     // New: the `running` map's command, before the original's ^C was a key.
     "interrupt", Ignore, Editor::interrupt;
     // New: selection (selection.rs).

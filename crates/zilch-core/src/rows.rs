@@ -457,9 +457,101 @@ impl Editor {
             let (text, dot) = (&buffer.text, buffer.pos(self.windows[w].dot));
             let col = crate::column::column_of(text, dot);
             let end = crate::column::column_of(text, text.eol(dot));
-            crate::editor::slide(self.windows[w].slide, col, end, self.text_width(w))
+            let win = &self.windows[w];
+            crate::editor::line_skip(win.hscroll, win.slide, col, end, self.text_width(w))
         };
         self.windows[w].slide = slide;
+    }
+
+    /// New: scrolls window `w` sideways by `columns`, right (showing what's
+    /// further right) or left, no further than the longest line it shows
+    /// needs. The cursor comes along to the nearest column still shown, as
+    /// scrolling up and down keeps it in the window, so its line goes with
+    /// the others (the user's choice). Whether it moved.
+    pub(crate) fn scroll_sideways(&mut self, w: WindowId, right: bool, columns: usize) -> bool {
+        let win = &self.windows[w];
+        let buffer = &self.buffers[win.buffer];
+        if buffer.wrap {
+            return false;
+        }
+        let text = &buffer.text;
+        let first = text.line_of(buffer.pos(win.top));
+        let last = (first + win.height).min(text.line_count());
+        let longest = (first..last)
+            .map(|l| crate::column::column_of(text, text.eol(text.line_start(l))))
+            .max()
+            .unwrap_or(0);
+        let room = self.text_width(w).saturating_sub(2).max(1);
+        let most = longest.saturating_sub(room / 2);
+        let now = win.hscroll;
+        let to = match right {
+            true => now.saturating_add(columns).min(most.max(now)),
+            false => now.saturating_sub(columns),
+        };
+        let win = &mut self.windows[w];
+        (win.hscroll, win.slide) = (to, to);
+        self.bring_cursor_sideways(w);
+        to != now
+    }
+
+    /// The cursor of window `w` to the nearest column shown at its sideways
+    /// scroll, on its line; at the line's end if that's short of them.
+    fn bring_cursor_sideways(&mut self, w: WindowId) {
+        let room = self.text_width(w).saturating_sub(2).max(1);
+        let win = &self.windows[w];
+        let h = win.hscroll;
+        let buffer = &self.buffers[win.buffer];
+        let (text, dot) = (&buffer.text, buffer.pos(win.dot));
+        let col = crate::column::column_of(text, dot);
+        let (first, last) = (if h == 0 { 0 } else { h + 1 }, h + room);
+        if (first..=last).contains(&col) {
+            return;
+        }
+        let to = match col < first {
+            true => crate::column::pos_at_column(text, dot, first),
+            false => crate::column::line_graphemes(text, dot)
+                .filter(|&(_, c, _)| c <= last)
+                .last()
+                .map_or(text.bol(dot), |(p, _, _)| p),
+        };
+        let current = self.current;
+        self.current = w;
+        self.set_dot(to);
+        self.current = current;
+    }
+
+    /// `scroll_screen_left` and `scroll_screen_right`: the current window a
+    /// screen sideways.
+    pub(crate) fn scroll_screen(&mut self, right: bool) -> crate::commands::CommandResult {
+        let w = self.current;
+        let room = self.text_width(w).saturating_sub(2).max(1);
+        self.scroll_current_sideways(right, room)
+    }
+
+    /// `scroll_sideways_to_start` and `scroll_sideways_to_end`: the current
+    /// window as far sideways as it goes.
+    pub(crate) fn scroll_sideways_all_the_way(
+        &mut self,
+        right: bool,
+    ) -> crate::commands::CommandResult {
+        self.scroll_current_sideways(right, usize::MAX)
+    }
+
+    fn scroll_current_sideways(
+        &mut self,
+        right: bool,
+        columns: usize,
+    ) -> crate::commands::CommandResult {
+        let w = self.current;
+        if self.buffers[self.windows[w].buffer].wrap {
+            return Err(crate::commands::CommandError::msg(
+                "Lines wrap here: there's nothing to the side.",
+            ));
+        }
+        match self.scroll_sideways(w, right, columns) {
+            true => Ok(()),
+            false => Err(crate::commands::CommandError::bell()),
+        }
     }
 
     /// Sets a window's tops before and after it shrank, or none, kept in

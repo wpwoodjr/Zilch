@@ -113,6 +113,11 @@ Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboa
 | {{goto_matching_bracket ^]}} | |
 | {{scroll_one_line_down <C-Up>}} | |
 | {{scroll_one_line_up <C-Down>}} | |
+// A tap on a `$` scrolls a screen that way; a double tap, all the way.
+| {{scroll_screen_left <C-A-Left> <LeftDollarClick>}} | |
+| {{scroll_screen_right <C-A-Right> <RightDollarClick>}} | |
+| {{scroll_sideways_to_start <LeftDollarDoubleClick>}} | |
+| {{scroll_sideways_to_end <RightDollarDoubleClick>}} | |
 // Not the original's f and v with Alt: Alt+V doesn't reach Zilch on the Pixel.
 | {{previous_section <A-<>}} | |
 | {{next_section <A->>}} | |
@@ -205,6 +210,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{goto_matching_bracket <C-A-e>m]}} | To the matching bracket. |
 | {{scroll_one_line_down <C-A-e>md}} | Scroll the text down a line. |
 | {{scroll_one_line_up <C-A-e>mu}} | Scroll the text up a line. |
+| {{scroll_screen_left <C-A-e>ml}} | Scroll a screen to the left. |
+| {{scroll_screen_right <C-A-e>mr}} | Scroll a screen to the right. |
 | {{select_previous_word <C-A-e>sb}} | Back a word. |
 | {{select_next_word <C-A-e>sf}} | Forward a word. |
 | {{select_previous_section <C-A-e>s\<}} | Back to a procedure. |
@@ -363,6 +370,8 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | {{move_divider <DividerDrag>}} | |
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
+| {{scroll_left_at_pointer <WheelLeft> <S-WheelUp>}} | |
+| {{scroll_right_at_pointer <WheelRight> <S-WheelDown>}} | |
 
 `zilch --no-mouse` leaves the mouse to the terminal. Most terminals keep Shift with the mouse for selecting text their own way, so Shift+click may not reach Zilch.
 

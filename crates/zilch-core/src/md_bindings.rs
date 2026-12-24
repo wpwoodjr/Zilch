@@ -534,6 +534,8 @@ fn needs_event(name: &str) -> Option<Needs> {
         | "switch_to_window_at_pointer"
         | "scroll_up_at_pointer"
         | "scroll_down_at_pointer"
+        | "scroll_left_at_pointer"
+        | "scroll_right_at_pointer"
         | "select_to_pointer"
         | "select_word"
         | "select_line" => Some(Needs::Mouse),

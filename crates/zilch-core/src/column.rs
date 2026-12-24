@@ -9,7 +9,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 /// The graphemes of the line containing `pos`, each with its position and
 /// starting column, up to the end of the line.
-fn line_graphemes(t: &Text, pos: usize) -> impl Iterator<Item = (usize, usize, usize)> {
+pub(crate) fn line_graphemes(t: &Text, pos: usize) -> impl Iterator<Item = (usize, usize, usize)> {
     let line = t.line_of(pos);
     let start = t.line_start(line);
     let s: String = t.line_chars(line, 0).collect();

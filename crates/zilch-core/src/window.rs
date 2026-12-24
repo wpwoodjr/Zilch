@@ -37,6 +37,9 @@ pub struct Window {
     /// Columns the cursor's line is slid left, in a buffer that doesn't
     /// wrap. It changes only when the cursor leaves what's shown.
     pub slide: usize,
+    /// New: columns every line is scrolled left, in a buffer that doesn't
+    /// wrap, by the mouse and keys; the cursor's line slides from there.
+    pub hscroll: usize,
     /// Its height when it was last placed (`Editor::place_window`), or 0.
     pub placed: usize,
     /// New: the columns its text had then, or 0, as a pane narrowed or
@@ -77,6 +80,7 @@ impl Window {
             min_width: 0,
             restore: None,
             slide: 0,
+            hscroll: 0,
             placed: 0,
             placed_columns: 0,
             shrunk_from: Vec::new(),

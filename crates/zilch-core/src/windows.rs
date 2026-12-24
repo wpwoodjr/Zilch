@@ -419,6 +419,7 @@ impl Editor {
         (win.buffer, win.dot, win.top) = (b, dot, top);
         win.restore = None;
         win.placed = 0;
+        (win.hscroll, win.slide) = (0, 0);
     }
 
     /// Removes a window and its panes.

@@ -195,6 +195,8 @@ pub fn key_label(key: &Key) -> String {
                 Gesture::Release => "release",
                 Gesture::WheelUp => "wheel up",
                 Gesture::WheelDown => "wheel down",
+                Gesture::WheelLeft => "wheel left",
+                Gesture::WheelRight => "wheel right",
             };
             let s = match area {
                 Area::Text => g.to_string(),
@@ -210,6 +212,8 @@ pub fn key_label(key: &Key) -> String {
                 Area::Readonly => format!("mode line R {g}"),
                 Area::Modified => format!("mode line * {g}"),
                 Area::Name => format!("mode line name {g}"),
+                Area::LeftDollar => format!("$ at the left {g}"),
+                Area::RightDollar => format!("$ at the right {g}"),
             };
             let mut c = s.chars();
             c.next()

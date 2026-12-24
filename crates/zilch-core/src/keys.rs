@@ -104,6 +104,10 @@ pub enum Area {
     Name,
     /// New: the `│` between two panes.
     Divider,
+    /// New: a `$` at the left or right edge of a line cut off, where the
+    /// map binds a click on it (else it's the text).
+    LeftDollar,
+    RightDollar,
 }
 
 impl Area {
@@ -139,6 +143,9 @@ pub enum Gesture {
     Release,
     WheelUp,
     WheelDown,
+    /// New: sideways, where the terminal sends it.
+    WheelLeft,
+    WheelRight,
 }
 
 impl Gesture {
@@ -152,7 +159,7 @@ impl Gesture {
     }
 }
 
-const AREAS: [(Area, &str); 13] = [
+const AREAS: [(Area, &str); 15] = [
     (Area::ModeLine, "ModeLine"),
     (Area::MessageLine, "MessageLine"),
     (Area::Menu, "Menu"),
@@ -165,10 +172,12 @@ const AREAS: [(Area, &str); 13] = [
     (Area::Readonly, "Readonly"),
     (Area::Modified, "Modified"),
     (Area::Name, "Name"),
+    (Area::LeftDollar, "LeftDollar"),
+    (Area::RightDollar, "RightDollar"),
     (Area::Text, ""),
 ];
 
-const GESTURES: [Gesture; 9] = [
+const GESTURES: [Gesture; 11] = [
     Gesture::Click,
     Gesture::DoubleClick,
     Gesture::TripleClick,
@@ -178,6 +187,8 @@ const GESTURES: [Gesture; 9] = [
     Gesture::Release,
     Gesture::WheelUp,
     Gesture::WheelDown,
+    Gesture::WheelLeft,
+    Gesture::WheelRight,
 ];
 
 impl Named {

@@ -242,6 +242,12 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. Those it's moved towards give lines: first the blank rows after the end of their files, which they don't get back, then any it gave them, then the nearest window's lines first (moved up, its own), down to the size it's set not to be pushed below, or to nothing but its mode line. Moved back, the windows it took lines from have them back, the nearest first. Going into a squashed window, or clicking its mode line, opens it. |
 | `scroll_up_at_pointer` | Scroll the window under the pointer back a few lines. |
 | `scroll_down_at_pointer` | Scroll the window under the pointer on a few lines. |
+| `scroll_left_at_pointer` | In a file whose lines don't wrap, scroll the window under the pointer a few columns to the left, the cursor coming along if it would leave what's shown. |
+| `scroll_right_at_pointer` | In a file whose lines don't wrap, scroll the window under the pointer a few columns to the right, the cursor coming along if it would leave what's shown. |
+| `scroll_screen_left` | In a file whose lines don't wrap, scroll every line a screen to the left, the cursor coming along if it would leave what's shown. |
+| `scroll_screen_right` | In a file whose lines don't wrap, scroll every line a screen to the right, no further than the longest line shown needs, the cursor coming along if it would leave what's shown. |
+| `scroll_sideways_to_start` | In a file whose lines don't wrap, scroll back to the lines' start. |
+| `scroll_sideways_to_end` | In a file whose lines don't wrap, scroll right as far as the longest line shown needs. |
 
 ## Other
 

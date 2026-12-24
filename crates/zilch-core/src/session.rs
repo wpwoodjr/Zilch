@@ -177,6 +177,9 @@ pub struct SessionWindow {
     pub cursor: Place,
     /// The first line shown.
     pub top: usize,
+    /// New: the columns it's scrolled sideways.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub sideways: usize,
     /// New: those shown before it shrank, the oldest first, to come back as
     /// it grows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -210,6 +213,8 @@ pub struct SessionPane {
     pub smallest: usize,
     pub cursor: Place,
     pub top: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub sideways: usize,
     /// For a preview, the cursor and the top as places in its file: line and
     /// column, and how many characters on in the preview.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -352,6 +357,7 @@ impl Editor {
                         smallest: self.windows[p].min_width,
                         cursor: pp.cursor,
                         top: pp.top,
+                        sideways: self.windows[p].hscroll,
                         in_source: pp.in_source,
                     }
                 });
@@ -365,6 +371,7 @@ impl Editor {
                     smallest_width: if with_panes { win.min_width } else { 0 },
                     cursor: places.cursor,
                     top: places.top,
+                    sideways: win.hscroll,
                     earlier_tops: places.earlier_tops,
                     in_source: places.in_source,
                     width: if with_panes { win.width } else { 0 },
@@ -476,6 +483,7 @@ impl Editor {
                     0 | 1 => sw.smallest,
                     old => old,
                 };
+                (win.hscroll, win.slide) = (sw.sideways, sw.sideways);
                 win.restore = Some(WindowPlaces {
                     cursor: sw.cursor,
                     top: sw.top,
@@ -601,6 +609,7 @@ impl Editor {
             let win = &mut self.windows[p];
             win.width = sp.width;
             win.min_width = sp.smallest;
+            (win.hscroll, win.slide) = (sp.sideways, sp.sideways);
             win.restore = Some(WindowPlaces {
                 cursor: sp.cursor,
                 top: sp.top,

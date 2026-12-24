@@ -1004,6 +1004,8 @@ fn handle_event(editor: &mut Editor, screen: &mut Screen, event: Event) {
                 MouseEventKind::Moved => (MouseKind::Move, Button::Left),
                 MouseEventKind::ScrollUp => (MouseKind::ScrollUp, Button::Left),
                 MouseEventKind::ScrollDown => (MouseKind::ScrollDown, Button::Left),
+                MouseEventKind::ScrollLeft => (MouseKind::ScrollLeft, Button::Left),
+                MouseEventKind::ScrollRight => (MouseKind::ScrollRight, Button::Left),
                 _ => return,
             };
             editor.handle_mouse(Mouse {

@@ -811,6 +811,94 @@ fn alt_page_up_and_down_go_through_pages() {
     assert_eq!(h.message(), "Page 2");
 }
 
+/// New: in a file whose lines don't wrap, Ctrl+Alt+Left and Right, the
+/// sideways wheel and taps on a `$` scroll every line, the cursor coming
+/// along; moving or typing past the edge slides only the cursor's line.
+#[test]
+fn scrolling_sideways() {
+    // Each column says where it is: "0000000000111111111122...".
+    let line: String = (0..150)
+        .map(|c| char::from(b'0' + (c / 10 % 10) as u8))
+        .collect();
+    let line = |i: usize| format!("{i}{}", &line[1..]);
+    let text: String = (0..5).map(|i| line(i) + "\n").collect();
+    let mut h = Harness::empty(40, 10);
+    let source = zilch_core::md_bindings::built_in("new").unwrap();
+    h.editor.load_markdown_bindings("new", source);
+    h.files.insert("a.rs".into(), text.into_bytes());
+    h.open("a.rs");
+    // From column `skip`: a `$`, 38 columns, a `$`.
+    let shown = |i: usize, skip: usize| match skip {
+        0 => format!("{}$", &line(i)[..39]),
+        _ => format!("${}$", &line(i)[skip + 1..skip + 39]),
+    };
+    // The cursor comes along, to the first column shown, so its line goes
+    // with the others.
+    h.keys("<C-A-Right>");
+    assert_eq!(h.rows()[0], shown(0, 38));
+    assert_eq!(h.rows()[1], shown(1, 38));
+    assert_eq!(h.cursor(), (1, 0));
+    // Moving along a line past the edge slides only it.
+    h.keys("<End>");
+    assert_ne!(h.rows()[0], shown(0, 38));
+    assert_eq!(h.rows()[1], shown(1, 38));
+    h.keys("<Home>");
+    assert_eq!(h.rows()[0], shown(0, 0));
+    assert_eq!(h.rows()[1], shown(1, 38));
+    // Scrolling puts it back with the others, the cursor at the last
+    // column shown.
+    h.keys("<C-A-Right>");
+    assert_eq!(h.rows()[0], shown(0, 76));
+    assert_eq!(h.cursor(), (1, 0));
+    h.keys("<C-A-Left>");
+    assert_eq!(h.rows()[0], shown(0, 38));
+    assert_eq!(h.cursor(), (38, 0));
+    // No further than the longest line needs: its last 19 columns.
+    for _ in 0..3 {
+        h.keys("<C-A-Right>");
+    }
+    assert_eq!(h.rows()[2], format!("${}", &line(2)[132..]));
+    h.keys("<C-A-Right>");
+    assert_eq!(h.message(), "", "only the bell, at the end");
+    for _ in 0..4 {
+        h.keys("<C-A-Left>");
+    }
+    assert_eq!(h.rows()[2], shown(2, 0));
+    // The sideways wheel, a few columns.
+    h.keys("<Home>");
+    h.mouse(zilch_core::MouseKind::ScrollRight, 2, 5);
+    assert_eq!(h.rows()[2], shown(2, 8));
+    assert_eq!(h.rows()[0], shown(0, 8));
+    // A tap on a `$` scrolls a screen that way.
+    h.click(2, 39);
+    assert_eq!(h.rows()[2], shown(2, 46));
+    h.click(3, 0);
+    assert_eq!(h.rows()[2], shown(2, 8));
+    // A double tap goes all the way.
+    h.tick(5000);
+    h.click(2, 39);
+    h.click(2, 39);
+    assert_eq!(h.rows()[2], format!("${}", &line(2)[132..]));
+    h.tick(10000);
+    h.click(2, 0);
+    h.click(2, 0);
+    assert_eq!(h.rows()[2], shown(2, 0));
+    h.mouse(zilch_core::MouseKind::ScrollRight, 2, 5);
+    // A session keeps it.
+    let session = h.editor.session().unwrap();
+    let mut n = Harness::empty(40, 10);
+    let source = zilch_core::md_bindings::built_in("new").unwrap();
+    n.editor.load_markdown_bindings("new", source);
+    n.files = h.files.clone();
+    n.editor.restore_session(&session, false);
+    n.service();
+    assert_eq!(n.rows()[2], shown(2, 8));
+    // Where lines wrap there's nothing to the side.
+    let mut h = open("a.txt", "a\n");
+    h.keys("<C-A-Right>");
+    assert_eq!(h.message(), "Lines wrap here: there's nothing to the side.");
+}
+
 fn go(h: &mut Harness, pos: usize) {
     h.keys("<C-Home>");
     h.keys(&"<Right>".repeat(pos));

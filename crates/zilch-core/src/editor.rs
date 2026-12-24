@@ -3262,7 +3262,8 @@ impl Editor {
             } else if current && line == dot_line {
                 // The cursor's line slides to keep the cursor in view.
                 let col = column::column_of(text, dot);
-                let skip = slide(win.slide, col, column::column_of(text, end), width);
+                let end_col = column::column_of(text, end);
+                let skip = line_skip(win.hscroll, win.slide, col, end_col, width);
                 let mut first = seg(start, if split { dot } else { end }, 0, true, number);
                 first.skip = skip;
                 first.dollar = skip > 0;
@@ -3273,7 +3274,11 @@ impl Editor {
                     segments.push(Some(rest));
                 }
             } else {
-                segments.push(Some(seg(start, end, 0, line == dot_line, number)));
+                // New: scrolled sideways with the window.
+                let mut s = seg(start, end, 0, line == dot_line, number);
+                s.skip = win.hscroll;
+                s.dollar = win.hscroll > 0 && end > start;
+                segments.push(Some(s));
             }
             line += 1;
         }
@@ -3735,6 +3740,18 @@ enum Outcome {
 /// However far the line the cursor came from was slid, one that fits, `end`
 /// being the column after its last character, isn't slid at all, nor any
 /// other further than it takes to show its end.
+/// New: the columns the cursor's line is slid, with the window scrolled
+/// `hscroll` sideways: as the other lines while the cursor shows there,
+/// else slid on its own from `old` to show it.
+pub(crate) fn line_skip(hscroll: usize, old: usize, col: usize, end: usize, width: usize) -> usize {
+    let room = width.saturating_sub(2).max(1);
+    let shows = (hscroll == 0 || col > hscroll) && col <= hscroll + room;
+    match shows {
+        true => hscroll,
+        false => slide(old, col, end, width),
+    }
+}
+
 pub(crate) fn slide(old: usize, col: usize, end: usize, width: usize) -> usize {
     if end < width {
         return 0;

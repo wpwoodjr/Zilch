@@ -30,6 +30,9 @@ pub enum MouseKind {
     Move,
     ScrollUp,
     ScrollDown,
+    /// New: a sideways wheel or swipe, where the terminal sends one.
+    ScrollLeft,
+    ScrollRight,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +119,9 @@ enum Hit {
     ModeLine(usize),
     Divider(WindowId),
 }
+
+/// Columns scrolled sideways by one turn of the wheel.
+const WHEEL_COLUMNS: usize = 8;
 
 /// Lines scrolled by one turn of the wheel.
 const WHEEL_LINES: usize = 3;
@@ -289,7 +295,10 @@ impl Editor {
                 None => None,
             },
             MouseKind::Move => None,
-            MouseKind::ScrollUp | MouseKind::ScrollDown => {
+            MouseKind::ScrollUp
+            | MouseKind::ScrollDown
+            | MouseKind::ScrollLeft
+            | MouseKind::ScrollRight => {
                 // New: a phone's terminal, scrolled by touch, says each scroll
                 // is at the top left, wherever it was; one there scrolls the
                 // current window (or pane), as a mouse is hardly ever there.
@@ -313,22 +322,25 @@ impl Editor {
                     pointer.window = self.window_at(m.row);
                 }
                 self.last_wheel = pointer.window.map(|w| (self.now, w, area));
-                let up = m.kind == MouseKind::ScrollUp;
-                Some((
-                    area,
-                    if up {
-                        Gesture::WheelUp
-                    } else {
-                        Gesture::WheelDown
-                    },
-                ))
+                let gesture = match m.kind {
+                    MouseKind::ScrollUp => Gesture::WheelUp,
+                    MouseKind::ScrollDown => Gesture::WheelDown,
+                    MouseKind::ScrollLeft => Gesture::WheelLeft,
+                    _ => Gesture::WheelRight,
+                };
+                Some((area, gesture))
             }
         };
         let key = |area, g| Key::with(m.mods, Base::Named(Named::Mouse(area, g)));
         // The `R`, the `*`, the name and `│` do what their pane's map says, for
         // it.
         if let Some((
-            Area::Readonly | Area::Modified | Area::Name | Area::SplitPane,
+            Area::Readonly
+            | Area::Modified
+            | Area::Name
+            | Area::SplitPane
+            | Area::LeftDollar
+            | Area::RightDollar,
             Gesture::Click,
         )) = event
             && let Some(w) = pointer.window
@@ -404,7 +416,8 @@ impl Editor {
             Some(Hit::Text(w, pos)) => {
                 p.window = Some(w);
                 p.pos = Some(pos);
-                Area::Text
+                self.dollar_at(w, p.row as u16, p.col as u16)
+                    .unwrap_or(Area::Text)
             }
             Some(Hit::Divider(pane)) => {
                 p.window = Some(pane);
@@ -442,6 +455,27 @@ impl Editor {
             }
             None => Area::MessageLine,
         }
+    }
+
+    /// New: the `$` at `row` and `col`, at a line's left or right edge in
+    /// window `w`, if a click on it is bound there.
+    fn dollar_at(&self, w: WindowId, row: u16, col: u16) -> Option<Area> {
+        let frame = self.render();
+        let spans = &frame.rows.get(row as usize)?.spans;
+        let on = spans
+            .iter()
+            .any(|s| s.style == crate::screen::Style::Truncated && s.col == col && s.text == "$");
+        if !on {
+            return None;
+        }
+        let middle = self.pane_left(w) + self.windows[w].width / 2;
+        let area = match (col as usize) < middle {
+            true => Area::LeftDollar,
+            false => Area::RightDollar,
+        };
+        let click = Key::Named(Named::Mouse(area, Gesture::Click));
+        let map = self.map_of(self.windows[w].buffer);
+        (self.bindings.lookup(map, &[click]) != Lookup::Unbound).then_some(area)
     }
 
     fn pointer(&self) -> Result<Pointer, CommandError> {
@@ -618,6 +652,14 @@ impl Editor {
             return Ok(());
         }
         self.scroll_window(w, down, WHEEL_LINES);
+        Ok(())
+    }
+
+    /// `scroll_left_at_pointer` and `scroll_right_at_pointer` (new): the
+    /// window under the pointer a few columns sideways, the cursor staying.
+    pub(crate) fn scroll_sideways_at_pointer(&mut self, right: bool) -> CommandResult {
+        let w = self.pointer()?.window.ok_or_else(CommandError::bell)?;
+        self.scroll_sideways(w, right, WHEEL_COLUMNS);
         Ok(())
     }
 
