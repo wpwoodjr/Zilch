@@ -67,8 +67,9 @@ Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboa
 | | |
 |---|---|
 | {{in_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
+| {{type_closing_bracket \175 \51 \135}} | |
 | {{newline_and_indent <Return> <S-Return>}} | |
-| {{tab_to_indent <Tab>}} | |
+| {{tab_to_expected_indent <Tab>}} | |
 | {{exdent_line_in_place <S-Tab>}} | |
 | {{delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{delete_next_character <Delete>}} | |

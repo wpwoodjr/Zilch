@@ -15,6 +15,7 @@ with the same `%language` replaces one, and others add languages.
 | `%first_line REGEX` | A file with no known extension is this language if its first line matches (`^#!.*\bpython`) |
 | `%indent_step N` | Columns for `^E ^W ^B ^V` and templates (else 2) |
 | `%indent_with tabs` or `spaces` | Tabs then spaces (the original), or spaces only |
+| `%indent_after REGEX` | A line whose text up to the cursor matches this (`[{(\[][ \t]*$`) has the next line indented a step more by Return in `new`, and so does Tab there; not if the match starts in a comment or a string |
 | `%tab_stop N` | The first tab stop, a column counting from 1 |
 | `%comment_column N` | Where `\{` goes, counting from 1 (else 41) |
 | `%comment REGEX` | A comment line starts with this, after its indentation |

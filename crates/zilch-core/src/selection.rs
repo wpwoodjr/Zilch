@@ -107,6 +107,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "indent_line",
     "exdent_line",
     "tab_to_indent",
+    "tab_to_expected_indent",
     "in_increase_indent",
     "in_decrease_indent",
     "exdent_line_in_place",

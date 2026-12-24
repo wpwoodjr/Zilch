@@ -3,6 +3,7 @@
 %extensions     py pyw pyi
 %indent_step    4
 %indent_with    spaces
+%indent_after   [:{(\[][ \t]*(#.*)?$
 %comment_column 41
 %comment        #
 %comment_with   #

@@ -24,6 +24,7 @@
 - ^A etc just use system clipboard (paste buffer), no need for local clipboard?
 - what to do with kill buffer in default bindings?
 - should undo also restore the Save buffer?
+- should write selection go in the edit...select menu too?  Or should all the mark 1/2 stuff go there?
 
 ### Undo grouping
 
@@ -70,15 +71,17 @@
 - wildcard matches should have a way to open them on same page
 - git diff and plain diff as a preview?
 
-### Indenting
-
-- how do you tab to current indent
-- It doesn't indent further after a { or :, as VS Code does?
-
 ### Questions rather than building
 
 - what is not using an event now to implement an action/command?
 - need to test system paste and focus events
+
+### To be chunked
+
+- test session saving with stdin and test files that aren't written or changed, --readonly and --no-readonly; rule seems to be that if a file is read a session is saved, but not just visiting a buffer?
+- add edit menu to Zilch menu
+- didn't RO mode have a q key?
+- what happens to old mappings from ogz?
 
 ## To-done
 
@@ -86,6 +89,11 @@
 
 - matching bracket: ^] in new, and the Editing menu (m] goes, s] selects); inside brackets, to the one that closes them; strings and comments passed over; Alt+] selects, again the whole lines (a whole fn, signature and else too), cursor at the start
 - ^] with a selection keeps it, taking in both brackets: after Alt+], it goes to the other end and back
+
+### Indenting
+
+- tab to current indent: Tab before a line's text goes to where the lines above say it should start (new)
+- Return indents a step more after { ( [ or Python's :, Bash's then/do (%indent_after in the maps); {|} puts } on its own line; a } typed first on its line goes under its opener; Shift+Tab steps back out (Python's else:)
 
 ### Macros and undo
 

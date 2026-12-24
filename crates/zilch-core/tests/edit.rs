@@ -747,6 +747,57 @@ fn the_matching_bracket_again_takes_whole_lines() {
     assert_eq!(h.editor.cursor_position(), code.find(lines).unwrap());
 }
 
+/// New, in `new`: Return goes a step deeper after an opener, and between
+/// a pair puts the closer on a line of its own; a closer typed first on its
+/// line goes under the line that opened it; Tab goes to where the line
+/// should start.
+#[test]
+fn indenting_as_code_is_typed() {
+    let mut h = open("a.rs", "");
+    h.keys("fn f() {^Mlet a = [^M1,^M]");
+    assert_eq!(h.text(), "fn f() {\n    let a = [\n        1,\n    ]");
+    h.keys(";^M}");
+    assert_eq!(h.text(), "fn f() {\n    let a = [\n        1,\n    ];\n}");
+    // Between a pair.
+    let mut h = open("a.rs", "fn f() {}\n");
+    h.keys("<End><Left>^Mx");
+    assert_eq!(h.text(), "fn f() {\n    x\n}\n");
+    // One not first on its line stays where it's typed.
+    let mut h = open("a.rs", "fn f() {\n        x\n");
+    h.keys("<C-Home><Down><End> }");
+    assert_eq!(h.text(), "fn f() {\n        x }\n");
+    // Tab before the text goes to where it should start, then by steps.
+    let mut h = open("a.rs", "fn f() {\n    x;\n\ny;\n}\n");
+    h.keys("<C-Home><Down><Down><Tab>");
+    assert_eq!(h.text(), "fn f() {\n    x;\n    \ny;\n}\n");
+    h.keys("<Tab>");
+    assert_eq!(h.text(), "fn f() {\n    x;\n        \ny;\n}\n");
+    h.keys("<Down><Home><Tab>");
+    assert_eq!(h.text(), "fn f() {\n    x;\n        \n    y;\n}\n");
+    assert_eq!(h.cursor(), (4, 3));
+    // Python: deeper after a colon, and Shift+Tab back out for the else.
+    let mut h = open("a.py", "");
+    h.keys("if a:^Mb()^M<S-Tab>else:^Mc()");
+    assert_eq!(h.text(), "if a:\n    b()\nelse:\n    c()");
+    // Not in a comment or a string, but after one that follows.
+    let mut h = open("a.py", "");
+    h.keys("# Steps:^Mx = \"a:\"^Mif a:  # why: so^Mb");
+    assert_eq!(h.text(), "# Steps:\nx = \"a:\"\nif a:  # why: so\n    b");
+    let mut h = open("a.rs", "// if x {\n\n");
+    h.keys("<C-Home><End>^Mf() { // start^Mx");
+    assert_eq!(h.text(), "// if x {\nf() { // start\n    x\n\n");
+    let mut h = open("a.rs", "    // if x {\n\n");
+    h.keys("<C-Home><Down><Tab>");
+    assert_eq!(h.text(), "    // if x {\n    \n");
+    // Bash: after then; text has none.
+    let mut h = open("a.sh", "");
+    h.keys("if a; then^Mb");
+    assert_eq!(h.text(), "if a; then\n  b");
+    let mut h = open("a.txt", "");
+    h.keys("a {^Mb");
+    assert_eq!(h.text(), "a {\nb");
+}
+
 fn go(h: &mut Harness, pos: usize) {
     h.keys("<C-Home>");
     h.keys(&"<Right>".repeat(pos));

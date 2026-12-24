@@ -3,6 +3,7 @@
 %extensions     js mjs cjs jsx
 %indent_step    2
 %indent_with    spaces
+%indent_after   [{(\[][ \t]*(//.*|/\*.*)?$|^[ \t]*(case\b.*|default[ \t]*):[ \t]*$
 %comment_column 41
 %comment        //|/\*|\*/|\*([ \t]|$)
 %comment_with   //

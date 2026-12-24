@@ -196,6 +196,8 @@ commands! {
         Ok(())
     };
     "tab_to_indent", Repeat, tab_to_indent;
+    "tab_to_expected_indent", Repeat, crate::indent::tab_to_expected_indent;
+    "type_closing_bracket", Repeat, crate::indent::type_closing_bracket;
     // Esc: the next held-back part of a template, else control mode
     // (INSERT.RAT:79-87).
     "exit_insert_mode", Ignore, |e| {
@@ -886,7 +888,7 @@ fn last_char(e: &Editor) -> Result<char, CommandError> {
 }
 
 /// The typed character, upper-cased in an upper-case buffer (`w^`).
-fn typed(e: &Editor) -> Result<String, CommandError> {
+pub(crate) fn typed(e: &Editor) -> Result<String, CommandError> {
     let c = last_char(e)?;
     Ok(if e.upper_case() {
         c.to_uppercase().collect()
@@ -937,6 +939,9 @@ fn newline_and_indent(e: &mut Editor) -> CommandResult {
     }
     e.delete_selection();
     let dot = e.dot();
+    // New: a step more after an opener (`%indent_after`), and between a
+    // pair, the closer on a line of its own below.
+    let (deeper, between) = crate::indent::after_opener(e, dot);
     let t = e.text();
     let blank = |p: usize| matches!(t.char_at(p), Some(' ' | '\t'));
     let (bol, eol) = (t.bol(dot), t.eol(dot));
@@ -945,13 +950,24 @@ fn newline_and_indent(e: &mut Editor) -> CommandResult {
     if bol < eol && end == eol && dot == eol {
         e.delete(bol, eol);
     }
-    e.insert_text(&format!("\n{indent}"));
+    if !deeper {
+        e.insert_text(&format!("\n{indent}"));
+        return Ok(());
+    }
+    let col = column_of(e.text(), bol + indent.chars().count());
+    let inner = e.fill_to(0, col + e.indent_step());
+    e.insert_text(&format!("\n{inner}"));
+    if between {
+        let here = e.dot();
+        e.insert_text(&format!("\n{indent}"));
+        e.set_dot(here);
+    }
     Ok(())
 }
 
 /// Tab in insert mode: indents to the buffer's indent column, or inserts a
 /// tab when already past it (`KEY1.BND:406-410`).
-fn tab_to_indent(e: &mut Editor) -> CommandResult {
+pub(crate) fn tab_to_indent(e: &mut Editor) -> CommandResult {
     if indent_selection(e, true)? {
         return Ok(());
     }
@@ -1075,7 +1091,7 @@ fn previous_word(e: &mut Editor) -> CommandResult {
 
 /// The start of the line's text, after its indentation (the original's
 /// `mp_beginning_of_line` for plain text).
-fn first_nonblank(e: &Editor) -> usize {
+pub(crate) fn first_nonblank(e: &Editor) -> usize {
     let t = e.text();
     let mut p = t.bol(e.dot());
     while matches!(t.char_at(p), Some(' ' | '\t')) {
@@ -1125,7 +1141,7 @@ fn do_indent(e: &mut Editor, more: bool) -> CommandResult {
 /// every line it touches by the indent step instead (blank lines left
 /// alone), keeping the selection, as one undo step. A selection ending at a
 /// line's start doesn't take that line. Whether there was one.
-fn indent_selection(e: &mut Editor, more: bool) -> Result<bool, CommandError> {
+pub(crate) fn indent_selection(e: &mut Editor, more: bool) -> Result<bool, CommandError> {
     let Some((start, end)) = e.selection(e.current).filter(|(a, b)| a < b) else {
         return Ok(false);
     };

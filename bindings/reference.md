@@ -60,9 +60,11 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `overstrike` | Type the key over the character at the cursor. |
 | `paste_over` | Type text pasted from the system over the text at the cursor; a line break in it ends the line and starts a new one. |
 | `newline` | End the line and start a new one. |
-| `newline_and_indent` | End the line and start a new one with the same indentation. |
+| `newline_and_indent` | End the line and start a new one with the same indentation, a step more after an opening bracket or the like (the language's `%indent_after`). Between a pair, the closing one goes on a line of its own. |
 | `overstrike_tab` | Replace the text up to the next tab stop with a tab. |
 | `tab_to_indent` | To the indent if before it, else the next tab stop. With a selection, indent its lines. |
+| `tab_to_expected_indent` | Before the line's text, to where the lines above say it should start; else the next tab stop. With a selection, indent its lines. |
+| `type_closing_bracket` | Type the character; a closing bracket that's first on its line goes under the line that opened it. |
 | `get_mapping` | Then a key: the language's template for that key; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Backspace takes out the template just inserted. |
 
 ## Deleting and undoing

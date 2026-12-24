@@ -15,7 +15,7 @@ use std::ops::Range;
 const BLOCK: usize = 256;
 
 /// Which pair a character is in, and whether it opens it.
-fn pair_of(pairs: &[(char, char)], c: char) -> Option<(usize, bool)> {
+pub(crate) fn pair_of(pairs: &[(char, char)], c: char) -> Option<(usize, bool)> {
     pairs
         .iter()
         .enumerate()
@@ -42,7 +42,7 @@ impl Editor {
     }
 
     /// The string or comment `pos` is in, if it's in one.
-    fn string_or_comment_at(&self, pos: usize) -> Option<Range<usize>> {
+    pub(crate) fn string_or_comment_at(&self, pos: usize) -> Option<Range<usize>> {
         let all = self.strings_and_comments(pos..pos + 1);
         all.into_iter().find(|r| r.contains(&pos))
     }
@@ -109,7 +109,7 @@ impl Editor {
     }
 
     /// The bracket that matches the one at `at`.
-    fn match_of(&self, at: usize) -> Option<usize> {
+    pub(crate) fn match_of(&self, at: usize) -> Option<usize> {
         let pairs = &self.language().brackets;
         let (pair, opens) = pair_of(pairs, self.text().char_at(at)?)?;
         let (open, close) = pairs[pair];

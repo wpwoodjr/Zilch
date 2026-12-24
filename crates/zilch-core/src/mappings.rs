@@ -96,6 +96,9 @@ pub struct Language {
     /// After its indentation, what a wrapped line's later rows start
     /// under too (a list marker).
     pub wrap_indent: Option<Regex>,
+    /// New: a line whose text up to the cursor matches this has the next
+    /// indented a step more by `newline_and_indent` (`%indent_after`).
+    pub indent_after: Option<Regex>,
     /// New: what `goto_matching_bracket` matches (`%brackets`), each pair
     /// opening then closing.
     pub brackets: Vec<(char, char)>,
@@ -121,6 +124,7 @@ impl Language {
             first_line: None,
             wrap: false,
             wrap_indent: None,
+            indent_after: None,
             brackets: vec![('(', ')'), ('[', ']'), ('{', '}')],
         }
     }
@@ -219,6 +223,10 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                 "wrap_indent" => match Regex::new(&format!("^(?:{value})")) {
                     Ok(re) => lang.wrap_indent = Some(re),
                     Err(e) => warn(format!("%wrap_indent: {e}")),
+                },
+                "indent_after" => match Regex::new(value) {
+                    Ok(re) => lang.indent_after = Some(re),
+                    Err(e) => warn(format!("%indent_after: {e}")),
                 },
                 "brackets" => {
                     let c: Vec<char> = value.chars().filter(|c| !c.is_whitespace()).collect();
@@ -395,8 +403,10 @@ pub(crate) struct CancelMark {
 /// indent keys, and Esc while it inserts held-back parts.
 pub(crate) const KEEPS_CANCEL: &[&str] = &[
     "in_self_insert",
+    "type_closing_bracket",
     "delete_previous_character",
     "tab_to_indent",
+    "tab_to_expected_indent",
     "in_increase_indent",
     "in_decrease_indent",
     "get_mapping",

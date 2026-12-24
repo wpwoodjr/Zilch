@@ -15,6 +15,7 @@ pub mod encoding;
 pub mod files;
 pub mod help;
 pub mod highlight;
+mod indent;
 pub mod keys;
 pub mod lines;
 pub mod log_shell;

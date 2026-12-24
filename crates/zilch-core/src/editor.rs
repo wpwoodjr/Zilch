@@ -3758,7 +3758,11 @@ fn run_of(action: &Action) -> Option<Run> {
         return None;
     };
     match name.as_str() {
-        "in_self_insert" | "overstrike" | "newline" | "newline_and_indent" => Some(Run::Typing),
+        "in_self_insert"
+        | "type_closing_bracket"
+        | "overstrike"
+        | "newline"
+        | "newline_and_indent" => Some(Run::Typing),
         "delete_previous_character" => Some(Run::Backspace),
         _ => None,
     }

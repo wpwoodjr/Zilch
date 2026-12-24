@@ -3,6 +3,7 @@
 %extensions     rs
 %indent_step    4
 %indent_with    spaces
+%indent_after   [{(\[][ \t]*(//.*)?$
 %comment_column 41
 %comment        //|/\*|\*/|\*([ \t]|$)
 %comment_with   //

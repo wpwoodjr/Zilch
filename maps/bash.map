@@ -4,6 +4,7 @@
 %first_line     ^#!.*\b(ba|z|k|da)?sh\b
 %indent_step    2
 %indent_with    spaces
+%indent_after   (\{|\(|\bthen|\bdo|\belse|\bin)([ \t]+#.*)?[ \t]*$
 %comment_column 41
 %comment        #
 %comment_with   #
