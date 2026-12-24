@@ -2,3 +2,4 @@
 - Alt-C not Ctrl-K
 - Alt-C v v v goes 3 procedures
 - I want to see htop running in a window :)
+- when terminal changes size, size windows and panes proportionally
