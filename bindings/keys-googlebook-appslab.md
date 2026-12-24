@@ -5,8 +5,8 @@
 - Keys come by: the kitty protocol
 - Bindings: new
 
-Keys `new` uses: 101 work, of 108 tried (there are 108).
-Other keys: 174 work, of 190 tried (there are 190).
+Keys `new` uses: 110 work, of 117 tried (there are 117).
+Other keys: 165 work, of 181 tried (there are 181).
 
 These it uses don't work here:
 
@@ -29,20 +29,22 @@ These it uses don't work here:
 | Ctrl+F | works |  | Search forward, selecting the match |
 | Ctrl+G | works |  | Go to a line by its number |
 | Ctrl+H | works |  | Delete the previous word |
-| Ctrl+J | works |  | Scroll the text up one line |
-| Ctrl+K | works |  | Scroll the text down one line |
+| Ctrl+J | works |  | Go to the Session log window, where your shell is running, or from there close it and go back; the shell keeps running |
+| Ctrl+K | works |  | Delete to the end of the line, leaving the line break |
 | Ctrl+L | works |  | Redraw the screen |
 | Ctrl+O | works |  | Visit a file in a new window, or several: after a comma, on the same page; after a space, on a new one |
 | Ctrl+P | works |  | List the buffers, to go to one |
 | Ctrl+Q | works |  | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all |
 | Ctrl+R | works |  | Query replace one string with another, starting with any text selected |
-| Ctrl+S | works |  | Write the current file |
+| Ctrl+S | works |  | Save the current file |
 | Ctrl+U | works |  | Delete back to the start |
 | Ctrl+V | works |  | Put in what was copied: at the cursor, or a copied line above the cursor's line |
 | Ctrl+X | works |  | Cut the selection, or the line |
 | Ctrl+Y | works |  | Redo |
 | Ctrl+Z | works |  | Undo |
 | Ctrl+Space | works |  | In a keyboard macro: you type the answer |
+| Ctrl+\ | works |  | Search backward, selecting the match |
+| Ctrl+] | works |  | To the bracket that matches the one at the cursor, or just before it; inside brackets, to the one that closes them |
 | Ctrl+_ | works |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
 | Ctrl+/ | works |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
 
@@ -51,11 +53,18 @@ These it uses don't work here:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Alt+B | works |  | Back a word |
-| Alt+C | works |  | Then a key: that key with Alt |
 | Alt+F | works |  | Forward a word |
+| Alt+Q | works |  | Save all modified files and exit, asking first about the text here if it's changed and has no file |
 | Alt+R | works |  | Redraw the screen |
-| Alt+X | works |  | Macros, shell, calculator and more |
-| Alt+Z | works |  | Windows, buffers, files |
+
+## Keys `new` uses: Alt+Shift with a letter
+
+| Key | | Terminal sent | Used for |
+|---|---|---|---|
+| Alt+Shift+E | works |  | Enlarge the window by one line, as dragging its mode line down would, squashing others to their mode lines if it must |
+| Alt+Shift+N | works |  | Go to the window below, or the top one from the bottom, to the pane last used in it |
+| Alt+Shift+P | works |  | Go to the window above, or the bottom one from the top, to the pane last used in it |
+| Alt+Shift+S | works |  | Shrink the window by one line, giving it back where it came from |
 
 ## Keys `new` uses: Alt with a digit or symbol
 
@@ -73,12 +82,12 @@ These it uses don't work here:
 | Alt+0 | works |  | A repeat count for the next command |
 | Alt+- | sends nothing |  | Previous page |
 | Alt+= | works |  | Save the current location |
-| Alt+\ | works |  | Search backward, selecting the match |
+| Alt+] | works |  | Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between |
 | Alt+/ | works |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
+| Alt+` | works |  | Go to the Session log window, where your shell is running, or from there close it and go back; the shell keeps running |
 | Alt+! | works |  | Write checkpoints |
 | Alt+# | works |  | Go to a page by number; a new page starts as a copy of this one |
-| Alt+$ | works |  | A shell, until you type exit |
-| Alt+% | works |  | Show buffer information |
+| Alt+% | works |  | Query replace one string with another, starting with any text selected |
 | Alt+^ | works |  | Go to the saved location |
 | Alt+* | works |  | Go to the saved location and save the current one |
 | Alt+( | works |  | Delete the next word |
@@ -91,7 +100,11 @@ These it uses don't work here:
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
-| Ctrl+Alt+C | works |  | Then a key: that key with Ctrl |
+| Ctrl+Alt+E | works |  | Editing |
+| Ctrl+Alt+F | works |  | Opens a menu: This file |
+| Ctrl+Alt+P | works |  | Opens a menu: This pane |
+| Ctrl+Alt+W | works |  | Opens a menu: This window |
+| Ctrl+Alt+Z | works |  | Opens a menu: Zilch |
 
 ## Keys `new` uses: Ctrl+Shift with a character
 
@@ -109,8 +122,8 @@ These it uses don't work here:
 | Down | works |  | Down a line, staying in the same column; on the last line, to its end |
 | Left | works |  | Back one character |
 | Right | works |  | Forward one character |
-| Home | works |  | The line's first character that isn't a space or tab, or its start if already there |
-| End | works |  | End of the line |
+| Home | works |  | The line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first |
+| End | works |  | End of the line; in a line that wraps, the end of the cursor's row first |
 | Page Up | works |  | Up a window's height |
 | Page Down | works |  | Down a window's height |
 | Delete | works |  | Delete the next character |
@@ -121,8 +134,8 @@ These it uses don't work here:
 | Shift+Down | works |  | Down a line, staying in the same column; on the last line, to its end |
 | Shift+Left | works |  | Back one character |
 | Shift+Right | works |  | Forward one character |
-| Shift+Home | works |  | The line's first character that isn't a space or tab, or its start if already there |
-| Shift+End | works |  | End of the line |
+| Shift+Home | works |  | The line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first |
+| Shift+End | works |  | End of the line; in a line that wraps, the end of the cursor's row first |
 | Shift+Page Up | works |  | Up a window's height |
 | Shift+Page Down | works |  | Down a window's height |
 | Shift+Backspace | works |  | Delete the previous character |
@@ -159,7 +172,8 @@ These it uses don't work here:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | F1 | works |  | The help screen: every key and what it does |
-| F3 | works |  | Search forward again, as ^F Return does |
+| F3 | works |  | Search again, forward or backward as the last search went |
+| F4 | works |  | Run the remembered keys, macro 0 |
 
 ## Other keys: Ctrl with a character
 
@@ -169,8 +183,6 @@ These it uses don't work here:
 | Ctrl+N | works |  |  |
 | Ctrl+T | works |  |  |
 | Ctrl+W | works |  |  |
-| Ctrl+\ | works |  |  |
-| Ctrl+] | works |  |  |
 | Ctrl+^ | works |  |  |
 
 ## Other keys: Alt with a letter
@@ -178,6 +190,7 @@ These it uses don't work here:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Alt+A | works |  |  |
+| Alt+C | works |  |  |
 | Alt+D | works |  |  |
 | Alt+E | works |  |  |
 | Alt+G | works |  |  |
@@ -190,13 +203,14 @@ These it uses don't work here:
 | Alt+N | works |  |  |
 | Alt+O | works |  |  |
 | Alt+P | works |  |  |
-| Alt+Q | works |  |  |
 | Alt+S | works |  |  |
 | Alt+T | works |  |  |
 | Alt+U | works |  |  |
 | Alt+V | works |  |  |
 | Alt+W | works |  |  |
+| Alt+X | works |  |  |
 | Alt+Y | works |  |  |
+| Alt+Z | works |  |  |
 
 ## Other keys: Alt+Shift with a letter
 
@@ -206,7 +220,6 @@ These it uses don't work here:
 | Alt+Shift+B | works |  |  |
 | Alt+Shift+C | works |  |  |
 | Alt+Shift+D | works |  |  |
-| Alt+Shift+E | works |  |  |
 | Alt+Shift+F | works |  |  |
 | Alt+Shift+G | works |  |  |
 | Alt+Shift+H | works |  |  |
@@ -215,12 +228,9 @@ These it uses don't work here:
 | Alt+Shift+K | works |  |  |
 | Alt+Shift+L | works |  |  |
 | Alt+Shift+M | works |  |  |
-| Alt+Shift+N | works |  |  |
 | Alt+Shift+O | works |  |  |
-| Alt+Shift+P | works |  |  |
 | Alt+Shift+Q | works |  |  |
 | Alt+Shift+R | works |  |  |
-| Alt+Shift+S | works |  |  |
 | Alt+Shift+T | works |  |  |
 | Alt+Shift+U | works |  |  |
 | Alt+Shift+V | works |  |  |
@@ -234,13 +244,13 @@ These it uses don't work here:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Alt+[ | works |  |  |
-| Alt+] | works |  |  |
+| Alt+\ | works |  |  |
 | Alt+; | works |  |  |
 | Alt+' | works |  |  |
 | Alt+, | works |  |  |
 | Alt+. | works |  |  |
-| Alt+` | works |  |  |
 | Alt+@ | works |  |  |
+| Alt+$ | works |  |  |
 | Alt+& | works |  |  |
 | Alt+) | works |  |  |
 | Alt+_ | works |  |  |
@@ -257,9 +267,8 @@ These it uses don't work here:
 |---|---|---|---|
 | Ctrl+Alt+A | works |  |  |
 | Ctrl+Alt+B | works |  |  |
+| Ctrl+Alt+C | works |  |  |
 | Ctrl+Alt+D | works |  |  |
-| Ctrl+Alt+E | works |  |  |
-| Ctrl+Alt+F | works |  |  |
 | Ctrl+Alt+G | works |  |  |
 | Ctrl+Alt+H | works |  |  |
 | Ctrl+Alt+J | works |  |  |
@@ -267,17 +276,14 @@ These it uses don't work here:
 | Ctrl+Alt+L | works |  |  |
 | Ctrl+Alt+N | works |  |  |
 | Ctrl+Alt+O | works |  |  |
-| Ctrl+Alt+P | works |  |  |
 | Ctrl+Alt+Q | works |  |  |
 | Ctrl+Alt+R | works |  |  |
 | Ctrl+Alt+S | works |  |  |
 | Ctrl+Alt+T | works |  |  |
 | Ctrl+Alt+U | works |  |  |
 | Ctrl+Alt+V | works |  |  |
-| Ctrl+Alt+W | works |  |  |
 | Ctrl+Alt+X | works |  |  |
 | Ctrl+Alt+Y | works |  |  |
-| Ctrl+Alt+Z | works |  |  |
 
 ## Other keys: Ctrl+Shift with a character
 
@@ -358,7 +364,6 @@ These it uses don't work here:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | F2 | works |  |  |
-| F4 | works |  |  |
 | F5 | works |  |  |
 | F6 | works |  |  |
 | F7 | works |  |  |
@@ -390,106 +395,3 @@ These it uses don't work here:
 | Ctrl+F10 | works |  |  |
 | Ctrl+F11 | works |  |  |
 | Ctrl+F12 | works |  |  |
-
-## The last things received
-
-- asked for Alt+Home, after 5794 ms: Home
-- asked for Alt+End, after 3185 ms: End with Alt
-- asked for Alt+Page Up, after 3197 ms: Backspace
-- asked for Alt+End, after 602 ms: Backspace
-- asked for Alt+Home, after 4977 ms: Home with Alt
-- asked for Alt+End, after 4523 ms: Backspace
-- asked for Alt+Home, after 608 ms: Backspace
-- asked for Ctrl+Tab, after 8724 ms: Char(' ')
-- asked for Alt+Home, after 4353 ms: Home
-- asked for Alt+End, after 4381 ms: Backspace
-- asked for Alt+Home, after 3956 ms: Home
-- asked for Alt+End, after 2198 ms: Backspace
-- asked for Alt+Home, after 2588 ms: Home with Alt
-- asked for Alt+End, after 1013 ms: End with Alt
-- asked for Alt+Page Up, after 2016 ms: PageUp with Alt
-- asked for Alt+Page Down, after 775 ms: PageDown with Alt
-- asked for Alt+Insert, after 2400 ms: Char(' ')
-- asked for Alt+Return, after 3136 ms: Enter with Alt
-- asked for Ctrl+Shift+Page Up, after 5395 ms: Up with Shift+Control
-- asked for Ctrl+Shift+Page Down, after 8008 ms: Backspace
-- asked for Ctrl+Shift+Page Up, after 3026 ms: PageUp
-- asked for Ctrl+Shift+Page Down, after 4306 ms: PageDown with Shift+Control
-- asked for Ctrl+Shift+Insert, after 2164 ms: Backspace
-- asked for Ctrl+Shift+Page Down, after 641 ms: Backspace
-- asked for Ctrl+Shift+Page Up, after 6413 ms: PageUp with Shift+Control
-- asked for Ctrl+Shift+Page Down, after 1433 ms: PageDown with Shift+Control
-- asked for Ctrl+Shift+Insert, after 2235 ms: Char(' ')
-- asked for Ctrl+Shift+Delete, after 3491 ms: Delete
-- asked for Ctrl+Shift+Backspace, after 2264 ms: Left
-- asked for Ctrl+Shift+Return, after 2347 ms: Backspace
-- asked for Ctrl+Shift+Backspace, after 434 ms: Backspace
-- asked for Ctrl+Shift+Return, after 7425 ms: Backspace
-- asked for Ctrl+Shift+Backspace, after 2426 ms: Char('b')
-- asked for Ctrl+Shift+Delete, after 4944 ms: Delete with Shift+Control
-- asked for Ctrl+Shift+Backspace, after 7623 ms: Backspace with Shift+Control
-- asked for Ctrl+Shift+Return, after 2902 ms: Enter with Shift+Control
-- asked for Ctrl+Shift+Tab, after 8618 ms: Char(' ')
-- asked for Alt+Shift+Home, after 6985 ms: Home with Alt
-- asked for Alt+Shift+End, after 2140 ms: Left
-- asked for Alt+Shift+Page Up, after 2583 ms: Backspace
-- asked for Alt+Shift+End, after 466 ms: Backspace
-- asked for Alt+Shift+Home, after 28238 ms: Home with Shift+Alt
-- asked for Alt+Shift+End, after 3051 ms: End with Shift+Alt
-- asked for Alt+Shift+Page Up, after 2173 ms: PageUp with Shift+Alt
-- asked for Alt+Shift+Page Down, after 664 ms: PageDown with Shift+Alt
-- asked for Alt+Shift+Insert, after 2954 ms: Char(' ')
-- asked for Alt+Shift+Delete, after 3798 ms: Delete with Shift
-- asked for Alt+Shift+Backspace, after 4955 ms: Backspace with Shift
-- asked for Alt+Shift+Return, after 3635 ms: Backspace
-- asked for Alt+Shift+Backspace, after 523 ms: Char('b')
-- asked for Alt+Shift+Delete, after 6106 ms: Delete with Shift+Alt
-- asked for Alt+Shift+Backspace, after 3613 ms: Backspace with Shift+Alt
-- asked for Alt+Shift+Return, after 2629 ms: Enter with Shift+Alt
-- asked for Ctrl+Alt+Up, after 4718 ms: Up with Control+Alt
-- asked for Ctrl+Alt+Down, after 911 ms: Down with Control+Alt
-- asked for Ctrl+Alt+Left, after 1057 ms: Left with Control+Alt
-- asked for Ctrl+Alt+Right, after 583 ms: Right with Control+Alt
-- asked for Ctrl+Alt+Home, after 3537 ms: Home with Control+Alt
-- asked for Ctrl+Alt+End, after 857 ms: End with Control+Alt
-- asked for Ctrl+Alt+Page Up, after 2310 ms: PageUp with Control+Alt
-- asked for Ctrl+Alt+Page Down, after 545 ms: PageDown with Control+Alt
-- asked for Ctrl+Alt+Insert, after 2395 ms: Char(' ')
-- asked for Ctrl+Alt+Return, after 8237 ms: Enter with Control+Alt
-- asked for F2, after 4796 ms: F(2)
-- asked for F4, after 2729 ms: F(4)
-- asked for F5, after 545 ms: F(5)
-- asked for F6, after 529 ms: F(6)
-- asked for F7, after 611 ms: F(7)
-- asked for F8, after 710 ms: F(8)
-- asked for F9, after 858 ms: F(9)
-- asked for F10, after 1396 ms: F(10)
-- asked for F11, after 1077 ms: F(11)
-- asked for F12, after 1086 ms: F(12)
-- asked for Shift+F1, after 5122 ms: F(1) with Shift
-- asked for Shift+F2, after 1076 ms: F(2) with Shift
-- asked for Shift+F3, after 620 ms: F(3) with Shift
-- asked for Shift+F4, after 628 ms: F(4) with Shift
-- asked for Shift+F5, after 1122 ms: F(5) with Shift
-- asked for Shift+F6, after 656 ms: F(6) with Shift
-- asked for Shift+F7, after 784 ms: F(7) with Shift
-- asked for Shift+F8, after 1241 ms: F(8) with Shift
-- asked for Shift+F9, after 2720 ms: F(9) with Shift
-- asked for Shift+F10, after 1205 ms: F(10) with Shift
-- asked for Shift+F11, after 783 ms: F(11) with Shift
-- asked for Shift+F12, after 722 ms: F(12) with Shift
-- asked for Ctrl+F1, after 5826 ms: F(1) with Control
-- asked for Ctrl+F2, after 684 ms: F(2) with Control
-- asked for Ctrl+F3, after 555 ms: F(3) with Control
-- asked for Ctrl+F5, after 885 ms: F(4) with Control
-- asked for Ctrl+F6, after 1177 ms: F(5) with Control
-- asked for Ctrl+F7, after 3917 ms: Backspace
-- asked for Ctrl+F6, after 590 ms: Backspace
-- asked for Ctrl+F5, after 5611 ms: F(5) with Control
-- asked for Ctrl+F6, after 1426 ms: F(6) with Control
-- asked for Ctrl+F7, after 837 ms: F(7) with Control
-- asked for Ctrl+F8, after 1368 ms: F(8) with Control
-- asked for Ctrl+F9, after 2155 ms: F(9) with Control
-- asked for Ctrl+F10, after 711 ms: F(10) with Control
-- asked for Ctrl+F11, after 1295 ms: F(11) with Control
-- asked for Ctrl+F12, after 3333 ms: F(12) with Control
