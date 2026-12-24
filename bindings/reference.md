@@ -27,7 +27,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `goto_beginning_of_file` | Top of the file. |
 | `goto_last_lines_of_file` | The last screenful of the file, the cursor on its top line. |
 | `goto_end_of_file` | The very end of the file. |
-| `goto_matching_bracket` | To the bracket that matches the one at the cursor, or just before it; inside brackets, to the one that closes them. Brackets in strings and comments are passed over. |
+| `goto_matching_bracket` | To the bracket that matches the one at the cursor, or just before it; inside brackets, to the one that closes them. Brackets in strings and comments are passed over. With a selection, it's kept, taking in both brackets. |
 | `goto_line` | Go to a line by its number. |
 | `previous_screen` | Up a window's height, less one line. |
 | `next_screen` | The cursor's line to the top of the window; at the top, the bottom line to the top. |

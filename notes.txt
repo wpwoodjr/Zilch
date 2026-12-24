@@ -85,6 +85,7 @@
 ### Moving and matching
 
 - matching bracket: ^] in new, and the Editing menu (m] goes, s] selects); inside brackets, to the one that closes them; strings and comments passed over; Alt+] selects, again the whole lines (a whole fn, signature and else too), cursor at the start
+- ^] with a selection keeps it, taking in both brackets: after Alt+], it goes to the other end and back
 
 ### Macros and undo
 

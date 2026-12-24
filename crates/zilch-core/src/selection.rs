@@ -93,6 +93,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "select_all",
     "select_between_marks",
     "select_to_matching_bracket",
+    "goto_matching_bracket",
     "copy",
     "clipboard_may_be_stale",
     // They end it themselves; undo may select again what it brings back.

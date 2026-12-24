@@ -257,9 +257,21 @@ impl Editor {
 /// `goto_matching_bracket`: to the bracket that matches the one at the
 /// cursor (or just before it), or else to the bracket that closes what the
 /// cursor is in.
+/// With a selection, it takes in both brackets and the cursor is at the
+/// end it went to: after Alt+], the other end (the user's idea).
 pub(crate) fn goto_matching_bracket(e: &mut Editor) -> CommandResult {
-    let (_, to) = e.bracket_and_match()?;
-    e.set_dot(to);
+    let (from, to) = e.bracket_and_match()?;
+    match e.selection(e.current) {
+        Some((start, end)) => {
+            let low = start.min(from.min(to));
+            let high = end.max(from.max(to) + 1);
+            match to > from {
+                true => e.select_ends(low, high),
+                false => e.select_ends(high, low),
+            }
+        }
+        None => e.set_dot(to),
+    }
     Ok(())
 }
 

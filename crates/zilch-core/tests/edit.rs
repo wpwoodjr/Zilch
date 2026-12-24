@@ -726,6 +726,16 @@ fn the_matching_bracket_again_takes_whole_lines() {
     h.keys("<A-]>");
     assert_eq!(selected(&h), flat(f));
     assert_eq!(h.editor.cursor_position(), code.find(f).unwrap());
+    // ^] with it selected keeps it, the cursor at the other end, and back.
+    let block = code.find("{\n    if").unwrap();
+    h.keys("<Left>");
+    go(&mut h, code.find("    if").unwrap());
+    h.keys("<A-]>^]");
+    assert!(selected(&h).starts_with("{    if"), "{}", selected(&h));
+    assert_eq!(h.editor.cursor_position(), code.find("}\nx").unwrap() + 1);
+    h.keys("^]");
+    assert!(selected(&h).starts_with("{    if"), "{}", selected(&h));
+    assert_eq!(h.editor.cursor_position(), block);
     // From the else's closing brace: the if comes too.
     h.keys("<Left>");
     go(&mut h, code.find("    }\n}").unwrap() + 4);
