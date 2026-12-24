@@ -76,7 +76,7 @@
 
 ### To be chunked
 
-- test session saving with stdin and test files that aren't written or changed, --readonly and --no-readonly; rule seems to be that if a file is read a session is saved, but not just visiting a buffer?
+- check session saving with stdin and test files that aren't written or changed, --readonly and --no-readonly; rule seems to be that if a file is read a session is saved, but not just visiting a buffer?
 - add edit menu to Zilch menu
 - didn't RO mode have a q key?
 - what happens to old mappings from ogz?
@@ -84,6 +84,10 @@
 - do all shortcuts show in menus or only 1?  How could we show all?
 
 ## To-done
+
+### Windows
+
+- when the terminal changes size, windows and panes share the change in proportion to their sizes, and come back as they were (from notes2)
 
 ### Moving and matching
 

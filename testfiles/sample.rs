@@ -89,8 +89,7 @@ impl Mode {
 }
 
 impl Mode {
-    /// Prompts, query replace, the calculator and `running`: Zilch enters
-    /// them by itself, and their roles are fixed.
+    /// Prompts, query replace, the calculator and `running`: Zilch enters them by itself, and their roles are fixed.
     pub fn is_fixed(self) -> bool {
         matches!(
             self,

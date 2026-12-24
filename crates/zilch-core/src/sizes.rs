@@ -149,6 +149,82 @@ impl Editor {
     }
 
     /// Takes lines from `w`, to give back when there are some free.
+    /// New (notes2, the user's): takes `lines` from `windows` in proportion
+    /// to their sizes on `ax`, each keeping one, as the screen shrinks; what
+    /// each gives is noted as the screen's, to have back as it grows. Ties
+    /// go to the later. What couldn't be taken.
+    pub(crate) fn take_in_proportion(
+        &mut self,
+        ax: Axis,
+        windows: &[WindowId],
+        lines: usize,
+    ) -> usize {
+        let sizes: Vec<usize> = windows.iter().map(|&w| *self.size_mut(ax, w)).collect();
+        let mut taken = vec![0; windows.len()];
+        for _ in 0..lines {
+            // The one that's lost least of its size, for its size.
+            let mut best: Option<usize> = None;
+            for i in (0..windows.len()).rev() {
+                let left = sizes[i] - taken[i];
+                if left <= 1 {
+                    continue;
+                }
+                let better = best.is_none_or(|b| {
+                    let b_left = sizes[b] - taken[b];
+                    left * sizes[b] > b_left * sizes[i]
+                });
+                if better {
+                    best = Some(i);
+                }
+            }
+            match best {
+                Some(i) => taken[i] += 1,
+                None => break,
+            }
+        }
+        for (i, &w) in windows.iter().enumerate() {
+            if taken[i] > 0 {
+                self.take_in(ax, w, taken[i], None);
+            }
+        }
+        lines - taken.iter().sum::<usize>()
+    }
+
+    /// New: gives `lines` to the open ones of `windows` in proportion to
+    /// their sizes on `ax`; ties go to the later. Whether there was one.
+    pub(crate) fn give_in_proportion(
+        &mut self,
+        ax: Axis,
+        windows: &[WindowId],
+        lines: usize,
+    ) -> bool {
+        let open: Vec<WindowId> = windows
+            .iter()
+            .copied()
+            .filter(|&w| *self.size_mut(ax, w) > 0)
+            .collect();
+        if open.is_empty() {
+            return false;
+        }
+        let sizes: Vec<usize> = open.iter().map(|&w| *self.size_mut(ax, w)).collect();
+        let mut given = vec![0; open.len()];
+        for _ in 0..lines {
+            // The one that's grown least, for its size.
+            let mut best = open.len() - 1;
+            for i in (0..open.len()).rev() {
+                let (now, b_now) = (sizes[i] + given[i], sizes[best] + given[best]);
+                if now * sizes[best] < b_now * sizes[i] {
+                    best = i;
+                }
+            }
+            given[best] += 1;
+        }
+        for (i, &w) in open.iter().enumerate() {
+            *self.size_mut(ax, w) += given[i];
+        }
+        true
+    }
+
     pub(crate) fn take_lines(&mut self, w: WindowId, lines: usize, by: Option<WindowId>) {
         self.take_in(Axis::Rows, w, lines, by);
     }

@@ -1456,8 +1456,16 @@ fn a_smaller_screen_squashes_windows() {
     assert_eq!(h.mode_line_rows(), [0, 1, 2, 4]);
     // Too small for all the mode lines and a line.
     assert_eq!(resize(&mut h, 5), [0, 1, 3], "c goes");
-    // Bigger again: a line each, the rest to the last.
-    assert_eq!(resize(&mut h, 24), [1, 3, 22]);
+    // Bigger again: what the screen took back, in proportion.
+    assert_eq!(resize(&mut h, 24), [6, 14, 22]);
+
+    // In proportion to their heights, and back as they were.
+    let mut h = four_files();
+    drag_bar(&mut h, 5, 3);
+    h.tick(1000);
+    assert_eq!(resize(&mut h, 12), [1, 5, 8, 10]);
+    assert_eq!(resize(&mut h, 50), [7, 24, 37, 48]);
+    assert_eq!(resize(&mut h, 24), [3, 11, 17, 22]);
 
     let mut h = four_files();
     h.keys("wn");
@@ -1610,8 +1618,7 @@ fn freed_lines_go_to_windows_that_were_squeezed() {
     h.editor.handle_resize(60, 24);
     h.service();
     let rows = h.mode_line_rows();
-    assert_eq!(rows.len(), 3);
-    assert_eq!((rows[0], rows[2]), (5, 22), "{rows:?}");
+    assert_eq!(rows, [7, 15, 22], "b's lines shared");
     // Sized by the user: not given any.
     let mut h = four_files();
     drag_bar(&mut h, 5, 3);
@@ -1674,7 +1681,7 @@ fn a_window_squashed_by_its_own_mode_line() {
     let mut h = squashed();
     h.editor.handle_resize(60, 34);
     h.service();
-    assert_eq!(h.mode_line_rows(), [0, 1, 17, 32]);
+    assert_eq!(h.mode_line_rows(), [0, 1, 25, 32], "c and d in proportion");
     // The bottom one's can't be moved, but dragging it isn't a click either,
     // wherever the button's let go.
     let mut h = four_files();

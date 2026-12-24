@@ -86,6 +86,11 @@ impl Editor {
             let used = |e: &Editor| -> usize {
                 panes.iter().map(|&p| e.windows[p].width).sum::<usize>() + panes.len() - 1
             };
+            // New: in proportion to their widths first, as windows.
+            let over = used(self).saturating_sub(width);
+            if over > 0 {
+                self.take_in_proportion(ax, &panes, over);
+            }
             while used(self) > width {
                 let last = |e: &Editor, one: bool| {
                     panes.iter().rev().copied().find(|&p| {
@@ -100,10 +105,8 @@ impl Editor {
             }
             let spare = width.saturating_sub(used(self));
             let spare = self.free_in(ax, spare, None, &panes);
-            if spare > 0 {
-                let open = panes.iter().rev().copied();
-                let p = open.clone().find(|&p| self.windows[p].width > 0);
-                let p = p.unwrap_or(panes[panes.len() - 1]);
+            if spare > 0 && !self.give_in_proportion(ax, &panes, spare) {
+                let p = panes[panes.len() - 1];
                 self.windows[p].width += spare;
             }
         }

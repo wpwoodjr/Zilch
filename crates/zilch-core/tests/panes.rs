@@ -179,21 +179,20 @@ fn splitting_a_window_copies_its_panes() {
 }
 
 #[test]
-fn a_narrower_screen_takes_from_the_rightmost_pane() {
+fn a_narrower_screen_takes_from_every_pane() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
     h.click(18, own_button(&h, 18, '│'));
     // 30 | 14 | 14, the leftmost current.
     assert_eq!(dividers(&h, 0), [15, 30]);
-    h.editor.handle_resize(40, 20);
-    assert_eq!(dividers(&h, 0), [15, 30]);
-    h.editor.handle_resize(32, 20);
-    assert_eq!(dividers(&h, 0), [15, 30]);
-    h.editor.handle_resize(31, 20);
-    assert_eq!(dividers(&h, 0), [15, 29]);
-    h.editor.handle_resize(60, 20);
-    assert_eq!(dividers(&h, 0), [15, 30]);
+    // In proportion to their widths, and back.
+    for (width, at) in [(40, [10, 20]), (20, [5, 10]), (9, [2, 4]), (60, [15, 30])] {
+        h.editor.handle_resize(width, 20);
+        assert_eq!(dividers(&h, 0), at, "{width} columns");
+    }
+    h.editor.handle_resize(80, 20);
+    assert_eq!(dividers(&h, 0), [20, 40]);
 }
 
 #[test]

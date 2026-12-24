@@ -799,6 +799,13 @@ impl Editor {
                 .find(|&&w| height(e.windows[w].height) && (or_current || w != current))
                 .copied()
         };
+        // New: every window gives in proportion to its height, keeping a
+        // line; only then the last ones as before.
+        let over = self.used_rows().saturating_sub(rows);
+        if over > 0 {
+            let order = self.window_order.clone();
+            self.take_in_proportion(crate::sizes::Axis::Rows, &order, over);
+        }
         while self.used_rows() > rows {
             if let Some(w) = last(self, |h| h > 1, true) {
                 self.take_lines(w, 1, None);
@@ -812,8 +819,10 @@ impl Editor {
         }
         let spare = rows.saturating_sub(self.used_rows());
         let spare = self.free_lines(spare, None, &self.window_order.clone());
-        if spare > 0 {
-            let w = last(self, |h| h > 0, true).unwrap_or(self.row_of(self.current));
+        // New: what's left in proportion to the windows' heights.
+        let order = self.window_order.clone();
+        if spare > 0 && !self.give_in_proportion(crate::sizes::Axis::Rows, &order, spare) {
+            let w = self.row_of(self.current);
             self.windows[w].height += spare;
         }
         self.fit_panes();
