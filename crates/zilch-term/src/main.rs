@@ -435,13 +435,38 @@ fn wrap_help(line: &str) -> String {
     out
 }
 
+/// The words of `paragraph` in lines of at most `width` characters.
+fn reflow(paragraph: &str, width: usize) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for word in paragraph.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if line.chars().count() + 1 + word.chars().count() <= width => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
+        }
+    }
+    lines.join("\n")
+}
+
 /// The help for the options, each setting with its default: the one the
 /// saved defaults give, else Zilch's own.
 fn usage(page_keys: &str, help_keys: &str, saved: &[String]) -> String {
     let own = parse_args(Vec::new()).expect("no options");
     let saved = parse_args(saved.to_vec()).unwrap_or_else(|_| parse_args(Vec::new()).unwrap());
-    let mut text = USAGE
-        .replace("PAGE_KEYS", page_keys)
+    // The page keys are as many as the set binds, so their paragraph is
+    // wrapped again, as wide as it was.
+    let paragraphs = USAGE.split("\n\n").map(|p| match p.contains("PAGE_KEYS") {
+        true => {
+            let width = p.lines().map(|l| l.chars().count()).max().unwrap_or(76);
+            reflow(&p.replace("PAGE_KEYS", page_keys), width)
+        }
+        false => p.to_string(),
+    });
+    let mut text = paragraphs
+        .collect::<Vec<_>>()
+        .join("\n\n")
         .replace("HELP_KEYS", help_keys);
     for ((mark, now), (_, theirs)) in settings(&saved).into_iter().zip(settings(&own)) {
         // Zilch's own, and the saved one where it differs.

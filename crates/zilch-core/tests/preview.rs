@@ -569,6 +569,7 @@ fn the_wheel_over_the_file_scrolls_its_preview() {
     );
     assert!(h.cursor().0 >= 32, "still in the preview");
     // The preview's own wheel leaves the file alone, and stays.
+    h.tick(500);
     h.mouse(ScrollDown, 3, 45);
     h.mouse(ScrollDown, 3, 45);
     assert_eq!(h.columns(0, 30)[..18], left[..18]);

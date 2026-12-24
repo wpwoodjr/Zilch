@@ -238,8 +238,10 @@ A buffer holds a file, or other text. Most of what's done with them is in the me
 | {{next_window <A-N>}} | |
 | {{enlarge_window <A-E>}} | |
 | {{shrink_window <A-S>}} | |
-| {{next_page <A-+>}} | |
-| {{previous_page <A-->}} | |
+// Alt+Page Up and Down too: Windows Terminal and the Googlebook's App Lab
+// send nothing for Alt++ and Alt+-, and the Ctrl of Ctrl+Page Up, but these.
+| {{next_page <A-+> <A-PageDown>}} | |
+| {{previous_page <A--> <A-PageUp>}} | |
 | {{switch_to_page <A-#>}} | |
 %mode edit readonly
 %mode edit readonly view

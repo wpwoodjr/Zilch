@@ -246,6 +246,9 @@ pub struct Editor {
     /// Lines' rows, worked out once per change (rows.rs).
     pub(crate) row_cache: std::cell::RefCell<crate::rows::RowCache>,
     pub(crate) last_press: Option<(u64, u16, u16)>,
+    /// New: the last scroll, when, and the window (or pane) and area it
+    /// scrolled, so a swipe goes on scrolling it.
+    pub(crate) last_wheel: Option<(u64, crate::window::WindowId, crate::keys::Area)>,
     /// Presses in a row in the same place (a double-click is 2).
     pub(crate) clicks: u8,
     /// The window whose mode line a run of clicks started on, as it may
@@ -413,6 +416,7 @@ impl Editor {
             line_numbers: true,
             row_cache: Default::default(),
             last_press: None,
+            last_wheel: None,
             clicks: 0,
             clicked_mode_line: None,
             filled: None,
@@ -748,12 +752,32 @@ impl Editor {
     }
 
     /// The keys for the next and previous pages in the current buffer's
-    /// map, as help writes them: "+ and -".
+    /// map, as help writes them: "+ and -". Every pair, as a terminal may
+    /// send nothing for one: "Alt++ and Alt+- (or Alt+Page Down and Alt+Page
+    /// Up)".
     pub fn page_keys(&self) -> Option<String> {
         let mode = self.map_of(self.windows[self.current].buffer);
-        let next = self.key_text(mode, "next_page")?;
-        let previous = self.key_text(mode, "previous_page")?;
-        Some(format!("{next} and {previous}"))
+        let typed = |command| -> Vec<String> {
+            let all = self.bindings.all_keys_for(mode, command);
+            let keys = all.filter(|k| !k.first().is_some_and(Key::is_mouse));
+            keys.map(crate::help::sequence).collect()
+        };
+        let (next, previous) = (typed("next_page"), typed("previous_page"));
+        let mut pairs = next
+            .iter()
+            .zip(&previous)
+            .map(|(n, p)| format!("{n} and {p}"));
+        let Some(first) = pairs.next() else {
+            // Only clicks in a menu a key opens: said as that key.
+            let next = self.key_text(mode, "next_page")?;
+            let previous = self.key_text(mode, "previous_page")?;
+            return Some(format!("{next} and {previous}"));
+        };
+        let others: Vec<String> = pairs.collect();
+        Some(match others.is_empty() {
+            true => first,
+            false => format!("{first} (or {})", others.join(", or ")),
+        })
     }
 
     /// The keys for help in the current window, for `--help`: "F1 or Alt+?".

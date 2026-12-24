@@ -129,6 +129,10 @@ const DRAG_SCROLL_MS: [u64; 3] = [100, 66, 33];
 /// double-click.
 const DOUBLE_CLICK_MS: u64 = 500;
 
+/// A scroll this soon after the last is the same swipe, and scrolls the
+/// same window: a touch screen says each is where the finger is now.
+const SWIPE_MS: u64 = 300;
+
 impl Editor {
     pub fn handle_mouse(&mut self, mut m: Mouse) {
         if self.menu.is_some() && !self.menu_for_another(m) {
@@ -289,7 +293,15 @@ impl Editor {
                 // New: a phone's terminal, scrolled by touch, says each scroll
                 // is at the top left, wherever it was; one there scrolls the
                 // current window (or pane), as a mouse is hardly ever there.
-                let area = if m.row == 0 && m.col == 0 {
+                let swipe = self.last_wheel.filter(|&(t, w, _)| {
+                    self.now.saturating_sub(t) <= SWIPE_MS && self.windows.get(w).is_some()
+                });
+                let area = if let Some((_, w, area)) = swipe {
+                    // New: a swipe that goes on over another window still
+                    // scrolls the one it began in.
+                    pointer.window = Some(w);
+                    area
+                } else if m.row == 0 && m.col == 0 {
                     pointer.window = Some(self.current);
                     Area::Text
                 } else {
@@ -300,6 +312,7 @@ impl Editor {
                 if pointer.window.is_none() {
                     pointer.window = self.window_at(m.row);
                 }
+                self.last_wheel = pointer.window.map(|w| (self.now, w, area));
                 let up = m.kind == MouseKind::ScrollUp;
                 Some((
                     area,

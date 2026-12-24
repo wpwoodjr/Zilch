@@ -312,7 +312,8 @@ fn start_up_layout() {
 /// The start-up message names the page keys of the set in use.
 #[test]
 fn the_start_up_message_names_the_page_keys() {
-    for (set, keys) in [("new", "Alt++ and Alt+-"), ("default", "+ and -")] {
+    let new = "Alt++ and Alt+- (or Alt+Page Down and Alt+Page Up)";
+    for (set, keys) in [("new", new), ("default", "+ and -")] {
         let mut h = Harness::empty(40, 12);
         let source = zilch_core::md_bindings::built_in(set).unwrap();
         h.editor.load_markdown_bindings(set, source);

@@ -136,13 +136,36 @@ fn a_wheel_at_the_top_left_scrolls_the_current_window() {
     assert_eq!(h.rows()[0].trim_end(), "line 1");
     assert_eq!(h.rows()[6].trim_end(), "line 4");
     // Anywhere else, the window under the pointer, as before.
+    h.tick(500);
     h.mouse(ScrollDown, 0, 1);
     assert_eq!(h.rows()[0].trim_end(), "line 4");
     // A tap in the top window makes it current: then it's the one.
+    h.tick(1000);
     h.click(2, 3);
     h.mouse(ScrollDown, 0, 0);
     assert_eq!(h.rows()[0].trim_end(), "line 7");
     assert_eq!(h.rows()[6].trim_end(), "line 4");
+}
+
+/// New: a touch screen says each scroll is where the finger is now, so a
+/// swipe goes on scrolling the window it began in, even over another.
+#[test]
+fn a_swipe_scrolls_the_window_it_began_in() {
+    let mut h = Harness::new(40, 12, &numbered_lines(40));
+    h.keys("wh");
+    // Windows at rows 0-4 and 6-10: down from the bottom one into the top.
+    for (ms, row) in [(0, 8), (100, 6), (200, 3), (300, 2)] {
+        h.tick(ms);
+        h.mouse(ScrollUp, row, 5);
+    }
+    h.tick(400);
+    h.mouse(ScrollDown, 2, 5);
+    assert_eq!(h.rows()[0].trim_end(), "line 1", "the top one didn't move");
+    assert_ne!(h.rows()[6].trim_end(), "line 1");
+    // A pause, and the next is wherever it is.
+    h.tick(1000);
+    h.mouse(ScrollDown, 2, 5);
+    assert_eq!(h.rows()[0].trim_end(), "line 4");
 }
 
 #[test]

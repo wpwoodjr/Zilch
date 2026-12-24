@@ -82,6 +82,8 @@
 - add edit menu to Zilch menu
 - didn't RO mode have a q key?
 - what happens to old mappings from ogz?
+- is ^@ in a macro a control char or is it just the letters ^ and @
+- do all shortcuts show in menus or only 1?  How could we show all?
 
 ## To-done
 
@@ -102,6 +104,9 @@
 
 ### Touch and phone scrolling
 
+- App Lab terminal on the Googlebook: a swipe went on into the next window; now a swipe keeps scrolling the window it began in
+- Alt+Page Up/Down go through pages in new, for App Lab and Windows Terminal, where Alt++ and Alt+- send nothing
+- the start-up message and --help name every pair of page keys the set binds
 - 2 finger scroll on the phone scrolled the top window: its terminal says every scroll is at row 1, column 1 (testfiles/mouse-test.sh shows it), so a scroll there scrolls the current window
 
 ### Earlier
