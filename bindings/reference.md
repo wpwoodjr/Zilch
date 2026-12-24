@@ -149,6 +149,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `enter_readonly_mode` | Readonly mode, for looking without changing. |
 | `exit_readonly_mode` | Leave readonly mode, to change the file again. |
 | `close_view` | Close help, the buffer list or a preview. A file stays in readonly mode. |
+| `close_view_or_exit` | Close help, the buffer list or a preview; in a file, exit Zilch, asking about changed files, as `q` does in `less`. |
 | `leave_view` | Close help, go from a preview to the same place in its file, or from the buffer list to the buffer on its line (in the window showing it, or a new one). A file stays in readonly mode. |
 | `leave_view_or_exit` | Close help, go from a preview to the same place in its file, or from the buffer list to the buffer on its line (in the window showing it, or a new one); in a file, exit Zilch, as `exit` does. |
 | `say_readonly` | Say which key takes the file out of readonly mode; in help, the buffer list or a preview, which keys leave it. |

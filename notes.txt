@@ -36,8 +36,6 @@
 - what to do about ctrl keys in prompts
 - why are ^D, ^A, ^E etc bound in readonly mode?
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs (f & v) etc
-- should ctrl-pageup / pagedn ties to stepping through pages (or windows?) like vscode through tabs; doesn't work on Mac :(
-- Alt_ maybe go back a page like alt-, ctrl-pgup/down
 - udk_0 - udk_9 - these are specified individually in the bindings file, could use a shortcut
 - don't keep switching modes within a section
 
@@ -59,7 +57,6 @@
 - a subtle highlight in gutter for changed rows since last save?
 - how does Zilch display the end of file?  Is there a marker like ~
 - get rid of insert mode line split?  How would you know if you were in insert mode?
-- Zilch menu has link to Edit menu?
 
 ### Previews and pages
 
@@ -76,17 +73,22 @@
 
 ### To be chunked
 
-- check session saving with stdin and test files that aren't written or changed, --readonly and --no-readonly; rule seems to be that if a file is read a session is saved, but not just visiting a buffer?
-- add edit menu to Zilch menu
-- didn't RO mode have a q key?
 - what happens to old mappings from ogz?
-- is ^@ in a macro a control char or is it just the letters ^ and @
-- do all shortcuts show in menus or only 1?  How could we show all?
 
 ## To-done
 
+### Menus and readonly mode
+
+- the Zilch menu's e leads to the Editing menu
+- a menu's message line has every key for the entry: "Next page (Alt++ or Alt+Page Down)."; each row shows as many of its keys as fit, at the right
+- q in a readonly file exits, asking about changed files, as in less (the original had no readonly mode, nor q)
+- sessions: saved on exit if a window on any page shows a file or its preview; not stdin, nor a buffer with no file; unchanged files and --readonly don't matter; zilch FILE saves too, replacing the last
+- ^@ in a macro is one key, Ctrl+@ (Ctrl+Space, or Ctrl+Shift+2 in most terminals; one or the other works in all tested); typed at a prompt it shows as <prompt>; a typed ^ is written \^ in a macro file
+
 ### Windows
 
+- Alt+_ goes back a page in new, Alt++'s pair
+- Ctrl+Page Up/Down for pages: decided against (2026-12-24); it works only where another page key already does (Pixel, Windows Terminal), and elsewhere it pages the text
 - when the terminal changes size, windows and panes share the change in proportion to their sizes, and come back as they were (from notes2)
 
 ### Moving and matching

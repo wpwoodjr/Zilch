@@ -845,7 +845,11 @@ fn control_at_lets_the_user_answer_a_prompt_in_a_macro() {
     // WOOD/NEW.DOC Feb 27, 1987: Return ends the user's part; the macro's
     // own Return ends the prompt. New: remembering it doesn't ask.
     let mut h = ten_rows("aa bb aa bb\n");
-    h.keys("/b^Mt[/^@^M]");
+    h.keys("/b^Mt[/^@");
+    // New: shown where it was typed, as ^J is <newline>.
+    assert_eq!(h.rows().last().unwrap(), "Search for: <prompt>");
+    assert_eq!(h.cursor(), (20, 9));
+    h.keys("^M]");
     assert_eq!(h.message(), "Keyboard macro defined.");
     h.keys("t");
     h.keys("xmbb^M");
@@ -868,8 +872,16 @@ fn control_at_is_remembered_as_it_is_written() {
     ] {
         let mut h = ten_rows("xabc foo fooabc xfooabc\n");
         h.editor.load_markdown_bindings("written", &written);
-        h.keys(remember);
-        h.keys(play);
+        if remember.is_empty() {
+            h.keys(play);
+        } else {
+            // Shown where it was typed, and what comes after.
+            let (keys, after) = remember.split_at(remember.len() - 6);
+            h.keys(keys);
+            assert!(h.rows().last().unwrap().ends_with(" x<prompt>"), "{keys}");
+            h.keys(after);
+            h.keys(play);
+        }
         assert!(h.rows().last().is_some_and(|r| r.ends_with(" x")), "{play}");
         h.keys("foo^M");
         assert_eq!(h.cursor(), (23, 0), "{remember}");

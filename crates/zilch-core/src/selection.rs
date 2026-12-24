@@ -54,6 +54,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "enter_readonly_mode",
     "exit_readonly_mode",
     "close_view",
+    "close_view_or_exit",
     "leave_view",
     "leave_view_or_exit",
     "say_readonly",

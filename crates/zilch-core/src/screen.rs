@@ -295,12 +295,14 @@ pub fn columns(g: &str, col: usize) -> usize {
 }
 
 /// An answer at a prompt as the message line shows it (new): a line break as
-/// `<newline>`, and other control characters as in the text (`^G`).
+/// `<newline>`, where `^@` was typed as `<prompt>`, and other control
+/// characters as in the text (`^G`).
 pub(crate) fn spelled_out(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {
         match c {
             '\n' => out += "<newline>",
+            crate::prompt::USERS_PART => out += "<prompt>",
             '\x7f' => out += "\\177",
             c if (c as u32) < 0x20 => {
                 out.push('^');

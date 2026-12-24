@@ -219,7 +219,6 @@ fn readonly_and_help() {
     // Only the key for it takes a file out of readonly mode; the typing and
     // editing keys say which it is.
     for key in [
-        "q",
         "<Return>",
         "z",
         "Z",

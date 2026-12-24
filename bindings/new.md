@@ -270,7 +270,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{say_readonly \41-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^K ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
 %mode readonly
 %mode readonly view
-| {{close_view q}} | |
+| {{close_view_or_exit q}} | |
 | {{leave_view <Return> <S-Return>}} | |
 // Space pages down, as in less, and Shift+Space up, as in browsers, where
 // the terminal tells it from Space (the kitty protocol, Windows).
@@ -279,7 +279,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## Keyboard macros
 
-`F4` runs the remembered keys. The rest is in the `≡` menu's Macros, `Ctrl+Alt+Z` `m`: start and stop remembering, macros 1 to 9, renaming macro 0 to one of them, saving them all to a file (`Return` for `~/.config/zilch/macros.json`, read at start-up) and getting them from one, and what does the same thing every time, for a macro to use. At a prompt, `^@` in a macro has you type the answer.
+`F4` runs the remembered keys. The rest is in the `≡` menu's Macros, `Ctrl+Alt+Z` `m`: start and stop remembering, macros 1 to 9, renaming macro 0 to one of them, saving them all to a file (`Return` for `~/.config/zilch/macros.json`, read at start-up) and getting them from one, and what does the same thing every time, for a macro to use. At a prompt, `^@` in a macro has you type the answer, and shows as `<prompt>` where it was typed: Ctrl+Space or Ctrl+Shift+2, whichever the terminal sends.
 
 %mode edit readonly view
 
@@ -405,6 +405,8 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 | {{previous_line <MenuClick>mk}} | Up a line, to its start. |
 | {{beginning_of_window <MenuClick>mt}} | Cursor to the window's top line. |
 | {{end_selection <MenuClick>me}} | End the selection. |
+// The Editing menu, Ctrl+Alt+E, from here too.
+| {{macro <MenuClick>e = <C-A-e>}} | Editing. |
 | {{enter_calc_mode <MenuClick>c}} | The calculator. |
 | {{redraw <MenuClick>r}} | Redraw the screen. |
 | {{help <MenuClick>?}} | The help screen: every key and what it does. |

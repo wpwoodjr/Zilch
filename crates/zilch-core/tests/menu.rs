@@ -398,9 +398,9 @@ fn a_small_screen_scrolls_it() {
         .load_markdown_bindings("new", md_bindings::built_in("new").unwrap());
     h.keys("<C-A-z>");
     // Not over its button, the mode line: it scrolls instead.
-    assert!(h.rows()[0].contains("(1–6 of 14)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(1–6 of 15)"), "{}", h.screen());
     h.keys("<End>");
-    assert!(h.rows()[0].contains("(13–14 of 14)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(13–15 of 15)"), "{}", h.screen());
     row_of(&h, "Save all modified files");
     // The page keys go by as much as shows.
     h.keys("<PageUp>");
@@ -420,7 +420,7 @@ fn a_small_screen_scrolls_it() {
     for _ in 0..7 {
         h.mouse(ScrollDown, 5, 5);
     }
-    assert!(h.rows()[0].contains("(7–12 of 14)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(7–12 of 15)"), "{}", h.screen());
     // No room at all.
     h.editor.handle_resize(3, 2);
     h.screen();
@@ -2546,7 +2546,7 @@ fn the_marks_menu() {
         .insert("b.txt".into(), b"one\ntwo\nthree\n".to_vec());
     h.keys("<C-A-f>v<C-A-z>");
     assert!(popped_up(&h).unwrap().1.starts_with("ljn"));
-    assert!(popped_up(&h).unwrap().1.contains("mcr?!a"));
+    assert!(popped_up(&h).unwrap().1.contains("mecr?!a"));
     h.keys("<Esc><C-A-f>m");
     assert_eq!(
         popped_up(&h),
@@ -2575,7 +2575,7 @@ fn the_macros_menu() {
         .insert("b.txt".into(), b"one\ntwo\nthree\n".to_vec());
     h.keys("<C-A-f>v<C-A-z>");
     let keys = popped_up(&h).unwrap().1;
-    assert!(keys.contains("#mcr?!") && !keys.contains('['), "{keys}");
+    assert!(keys.contains("#mecr?!") && !keys.contains('['), "{keys}");
     h.keys("m");
     assert_eq!(
         popped_up(&h),
@@ -2850,4 +2850,62 @@ fn the_list_and_help_show_nothing_else_here() {
         h.keys("q");
         assert_eq!(h.text(), "# A\n", "{show}");
     }
+}
+
+/// New: the Zilch menu leads to the Editing menu; and the message line has
+/// every key for the entry picked, where there's more than one.
+#[test]
+fn the_zilch_menu_leads_to_editing_and_names_every_key() {
+    let mut h = Harness::empty(80, 30);
+    let source = zilch_core::md_bindings::built_in("new").unwrap();
+    h.editor.load_markdown_bindings("new", source);
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.open("a.txt");
+    h.keys("<C-A-z>");
+    let entry = h
+        .rows()
+        .into_iter()
+        .find(|r| r.contains("Editing"))
+        .unwrap();
+    assert!(entry.contains("e…  Editing"), "{entry}");
+    assert_eq!(
+        h.rows().last().unwrap(),
+        "List the buffers, to go to one (^P)."
+    );
+    // As many keys as fit at the right; all of them on the message line.
+    let next = h
+        .rows()
+        .into_iter()
+        .find(|r| r.contains("Next page"))
+        .unwrap();
+    assert!(
+        next.contains("Next page") && next.ends_with("Alt++, Alt+Page Down │"),
+        "{next}"
+    );
+    h.keys("<Down><Down><Down>");
+    assert_eq!(
+        h.rows().last().unwrap(),
+        "Next page (Alt++ or Alt+Page Down)."
+    );
+    h.keys("<Down>");
+    assert_eq!(
+        h.rows().last().unwrap(),
+        "Previous page (Alt+-, Alt+Page Up or Alt+_)."
+    );
+    h.keys("<Down><Down><Down>");
+    assert_eq!(h.rows().last().unwrap(), "Editing (Ctrl+Alt+E).");
+    // Right goes into it, as into a menu of its own.
+    h.keys("<Right>");
+    assert!(
+        h.screen().contains("Editing (Ctrl+Alt+E)"),
+        "{}",
+        h.screen()
+    );
+    h.keys("<Esc>");
+    h.keys("<C-A-z>e");
+    assert!(
+        h.screen().contains("Editing (Ctrl+Alt+E)"),
+        "{}",
+        h.screen()
+    );
 }

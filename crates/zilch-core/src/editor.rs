@@ -702,6 +702,18 @@ impl Editor {
         }
     }
 
+    /// `close_view_or_exit`: `close_view`, or in a file, `exit`, as `q` in
+    /// `less` (the user's, 2026-12-24; until then `q` in a readonly file
+    /// said how to leave readonly mode).
+    /// A file with its preview showing closes that first, as `close_view`.
+    pub(crate) fn close_view_or_exit(&mut self) -> CommandResult {
+        if self.close_shown()? {
+            Ok(())
+        } else {
+            self.exit_command()
+        }
+    }
+
     /// `leave_view_or_exit`: `leave_view`, or in a file, `exit`.
     pub(crate) fn leave_view_or_exit(&mut self) -> CommandResult {
         if self.special.is_some() || self.in_preview() {
@@ -859,7 +871,8 @@ impl Editor {
         let of_buffer = buffer.preview.as_ref()?.source_buffer().is_some();
         let list = buffer.name == crate::windows::BUFFER_LIST;
         let leaves = self.leaving_key(mode).filter(|_| !of_buffer && !list);
-        let mut ways: Vec<String> = [key("close_view"), key("end_selection_or_close"), leaves]
+        let closes = key("close_view").or_else(|| key("close_view_or_exit"));
+        let mut ways: Vec<String> = [closes, key("end_selection_or_close"), leaves]
             .into_iter()
             .flatten()
             .collect();
@@ -1689,12 +1702,17 @@ impl Editor {
     /// macro carries on. New: typed, it does nothing but be remembered, so a
     /// macro remembered is what would be written by hand (the original asked
     /// then too, and remembered the answer and its Return).
+    /// Typed, it shows as `<prompt>` where it was (new), as `^J` shows as
+    /// `<newline>`.
     pub(crate) fn prompt_from_user(&mut self) -> CommandResult {
         let typed = self.prefix_typed;
         let remembering = self.recording.is_some();
         let p = self.prompt_mut()?;
         p.from_user = !typed;
         p.for_user = typed && remembering;
+        if typed {
+            p.insert(crate::prompt::USERS_PART);
+        }
         Ok(())
     }
 
@@ -3111,7 +3129,8 @@ impl Editor {
             Some(p) => {
                 let before: String = p.text[..p.cursor].iter().collect();
                 let before = format!("{}{}", p.label, p.shown(&before));
-                let line = format!("{}{}", p.label, p.shown(&p.answer()));
+                let typed: String = p.text.iter().collect();
+                let line = format!("{}{}", p.label, p.shown(&typed));
                 let across = |s: &str| {
                     s.graphemes(true)
                         .fold(0, |col, g| col + columns(g, col).max(1))

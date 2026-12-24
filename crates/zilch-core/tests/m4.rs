@@ -1517,9 +1517,11 @@ fn a_file_beside_the_buffer_list_has_its_own_keys() {
         let mut h = start(set, show);
         h.keys(&format!("{open}^Ub.txt^M"));
         assert_eq!(windows(&h), 2, "{set} {}", h.screen());
-        h.keys("q");
-        assert!(h.message().starts_with("b.txt is in readonly"), "{set}");
         assert!(shown(&h) && windows(&h) == 2, "{set} {}", h.screen());
+        // q in the file exits, as in less.
+        let mut e = start(set, show);
+        e.keys(&format!("{open}^Ub.txt^Mq"));
+        assert!(e.exited, "{set} {}", e.screen());
         // From the list or help, back to the windows behind.
         h.keys(&format!("{next}q"));
         assert!(!shown(&h) && windows(&h) == 1, "{set} {}", h.screen());

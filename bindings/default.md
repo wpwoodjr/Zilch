@@ -97,7 +97,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 %mode readonly
 | {{exit_readonly_mode xv}} | |
 %mode readonly view
-| {{close_view q}} | |
+| {{close_view_or_exit q}} | |
 | {{leave_view_or_exit <Return>}} | |
 // Space pages down, as in less, and Shift+Space up, as in browsers, where
 // the terminal tells it from Space (the kitty protocol, Windows).

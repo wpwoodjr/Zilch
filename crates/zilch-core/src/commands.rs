@@ -299,6 +299,7 @@ commands! {
     "enter_readonly_mode", Ignore, |e| e.enter_readonly();
     "exit_readonly_mode", Ignore, |e| e.exit_readonly();
     "close_view", Ignore, Editor::close_view;
+    "close_view_or_exit", Ignore, Editor::close_view_or_exit;
     "leave_view", Ignore, Editor::leave_view;
     "leave_view_or_exit", Ignore, Editor::leave_view_or_exit;
     "say_readonly", Ignore, Editor::say_readonly;

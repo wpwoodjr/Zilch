@@ -12,6 +12,12 @@ use crate::word;
 /// `WOOD/NEW.DOC`, 17-Nov-1986, and in the end 7, `PROMPT.CMN`.)
 pub const RECALL_LINES: usize = 50;
 
+/// New (the user's, 2026-12-24): where `^@` was typed at a prompt, the
+/// place a macro will have the user type, shown as `<prompt>` as a line
+/// break shows as `<newline>`; not part of the answer. A character of
+/// Unicode's private use area, which text doesn't have.
+pub const USERS_PART: char = '\u{E000}';
+
 /// Where a file or buffer that's visited is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Where {
@@ -678,7 +684,7 @@ impl Prompt {
     }
 
     pub fn answer(&self) -> String {
-        self.text.iter().collect()
+        self.text.iter().filter(|&&c| c != USERS_PART).collect()
     }
 
     /// What the list of files is for: the answer, or for a pick brought

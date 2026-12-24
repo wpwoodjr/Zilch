@@ -628,11 +628,13 @@ fn xv_views_a_file_in_readonly_mode() {
     assert_eq!(h.message(), "` isn't bound to anything.");
     h.keys("xv`a`");
     assert_eq!(h.text(), "aone\n");
-    h.keys("xv");
-    h.keys("q");
-    assert_eq!(h.message(), "test.txt is in readonly mode; xv leaves it.");
-    h.keys("xv`b`");
+    h.keys("xvxv`b`");
     assert_eq!(h.text(), "abone\n");
+    // q exits, as in less, asking about the changed file.
+    h.keys("xvq");
+    assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
+    h.keys("n^M");
+    assert!(h.exited);
     for set in ["og-zilch", "default"] {
         let source = zilch_core::md_bindings::built_in(set).expect(set);
         let mut h = with(set, source, "one\n");

@@ -35,9 +35,29 @@ struct Entry {
     /// In a button's menu, a key that does it without the menu, shown at
     /// the end: F4, ^S.
     shortcut: String,
+    /// New (the user's, 2026-12-24): every such key, for the message line
+    /// when there's more than the one shown.
+    every: Vec<String>,
 }
 
 impl Entry {
+    /// Its keys, as many as fit in `room` columns, in order, for the
+    /// menu's right edge: "Alt++, Alt+Page Down".
+    fn keys_fitting(&self, room: usize) -> String {
+        let mut out = String::new();
+        for k in &self.every {
+            let next = match out.is_empty() {
+                true => k.clone(),
+                false => format!("{out}, {k}"),
+            };
+            if next.width() > room {
+                break;
+            }
+            out = next;
+        }
+        out
+    }
+
     /// Whether it leads to a menu of its own (`m…`).
     fn leads_on(&self) -> bool {
         self.label.ends_with('…')
@@ -231,6 +251,7 @@ impl Editor {
                 label: String::new(),
                 text: text.clone(),
                 shortcut: String::new(),
+                every: Vec::new(),
             };
             let end = self.recording.as_ref().map_or(0, |r| r.len());
             // A click isn't in the macro.
@@ -396,6 +417,7 @@ impl Editor {
                     label,
                     text,
                     shortcut,
+                    every: Vec::new(),
                 });
                 last = None;
                 continue;
@@ -424,27 +446,57 @@ impl Editor {
             if let Action::Udk(n) | Action::UdkReplace(n) = action {
                 text = text.replace("1 to 9", &n.to_string());
             }
+            // A macro that opens a menu (the Editing menu's key, in the
+            // Zilch menu's) leads to it, as a menu of its own does.
+            if let Some(opens) = self.opens_menu(action) {
+                entries.push(Entry {
+                    keys: vec![key],
+                    label: format!("{}…", key_label(&key)),
+                    text,
+                    // On the message line: too wide for the column.
+                    shortcut: String::new(),
+                    every: vec![opens],
+                });
+                continue;
+            }
+            let every = self.shortcuts(action);
             entries.push(Entry {
                 keys: vec![key],
                 label: key_label(&key),
                 text,
-                shortcut: self.shortcut(action),
+                shortcut: every.first().cloned().unwrap_or_default(),
+                every,
             });
         }
         entries
     }
 
-    /// The first key bound to the action that's typed and doesn't open a
-    /// menu itself, as help writes it.
-    fn shortcut(&self, action: &Action) -> String {
+    /// The keys a macro types, if they open a menu.
+    fn opens_menu(&self, action: &Action) -> Option<String> {
+        let Action::Macro(n) = action else {
+            return None;
+        };
+        let body = self.bindings.macros.get(n)?;
+        (self.bindings.lookup(self.mode, body) == Lookup::Prefix).then(|| sequence(body))
+    }
+
+    /// The keys bound to the action that are typed and don't open a menu
+    /// themselves, as help writes them; the first is shown in the menu.
+    fn shortcuts(&self, action: &Action) -> Vec<String> {
         let b = &self.bindings;
         let menu = self.prefix.first();
         let typed = |keys: &&[Key]| {
             keys.first()
                 .is_some_and(|k| !k.is_mouse() && b.click_for(*k).is_none() && Some(k) != menu)
         };
-        let mut keys = b.keys_for_action(self.mode, action);
-        keys.find(typed).map(sequence).unwrap_or_default()
+        let keys = b.keys_for_action(self.mode, action);
+        let mut every: Vec<String> = Vec::new();
+        for k in keys.filter(typed).map(sequence) {
+            if !every.contains(&k) {
+                every.push(k);
+            }
+        }
+        every
     }
 
     fn menu_text(&self, action: &Action, keys: &[Key]) -> String {
@@ -947,11 +999,18 @@ impl Editor {
                 parts.push((format!(" {}{pad}", e.label), key));
                 let room = p.width.saturating_sub(keys + 4 + shortcuts);
                 let shown = short(&e.text, room);
-                let pad = " ".repeat(room - shown.width());
-                parts.push((format!("  {shown}{pad} "), text));
-                if shortcuts > 0 {
-                    let pad = " ".repeat(shortcuts - 1 - e.shortcut.width());
-                    parts.push((format!("{pad}{} ", e.shortcut), key));
+                // New: as many of its keys as fit after it, right-justified
+                // (the user's, 2026-12-24); the first always.
+                let all = room + shortcuts.saturating_sub(1);
+                let more = e.keys_fitting(all.saturating_sub(shown.width() + 2));
+                let on_right = match more.width() > e.shortcut.width() {
+                    true => more,
+                    false => e.shortcut.clone(),
+                };
+                let gap = all.saturating_sub(shown.width() + on_right.width());
+                parts.push((format!("  {shown}{} ", " ".repeat(gap)), text));
+                if !on_right.is_empty() || shortcuts > 0 {
+                    parts.push((format!("{on_right} "), key));
                 }
             }
             parts.push(("│".to_string(), Style::Menu));
@@ -976,7 +1035,8 @@ impl Editor {
         }
         let width = self.width as usize;
         if let (Some(e), Some(row)) = (menu.entries.get(menu.selected), rows.last_mut()) {
-            *row = row_of(&[(&fit(&e.text, width), Style::Message)], width, None);
+            let said = said_with_keys(&e.text, &e.every);
+            *row = row_of(&[(&fit(&said, width), Style::Message)], width, None);
         }
     }
 }
@@ -1103,6 +1163,19 @@ fn short(text: &str, width: usize) -> String {
 pub(crate) fn first_sentence(text: &str) -> &str {
     let end = text.find(". ").unwrap_or(text.len());
     text[..end].trim_end_matches('.')
+}
+
+/// What an entry does, and its keys, every one (the user's, 2026-12-24):
+/// "Next page (Alt++ or Alt+Page Down)."
+fn said_with_keys(text: &str, keys: &[String]) -> String {
+    let [first @ .., last] = keys else {
+        return text.to_string();
+    };
+    let text = text.strip_suffix('.').unwrap_or(text);
+    match first.is_empty() {
+        true => format!("{text} ({last})."),
+        false => format!("{text} ({} or {last}).", first.join(", ")),
+    }
 }
 
 /// Text cut to `width` columns, ending in `…` if it's cut.
