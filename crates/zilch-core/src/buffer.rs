@@ -245,18 +245,33 @@ impl Buffer {
     /// the end stays at the end, as `tail -f` does.
     pub fn reload(&mut self, text: &str, format: FileFormat) {
         let end = self.len();
-        let t = &self.text;
-        let place = |p: usize| (p < end).then(|| (t.line_of(p), p - t.bol(p)));
-        let places: Vec<_> = self
-            .positions
-            .iter()
-            .map(|(id, &p)| (id, place(p)))
-            .collect();
+        let places = self.places();
         self.undo.seal(None);
         self.apply(&Change::Delete { start: 0, end }, 0);
         let text = text.to_string();
         self.apply(&Change::Insert { at: 0, text }, 0);
         self.undo.seal(None);
+        self.undo.mark_reload();
+        self.put_places(places);
+        self.format = format;
+        let token = self.undo.mark_save_point();
+        self.undo.saved_at(token);
+    }
+
+    /// Every position's line and column, `None` at the end, for putting them
+    /// back after the text is replaced whole.
+    fn places(&self) -> Vec<(PosId, Option<(usize, usize)>)> {
+        let (t, end) = (&self.text, self.len());
+        let place = |p: usize| (p < end).then(|| (t.line_of(p), p - t.bol(p)));
+        self.positions
+            .iter()
+            .map(|(id, &p)| (id, place(p)))
+            .collect()
+    }
+
+    /// Each position on its line and column again, as near as the text
+    /// allows; one at the end stays at the end.
+    fn put_places(&mut self, places: Vec<(PosId, Option<(usize, usize)>)>) {
         let t = &self.text;
         let last = t.line_count() - 1;
         for (id, place) in places {
@@ -269,9 +284,6 @@ impl Buffer {
             };
             self.positions[id] = pos;
         }
-        self.format = format;
-        let token = self.undo.mark_save_point();
-        self.undo.saved_at(token);
     }
 
     /// The single choke point for every change to the text: updates the text,
@@ -297,22 +309,47 @@ impl Buffer {
         }
     }
 
-    /// Undoes the last group of edits; returns where the cursor goes.
-    pub fn undo(&mut self) -> Option<usize> {
+    /// Undoes the last group of edits; returns where the cursor goes, or
+    /// `None` to stay on its line and column, as after reading the file
+    /// again, which undoing that does too.
+    pub fn undo(&mut self) -> Option<Option<usize>> {
+        let reload = self
+            .undo
+            .last_done()
+            .is_some_and(|g| self.undo.is_reload(g));
+        let places = reload.then(|| self.places());
         let group = self.undo.undo()?;
         for e in group.edits.iter().rev() {
             self.apply_edit(&e.inverse());
         }
-        Some(group.before.min(self.len()))
+        Some(match places {
+            Some(places) => {
+                self.put_places(places);
+                None
+            }
+            None => Some(group.before.min(self.len())),
+        })
     }
 
-    /// Redoes the last undone group; returns where the cursor goes.
-    pub fn redo(&mut self) -> Option<usize> {
+    /// Redoes the last undone group; returns where the cursor goes, or
+    /// `None` to stay, the same way.
+    pub fn redo(&mut self) -> Option<Option<usize>> {
+        let reload = self
+            .undo
+            .last_undone()
+            .is_some_and(|g| self.undo.is_reload(g));
+        let places = reload.then(|| self.places());
         let group = self.undo.redo()?;
         for e in &group.edits {
             self.apply_edit(e);
         }
-        Some(group.after.min(self.len()))
+        Some(match places {
+            Some(places) => {
+                self.put_places(places);
+                None
+            }
+            None => Some(group.after.min(self.len())),
+        })
     }
 
     /// The edit a change makes, with the text it removes; `None` if it
@@ -538,10 +575,10 @@ mod tests {
         );
         b.undo.seal(Some(4));
         assert_eq!(b.text.to_string(), "big world");
-        assert_eq!(b.undo(), Some(3));
+        assert_eq!(b.undo(), Some(Some(3)));
         assert_eq!(b.text.to_string(), "hello world");
         assert!(!b.is_modified());
-        assert_eq!(b.redo(), Some(4));
+        assert_eq!(b.redo(), Some(Some(4)));
         assert_eq!(b.text.to_string(), "big world");
         assert_eq!(b.pos(mark), 6);
     }

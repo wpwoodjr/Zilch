@@ -1999,12 +1999,20 @@ impl Editor {
             LoadState::Ready | LoadState::ReadFailed => {}
         }
         // New: changed outside since it was read, it's only written over if
-        // you say so.
-        if !rename && buffer.outside == Outside::Changed {
-            let label = format!(
-                "{} has changed on disk since it was read: write over it [y/N]? ",
-                buffer.name
-            );
+        // you say so; and undone back past reading it again when it changed,
+        // as undoing it all before exiting would (the user's, 2026-12-25).
+        let undone = buffer.undo.undone_reload();
+        if !rename && (buffer.outside == Outside::Changed || undone) {
+            let label = match undone {
+                true => format!(
+                    "{}: undone past its change on disk: write over it [y/N]? ",
+                    buffer.name
+                ),
+                false => format!(
+                    "{} has changed on disk since it was read: write over it [y/N]? ",
+                    buffer.name
+                ),
+            };
             self.ask(&label, Purpose::WriteChanged { buffer: b, then });
             return Ok(());
         }
@@ -2016,6 +2024,7 @@ impl Editor {
         let bytes = encoding::encode(buffer.text.chunks(), buffer.format)
             .map_err(|u| CommandError::msg(format!("Can't write {path}: {u}")))?;
         let token = buffer.undo.mark_save_point();
+        buffer.undo.forget_reload();
         let id = self.new_request_id();
         let path_for_pending = path.clone();
         self.requests.push(Request::WriteFile { id, path, bytes });
@@ -2404,6 +2413,7 @@ impl Editor {
                 match (is_yes(&answer, false), buffer.path.clone()) {
                     (true, Some(path)) => {
                         buffer.outside = Outside::Same;
+                        buffer.undo.forget_reload();
                         self.outside.cleared = Some(b);
                         self.write_buffer_to(b, path, false, then)
                     }
@@ -2828,8 +2838,18 @@ impl Editor {
         let dot = self.buffers[b]
             .undo()
             .ok_or_else(|| CommandError::msg("Nothing to undo."))?;
-        self.set_dot(dot);
+        // Reading the file again, each place stays put (`Buffer::undo`).
+        if let Some(dot) = dot {
+            self.set_dot(dot);
+        }
         let group = self.buffers[b].undo.last_undone();
+        // New: taking back the file's change on disk is said.
+        if group.is_some_and(|g| self.buffers[b].undo.is_reload(g)) {
+            self.message = format!(
+                "Undid reading {} again: the file on disk is newer.",
+                self.buffers[b].name
+            );
+        }
         let selection = group.and_then(|g| g.selection);
         let replaced = group.and_then(|g| Some((g.replaced?, g.replacements())));
         if let Some((anchor, head)) = selection {
@@ -2850,7 +2870,10 @@ impl Editor {
         let dot = self.buffers[b]
             .redo()
             .ok_or_else(|| CommandError::msg("Nothing to redo."))?;
-        self.set_dot(dot);
+        // Reading the file again, each place stays put (`Buffer::redo`).
+        if let Some(dot) = dot {
+            self.set_dot(dot);
+        }
         let group = self.buffers[b].undo.last_done();
         let kept = group.and_then(|g| g.kept);
         let replaced = group.and_then(|g| Some((g.replacement()?, g.replacements())));

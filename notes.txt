@@ -4,16 +4,8 @@
 
 ### Moving and matching
 
-- uparrow and i don't work quite like vscode.  on the last line, they don't reset on a second down-arrow
 - use Zilch's word definitions for movement by word?
 - search speed: an ASCII fast path, comparing bytes when the search string is plain ASCII, as the OG's mask did (about 80 ms per 10 MB each way now); or search with the regex crate (already used, for highlighting), which finds with SIMD (memchr) and would give regular-expression search too (backlog 7); the catch is the text is a rope, in chunks, so a match across two chunks needs care
-
-### Selection and the mouse
-
-- Mouse highlight sets ,. then unhighlights, maybe it should stay highlighted until you do something?
-- should release remove the highlight? what if you want to delete the selected section?
-- select all then arrow down then ctrl-d deletes whole buffer because marks are set - ogz only?
-- after losing focus should first click be ignored?
 
 ### Marks, search and clipboard
 
@@ -42,6 +34,7 @@
 
 - what new stuff can be backported to og-zilch, eg ^C, ^X, etc
 - ogz incorporated in new.md (as default?) with new shiny things including prompt mode
+- what happens to old mappings from ogz?
 
 ### Help and documentation
 
@@ -72,7 +65,6 @@
 
 ### To be chunked
 
-- what happens to old mappings from ogz?
 
 ## To-done
 
@@ -82,6 +74,14 @@
 - Alt+click and Alt+drag don't work from the Pixel's trackpad, which loses the Alt (drag selects); right click left free, as it usually means a menu
 - marks and selections: the region keys act on the window's selection while it shows, else the marks; each window has its own selection, the buffer one pair of marks, and going into a window that's showing a selection puts the marks on it (not a search's match)
 - a selection of more than one line is where searches and query replace look (shown faintly, and so the question says; a new search or replace covers all of it, wherever the cursor is; until the cursor leaves it); one of a single line is still what to search for
+- a drag's highlight stays after release, until a key that isn't a selection key ends it; Rubout, ^X, typing and the region keys act on it
+- select all, Down, ^D deletes it all in og-zilch and default: left as is (2026-12-25), as marks have always stayed, undo brings it back, and Ctrl+Alt+F m m needs them
+- the click that gives the terminal focus back moves the cursor, as in VS Code: left as is (2026-12-25)
+
+### Files changed outside
+
+- undoing and redoing Zilch's reading a file again keep the cursor and the window's top on their lines, as the reading does
+- undoing back past Zilch's reading a file again (it changed on disk) says so, and saving it after asks first, exiting too: undoing it all before exiting had put an old notes.txt back over a newer one
 
 ### Sessions
 
@@ -101,6 +101,7 @@
 
 ### Moving and matching
 
+- Up and i at the file's start, Down and u at its end: checked, as VS Code (2026-12-25): the first press goes there keeping the column for coming back, a second forgets it; built so in 0523ea5 (2026-12-11), from the user's description of VS Code
 - horizontal scrolling where lines don't wrap: Ctrl+Alt+Left/Right a screen (new, and the Editing menu's Move l and r), a sideways wheel or Shift+wheel a few columns (the Pixel sends neither), a tap or click on a $ a screen that way, a double tap all the way; scrolling brings the cursor along, so its line goes with the others; moving or typing past the edge slides only its line; kept in the session (the original only cut lines off)
 - matching bracket: ^] in new, and the Editing menu (m] goes, s] selects); inside brackets, to the one that closes them; strings and comments passed over; Alt+] selects, again the whole lines (a whole fn, signature and else too), cursor at the start
 - ^] with a selection keeps it, taking in both brackets: after Alt+], it goes to the other end and back

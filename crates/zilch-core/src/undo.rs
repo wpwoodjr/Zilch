@@ -207,6 +207,9 @@ pub struct UndoLog {
     /// The id of the last group in `done` when the file was last read or
     /// written (0 for none); `None` once that state can't be reached again.
     saved: Option<u64>,
+    /// New: the group that read the file again when it changed on disk
+    /// (`Buffer::reload`), till it's next written.
+    reload: Option<u64>,
 }
 
 impl Default for UndoLog {
@@ -218,6 +221,7 @@ impl Default for UndoLog {
             touched: false,
             next_id: 1,
             saved: Some(0),
+            reload: None,
         }
     }
 }
@@ -372,6 +376,28 @@ impl UndoLog {
 
     pub fn is_modified(&self) -> bool {
         self.saved != Some(self.top())
+    }
+
+    /// The last group read the file again, from disk.
+    pub fn mark_reload(&mut self) {
+        self.reload = Some(self.top());
+    }
+
+    /// Whether group `g` is that reading again.
+    pub fn is_reload(&self, g: &Group) -> bool {
+        self.reload == Some(g.id)
+    }
+
+    /// Whether the text has been undone back past that, so it's older than
+    /// the file on disk: undone, or undone and then edited.
+    pub fn undone_reload(&self) -> bool {
+        self.reload
+            .is_some_and(|r| self.done.binary_search_by_key(&r, |g| g.id).is_err())
+    }
+
+    /// Written since, or to be written over all the same.
+    pub fn forget_reload(&mut self) {
+        self.reload = None;
     }
 }
 

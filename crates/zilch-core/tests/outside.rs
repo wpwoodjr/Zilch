@@ -301,3 +301,69 @@ fn a_preview_saved_is_a_file() {
     assert_eq!(h.files["help.txt"], help.as_bytes());
     assert_eq!(h.text(), help);
 }
+
+/// New (the user's, 2026-12-25): undoing back past reading a file again
+/// says so, and saving it after that asks first, as a file changed on disk
+/// does; exiting too, so undoing it all then exiting doesn't put the old
+/// text back over the new.
+#[test]
+fn undoing_past_a_reload_asks_before_saving() {
+    let mut h = watching("one\n");
+    changed(&mut h, "test.txt", "theirs\n");
+    h.tick(5001);
+    assert_eq!(h.text(), "theirs\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "one\n");
+    assert_eq!(
+        h.message(),
+        "Undid reading test.txt again: the file on disk is newer."
+    );
+    h.keys("^S");
+    let asks = "test.txt: undone past its change on disk: write over it [y/N]?";
+    assert!(h.screen().contains(asks), "{}", h.screen());
+    h.keys("\r");
+    assert_eq!(h.message(), "Not written.");
+    assert_eq!(h.files["test.txt"], b"theirs\n");
+    // Exiting, saving it: the same question, and no means no exit.
+    h.keys("\ry\r");
+    assert!(h.screen().contains(asks), "{}", h.screen());
+    h.keys("\r");
+    assert!(!h.exited);
+    assert_eq!(h.files["test.txt"], b"theirs\n");
+    // Redone, it's as on disk, and nothing's asked.
+    h.keys("^Y`x`^S");
+    assert_eq!(h.files["test.txt"], b"xtheirs\n");
+    // Undone and typed over, still asked; yes writes it, and then it's
+    // the file's.
+    let mut h = watching("one\n");
+    changed(&mut h, "test.txt", "theirs\n");
+    h.tick(5001);
+    h.keys("^Z`x`^S");
+    assert!(h.screen().contains(asks), "{}", h.screen());
+    h.keys("y\r");
+    assert_eq!(h.files["test.txt"], b"xone\n");
+    h.keys("`y`^S");
+    assert_eq!(h.files["test.txt"], b"xyone\n");
+}
+
+/// Undoing and redoing a reading again keeps the cursor and the window
+/// where they were, on their lines and columns, as the reading did.
+#[test]
+fn undoing_a_reload_keeps_the_place() {
+    let text: String = (0..40).map(|n| format!("line {n}\n")).collect();
+    let mut h = watching(&text);
+    h.keys(&"j".repeat(25));
+    h.keys("ll");
+    // The text's rows, not the mode line's or the message's.
+    let text_rows = |h: &Harness| h.rows()[..10].to_vec();
+    let (before, cursor) = (text_rows(&h), h.cursor());
+    assert_ne!(before[0], "line 0");
+    changed(&mut h, "test.txt", &format!("new\n{text}"));
+    h.tick(5001);
+    let after = text_rows(&h);
+    assert_eq!(h.cursor(), cursor);
+    h.keys("^Z");
+    assert_eq!((text_rows(&h), h.cursor()), (before, cursor));
+    h.keys("^Y");
+    assert_eq!((text_rows(&h), h.cursor()), (after, cursor));
+}
