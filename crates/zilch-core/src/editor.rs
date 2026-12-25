@@ -624,6 +624,7 @@ impl Editor {
         self.previous_mode = self.buffers[nb].previous_mode;
         self.fire(Named::EnterWindow);
         self.focus = Some((self.current, self.windows[self.current].buffer));
+        self.mark_entered_selection();
         self.log_restored();
     }
 
@@ -1484,6 +1485,11 @@ impl Editor {
         let base = select.map_or(name.as_str(), |c| c.name);
         if !KEEPS_HUG_COLUMN.contains(&base) {
             self.hug = None;
+        }
+        // Gone into another window: its selection marked first, as any
+        // way of going in does (`mark_entered_selection`).
+        if self.focus.is_some_and(|(w, _)| w != self.current) {
+            self.mark_entered_selection();
         }
         // Built in: other commands end the selection (selection.rs).
         if select.is_none() && !crate::selection::keeps_selection(base) {

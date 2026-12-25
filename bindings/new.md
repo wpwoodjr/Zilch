@@ -299,7 +299,7 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | | |
 |---|---|
 | {{move_to_pointer <Click>}} | |
-| {{select_to_pointer <Drag> <S-Click> <S-Drag>}} | |
+| {{select_to_pointer <Drag> <S-Click> <S-Drag> <A-Click> <A-Drag>}} | |
 | {{select_word <DoubleClick>}} | |
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |

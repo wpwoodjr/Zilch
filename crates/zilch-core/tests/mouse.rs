@@ -400,7 +400,10 @@ fn dragging_past_the_window_scrolls_only_if_bound() {
     assert_eq!(scrolled(&h), one);
     h.mouse(Release, 0, 0);
     assert_eq!(h.editor.next_wakeup(), None);
-    let mine = og.replace("{{select_to_pointer <Drag> <S-Click> <S-Drag>}}", "");
+    let mine = og.replace(
+        "{{select_to_pointer <Drag> <S-Click> <S-Drag> <A-Click> <A-Drag>}}",
+        "",
+    );
     let mut h = Harness::new(40, 10, &numbered_lines(30));
     h.editor.load_markdown_bindings("mine", &mine);
     let before = h.rows()[0].clone();
@@ -2227,4 +2230,43 @@ fn names_are_buttons() {
     assert_eq!(style(&h, "a.txt"), (Style::OtherModeLineButton, true, 8));
     h.keys("^P");
     assert_eq!(style(&h, "Buffer list").0, Style::ModeLine);
+}
+
+/// Alt+click and Alt+drag extend the selection, as Shift+click and
+/// Shift+drag do, for terminals that keep Shift+click for themselves (the
+/// Pixel's: `testfiles/mouse-pixel.log`).
+#[test]
+fn alt_click_extends_the_selection() {
+    for set in ["new", "og-zilch", "default"] {
+        let mut h = Harness::empty(60, 12);
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        h.files
+            .insert("a.txt".into(), b"one two three four five\n".to_vec());
+        h.open("a.txt");
+        use zilch_core::{Button, Mods, Mouse};
+        let alt = |kind, col| Mouse {
+            kind,
+            button: Button::Left,
+            mods: Mods(Mods::ALT),
+            row: 0,
+            col,
+        };
+        let shown = |h: &Harness| {
+            let row = &h.editor.render().rows[0];
+            let on = row.spans.iter().find(|s| s.style == Style::Selected);
+            on.map(|s| s.text.clone()).unwrap_or_default()
+        };
+        h.mouse(Press, 0, 4);
+        h.mouse(Drag, 0, 7);
+        h.mouse(Release, 0, 7);
+        assert_eq!(shown(&h), "two", "{set}");
+        h.mouse_event(alt(Press, 13));
+        h.mouse_event(alt(Release, 13));
+        assert_eq!(shown(&h), "two three", "{set}");
+        h.mouse_event(alt(Press, 14));
+        h.mouse_event(alt(Drag, 18));
+        h.mouse_event(alt(Release, 18));
+        assert_eq!(shown(&h), "two three four", "{set}");
+    }
 }

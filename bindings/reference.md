@@ -234,7 +234,7 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | Command | Description |
 |---|---|
 | `move_to_pointer` | Make the window clicked in current, with the cursor where the pointer is. |
-| `select_to_pointer` | Extend the selection to the pointer, starting one at the cursor if there's none (for `<Drag>` after a click, and `<S-Click>`); beyond the window's top or bottom, scroll it a line at a time. |
+| `select_to_pointer` | Extend the selection to the pointer, starting one at the cursor if there's none (for `<Drag>` after a click, `<S-Click>`, and `<A-Click>` where the terminal keeps Shift+click for itself); beyond the window's top or bottom, scroll it a line at a time. |
 | `select_word` | Select the word at the pointer, as moving by words sees words; or a run of spaces, or one other character. In the buffer list, go to the buffer there (in the window showing it, or a new one). |
 | `select_line` | Select the line at the pointer, with its line break. |
 | `switch_to_window_at_pointer` | Make the window whose mode line was clicked current, leaving its cursor and any selection as they were. |

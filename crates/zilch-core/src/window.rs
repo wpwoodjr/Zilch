@@ -51,6 +51,8 @@ pub struct Window {
     pub shrunk_from: Vec<PosId>,
     /// The selection's anchor and head (selection.rs).
     pub selection: Option<(PosId, PosId)>,
+    /// It's a search's match, which leaves the marks where they were.
+    pub selection_is_match: bool,
     /// New: columns, its line numbers among them, as one of several panes
     /// side by side (the screen's width when it's the only one); not
     /// counting the divider after it.
@@ -85,6 +87,7 @@ impl Window {
             placed_columns: 0,
             shrunk_from: Vec::new(),
             selection: None,
+            selection_is_match: false,
             width: 0,
             panes: Vec::new(),
             narrowed: Vec::new(),

@@ -10,7 +10,7 @@
 
 ### Selection and the mouse
 
-- select some text, then shift-click to select more doesn't work - terminal issue? is it bound?
+- marks and selections: the region keys act on the window's selection while it shows, else the marks; each window has its own selection, the buffer one pair of marks, and going into a window that's showing a selection puts the marks on it (not a search's match)
 - Mouse highlight sets ,. then unhighlights, maybe it should stay highlighted until you do something?
 - should release remove the highlight? what if you want to delete the selected section?
 - select all then arrow down then ctrl-d deletes whole buffer because marks are set - ogz only?
@@ -79,6 +79,7 @@
 
 ### Menus and readonly mode
 
+- shift-click to select more: bound, but the Pixel's terminal keeps Shift+click; Alt+click and Alt+drag extend too, in all three sets
 - the Zilch menu's e leads to the Editing menu
 - a menu's message line has every key for the entry: "Next page (Alt++ or Alt+Page Down)."; each row shows as many of its keys as fit, at the right
 - q in a readonly file exits, asking about changed files, as in less (the original had no readonly mode, nor q)

@@ -906,3 +906,46 @@ fn go(h: &mut Harness, pos: usize) {
     h.keys(&"<Right>".repeat(pos));
     assert_eq!(h.editor.cursor_position(), pos);
 }
+
+/// New: going into a window that's showing a selection puts the marks on
+/// it, so once it's gone they still hold what was in front of you; but not
+/// a search's match. (While a selection shows, the region keys act on it.)
+#[test]
+fn the_marks_follow_the_current_window_s_selection() {
+    let start = |set: &str| {
+        let mut h = Harness::empty(60, 20);
+        let source = zilch_core::md_bindings::built_in(set).unwrap();
+        h.editor.load_markdown_bindings(set, source);
+        h.files
+            .insert("a.txt".into(), b"one two\nthree\nfour five\n".to_vec());
+        h.open("a.txt");
+        h
+    };
+    for set in ["og-zilch", "default"] {
+        // "one" in the top window, "four" in the one below, then back up,
+        // and the selection ended: the marks are on "one".
+        let mut h = start(set);
+        h.keys("<S-Right><S-Right><S-Right>wh<Down><Down><S-Right><S-Right><S-Right><S-Right>");
+        h.keys("wp<Down>^D");
+        assert_eq!(h.text(), " two\nthree\nfour five\n", "{set}");
+        // A match leaves them where they were: none here.
+        let mut h = start(set);
+        h.keys("/two^Mwhwp<Down>^D");
+        assert_eq!(h.message(), "Both marks must be set!", "{set}");
+        assert_eq!(h.text(), "one two\nthree\nfour five\n", "{set}");
+    }
+    // Going back by a click, which ends the selection there: as going in,
+    // then the click. In new, Select between the marks brings it back.
+    let mut h = start("new");
+    h.keys("<S-Right><S-Right><S-Right><C-A-w>s");
+    h.keys("<Down><Down><S-Right><S-Right><S-Right><S-Right>");
+    h.click(1, 2);
+    assert_eq!(h.cursor(), (2, 1));
+    h.keys("<C-A-f>mm");
+    let row = &h.editor.render().rows[0];
+    let on = row
+        .spans
+        .iter()
+        .find(|s| s.style == zilch_core::Style::Selected);
+    assert_eq!(on.map(|s| s.text.as_str()), Some("one"), "{}", h.screen());
+}

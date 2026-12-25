@@ -250,7 +250,9 @@ impl Editor {
     /// commands (`s`, `^E`, `^D`, `^P`, `x^`) act on it; they're the
     /// buffer's, and stay when the selection ends.
     fn mark_selection(&mut self) {
-        if let Some((start, end)) = self.selection(self.current) {
+        let w = self.current;
+        self.windows[w].selection_is_match = false;
+        if let Some((start, end)) = self.selection(w) {
             let b = self.current_buffer();
             b.set_mark(0, start);
             b.set_mark(1, end);
@@ -366,6 +368,21 @@ impl Editor {
     /// `.` still marks from where the search began.
     pub(crate) fn select_match(&mut self, start: usize, end: usize) {
         self.set_selection(start, end);
+        self.windows[self.current].selection_is_match = true;
+    }
+
+    /// New (the user's, 2026-12-24): going into a window that's showing a
+    /// selection puts the marks on it, so the region keys act on what's in
+    /// front of you, as `^C` does: each window has its own selection, the
+    /// buffer one pair of marks. Not a search's match. However the window
+    /// changed: after any command that went into it, before the command's
+    /// end ends the selection (a click going in moves the cursor), and in
+    /// `check_focus` for the rest.
+    pub(crate) fn mark_entered_selection(&mut self) {
+        let w = self.current;
+        if self.windows[w].selection.is_some() && !self.windows[w].selection_is_match {
+            self.mark_selection();
+        }
     }
 
     fn set_selection(&mut self, anchor: usize, head: usize) {

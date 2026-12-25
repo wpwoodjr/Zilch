@@ -267,7 +267,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 |---|---|
 %mode control insert overstrike readonly view
 | {{move_to_pointer <Click>}} | |
-| {{select_to_pointer <Drag> <S-Click> <S-Drag>}} | |
+| {{select_to_pointer <Drag> <S-Click> <S-Drag> <A-Click> <A-Drag>}} | |
 | {{select_word <DoubleClick>}} | |
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
