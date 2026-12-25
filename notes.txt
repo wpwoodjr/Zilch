@@ -4,7 +4,6 @@
 
 ### Moving and matching
 
-- use Zilch's word definitions for movement by word?
 - search speed: an ASCII fast path, comparing bytes when the search string is plain ASCII, as the OG's mask did (about 80 ms per 10 MB each way now); or search with the regex crate (already used, for highlighting), which finds with SIMD (memchr) and would give regular-expression search too (backlog 7); the catch is the text is a rope, in chunks, so a match across two chunks needs care
 
 ### Marks, search and clipboard
@@ -101,6 +100,8 @@
 
 ### Moving and matching
 
+- use Zilch's word definitions for movement by word? let x2 = foo_bar(3.14, "café") + a.b;
+  yes, already: the original's WORD.RAT classes (words, numbers like 3.14, and ')'; _ a letter, Unicode letters), for moving, deleting and selecting by word, double-click and the prompt's word keys; kept (2026-12-25), as VS Code stops too often (at runs of punctuation, and inside 3.14)
 - Up and i at the file's start, Down and u at its end: checked, as VS Code (2026-12-25): the first press goes there keeping the column for coming back, a second forgets it; built so in 0523ea5 (2026-12-11), from the user's description of VS Code
 - horizontal scrolling where lines don't wrap: Ctrl+Alt+Left/Right a screen (new, and the Editing menu's Move l and r), a sideways wheel or Shift+wheel a few columns (the Pixel sends neither), a tap or click on a $ a screen that way, a double tap all the way; scrolling brings the cursor along, so its line goes with the others; moving or typing past the edge slides only its line; kept in the session (the original only cut lines off)
 - matching bracket: ^] in new, and the Editing menu (m] goes, s] selects); inside brackets, to the one that closes them; strings and comments passed over; Alt+] selects, again the whole lines (a whole fn, signature and else too), cursor at the start
