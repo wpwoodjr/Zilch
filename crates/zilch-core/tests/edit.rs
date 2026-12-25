@@ -949,3 +949,81 @@ fn the_marks_follow_the_current_window_s_selection() {
         .find(|s| s.style == zilch_core::Style::Selected);
     assert_eq!(on.map(|s| s.text.as_str()), Some("one"), "{}", h.screen());
 }
+
+/// New: a selection of more than one line, when a search or replace asks
+/// what to look for, is where it looks, shown faintly, until the cursor
+/// leaves it; one of a single line is still what to look for.
+#[test]
+fn a_selection_of_several_lines_is_where_searches_look() {
+    let text = "x1 a\nx2 b\nx3 c\nx4 d\n";
+    let start = || {
+        let mut h = Harness::empty(60, 12);
+        let source = zilch_core::md_bindings::built_in("new").unwrap();
+        h.editor.load_markdown_bindings("new", source);
+        h.files.insert("a.txt".into(), text.as_bytes().to_vec());
+        h.open("a.txt");
+        h
+    };
+    let scoped = |h: &Harness, row: usize| {
+        let r = &h.editor.render().rows[row];
+        r.spans
+            .iter()
+            .any(|s| matches!(s.style, zilch_core::Style::SearchScope(_)))
+    };
+    // Lines 2 and 3 selected: the first x in them, then the next, then
+    // no more there.
+    let mut h = start();
+    h.keys("<Down><S-Down><S-Down>^F");
+    // Asking, it's drawn as where it will look, and the question says so.
+    assert_eq!(h.rows().last().unwrap(), "Search selection for:");
+    let selected = |h: &Harness| {
+        let r = &h.editor.render().rows[1];
+        r.spans
+            .iter()
+            .any(|s| s.style == zilch_core::Style::Selected)
+    };
+    assert!(scoped(&h, 1) && !selected(&h));
+    h.keys("x^M");
+    assert_eq!(h.cursor(), (1, 1));
+    assert!(scoped(&h, 2) && !scoped(&h, 0) && !scoped(&h, 3));
+    h.keys("<F3>");
+    assert_eq!(h.cursor(), (1, 2));
+    h.keys("<F3>");
+    assert_eq!(h.message(), "Can't find it in the selection.");
+    // Still in it, a new search is too, starting with the match.
+    h.keys("^F");
+    assert_eq!(h.rows().last().unwrap(), "Search selection for: x");
+    // From its top, wherever the cursor is.
+    h.keys("^M");
+    assert_eq!(h.cursor(), (1, 1));
+    // Backward, from its bottom.
+    h.keys("<C-Home><Down><S-Down><S-Down>^\\x^M");
+    assert_eq!(h.cursor(), (1, 2));
+    // Leaving it ends it: the whole file again.
+    h.keys("<C-Home>");
+    assert!(!scoped(&h, 1));
+    h.keys("^Fx^M<F3><F3><F3>");
+    assert_eq!(h.cursor(), (1, 3));
+    // Replacing all, only there.
+    let mut h = start();
+    h.keys("<Down><S-Down><S-Down>^R");
+    assert_eq!(h.rows().last().unwrap(), "Old string in selection?");
+    h.keys("x^My^M!");
+    assert_eq!(h.text(), "x1 a\ny2 b\ny3 c\nx4 d\n");
+    assert_eq!(h.message(), "Replaced 2 occurrences.");
+    // All of it, from its middle, then back there.
+    let mut h = start();
+    h.keys("<Down><S-Down><S-Down>^Fc^M");
+    assert_eq!(h.cursor(), (4, 2));
+    h.keys("^Rx^My^M!");
+    assert_eq!(h.text(), "x1 a\ny2 b\ny3 c\nx4 d\n");
+    assert_eq!(h.cursor(), (4, 2));
+    // Aborted, it's selected again.
+    let mut h = start();
+    h.keys("<Down><S-Down><S-Down>^F<Esc>");
+    assert!(selected(&h) && !scoped(&h, 1));
+    // One line selected is what to look for, as before.
+    let mut h = start();
+    h.keys("<Down><Right><S-Right><S-Right>^F");
+    assert_eq!(h.rows().last().unwrap(), "Search for: 2");
+}

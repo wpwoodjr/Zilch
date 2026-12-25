@@ -37,6 +37,9 @@ pub struct Shades {
     pub button_off: Pair,
     pub other_button_off: Pair,
     pub menu: Pair,
+    /// Where searches look (`Style::SearchScope`): between the menu's and
+    /// the other windows' mode lines.
+    pub scope: Pair,
     /// Line numbers, comments and markup, on the background.
     pub quiet: Rgb,
 }
@@ -150,6 +153,7 @@ impl Shades {
             button_off: off(bar),
             other_button_off: off(other_bar),
             menu: shade(1.0 + (stands_out - 1.0) / 5.0),
+            scope: shade(1.0 + (stands_out - 1.0) * 4.0 / 15.0),
             quiet,
         }
     }

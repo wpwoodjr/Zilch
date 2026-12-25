@@ -39,6 +39,10 @@ pub enum Style {
     Message,
     /// Text being selected with the mouse.
     Selected,
+    /// New: where searches look, a selection of several lines when the
+    /// question was asked (search.rs), shown faintly behind the text, of
+    /// its kind if it has one.
+    SearchScope(Option<Kind>),
     /// The menu of keys (menu.rs): what each does, the key, and the one
     /// selected.
     Menu,
@@ -142,6 +146,8 @@ pub struct LineLayout {
     pub cursor: Option<usize>,
     /// Whether what's pushed next is being selected with the mouse.
     selected: bool,
+    /// In the search scope (search.rs), shown faintly.
+    scoped: bool,
     /// The kind of text pushed next.
     kind: Option<Kind>,
     /// Columns of the line before this row's first (slid off the left), for
@@ -157,6 +163,7 @@ impl LineLayout {
             full: false,
             cursor: None,
             selected: false,
+            scoped: false,
             kind: None,
             offset: 0,
         }
@@ -199,6 +206,11 @@ impl LineLayout {
         self.selected = on;
     }
 
+    /// Shows what's pushed from now on as in the search scope, or not.
+    pub fn set_scoped(&mut self, on: bool) {
+        self.scoped = on;
+    }
+
     /// The kind of the text pushed from now on.
     pub fn set_kind(&mut self, kind: Option<Kind>) {
         self.kind = kind;
@@ -210,6 +222,7 @@ impl LineLayout {
         }
         let style = match (self.selected, self.kind, style) {
             (true, _, _) => Style::Selected,
+            (false, k, Style::Text) if self.scoped => Style::SearchScope(k),
             (false, Some(k), Style::Text) => Style::Kind(k),
             _ => style,
         };

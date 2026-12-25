@@ -308,6 +308,10 @@ pub struct Editor {
     pub(crate) search: Vec<char>,
     /// Which way the last search went, for `search_again` (new).
     pub(crate) search_forward: bool,
+    /// New: where searches look, a selection of more than one line when
+    /// the question was asked (search.rs); and one waiting for the answer.
+    pub(crate) search_scope: Option<crate::search::Scope>,
+    pub(crate) scope_asked: Option<(usize, usize)>,
     /// A query replace in progress (`CHANGE.BND`).
     pub(crate) change: Option<crate::search::ChangeState>,
     /// Columns that `^B`, `^V` and insert-mode `^E`, `^W` indent by (the
@@ -439,6 +443,8 @@ impl Editor {
             cancel_mark: None,
             search: Vec::new(),
             search_forward: true,
+            search_scope: None,
+            scope_asked: None,
             change: None,
             indent_step: 2,
             now: 0,
@@ -1486,6 +1492,7 @@ impl Editor {
         if !KEEPS_HUG_COLUMN.contains(&base) {
             self.hug = None;
         }
+        self.check_scope();
         // Gone into another window: its selection marked first, as any
         // way of going in does (`mark_entered_selection`).
         if self.focus.is_some_and(|(w, _)| w != self.current) {
@@ -2432,7 +2439,11 @@ impl Editor {
                 if selected {
                     self.search_from_selection();
                 }
-                self.search_repeatedly(forward, count)?;
+                let was = self.begin_scope(forward);
+                if let Err(e) = self.search_repeatedly(forward, count) {
+                    self.set_dot(was);
+                    return Err(e);
+                }
                 // New: the match is selected (plan section 8).
                 let end = self.dot();
                 self.select_match(end - self.search.len(), end);
@@ -2440,6 +2451,7 @@ impl Editor {
             }
             Purpose::ReplaceOld { count, selected } => {
                 self.set_search(&answer)?;
+                self.take_scope_asked();
                 self.ask("New string? ", Purpose::ReplaceNew { count, selected });
                 Ok(())
             }
@@ -3038,7 +3050,8 @@ impl Editor {
         let buffer = &self.buffers[win.buffer];
         let text = &buffer.text;
         let dot = buffer.pos(win.dot);
-        let dragged = self.selection(w);
+        let scope = self.scope_in(w);
+        let dragged = self.selection(w).filter(|_| self.scope_asking(w).is_none());
         let segments = self.segments(w);
         let kinds = match (segments.first(), segments.iter().flatten().last()) {
             (Some(Some(first)), Some(last)) => {
@@ -3087,6 +3100,7 @@ impl Editor {
                             layout.mark_cursor();
                         }
                         layout.set_selected(dragged.is_some_and(|(a, b)| pos >= a && pos < b));
+                        layout.set_scoped(scope.is_some_and(|(a, b)| pos >= a && pos < b));
                         layout.set_kind(kind_at(&kinds, &mut next_kind, pos));
                         layout.push_grapheme(g);
                     }

@@ -356,17 +356,13 @@ fn searches_start_with_the_text_selected() {
 }
 
 /// New: what to search for, and replace it with, can be of several lines:
-/// selected, pasted, or with `^J`; each break shows as `<newline>`.
+/// pasted, or with `^J`; each break shows as `<newline>`. (A selection of
+/// several lines is where to look instead, edit.rs.)
 #[test]
 fn searches_of_several_lines() {
     let bottom = |h: &Harness| h.rows().last().unwrap().clone();
     let mut h = ten_rows("one\ntwo\none\ntwo\none\n");
-    h.keys("<S-Down><S-Right>/");
-    assert_eq!(bottom(&h), "Search for: one<newline>t");
-    assert_eq!(h.cursor(), (25, 9));
-    h.keys("^M");
-    assert_eq!(h.cursor(), (1, 3));
-    h.keys("<C-Home>/one^Jtwo<Left><Left><Left>");
+    h.keys("/one^Jtwo<Left><Left><Left>");
     assert_eq!(bottom(&h), "Search for: one<newline>two");
     assert_eq!(h.cursor(), (24, 9));
     h.keys("<Left>");
@@ -380,10 +376,10 @@ fn searches_of_several_lines() {
     assert_eq!(h.text(), "on-\non-\none\n");
     // One selected in a macro being made.
     let mut h = ten_rows("a\nb\na\nb\na\nb\n");
-    h.keys("<S-Down><S-Right>[/^M]");
-    assert_eq!(h.cursor(), (1, 3));
+    h.keys("<S-Right>[/^M]");
+    assert_eq!(h.cursor(), (1, 2));
     h.keys("xm");
-    assert_eq!(h.cursor(), (1, 5));
+    assert_eq!(h.cursor(), (1, 4));
     // A copied line goes without its line break, as at other questions,
     // which leave them all out.
     let mut h = ten_rows("one\ntwo\none\n");
@@ -392,7 +388,7 @@ fn searches_of_several_lines() {
     h.keys("^C^F^V");
     assert_eq!(bottom(&h), "Search for: one");
     h.keys("<Esc><S-Down><S-Right>^C^F<Backspace>^V");
-    assert_eq!(bottom(&h), "Search for: one<newline>t");
+    assert_eq!(bottom(&h), "Search selection for: one<newline>t");
     h.keys("<Esc><C-A-f>l");
     h.paste("x\ny");
     assert!(bottom(&h).ends_with(" xy"), "{}", bottom(&h));

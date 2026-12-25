@@ -42,6 +42,18 @@ pub struct ChangeState {
     undone: Vec<Step>,
 }
 
+/// New (the user's, 2026-12-24, after VS Code's "find in selection" when
+/// it's of several lines): where searches and query replace look, the
+/// selection of more than one line there was when the question was asked.
+/// It lasts while the cursor stays in it, in that window.
+#[derive(Debug)]
+pub struct Scope {
+    pub window: crate::window::WindowId,
+    pub buffer: BufferId,
+    pub start: PosId,
+    pub end: PosId,
+}
+
 /// A replacement the user agreed to.
 #[derive(Clone, Copy, Debug)]
 struct Step {
@@ -110,10 +122,29 @@ impl Editor {
     }
 
     /// Asks for what to search for or replace, starting with the text
-    /// selected (new), if it isn't too long.
+    /// selected (new), if it isn't too long. A selection of more than one
+    /// line is where to look instead (`Scope`), but not a search's match.
     fn ask_for_search(&mut self, label: &str, purpose: Purpose) {
+        let w = self.current;
+        let several = self.selection(w).filter(|&(start, end)| {
+            let t = self.text();
+            !self.windows[w].selection_is_match
+                && start < end
+                && t.line_of(start) != t.line_of(end - 1)
+        });
+        self.scope_asked = several;
+        // Saying where it looks.
+        let label = match several.is_some() || self.scope_range().is_some() {
+            true => match label {
+                "Old string? " => "Old string in selection? ".to_string(),
+                _ => label.replace(" for: ", " selection for: "),
+            },
+            false => label.to_string(),
+        };
+        let label = label.as_str();
         let selected = self
             .selection(self.current)
+            .filter(|_| several.is_none())
             .filter(|(start, end)| end - start <= MOST_SELECTED)
             .map(|(start, end)| self.text().slice_string(start..end));
         self.ask(label, purpose);
@@ -206,21 +237,127 @@ impl Editor {
         Ok(())
     }
 
+    /// The answer's given: a selection of several lines asked about is now
+    /// the scope; and in a scope, a new search or replace covers all of it
+    /// wherever the cursor is, from its top, or its bottom for a reverse
+    /// search, so the first match is its first, or its last. Returns where
+    /// the cursor was, for a search that finds nothing to go back to.
+    pub(crate) fn begin_scope(&mut self, forward: bool) -> usize {
+        let dot = self.dot();
+        self.take_scope_asked();
+        if let Some((start, end)) = self.scope_range() {
+            self.set_dot(if forward { start } else { end });
+        }
+        dot
+    }
+
+    /// A selection of several lines asked about is now the scope.
+    pub(crate) fn take_scope_asked(&mut self) {
+        let Some((start, end)) = self.scope_asked.take() else {
+            return;
+        };
+        self.end_scope();
+        let (window, buffer) = (self.current, self.buffer_id());
+        let b = self.current_buffer();
+        let (s, e) = (b.new_position(start), b.new_position(end));
+        self.search_scope = Some(Scope {
+            window,
+            buffer,
+            start: s,
+            end: e,
+        });
+        self.end_selection(window);
+    }
+
+    /// Where searches look in the current window: its scope, or all of it.
+    pub(crate) fn scope_range(&self) -> Option<(usize, usize)> {
+        self.scope_in(self.current)
+    }
+
+    /// Window `w`'s scope, if it has it, for drawing too; while the
+    /// question's being asked, the one it will be.
+    pub(crate) fn scope_in(&self, w: crate::window::WindowId) -> Option<(usize, usize)> {
+        if let Some(asked) = self.scope_asking(w) {
+            return Some(asked);
+        }
+        let s = self.search_scope.as_ref()?;
+        if s.window != w || self.windows.get(w)?.buffer != s.buffer {
+            return None;
+        }
+        let b = &self.buffers[s.buffer];
+        Some((b.pos(s.start), b.pos(s.end)))
+    }
+
+    /// The selection of several lines a search or replace is asking about,
+    /// in window `w`: drawn as the scope it will be, not as selected.
+    pub(crate) fn scope_asking(&self, w: crate::window::WindowId) -> Option<(usize, usize)> {
+        let asking = matches!(
+            self.prompt.as_ref().map(|p| &p.purpose),
+            Some(Purpose::Search { .. } | Purpose::ReplaceOld { .. })
+        );
+        self.scope_asked.filter(|_| asking && w == self.current)
+    }
+
+    /// The scope ends when the cursor leaves it, or its window.
+    pub(crate) fn check_scope(&mut self) {
+        let Some(s) = &self.search_scope else {
+            return;
+        };
+        let dot = self
+            .windows
+            .get(s.window)
+            .map(|w| self.buffers[s.buffer].pos(w.dot));
+        let shows = self
+            .windows
+            .get(s.window)
+            .is_some_and(|w| w.buffer == s.buffer);
+        let inside = self
+            .scope_range()
+            .zip(dot)
+            .is_some_and(|((a, b), d)| a <= d && d <= b);
+        if !shows || !inside {
+            self.end_scope();
+        }
+    }
+
+    pub(crate) fn end_scope(&mut self) {
+        if let Some(s) = self.search_scope.take()
+            && let Some(b) = self.buffers.get_mut(s.buffer)
+        {
+            b.remove_position(s.start);
+            b.remove_position(s.end);
+        }
+    }
+
+    fn not_found(&self) -> CommandError {
+        match self.scope_range() {
+            Some(_) => CommandError::msg("Can't find it in the selection."),
+            None => CommandError::msg("Can't find it!"),
+        }
+    }
+
     /// Searches `count` times, leaving the cursor after the match
-    /// (`q_search_forward`, `q_search_reverse`).
+    /// (`q_search_forward`, `q_search_reverse`); within the scope if
+    /// there's one.
     pub(crate) fn search_repeatedly(&mut self, forward: bool, count: usize) -> CommandResult {
         let n = self.search.len();
+        let (low, high) = self.scope_range().unwrap_or((0, usize::MAX));
         for _ in 0..count {
             let dot = self.dot();
             let found = if forward {
-                self.text().find_forward(&self.search, dot, fold)
+                self.text()
+                    .find_forward(&self.search, dot.max(low), fold)
+                    .filter(|&at| at + n <= high)
             } else {
                 // The match must end before the character before the cursor,
                 // so searching again finds the previous one.
+                // In a scope, ending by its end.
                 dot.checked_sub(n + 1)
+                    .map(|last| last.min(high.saturating_sub(n)))
                     .and_then(|last| self.text().find_backward(&self.search, last, fold))
+                    .filter(|&at| at >= low)
             };
-            let at = found.ok_or_else(|| CommandError::msg("Can't find it!"))?;
+            let at = found.ok_or_else(|| self.not_found())?;
             self.set_dot(at + n);
         }
         Ok(())
@@ -248,7 +385,8 @@ impl Editor {
             undone: Vec::new(),
         });
         self.set_mode(Mode::Change);
-        if let Some((start, _)) = from {
+        // In a scope, all of it.
+        if let Some((start, _)) = self.scope_range().or(from) {
             self.set_dot(start);
         }
         self.change_next();
@@ -259,9 +397,15 @@ impl Editor {
         let Some(c) = &self.change else {
             return;
         };
+        let high = self.scope_range().map_or(usize::MAX, |(_, e)| e);
+        let n = self.search.len();
         if c.count != 1 || c.all {
             self.change_rest();
-        } else if let Some(at) = self.text().find_forward(&self.search, self.dot(), fold) {
+        } else if let Some(at) = self
+            .text()
+            .find_forward(&self.search, self.dot(), fold)
+            .filter(|&at| at + n <= high)
+        {
             self.select_match(at, at + self.search.len());
             self.set_message(&self.change_help());
             return;
@@ -283,9 +427,14 @@ impl Editor {
         let mut places = Replacements::default();
         let mut end = 0;
         let mut first = None;
+        let (n, high) = (
+            self.search.len(),
+            self.scope_range().map_or(usize::MAX, |(_, e)| e),
+        );
         for at in self
             .text()
             .matches(&self.search, self.dot(), fold)
+            .take_while(|&at| at + n <= high)
             .take(most)
         {
             let next = at + self.search.len();

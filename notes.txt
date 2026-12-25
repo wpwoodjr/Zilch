@@ -10,7 +10,6 @@
 
 ### Selection and the mouse
 
-- marks and selections: the region keys act on the window's selection while it shows, else the marks; each window has its own selection, the buffer one pair of marks, and going into a window that's showing a selection puts the marks on it (not a search's match)
 - Mouse highlight sets ,. then unhighlights, maybe it should stay highlighted until you do something?
 - should release remove the highlight? what if you want to delete the selected section?
 - select all then arrow down then ctrl-d deletes whole buffer because marks are set - ogz only?
@@ -77,16 +76,24 @@
 
 ## To-done
 
-### Menus and readonly mode
+### Selection and the mouse
 
 - shift-click to select more: bound, but the Pixel's terminal keeps Shift+click; Alt+click and Alt+drag extend too, in all three sets
+- Alt+click and Alt+drag don't work from the Pixel's trackpad, which loses the Alt (drag selects); right click left free, as it usually means a menu
+- marks and selections: the region keys act on the window's selection while it shows, else the marks; each window has its own selection, the buffer one pair of marks, and going into a window that's showing a selection puts the marks on it (not a search's match)
+- a selection of more than one line is where searches and query replace look (shown faintly, and so the question says; a new search or replace covers all of it, wherever the cursor is; until the cursor leaves it); one of a single line is still what to search for
+
+### Sessions
+
+- sessions: saved on exit if a window on any page shows a file or its preview; not stdin, nor a buffer with no file; unchanged files and --readonly don't matter; zilch FILE saves too, replacing the last
+
+### Menus and readonly mode
+
 - the Zilch menu's e leads to the Editing menu
 - a menu's message line has every key for the entry: "Next page (Alt++ or Alt+Page Down)."; each row shows as many of its keys as fit, at the right
 - q in a readonly file exits, asking about changed files, as in less (the original had no readonly mode, nor q)
-- sessions: saved on exit if a window on any page shows a file or its preview; not stdin, nor a buffer with no file; unchanged files and --readonly don't matter; zilch FILE saves too, replacing the last
-- ^@ in a macro is one key, Ctrl+@ (Ctrl+Space, or Ctrl+Shift+2 in most terminals; one or the other works in all tested); typed at a prompt it shows as <prompt>; a typed ^ is written \^ in a macro file
 
-### Windows
+### Windows and pages
 
 - Alt+_ goes back a page in new, Alt++'s pair
 - Ctrl+Page Up/Down for pages: decided against (2026-12-24); it works only where another page key already does (Pixel, Windows Terminal), and elsewhere it pages the text
@@ -105,6 +112,7 @@
 
 ### Macros and undo
 
+- ^@ in a macro is one key, Ctrl+@ (Ctrl+Space, or Ctrl+Shift+2 in most terminals; one or the other works in all tested); typed at a prompt it shows as <prompt>; a typed ^ is written \^ in a macro file
 - macro to delete the next test module: it worked, F3 had been pressed instead of F4; a macro cut short now says "The macro stopped: " and why
 - undoing a macro run 31 times left the wrong text selected; undo now selects only what was selected when the step began
 

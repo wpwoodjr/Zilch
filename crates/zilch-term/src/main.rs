@@ -1387,6 +1387,13 @@ fn look(style: Style) -> Option<ContentStyle> {
             Style::LineNumber | Style::Kind(Kind::Comment | Kind::Markup) => {
                 return Some(s.with(colour(shades.quiet)));
             }
+            // Where searches look: a shade off the background, between the
+            // menu's and the other windows' mode lines, behind the text's
+            // own colours.
+            Style::SearchScope(k) => {
+                let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
+                return Some(text.on(colour(shades.scope.back)));
+            }
             Style::MenuKey => {
                 return Some(
                     s.with(Color::DarkYellow)
@@ -1440,6 +1447,20 @@ fn look(style: Style) -> Option<ContentStyle> {
         Style::ModeLineButtonOff => s.with(Color::DarkGrey).on(Color::Grey),
         Style::OtherModeLineButtonOff => s.on(Color::DarkGrey).attribute(Attribute::Dim),
         Style::Selected | Style::MenuSelected => s.attribute(Attribute::Reverse),
+        // Where searches look: a grey (237) between the menu's and the
+        // other windows' mode lines, behind the text's own colours; with 16,
+        // the dark grey, comments in it the light grey, as they're dark grey
+        // too.
+        Style::SearchScope(k) => {
+            let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
+            match (has_256_colours(), k) {
+                (true, _) => text.on(Color::AnsiValue(237)),
+                (false, Some(Kind::Comment | Kind::Markup)) => {
+                    s.with(Color::Grey).on(Color::DarkGrey)
+                }
+                (false, _) => text.on(Color::DarkGrey),
+            }
+        }
         // Between the theme's background and the mode line's grey.
         Style::Menu if has_256_colours() => s.on(Color::AnsiValue(235)),
         Style::Menu => return None,

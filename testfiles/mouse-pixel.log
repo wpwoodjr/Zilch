@@ -1,3 +1,4 @@
+# The mouse
 13:42:41 right press at row 12, column 20
 13:42:41 right release at row 12, column 20
 13:42:43 right press at row 15, column 28
@@ -97,3 +98,13 @@
 13:42:58 drag left at row 28, column 39
 13:42:58 drag left at row 28, column 38
 13:42:58 left release at row 28, column 38
+
+# The trackpad: taps and clicks, with and without Alt (none arrived with it), then a two-finger tap (the right button). Press-and-drag works too (not logged).
+22:04:59 left press at row 38, column 23
+22:04:59 left release at row 38, column 23
+22:05:03 left press at row 27, column 30
+22:05:03 left release at row 27, column 30
+22:05:21 left press at row 25, column 30
+22:05:21 left release at row 25, column 30
+22:05:29 right press at row 34, column 35
+22:05:29 right release at row 34, column 35
