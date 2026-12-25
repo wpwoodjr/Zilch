@@ -8,6 +8,7 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::prompt::Purpose;
 use crate::undo::{Place, Replacements};
+use regex_automata::meta::Regex;
 
 /// Lower case, for comparing. Characters whose lower case is more than one
 /// character are compared as they are.
@@ -36,6 +37,8 @@ pub struct ChangeState {
     /// started, or where `=` was typed.
     home: (PosId, PosId),
     return_mode: Mode,
+    /// How long the match being asked about is.
+    matched: usize,
     /// The replacements agreed to one at a time, and those undone since the
     /// last, for `sr_undo` and `sr_redo`.
     steps: Vec<Step>,
@@ -54,9 +57,24 @@ pub struct Scope {
     pub end: PosId,
 }
 
+/// What finds `s`: as typed, without regard to case, as the original's
+/// searches were; new, through the regex crate, for its speed, and later
+/// regular expressions (plan section 8).
+pub(crate) fn finder(s: &str) -> Result<Regex, CommandError> {
+    let syntax = regex_automata::util::syntax::Config::new()
+        .case_insensitive(true)
+        .multi_line(true);
+    Regex::builder()
+        .syntax(syntax)
+        .build(&regex::escape(s))
+        .map_err(|e| CommandError::msg(format!("Can't search for that: {e}")))
+}
+
 /// A replacement the user agreed to.
 #[derive(Clone, Copy, Debug)]
 struct Step {
+    /// How long the match was.
+    old_len: usize,
     /// The end of the match, and of the text that replaced it.
     old_end: usize,
     new_end: usize,
@@ -232,7 +250,8 @@ impl Editor {
                 return Err(CommandError::msg("No previous search string!"));
             }
         } else {
-            self.search = s.chars().map(fold).collect();
+            self.finder = Some(finder(s)?);
+            self.search = s.to_string();
         }
         Ok(())
     }
@@ -336,31 +355,48 @@ impl Editor {
         }
     }
 
+    /// What finds the search string, and where to look: the scope, or
+    /// the whole text.
+    fn finding(&self) -> Result<(&Regex, usize, usize), CommandError> {
+        let re = self
+            .finder
+            .as_ref()
+            .ok_or_else(|| CommandError::msg("No previous search string!"))?;
+        let (low, high) = self.scope_range().unwrap_or((0, self.text().len()));
+        Ok((re, low, high))
+    }
+
     /// Searches `count` times, leaving the cursor after the match
     /// (`q_search_forward`, `q_search_reverse`); within the scope if
-    /// there's one.
-    pub(crate) fn search_repeatedly(&mut self, forward: bool, count: usize) -> CommandResult {
-        let n = self.search.len();
-        let (low, high) = self.scope_range().unwrap_or((0, usize::MAX));
+    /// there's one. Returns the last match found.
+    pub(crate) fn search_repeatedly(
+        &mut self,
+        forward: bool,
+        count: usize,
+    ) -> Result<(usize, usize), CommandError> {
+        let (re, low, high) = self.finding()?;
+        let hay = self.text().haystack();
+        let mut dot = self.dot();
+        let mut found = (dot, dot);
         for _ in 0..count {
-            let dot = self.dot();
-            let found = if forward {
-                self.text()
-                    .find_forward(&self.search, dot.max(low), fold)
-                    .filter(|&at| at + n <= high)
+            let next = if forward {
+                // Not an empty match where the cursor is, again.
+                hay.find(re, dot.max(low), high)
+                    .filter(|&(s, e)| s < e || s > dot)
+                    .or_else(|| hay.find(re, (dot + 1).max(low), high))
             } else {
                 // The match must end before the character before the cursor,
-                // so searching again finds the previous one.
-                // In a scope, ending by its end.
-                dot.checked_sub(n + 1)
-                    .map(|last| last.min(high.saturating_sub(n)))
-                    .and_then(|last| self.text().find_backward(&self.search, last, fold))
-                    .filter(|&at| at >= low)
+                // so searching again finds the previous one; in a scope, by
+                // its end.
+                dot.checked_sub(1)
+                    .and_then(|last| hay.find_last(re, low, last.min(high)))
             };
-            let at = found.ok_or_else(|| self.not_found())?;
-            self.set_dot(at + n);
+            found = next.ok_or_else(|| self.not_found())?;
+            dot = found.1;
         }
-        Ok(())
+        drop(hay);
+        self.set_dot(found.1);
+        Ok(found)
     }
 
     /// Begins a query replace, at the cursor, or if the old string is the
@@ -381,6 +417,7 @@ impl Editor {
             buffer: b,
             home,
             return_mode,
+            matched: 0,
             steps: Vec::new(),
             undone: Vec::new(),
         });
@@ -397,16 +434,19 @@ impl Editor {
         let Some(c) = &self.change else {
             return;
         };
-        let high = self.scope_range().map_or(usize::MAX, |(_, e)| e);
-        let n = self.search.len();
-        if c.count != 1 || c.all {
-            self.change_rest();
-        } else if let Some(at) = self
-            .text()
-            .find_forward(&self.search, self.dot(), fold)
-            .filter(|&at| at + n <= high)
-        {
-            self.select_match(at, at + self.search.len());
+        let found = match self.finding() {
+            Ok(_) if c.count != 1 || c.all => {
+                self.change_rest();
+                None
+            }
+            Ok((re, _, high)) => self.text().haystack().find(re, self.dot(), high),
+            Err(_) => None,
+        };
+        if let Some((start, end)) = found {
+            if let Some(c) = &mut self.change {
+                c.matched = end - start;
+            }
+            self.select_match(start, end);
             self.set_message(&self.change_help());
             return;
         }
@@ -427,17 +467,11 @@ impl Editor {
         let mut places = Replacements::default();
         let mut end = 0;
         let mut first = None;
-        let (n, high) = (
-            self.search.len(),
-            self.scope_range().map_or(usize::MAX, |(_, e)| e),
-        );
-        for at in self
-            .text()
-            .matches(&self.search, self.dot(), fold)
-            .take_while(|&at| at + n <= high)
-            .take(most)
-        {
-            let next = at + self.search.len();
+        let Ok((re, _, high)) = self.finding() else {
+            return;
+        };
+        let hay = self.text().haystack();
+        for (at, next) in hay.find_all(re, self.dot(), high).take(most) {
             let old = self.text().slice_string(at..next);
             let new = in_case_of(&old, &c.new);
             places.push(Place {
@@ -448,6 +482,7 @@ impl Editor {
             end = next;
             first = first.or(Some((at, next)));
         }
+        drop(hay);
         let count = places.count();
         let group = self.current_buffer().undo.top();
         if self.replace_all(places) {
@@ -470,9 +505,9 @@ impl Editor {
             return;
         };
         c.done += 1;
-        let (new, home) = (c.new.clone(), c.home.0);
+        let (new, home, old_len) = (c.new.clone(), c.home.0, c.matched);
         let end = self.dot();
-        let start = end - self.search.len();
+        let start = end - old_len;
         let replacement = in_case_of(&self.text().slice_string(start..end), &new);
         // `=` was typed here: it stays after the match, as in the original,
         // where it was a character's number (`CHANGE.BND:66-67`).
@@ -493,6 +528,7 @@ impl Editor {
         if let Some(c) = &mut self.change {
             c.undone.clear();
             c.steps.push(Step {
+                old_len,
                 old_end: end,
                 new_end,
                 return_here,
@@ -575,9 +611,8 @@ pub fn search_reverse(e: &mut Editor) -> CommandResult {
 pub fn search_again(e: &mut Editor) -> CommandResult {
     let count = e.count_arg();
     e.set_search("")?;
-    e.search_repeatedly(e.search_forward, count)?;
-    let end = e.dot();
-    e.select_match(end - e.search.len(), end);
+    let (start, end) = e.search_repeatedly(e.search_forward, count)?;
+    e.select_match(start, end);
     Ok(())
 }
 
@@ -640,7 +675,7 @@ pub fn sr_undo(e: &mut Editor) -> CommandResult {
     // Not if `=` has been typed somewhere else since.
     let return_here = step.return_here && e.current_buffer().pos(home) == step.new_end;
     e.undo()?;
-    e.select_match(step.old_end - e.search.len(), step.old_end);
+    e.select_match(step.old_end - step.old_len, step.old_end);
     if return_here {
         e.current_buffer().set_pos(home, step.old_end);
     }

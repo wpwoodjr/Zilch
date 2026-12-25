@@ -4,6 +4,8 @@
 //! example to byte indices) without affecting the rest of the editor.
 //! Positions run from 0 to `len()` inclusive; `len()` is the end of the text.
 
+use regex_automata::Input;
+use regex_automata::meta::Regex;
 use ropey::str_utils::byte_to_char_idx;
 use ropey::{Rope, RopeBuilder};
 use std::ops::Range;
@@ -178,73 +180,14 @@ impl Text {
         }
     }
 
-    /// The first match of `pat` starting at or after `from`. `fold` maps
-    /// each character of the text before comparing.
-    pub fn find_forward(&self, pat: &[char], from: usize, fold: fn(char) -> char) -> Option<usize> {
-        self.matches(pat, from, fold).next()
-    }
-
-    /// The matches of `pat` from `from` on that don't overlap, in order.
-    pub fn matches<'a>(
-        &'a self,
-        pat: &'a [char],
-        from: usize,
-        fold: fn(char) -> char,
-    ) -> impl Iterator<Item = usize> + 'a {
-        let mut at = from.min(self.len());
-        let mut chars = self.rope.chars_at(at);
-        std::iter::from_fn(move || {
-            let (&first, others) = pat.split_first()?;
-            loop {
-                let c = chars.next()?;
-                let start = at;
-                at += 1;
-                if fold(c) != first {
-                    continue;
-                }
-                let mut ahead = chars.clone();
-                if others.iter().all(|&p| ahead.next().map(fold) == Some(p)) {
-                    chars = ahead;
-                    at += others.len();
-                    return Some(start);
-                }
-            }
-        })
-    }
-
-    /// The last match of `pat` starting at or before `last`.
-    pub fn find_backward(
-        &self,
-        pat: &[char],
-        last: usize,
-        fold: fn(char) -> char,
-    ) -> Option<usize> {
-        let len = self.len();
-        if pat.is_empty() || pat.len() > len {
-            return None;
+    /// The text whole, for searching with a regular expression, which
+    /// needs one string: copied each time, about a millisecond per 10 MB,
+    /// against a search's tens.
+    pub fn haystack(&self) -> Haystack<'_> {
+        Haystack {
+            text: self,
+            s: self.rope.to_string(),
         }
-        let last = last.min(len - pat.len());
-        // Walking back once from the end of a match starting at `last`, as
-        // `matches` walks forward: not seeking to each place again.
-        let (&final_char, before) = pat.split_last()?;
-        let mut end = last + pat.len();
-        let mut chars = self.rope.chars_at(end).reversed();
-        while end >= pat.len() {
-            let c = chars.next()?;
-            end -= 1;
-            if fold(c) != final_char {
-                continue;
-            }
-            let mut behind = chars.clone();
-            if before
-                .iter()
-                .rev()
-                .all(|&p| behind.next().map(fold) == Some(p))
-            {
-                return Some(end + 1 - pat.len());
-            }
-        }
-        None
     }
 
     /// The text as string chunks, in order, for writing out.
@@ -262,31 +205,184 @@ impl std::fmt::Display for Text {
     }
 }
 
+/// The text as one string, to search (`Text::haystack`). Places are in
+/// characters, as everywhere else; a match is its start and end.
+pub struct Haystack<'a> {
+    text: &'a Text,
+    s: String,
+}
+
+impl Haystack<'_> {
+    fn byte(&self, c: usize) -> usize {
+        self.text.rope.char_to_byte(c.min(self.text.len()))
+    }
+
+    fn char(&self, b: usize) -> usize {
+        self.text.rope.byte_to_char(b)
+    }
+
+    fn input(&self, from: usize, until: usize) -> Input<'_> {
+        Input::new(&self.s).range(from..until)
+    }
+
+    /// Past the character at byte `b`.
+    fn after(&self, b: usize) -> usize {
+        b + self.s[b..].chars().next().map_or(1, char::len_utf8)
+    }
+
+    /// The first match starting at or after `from` and ending by `until`.
+    /// What's outside still counts for `^`, `$` and `\b`.
+    pub fn find(&self, re: &Regex, from: usize, until: usize) -> Option<(usize, usize)> {
+        let (a, b) = (self.byte(from), self.byte(until));
+        if a > b {
+            return None;
+        }
+        let m = re.search(&self.input(a, b))?;
+        Some((self.char(m.start()), self.char(m.end())))
+    }
+
+    /// The match starting last, at or after `low` and ending by `high`:
+    /// looked for in growing pieces back from `high`, so a near one is
+    /// found at once even in a big file.
+    pub fn find_last(&self, re: &Regex, low: usize, high: usize) -> Option<(usize, usize)> {
+        let (low, high) = (self.byte(low), self.byte(high));
+        if low > high {
+            return None;
+        }
+        let mut size = 4096;
+        loop {
+            let mut from = high.saturating_sub(size).max(low);
+            while !self.s.is_char_boundary(from) {
+                from -= 1;
+            }
+            let mut best = None;
+            let mut p = from;
+            while p <= high {
+                let Some(m) = re.search(&self.input(p, high)) else {
+                    break;
+                };
+                best = Some(m);
+                if m.start() >= high {
+                    break;
+                }
+                p = self.after(m.start());
+            }
+            if let Some(m) = best {
+                return Some((self.char(m.start()), self.char(m.end())));
+            }
+            if from == low {
+                return None;
+            }
+            size *= 8;
+        }
+    }
+
+    /// The matches from `from` to `until` that don't overlap, in order; an
+    /// empty one isn't followed by another in the same place.
+    pub fn find_all<'b>(
+        &'b self,
+        re: &'b Regex,
+        from: usize,
+        until: usize,
+    ) -> impl Iterator<Item = (usize, usize)> + 'b {
+        let (mut p, end) = (self.byte(from), self.byte(until));
+        std::iter::from_fn(move || {
+            if p > end {
+                return None;
+            }
+            let m = re.search(&self.input(p, end))?;
+            p = if m.is_empty() {
+                self.after(m.end())
+            } else {
+                m.end()
+            };
+            Some((self.char(m.start()), self.char(m.end())))
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Searching backward finds what trying each place in turn would.
+    /// A case-insensitive search for `pat`, as plain searches are.
+    fn plain(pat: &str) -> Regex {
+        Regex::builder()
+            .syntax(regex_automata::util::syntax::Config::new().case_insensitive(true))
+            .build(&regex::escape(pat))
+            .unwrap()
+    }
+
+    /// Searching finds what trying each place in turn would: forward, back,
+    /// and all of them, between any two places.
     #[test]
-    fn find_backward_finds_the_last_match() {
-        let lower = |c: char| c.to_ascii_lowercase();
+    fn searches_find_what_trying_each_place_would() {
+        let lower = |c: char| c.to_lowercase().next().unwrap();
         let texts = ["", "a", "aaa", "abcabc", "xAbaB\nab", "ééé é", "a\nb\na"];
         let pats = ["a", "aa", "ab", "ba", "abc", "é", "é é", "\na", "zz"];
         for text in texts {
             let t = Text::new(text);
+            let hay = t.haystack();
             let chars: Vec<char> = text.chars().collect();
+            let n = chars.len();
             for pat in pats {
-                let pat: Vec<char> = pat.chars().collect();
-                for last in 0..=chars.len() + 1 {
-                    let want = (0..=last.min(chars.len()))
-                        .rev()
-                        .filter(|&s| s + pat.len() <= chars.len())
-                        .find(|&s| (0..pat.len()).all(|i| lower(chars[s + i]) == pat[i]));
-                    let got = t.find_backward(&pat, last, lower);
-                    assert_eq!(got, want, "{text:?} {pat:?} {last}");
+                let re = plain(pat);
+                let p: Vec<char> = pat.chars().collect();
+                let at = |s: usize| {
+                    s + p.len() <= n && (0..p.len()).all(|i| lower(chars[s + i]) == p[i])
+                };
+                for low in 0..=n {
+                    for high in low..=n {
+                        let fits = |s: &usize| s + p.len() <= high && at(*s);
+                        let first = (low..=high).find(fits).map(|s| (s, s + p.len()));
+                        assert_eq!(
+                            hay.find(&re, low, high),
+                            first,
+                            "{text:?} {pat:?} {low} {high}"
+                        );
+                        let last = (low..=high).rev().find(fits).map(|s| (s, s + p.len()));
+                        assert_eq!(
+                            hay.find_last(&re, low, high),
+                            last,
+                            "{text:?} {pat:?} {low} {high}"
+                        );
+                    }
                 }
+                let mut all = Vec::new();
+                let mut s = 0;
+                while s <= n {
+                    if at(s) {
+                        all.push((s, s + p.len()));
+                        s += p.len();
+                    } else {
+                        s += 1;
+                    }
+                }
+                assert_eq!(
+                    hay.find_all(&re, 0, n).collect::<Vec<_>>(),
+                    all,
+                    "{text:?} {pat:?}"
+                );
             }
         }
+    }
+
+    /// `^` and `\b` see the text outside where a search looks.
+    #[test]
+    fn a_search_sees_around_it() {
+        let t = Text::new("ab ab\nab");
+        let hay = t.haystack();
+        let multi = regex_automata::util::syntax::Config::new().multi_line(true);
+        let line_start = Regex::builder().syntax(multi).build("^ab").unwrap();
+        assert_eq!(hay.find(&line_start, 1, 8), Some((6, 8)));
+        let word = Regex::new(r"\bb").unwrap();
+        assert_eq!(hay.find(&word, 1, 8), None);
+        // Empty matches, one at each place.
+        let empty = Regex::builder().syntax(multi).build("^").unwrap();
+        assert_eq!(
+            hay.find_all(&empty, 0, 8).collect::<Vec<_>>(),
+            [(0, 0), (6, 6)]
+        );
     }
 
     #[test]

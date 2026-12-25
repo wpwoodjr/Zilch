@@ -304,8 +304,9 @@ pub struct Editor {
     pub(crate) calc: crate::calc::Calc,
     /// The default macro file.
     pub(crate) macro_file: Option<String>,
-    /// The search string, folded to lower case (`SEARCH.RAT`).
-    pub(crate) search: Vec<char>,
+    /// The search string, as typed (`SEARCH.RAT`), and what finds it.
+    pub(crate) search: String,
+    pub(crate) finder: Option<regex_automata::meta::Regex>,
     /// Which way the last search went, for `search_again` (new).
     pub(crate) search_forward: bool,
     /// New: where searches look, a selection of more than one line when
@@ -441,7 +442,8 @@ impl Editor {
             mapping_warnings: Vec::new(),
             held: Vec::new(),
             cancel_mark: None,
-            search: Vec::new(),
+            search: String::new(),
+            finder: None,
             search_forward: true,
             search_scope: None,
             scope_asked: None,
@@ -2349,7 +2351,7 @@ impl Editor {
                 && answer
                     .chars()
                     .map(crate::search::fold)
-                    .eq(self.search.iter().copied());
+                    .eq(self.search.chars().map(crate::search::fold));
             match p.purpose.is_search() {
                 _ if again || p.hides() => {}
                 true => self.search_recall.add(&answer),
@@ -2450,14 +2452,17 @@ impl Editor {
                     self.search_from_selection();
                 }
                 let was = self.begin_scope(forward);
-                if let Err(e) = self.search_repeatedly(forward, count) {
-                    self.set_dot(was);
-                    return Err(e);
+                match self.search_repeatedly(forward, count) {
+                    // New: the match is selected (plan section 8).
+                    Ok((start, end)) => {
+                        self.select_match(start, end);
+                        Ok(())
+                    }
+                    Err(e) => {
+                        self.set_dot(was);
+                        Err(e)
+                    }
                 }
-                // New: the match is selected (plan section 8).
-                let end = self.dot();
-                self.select_match(end - self.search.len(), end);
-                Ok(())
             }
             Purpose::ReplaceOld { count, selected } => {
                 self.set_search(&answer)?;

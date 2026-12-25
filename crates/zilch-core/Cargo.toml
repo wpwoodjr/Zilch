@@ -14,6 +14,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Mapping files: definitions and comments (plan section 3.11).
 regex = "1"
+# Its regexes search part of a string seeing the rest, for `^` and `\b` at a
+# search's edges (text.rs); the same version `regex` uses.
+regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "perf", "unicode", "meta", "nfa-pikevm", "nfa-backtrack", "hybrid", "dfa-onepass"] }
 slotmap = "1"
 unicode-segmentation = "1"
 unicode-width = "0.2"

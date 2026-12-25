@@ -11,7 +11,6 @@
 use crate::bindings::{parse_notation, to_notation};
 use crate::buffer::{Buffer, BufferId, LoadState};
 use crate::editor::{Editor, Input, Origin};
-use crate::search::fold;
 use crate::sizes::Squeeze;
 use crate::text::Text;
 use crate::window::WindowId;
@@ -439,7 +438,7 @@ impl Editor {
             },
             pages: out_pages,
             buffers,
-            search: self.search.iter().collect(),
+            search: self.search.clone(),
             macros,
             indent_step: self.indent_step,
             checkpoint_seconds: self.checkpoint_interval / 1000,
@@ -452,7 +451,9 @@ impl Editor {
     /// (`zilch` with no files). Files are read as their pages are shown,
     /// from their checkpoints if `recover`.
     pub fn restore_session(&mut self, session: &Session, recover: bool) {
-        self.search = session.search.chars().map(fold).collect();
+        if !session.search.is_empty() {
+            let _ = self.set_search(&session.search);
+        }
         for (&n, parts) in &session.macros {
             if let Some(slot) = self.keyboard_macros.get_mut(n as usize) {
                 *slot = Some(macro_body(parts));

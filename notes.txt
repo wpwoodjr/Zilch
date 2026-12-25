@@ -2,9 +2,12 @@
 
 ## To-do
 
+### Performance
+
+- inserting text at the end of a 100MB file takes seconds
+
 ### Moving and matching
 
-- search speed: an ASCII fast path, comparing bytes when the search string is plain ASCII, as the OG's mask did (about 80 ms per 10 MB each way now); or search with the regex crate (already used, for highlighting), which finds with SIMD (memchr) and would give regular-expression search too (backlog 7); the catch is the text is a rope, in chunks, so a match across two chunks needs care
 
 ### Marks, search and clipboard
 
@@ -100,6 +103,7 @@
 
 ### Moving and matching
 
+- search speed: through the regex crate's engine now (2026-12-25), the text copied whole for each search: 10 MB read in 5-10 ms, not 100-200; a near match about 2 ms (the copying), not 0.1; regular expressions and a VS Code find box at the top of the window next (plan backlog 7)
 - use Zilch's word definitions for movement by word? let x2 = foo_bar(3.14, "café") + a.b;
   yes, already: the original's WORD.RAT classes (words, numbers like 3.14, and ')'; _ a letter, Unicode letters), for moving, deleting and selecting by word, double-click and the prompt's word keys; kept (2026-12-25), as VS Code stops too often (at runs of punctuation, and inside 3.14)
 - Up and i at the file's start, Down and u at its end: checked, as VS Code (2026-12-25): the first press goes there keeping the column for coming back, a second forgets it; built so in 0523ea5 (2026-12-11), from the user's description of VS Code
