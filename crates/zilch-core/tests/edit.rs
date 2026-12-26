@@ -943,7 +943,7 @@ fn the_marks_follow_the_current_window_s_selection() {
     // Going back by a click, which ends the selection there: as going in,
     // then the click. In new, Select between the marks brings it back.
     let mut h = start("new");
-    h.keys("<S-Right><S-Right><S-Right><C-A-w>s");
+    h.keys("<S-Right><S-Right><S-Right><C-A-w>h");
     h.keys("<Down><Down><S-Right><S-Right><S-Right><S-Right>");
     h.click(1, 2);
     assert_eq!(h.cursor(), (2, 1));

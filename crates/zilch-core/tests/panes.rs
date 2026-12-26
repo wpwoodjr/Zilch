@@ -633,7 +633,7 @@ fn new_set(text: &str) -> Harness {
 fn panes_are_sized_from_the_keyboard() {
     let long = format!("{}\nshort\n", "x".repeat(40));
     let mut h = new_set(&long);
-    h.keys("<C-A-p>s");
+    h.keys("<C-A-p>h");
     let at = dividers(&h, 0)[0];
     // In the right pane: a column wider, then narrower.
     h.keys("<C-A-p>+");
@@ -666,7 +666,7 @@ fn panes_are_sized_from_the_keyboard() {
 #[test]
 fn windows_and_panes_are_stepped_through_apart() {
     let mut h = new_set(&harness::numbered_lines(40));
-    h.keys("<C-A-w>s<A-P><C-A-p>s");
+    h.keys("<C-A-w>h<A-P><C-A-p>h");
     // The top window's right pane; down and back up, to it again.
     let right = h.cursor();
     h.keys("<A-N>");

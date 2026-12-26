@@ -327,7 +327,7 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 %mode edit readonly
 | {{revert_buffer <NameClick>v}} | Revert to the saved file. |
 %mode edit readonly view
-| {{split_window <SplitClick><SplitClick> <SplitClick>s}} | Split the window in two, one below the other. |
+| {{split_window <SplitClick><SplitClick> <SplitClick>h}} | Split the window in half, one below the other. |
 | {{visit_file <SplitClick>v}} | Visit a file in a new window. |
 | {{visit_buffer <SplitClick>b}} | Visit a buffer in a new window. |
 %mode edit readonly
@@ -343,7 +343,7 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | {{set_minimum_pushed_size_of_window <SplitClick>\#}} | Keep this window's size when others push. |
 | {{delete_other_windows <SplitClick>o}} | Close the other windows. |
 | {{delete_whole_window <SplitClick>d}} | Close this window. |
-| {{split_pane <SplitPaneClick><SplitPaneClick> <SplitPaneClick>s}} | Split the pane in two, side by side. |
+| {{split_pane <SplitPaneClick><SplitPaneClick> <SplitPaneClick>h}} | Split the pane in half, side by side. |
 | {{visit_file_beside <SplitPaneClick>v}} | Visit a file in a new pane. |
 | {{visit_buffer_beside <SplitPaneClick>b}} | Visit a buffer in a new pane. |
 %mode edit readonly

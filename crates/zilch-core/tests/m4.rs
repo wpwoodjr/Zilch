@@ -977,7 +977,7 @@ fn visiting_the_log_starts_a_shell() {
     assert_eq!(names(&h), ["a.txt"]);
     // In place of the file in a window, which closes all the same.
     h.log_shell = None;
-    h.keys("<C-A-w>s<C-A-w>xSession log^M");
+    h.keys("<C-A-w>h<C-A-w>xSession log^M");
     assert!(h.log_shell.is_some());
     assert_eq!(names(&h), ["a.txt", "Session"]);
     h.keys("exit^M");

@@ -192,8 +192,8 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `visit_buffer` | Visit a buffer in a new window, or several: after a comma, on the same page; after a space, on a new one. In the list, Ctrl+click adds one, or takes it out again. A name with a space or a comma goes in quotes. |
 | `visit_buffer_beside` | Visit a buffer in a new pane beside this one, or several: the others go in new windows, as for `visit_buffer`. |
 | `change_buffer` | Show another buffer in this window or pane, or several, separated by commas or spaces or added with Ctrl+click, as for visiting. |
-| `split_window` | Split the window in two. |
-| `split_pane` | Split the pane in two side by side (by a click, the pane whose `│` it was), the same buffer from the same top line in both. |
+| `split_window` | Split the window in half. |
+| `split_pane` | Split the pane in half, side by side (by a click, the pane whose `│` it was), the same buffer from the same top line in both. |
 | `next_pane` | Go to the pane on the right, or the leftmost from the last. |
 | `previous_pane` | Go to the pane on the left, or the rightmost from the first. |
 | `delete_window` | Delete the window; the only one on a page, and the page goes too. Its buffer stays. Its lines go to a neighbour showing the same buffer, or else back to the windows it took them from, then to a neighbour. Of a window split side by side, just the current pane: its columns go back to the panes it took them from, then to its neighbour on the left (or right). |

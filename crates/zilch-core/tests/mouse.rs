@@ -1756,7 +1756,7 @@ fn mode_lines_have_buttons() {
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
     let b = zilch_core::md_bindings::built_in("new").unwrap();
     h.editor.load_markdown_bindings("new", b);
-    h.keys("<C-A-w>s<C-A-w>s");
+    h.keys("<C-A-w>h<C-A-w>h");
     let start = mode_rows(&h);
     assert_eq!(start.len(), 3);
     let (top, middle) = (start[0] as u16, start[1] as u16);
@@ -1838,7 +1838,7 @@ fn mode_lines_have_buttons() {
     // menu's = evens them all out.
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
     h.editor.load_markdown_bindings("new", b);
-    h.keys("<C-A-w>s");
+    h.keys("<C-A-w>h");
     let start = mode_rows(&h);
     let bar = h.rows()[start[0]].clone();
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
