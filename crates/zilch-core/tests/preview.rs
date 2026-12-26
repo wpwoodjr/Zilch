@@ -54,7 +54,7 @@ fn help_is_markdown_laid_out() {
         "{rows:?}"
     );
     assert_eq!(styled(&h, row + 3, Kind::Code), "hLeft");
-    // It's in readonly mode, with no keys that change text; Return
+    // It's in readonly mode, with no keys that change text; Enter
     // leaves it.
     h.keys("`");
     assert_eq!(h.message(), "` isn't bound to anything.");
@@ -86,7 +86,7 @@ fn xp_opens_a_preview_beside() {
     assert_eq!(h.cursor(), (32, 0));
     assert_eq!(
         h.message(),
-        "Return goes to this place in the file; q closes the preview."
+        "Enter goes to this place in the file; q closes the preview."
     );
     assert_eq!(&right[..5], ["Title", "═════", "", "Some bold text.", ""]);
     // One mode line, each pane's part with its own `R` and name: the
@@ -155,7 +155,7 @@ fn the_preview_changes_when_typing_pauses() {
 }
 
 /// Going into a preview doesn't wait: it's up to date, at the cursor, and
-/// Return goes back there. Nor does opening one, though it was closed
+/// Enter goes back there. Nor does opening one, though it was closed
 /// before the change.
 #[test]
 fn a_preview_is_up_to_date_when_you_go_into_it() {
@@ -358,7 +358,7 @@ fn the_preview_scrolls_with_its_source() {
         h.keys("w>");
         assert!(h.cursor().0 > 30);
         assert!(h.cursor().1.abs_diff(row) <= 2, "{row}: {}", h.screen());
-        // Not moved in the preview, Return goes back exactly.
+        // Not moved in the preview, Enter goes back exactly.
         h.keys("^M");
         assert_eq!(h.editor.cursor_position(), at);
         h.keys("w>");
@@ -437,7 +437,7 @@ fn a_preview_follows_its_own_window_only() {
     assert_eq!(above(&h), before);
     h.keys("w>");
     assert!(h.cursor().1.abs_diff(row) <= 2);
-    // Return goes back to its own window's source; the first's, to its own.
+    // Enter goes back to its own window's source; the first's, to its own.
     h.keys("^M");
     assert_eq!(h.cursor(), (0, row));
     let below = h.rows()[bar + 1..28].to_vec();

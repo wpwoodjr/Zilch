@@ -213,12 +213,12 @@ fn buffer_list() {
     assert_eq!(bold, "notes");
     assert_eq!(
         h.message(),
-        "Return goes to that buffer; q closes the list; / searches it."
+        "Enter goes to that buffer; q closes the list; / searches it."
     );
     assert!(h.rows()[10].starts_with("<R> Buffer list"));
     h.keys("wl");
     assert_eq!(h.message(), "Can't enter Buffer list!");
-    // q goes back to the windows as they were (Return, in the original).
+    // q goes back to the windows as they were (Enter, in the original).
     h.keys("q");
     assert!(!h.exited);
     assert_eq!(h.rows()[0], "apple");
@@ -231,7 +231,7 @@ fn help_keeps_its_place() {
     let mut h = two_files();
     h.keys("?");
     assert!(h.rows()[0].contains("Zilch keys"));
-    assert_eq!(h.message(), "q or Return closes help; / searches it.");
+    assert_eq!(h.message(), "q or Enter closes help; / searches it.");
     h.keys("/Keyboard macros^M^M");
     assert_eq!(h.text(), "apple\nalpha\n");
     h.keys("?");
@@ -381,7 +381,7 @@ fn window_lines_say_how_many_files_share_a_page() {
         h.editor.set_window_lines(lines);
         h.keys("whwpwv^U");
         h.paste(&names.join(","));
-        h.keys("<Return>");
+        h.keys("<Enter>");
         let bars = h.mode_line_rows();
         assert_eq!(bars.len(), new + 2, "{lines}");
         assert_eq!(bars[new..], [11, 22], "{lines}");

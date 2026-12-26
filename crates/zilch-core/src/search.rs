@@ -7,6 +7,7 @@ use crate::buffer::{BufferId, PosId};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::prompt::Purpose;
+use crate::text::Haystack;
 use crate::undo::{Place, Replacements};
 use regex_automata::meta::Regex;
 
@@ -26,7 +27,7 @@ pub(crate) const MOST_SELECTED: usize = 1000;
 /// A query replace in progress.
 #[derive(Clone, Debug)]
 pub struct ChangeState {
-    new: String,
+    with: With,
     /// With a count above 1, that many are replaced without asking.
     count: usize,
     done: usize,
@@ -43,6 +44,30 @@ pub struct ChangeState {
     /// last, for `sr_undo` and `sr_redo`.
     steps: Vec<Step>,
     undone: Vec<Step>,
+}
+
+/// What replaces each match: the text, with a regular expression's groups
+/// put in (`$1`, the find box's, find.rs) or not, and in the case of the
+/// match (`in_case_of`) or as typed.
+#[derive(Clone, Debug)]
+pub(crate) struct With {
+    pub new: String,
+    pub groups: bool,
+    pub keep_case: bool,
+}
+
+impl With {
+    /// For the match `old`, from `start` to `end`.
+    fn of(&self, hay: &Haystack, re: &Regex, (start, end): (usize, usize), old: &str) -> String {
+        let new = match self.groups {
+            true => hay.interpolate(re, start, end, &self.new),
+            false => self.new.clone(),
+        };
+        match self.keep_case {
+            true => in_case_of(old, &new),
+            false => new,
+        }
+    }
 }
 
 /// New (the user's, 2026-12-24, after VS Code's "find in selection" when
@@ -194,6 +219,10 @@ impl Editor {
         let Some(p) = self.prompt.as_mut().filter(|p| p.fresh) else {
             return false;
         };
+        // In the find box, going to the other field leaves this as it is.
+        if p.purpose.is_find() && ["pr_complete", "find_other_field"].contains(&command) {
+            return false;
+        }
         let deletes =
             command.starts_with("pr_delete_") || command == "pr_kill_to_beginning_of_line";
         let types = [
@@ -403,15 +432,29 @@ impl Editor {
     /// Begins a query replace, at the cursor, or if the old string is the
     /// text `selected` (new), there, so it's the first.
     pub(crate) fn start_change(&mut self, new: String, count: usize, selected: bool) {
-        let (dot, top) = (self.dot(), self.top());
         let from = self.selection(self.current).filter(|_| selected);
+        let with = With {
+            new,
+            groups: false,
+            keep_case: true,
+        };
+        self.begin_change(with, count);
+        // In a scope, all of it.
+        if let Some((start, _)) = self.scope_range().or(from) {
+            self.set_dot(start);
+        }
+        self.change_next();
+    }
+
+    fn begin_change(&mut self, with: With, count: usize) {
+        let (dot, top) = (self.dot(), self.top());
         self.end_selection(self.current);
         let b = self.buffer_id();
         let buffer = self.current_buffer();
         let home = (buffer.new_position(dot), buffer.new_position(top));
         let return_mode = self.mode();
         self.change = Some(ChangeState {
-            new,
+            with,
             count,
             done: 0,
             all: false,
@@ -423,11 +466,6 @@ impl Editor {
             undone: Vec::new(),
         });
         self.set_mode(Mode::Change);
-        // In a scope, all of it.
-        if let Some((start, _)) = self.scope_range().or(from) {
-            self.set_dot(start);
-        }
-        self.change_next();
     }
 
     /// Finds the next occurrence, or replaces the rest when not asking.
@@ -454,6 +492,49 @@ impl Editor {
         self.finish_change();
     }
 
+    /// Replaces each of `found`, in order, as one change, as `with` says.
+    /// Returns how many, and where the first `most` replacements are now.
+    pub(crate) fn replace_found(
+        &mut self,
+        found: &[(usize, usize)],
+        with: &With,
+        most: usize,
+    ) -> Option<(usize, Vec<(usize, usize)>)> {
+        let re = self.finder.as_ref()?;
+        let hay = self.text().haystack();
+        let mut places = Replacements::default();
+        let (mut end, mut shift, mut now) = (0, 0isize, Vec::new());
+        for &(at, next) in found {
+            let old = self.text().slice_string(at..next);
+            let new = with.of(&hay, re, (at, next), &old);
+            places.push(Place {
+                gap: at - end,
+                old: &old,
+                new: &new,
+            });
+            let n = new.chars().count();
+            if now.len() < most {
+                let start = (at as isize + shift) as usize;
+                now.push((start, start + n));
+            }
+            shift += n as isize - (next - at) as isize;
+            end = next;
+        }
+        drop(hay);
+        let count = places.count();
+        let group = self.current_buffer().undo.top();
+        if !self.replace_all(places) {
+            return None;
+        }
+        let undo = &mut self.current_buffer().undo;
+        if undo.top() != group
+            && let Some(&first) = found.first()
+        {
+            undo.replaced(first);
+        }
+        Some((count, now))
+    }
+
     /// Replaces the occurrences after the cursor without asking: all of
     /// them, or as many as the count says. New: in one go, as a large file
     /// can have tens of millions.
@@ -465,37 +546,20 @@ impl Editor {
             0 | 1 => usize::MAX,
             n => n.saturating_sub(c.done),
         };
-        let mut places = Replacements::default();
-        let mut end = 0;
-        let mut first = None;
+        let with = c.with.clone();
         let Ok((re, _, high)) = self.finding() else {
             return;
         };
-        let hay = self.text().haystack();
-        for (at, next) in hay.find_all(re, self.dot(), high).take(most) {
-            let old = self.text().slice_string(at..next);
-            let new = in_case_of(&old, &c.new);
-            places.push(Place {
-                gap: at - end,
-                old: &old,
-                new: &new,
-            });
-            end = next;
-            first = first.or(Some((at, next)));
-        }
-        drop(hay);
-        let count = places.count();
-        let group = self.current_buffer().undo.top();
-        if self.replace_all(places) {
-            if let Some(c) = &mut self.change {
-                c.done += count;
-            }
-            let undo = &mut self.current_buffer().undo;
-            if undo.top() != group
-                && let Some(first) = first
-            {
-                undo.replaced(first);
-            }
+        let found: Vec<_> = self
+            .text()
+            .haystack()
+            .find_all(re, self.dot(), high)
+            .take(most)
+            .collect();
+        if let Some((count, _)) = self.replace_found(&found, &with, 0)
+            && let Some(c) = &mut self.change
+        {
+            c.done += count;
         }
     }
 
@@ -506,10 +570,14 @@ impl Editor {
             return;
         };
         c.done += 1;
-        let (new, home, old_len) = (c.new.clone(), c.home.0, c.matched);
+        let (with, home, old_len) = (c.with.clone(), c.home.0, c.matched);
         let end = self.dot();
         let start = end - old_len;
-        let replacement = in_case_of(&self.text().slice_string(start..end), &new);
+        let old = self.text().slice_string(start..end);
+        let replacement = match &self.finder {
+            Some(re) => with.of(&self.text().haystack(), re, (start, end), &old),
+            None => in_case_of(&old, &with.new),
+        };
         // `=` was typed here: it stays after the match, as in the original,
         // where it was a character's number (`CHANGE.BND:66-67`).
         let return_here = self.current_buffer().pos(home) == end;

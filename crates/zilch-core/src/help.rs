@@ -168,7 +168,8 @@ pub fn key_label(key: &Key) -> String {
     match *key {
         Key::Char(' ') => "Space".into(),
         Key::Char('\x1b') => "Esc".into(),
-        Key::Char('\r') => "Return".into(),
+        // Enter, as keyboards have it, not Return (the user's).
+        Key::Char('\r') => "Enter".into(),
         Key::Char('\t') => "Tab".into(),
         Key::Char('\x7f') => "Backspace".into(),
         Key::Char(c) if (c as u32) < 0x20 => format!("^{}", char::from(c as u8 + 0x40)),

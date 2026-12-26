@@ -45,12 +45,17 @@ pub enum Style {
     SearchScope(Option<Kind>),
     /// New: the find box's matches (find.rs), but the one selected, of
     /// their kind if they have one; and the box, where what's being looked
-    /// for is typed, a toggle that's on, and the `↑` and `↓` buttons.
+    /// for is typed, a toggle that's on, and the `↑` and `↓` buttons; and
+    /// what it's replaced.
     Found(Option<Kind>),
+    Replaced(Option<Kind>),
     FindBox,
     FindField,
     FindOn,
     FindButton,
+    FindCount,
+    /// A field's name while it's empty, dim.
+    FindPlaceholder,
     /// The menu of keys (menu.rs): what each does, the key, and the one
     /// selected.
     Menu,
@@ -158,6 +163,8 @@ pub struct LineLayout {
     scoped: bool,
     /// A match of the find box's.
     found: bool,
+    /// What the find box replaced.
+    replaced: bool,
     /// The kind of text pushed next.
     kind: Option<Kind>,
     /// Columns of the line before this row's first (slid off the left), for
@@ -175,6 +182,7 @@ impl LineLayout {
             selected: false,
             scoped: false,
             found: false,
+            replaced: false,
             kind: None,
             offset: 0,
         }
@@ -227,6 +235,11 @@ impl LineLayout {
         self.found = on;
     }
 
+    /// Shows what's pushed from now on as replaced by the find box, or not.
+    pub fn set_replaced(&mut self, on: bool) {
+        self.replaced = on;
+    }
+
     /// The kind of the text pushed from now on.
     pub fn set_kind(&mut self, kind: Option<Kind>) {
         self.kind = kind;
@@ -239,6 +252,7 @@ impl LineLayout {
         let style = match (self.selected, self.kind, style) {
             (true, _, _) => Style::Selected,
             (false, k, Style::Text) if self.found => Style::Found(k),
+            (false, k, Style::Text) if self.replaced => Style::Replaced(k),
             (false, k, Style::Text) if self.scoped => Style::SearchScope(k),
             (false, Some(k), Style::Text) => Style::Kind(k),
             _ => style,

@@ -8,6 +8,10 @@
 
 ### Moving and matching
 
+
+- tbd: Zilch or vscode's rule for case matching
+  Zilch's for now (2026-12-26): a capital first letter, or all capitals if the first two are, else as typed; VS Code's also lowercases to match an all-lower-case match
+
 - we need to figure out how to quote things in prompts if \ doesn't do it
   for now (2026-12-25): \ quotes the next key at every question, but types itself in the find box with .* on; revisit prompt mode later
 
@@ -37,9 +41,12 @@
 
 ### Merging the binding sets (big, undecided)
 
-- what new stuff can be backported to og-zilch, eg ^C, ^X, etc
-- ogz incorporated in new.md (as default?) with new shiny things including prompt mode
-- what happens to old mappings from ogz?
+- incorporating ogz:
+  - add control mode in to new.md, esc takes you in and out
+  - readonly buffers are in control mode
+  - ctrl-alt-w -> w
+  - similarly for other menus. ctrl-alt-z m... -> m...
+  - ws -> wh? why do we have ws and not wh (eg ctrl-alt-w s); help should say split the window in half, not two.  Ditto panes.
 
 ### Help and documentation
 
@@ -70,6 +77,10 @@
 
 ### To be chunked
 
+- this line one turns orange when a dash is indented underneath with no other text.  Is that correct? Means underline?
+  -
+
+- Change msg Read <file> again: it changed on disk to something less imperative, like <File> was re-read because it changed on disk
 
 ## To-done
 
@@ -108,6 +119,42 @@
 
 - search speed: through the regex crate's engine now (2026-12-25), the text copied whole for each search: 10 MB read in 5-10 ms, not 100-200; a near match about 2 ms (the copying), not 0.1; regular expressions and a VS Code find box at the top of the window next (plan backlog 7)
 - VS Code's find box in new (2026-12-25): ^F at the top right of the window, or its own row where it would hide text; searches as you type, wraps, highlights and counts matches; Return/^F next, ^\ or Alt+Return previous, F3 the way you last went, Esc closes leaving the match; toggles Aa (Alt+C), |ab| (Alt+O, Alt+W), .* (Alt+X, Alt+R), Sel (Alt+L), clickable; the replace field next (plan backlog 7)
+- its replace row (2026-12-26): always there; Tab/Shift+Tab between the fields; Return in it, or Once, replaces one and goes on the way it's going; Alt+Return (or Ctrl+Alt+Return), or All, replaces them all; $1 with .*; AB keep case (Alt+P), on at first, by Zilch's rule; End; new's old question and y/n/! are gone
+- ^F for forward and ^R for backwards search, always show replace bar, it can be used or not
+  done (2026-12-26): ^F opens the box going forward, ^R back; in it they turn it that way, and Return and F3 go on that way; ^\ is free in new now
+- ^R does a backwards replace :)
+  yes: Return in the replace field, or Once, replaces and goes to the one before
+- the og interface can go, most of it is doable with the new interface
+  - return can make the next change (Once)
+  - ctrl-alt-enter like vscode does All (also mapped to alt-enter); can all terms do one of those?
+  done (2026-12-26): no y/n/! in new now; Return in the replace field is Once, in the find field it only finds; Alt+Return and Ctrl+Alt+Return are All in the replace field, nothing in the find field (the user's: no replacing from there) (^R the match before); whether every terminal sends one is untested: Windows Terminal keeps Alt+Return but likely sends Ctrl+Alt+Return, and terminals without the kitty protocol likely drop the Ctrl (zilch --test-keys would tell)
+- the replace field isn't filled in with the last replace value, unless you tab into it, but you shouldn't need to
+  done (2026-12-26): it's there, selected, as the box opens
+- ^Z / ^Y should undo and redo once you leave the text fields (search and replace fields), via return or clicking
+  done (2026-12-26): once Return or a click has gone to a match or replaced, until you type in a field or click one
+  and not past what was there when the box opened (the user's, said 2026-12-26): it counts its own replacements, so a macro, one undo step, is fine
+- Add an End option to only replace to the end (in forward direction) or beginning (in backwards replace)
+  done (2026-12-26) as: with matches on both sides of the one selected, All says End (Beg going back) and goes only that far, then All for the rest
+- do we need end toggle?  can just press All twice?
+  no toggle (2026-12-26): All twice, its button saying End or Beg first
+- is there a highlight we could put on the changed text too? at least in hi color mode?
+  done (2026-12-26): black on a soft green (151; dark green with 16 colours) until the box closes or they're undone
+- after doing each replace, it should tell you how many its done
+  done (2026-12-26): "Replaced 1, 4 so far."
+- \b then Once Once Once etc changes the same one over and over
+  fixed (2026-12-26): after an empty match is replaced, one where the replacement ends isn't the next
+- x of y as wide as needed, apart from the search text by a gray space, on a black background (said while building, 2026-12-26)
+  done
+- Instead of Replaced 1, 2 so far, just say Replaced x of Y
+  done (2026-12-26): "Replaced 2 of 5", those replaced and those left
+- any reason not to show all \b matches?
+  no: shown now (2026-12-26), each on the character after it, or a space at a line's end, as the selected one is
+- remove shift-f3
+  done (2026-12-26): ^R does it
+- the find box's first hint was unclear (said while building, 2026-12-26)
+  and (the user's): Alt+N or the Next button skips the match, as og-zilch's n: AB  Once  Next  All
+  then (the user's): no "Type to find" (obvious), the toggles' keys at the end, a $ where the hint runs off the screen; ^\ in the box has Esc come back there, like og-zilch's =
+  done: Enter, not Return, everywhere Zilch names the key (it sounded like going back somewhere); <Enter> in bindings files and saved macros, <Return> still read; dim Find and Replace in the empty fields; "Type to find; Return next, ^R previous, Alt+Return replace all, Esc close"; no Tab (it's standard) nor toggle keys (they didn't fit, and the toggles show)
 - why does find selection unhighlight after switch windows then returning?
   the Sel area ended when its window wasn't current; now it lasts until that window's cursor leaves it (2026-12-25)
 - shouldn't ^F from search box take you to next match like ^\ does?

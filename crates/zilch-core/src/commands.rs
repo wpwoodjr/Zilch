@@ -337,6 +337,11 @@ commands! {
     "find_whole_word", Ignore, crate::find::find_whole_word;
     "find_regex", Ignore, crate::find::find_regex;
     "find_in_selection", Ignore, crate::find::find_in_selection;
+    "find_replace_all", Ignore, crate::find::find_replace_all;
+    "find_other_field", Ignore, crate::find::find_other_field;
+    "find_keep_case", Ignore, crate::find::find_keep_case;
+    "find_come_back_here", Ignore, crate::find::find_come_back_here;
+    "find_skip", Ignore, crate::find::find_skip;
     "sr_replace", Ignore, search::sr_replace;
     "sr_replace_all", Ignore, search::sr_replace_all;
     "sr_no_replace", Ignore, search::sr_no_replace;

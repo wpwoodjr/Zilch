@@ -317,6 +317,20 @@ impl Haystack<'_> {
             Some((self.char(m.start()), self.char(m.end())))
         })
     }
+
+    /// `template` with the groups of the match from `start` to `end` put
+    /// in, as the regex crate does: `$1`, `${1}`, `${name}`, `$0` for the
+    /// whole match and `$$` for a `$`.
+    pub fn interpolate(&self, re: &Regex, start: usize, end: usize, template: &str) -> String {
+        let input = self
+            .input(self.byte(start), self.byte(end))
+            .anchored(regex_automata::Anchored::Yes);
+        let mut caps = re.create_captures();
+        re.search_captures(&input, &mut caps);
+        let mut out = String::new();
+        caps.interpolate_string_into(&self.s, template, &mut out);
+        out
+    }
 }
 
 #[cfg(test)]
@@ -455,6 +469,22 @@ mod tests {
         assert_eq!(t.to_string(), "añb <>! 🙂 d\n".repeat(3000));
         t.replace_places(std::iter::empty());
         assert_eq!(t.line_count(), 3001);
+    }
+
+    #[test]
+    fn groups_go_into_a_template() {
+        let t = Text::new("é, key=value; x=1");
+        let re = Regex::new(r"(?<k>\w+)=(\w+)").unwrap();
+        let hay = t.haystack();
+        let all: Vec<_> = hay.find_all(&re, 0, t.len()).collect();
+        assert_eq!(all, [(3, 12), (14, 17)]);
+        let (s, e) = all[0];
+        assert_eq!(
+            hay.interpolate(&re, s, e, "$2:${k} $$ [$0]"),
+            "value:key $ [key=value]"
+        );
+        let (s, e) = all[1];
+        assert_eq!(hay.interpolate(&re, s, e, "${2}0"), "10");
     }
 
     #[test]

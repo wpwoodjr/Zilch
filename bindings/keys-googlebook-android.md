@@ -19,7 +19,7 @@ These it uses don't work here:
 - Shift+Page Up sends nothing (Up a window's height)
 - Shift+Page Down sends nothing (Down a window's height)
 - Shift+Backspace arrives as Backspace (Delete the previous character)
-- Shift+Return arrives as Return (End the line and start a new one with the same indentation)
+- Shift+Enter arrives as Enter (End the line and start a new one with the same indentation)
 - Ctrl+Backspace arrives as Ctrl+H (Delete the previous word)
 - Alt+Up arrives as Ctrl+Up (Move the line, or the selection's lines, above the line before)
 - Alt+Down arrives as Ctrl+Down (Move the line, or the selection's lines, below the line after)
@@ -138,7 +138,7 @@ These it uses don't work here:
 | Page Down | works |  | Down a window's height |
 | Delete | works |  | Delete the next character |
 | Backspace | works |  | Delete the previous character |
-| Return | works |  | End the line and start a new one with the same indentation |
+| Enter | works |  | End the line and start a new one with the same indentation |
 | Tab | works |  | To the indent if before it, else the next tab stop |
 | Shift+Up | works |  | Up a line, staying in the same column; on the first line, to its start |
 | Shift+Down | works |  | Down a line, staying in the same column; on the last line, to its end |
@@ -149,7 +149,7 @@ These it uses don't work here:
 | Shift+Page Up | sends nothing |  | Up a window's height |
 | Shift+Page Down | sends nothing |  | Down a window's height |
 | Shift+Backspace | arrives as Backspace | Backspace | Delete the previous character |
-| Shift+Return | arrives as Return | Enter | End the line and start a new one with the same indentation |
+| Shift+Enter | arrives as Enter | Enter | End the line and start a new one with the same indentation |
 | Shift+Tab | works |  | Exdent the line by 2, the cursor staying where it is in the text |
 | Ctrl+Up | works |  | Scroll the text down one line |
 | Ctrl+Down | works |  | Scroll the text up one line |
@@ -335,20 +335,20 @@ These it uses don't work here:
 | Ctrl+Page Up | arrives as Page Up | PageUp |  |
 | Ctrl+Page Down | arrives as Page Down | PageDown |  |
 | Ctrl+Insert | sends nothing |  |  |
-| Ctrl+Return | arrives as Return | Enter |  |
+| Ctrl+Enter | arrives as Enter | Enter |  |
 | Ctrl+Tab | sends nothing |  |  |
 | Alt+Home | works |  |  |
 | Alt+End | works |  |  |
 | Alt+Page Up | arrives as Page Up | PageUp |  |
 | Alt+Page Down | arrives as Page Down | PageDown |  |
 | Alt+Insert | sends nothing |  |  |
-| Alt+Return | works |  |  |
+| Alt+Enter | works |  |  |
 | Ctrl+Shift+Page Up | arrives as Page Up | PageUp |  |
 | Ctrl+Shift+Page Down | arrives as Page Down | PageDown |  |
 | Ctrl+Shift+Insert | sends nothing |  |  |
 | Ctrl+Shift+Delete | arrives as Delete | Delete |  |
 | Ctrl+Shift+Backspace | arrives as Ctrl+H | Char('h') with Control |  |
-| Ctrl+Shift+Return | arrives as Return | Enter |  |
+| Ctrl+Shift+Enter | arrives as Enter | Enter |  |
 | Ctrl+Shift+Tab | sends nothing |  |  |
 | Alt+Shift+Home | arrives as Home | Home |  |
 | Alt+Shift+End | arrives as Alt+End | End with Alt |  |
@@ -357,7 +357,7 @@ These it uses don't work here:
 | Alt+Shift+Insert | sends nothing |  |  |
 | Alt+Shift+Delete | arrives as Delete | Delete |  |
 | Alt+Shift+Backspace | arrives as Alt+Backspace | Backspace with Alt |  |
-| Alt+Shift+Return | arrives as Alt+Return | Enter with Alt |  |
+| Alt+Shift+Enter | arrives as Alt+Enter | Enter with Alt |  |
 | Ctrl+Alt+Up | works |  |  |
 | Ctrl+Alt+Down | works |  |  |
 | Ctrl+Alt+Left | works |  |  |
@@ -367,7 +367,7 @@ These it uses don't work here:
 | Ctrl+Alt+Page Up | works |  |  |
 | Ctrl+Alt+Page Down | works |  |  |
 | Ctrl+Alt+Insert | sends nothing |  |  |
-| Ctrl+Alt+Return | arrives as Alt+Return | Enter with Alt |  |
+| Ctrl+Alt+Enter | arrives as Alt+Enter | Enter with Alt |  |
 
 ## Other keys: Function keys
 
@@ -433,7 +433,7 @@ These it uses don't work here:
 - asked for Ctrl+Page Up, after 8987 ms: PageUp
 - asked for Ctrl+Page Down, after 5633 ms: PageDown
 - asked for Ctrl+Insert, after 3511 ms: Char(' ')
-- asked for Ctrl+Return, after 3651 ms: Enter
+- asked for Ctrl+Enter, after 3651 ms: Enter
 - asked for Ctrl+Tab, after 3831 ms: FocusLost
 - asked for Ctrl+Tab, after 3037 ms: FocusLost
 - asked for Ctrl+Tab, after 54 ms: FocusGained
@@ -443,13 +443,13 @@ These it uses don't work here:
 - asked for Alt+Page Up, after 1718 ms: PageUp
 - asked for Alt+Page Down, after 6603 ms: PageDown
 - asked for Alt+Insert, after 2264 ms: Char(' ')
-- asked for Alt+Return, after 2857 ms: Enter with Alt
+- asked for Alt+Enter, after 2857 ms: Enter with Alt
 - asked for Ctrl+Shift+Page Up, after 13968 ms: PageUp
 - asked for Ctrl+Shift+Page Down, after 3489 ms: PageDown
 - asked for Ctrl+Shift+Insert, after 3091 ms: Char(' ')
 - asked for Ctrl+Shift+Delete, after 6666 ms: Delete
 - asked for Ctrl+Shift+Backspace, after 6094 ms: Char('h') with Control
-- asked for Ctrl+Shift+Return, after 5540 ms: Enter
+- asked for Ctrl+Shift+Enter, after 5540 ms: Enter
 - asked for Ctrl+Shift+Tab, after 4100 ms: FocusLost
 - asked for Ctrl+Shift+Tab, after 2471 ms: FocusLost
 - asked for Ctrl+Shift+Tab, after 49 ms: FocusGained
@@ -461,7 +461,7 @@ These it uses don't work here:
 - asked for Alt+Shift+Insert, after 2451 ms: Char(' ')
 - asked for Alt+Shift+Delete, after 5653 ms: Delete
 - asked for Alt+Shift+Backspace, after 4644 ms: Backspace with Alt
-- asked for Alt+Shift+Return, after 2831 ms: Enter with Alt
+- asked for Alt+Shift+Enter, after 2831 ms: Enter with Alt
 - asked for Ctrl+Alt+Up, after 4806 ms: Up with Control+Alt
 - asked for Ctrl+Alt+Down, after 795 ms: Down with Control+Alt
 - asked for Ctrl+Alt+Left, after 1433 ms: Left with Control+Alt
@@ -471,9 +471,9 @@ These it uses don't work here:
 - asked for Ctrl+Alt+Page Up, after 1963 ms: PageUp with Control+Alt
 - asked for Ctrl+Alt+Page Down, after 1025 ms: PageDown with Control+Alt
 - asked for Ctrl+Alt+Insert, after 2876 ms: Char(' ')
-- asked for Ctrl+Alt+Return, after 6601 ms: Enter with Alt
+- asked for Ctrl+Alt+Enter, after 6601 ms: Enter with Alt
 - asked for F2, after 3878 ms: Backspace
-- asked for Ctrl+Alt+Return, after 4751 ms: Enter with Alt
+- asked for Ctrl+Alt+Enter, after 4751 ms: Enter with Alt
 - asked for F2, after 14438 ms: F(2)
 - asked for F5, after 2215 ms: F(5)
 - asked for F6, after 1554 ms: F(6)

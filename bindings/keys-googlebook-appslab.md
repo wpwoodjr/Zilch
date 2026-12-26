@@ -128,7 +128,7 @@ These it uses don't work here:
 | Page Down | works |  | Down a window's height |
 | Delete | works |  | Delete the next character |
 | Backspace | works |  | Delete the previous character |
-| Return | works |  | End the line and start a new one with the same indentation |
+| Enter | works |  | End the line and start a new one with the same indentation |
 | Tab | works |  | To the indent if before it, else the next tab stop |
 | Shift+Up | works |  | Up a line, staying in the same column; on the first line, to its start |
 | Shift+Down | works |  | Down a line, staying in the same column; on the last line, to its end |
@@ -139,7 +139,7 @@ These it uses don't work here:
 | Shift+Page Up | works |  | Up a window's height |
 | Shift+Page Down | works |  | Down a window's height |
 | Shift+Backspace | works |  | Delete the previous character |
-| Shift+Return | works |  | End the line and start a new one with the same indentation |
+| Shift+Enter | works |  | End the line and start a new one with the same indentation |
 | Shift+Tab | works |  | Exdent the line by 2, the cursor staying where it is in the text |
 | Ctrl+Up | works |  | Scroll the text down one line |
 | Ctrl+Down | works |  | Scroll the text up one line |
@@ -325,20 +325,20 @@ These it uses don't work here:
 | Ctrl+Page Up | arrives as Page Up | PageUp |  |
 | Ctrl+Page Down | arrives as Page Down | PageDown |  |
 | Ctrl+Insert | sends nothing |  |  |
-| Ctrl+Return | works |  |  |
+| Ctrl+Enter | works |  |  |
 | Ctrl+Tab | sends nothing |  |  |
 | Alt+Home | works |  |  |
 | Alt+End | works |  |  |
 | Alt+Page Up | works |  |  |
 | Alt+Page Down | works |  |  |
 | Alt+Insert | sends nothing |  |  |
-| Alt+Return | works |  |  |
+| Alt+Enter | works |  |  |
 | Ctrl+Shift+Page Up | works |  |  |
 | Ctrl+Shift+Page Down | works |  |  |
 | Ctrl+Shift+Insert | sends nothing |  |  |
 | Ctrl+Shift+Delete | works |  |  |
 | Ctrl+Shift+Backspace | works |  |  |
-| Ctrl+Shift+Return | works |  |  |
+| Ctrl+Shift+Enter | works |  |  |
 | Ctrl+Shift+Tab | sends nothing |  |  |
 | Alt+Shift+Home | works |  |  |
 | Alt+Shift+End | works |  |  |
@@ -347,7 +347,7 @@ These it uses don't work here:
 | Alt+Shift+Insert | sends nothing |  |  |
 | Alt+Shift+Delete | works |  |  |
 | Alt+Shift+Backspace | works |  |  |
-| Alt+Shift+Return | works |  |  |
+| Alt+Shift+Enter | works |  |  |
 | Ctrl+Alt+Up | works |  |  |
 | Ctrl+Alt+Down | works |  |  |
 | Ctrl+Alt+Left | works |  |  |
@@ -357,7 +357,7 @@ These it uses don't work here:
 | Ctrl+Alt+Page Up | works |  |  |
 | Ctrl+Alt+Page Down | works |  |  |
 | Ctrl+Alt+Insert | sends nothing |  |  |
-| Ctrl+Alt+Return | works |  |  |
+| Ctrl+Alt+Enter | works |  |  |
 
 ## Other keys: Function keys
 

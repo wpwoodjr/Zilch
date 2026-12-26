@@ -261,7 +261,7 @@ fn keys_from_a_range_can_be_taken_without_an_error() {
         help.contains("| Any character | Type the key as it is. |"),
         "{help}"
     );
-    assert!(help.contains("| `Return` | Give the answer. |"), "{help}");
+    assert!(help.contains("| `Enter` | Give the answer. |"), "{help}");
 }
 
 #[test]
@@ -270,7 +270,7 @@ fn the_small_set_answers_questions() {
     h.keys("iX^[^M");
     let asked = h.message();
     assert!(!h.exited, "{asked}");
-    // ^G aborts the question; Return then y answers it.
+    // ^G aborts the question; Enter then y answers it.
     h.keys("^G");
     assert!(!h.exited);
     h.keys("^My^M");
@@ -595,7 +595,7 @@ fn exit_previous_goes_back_where_the_buffer_came_from() {
     assert_eq!(h.text(), "abone\n");
 }
 
-/// In `default`, Return in readonly mode leaves help, and opens the buffer
+/// In `default`, Enter in readonly mode leaves help, and opens the buffer
 /// on the buffer list's line.
 #[test]
 fn return_in_default_s_readonly_mode_leaves_views() {
@@ -613,7 +613,7 @@ fn return_in_default_s_readonly_mode_leaves_views() {
 }
 
 /// `xv` puts a file in readonly mode and takes it out again; `q`, which
-/// closes help, only says so there, and Return exits Zilch, as in control
+/// closes help, only says so there, and Enter exits Zilch, as in control
 /// mode, asking about changes (back-ported to `og-zilch`).
 #[test]
 fn xv_views_a_file_in_readonly_mode() {

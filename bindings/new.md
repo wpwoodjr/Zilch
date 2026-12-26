@@ -31,9 +31,9 @@
 
 # Zilch keys
 
-Type `q`, Esc or Return to leave this help. Move around it with the usual keys; `^F` searches it.
+Type `q`, Esc or Enter to leave this help. Move around it with the usual keys; `^F` searches it.
 
-What you type goes into the text; commands are on Ctrl, Alt and the other keys, and in menus that `Ctrl+Alt` keys open: `Ctrl+Alt+E` the Editing menu, of what's done to the text and in it, and the menus of the buttons on a mode line, `Ctrl+Alt+F` this file's, `Ctrl+Alt+W` this window's, `Ctrl+Alt+P` this pane's and `Ctrl+Alt+Z` Zilch's. Each entry has its own key beside it. Pick from a menu with its letters, the arrow keys and `Return`, or the mouse; `Page Up` and `Page Down` go to its top and end, or by a page if it scrolls; Right goes into a menu that an entry leads to, Left back from it, another menu's key switches to it, and Esc, or Left from the first, closes it. With `zilch --no-popup-menu`, a menu opens only when its button is clicked, and its keys work as ever without it: `Ctrl+Alt+E` `u` undoes. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+What you type goes into the text; commands are on Ctrl, Alt and the other keys, and in menus that `Ctrl+Alt` keys open: `Ctrl+Alt+E` the Editing menu, of what's done to the text and in it, and the menus of the buttons on a mode line, `Ctrl+Alt+F` this file's, `Ctrl+Alt+W` this window's, `Ctrl+Alt+P` this pane's and `Ctrl+Alt+Z` Zilch's. Each entry has its own key beside it. Pick from a menu with its letters, the arrow keys and `Enter`, or the mouse; `Page Up` and `Page Down` go to its top and end, or by a page if it scrolls; Right goes into a menu that an entry leads to, Left back from it, another menu's key switches to it, and Esc, or Left from the first, closes it. With `zilch --no-popup-menu`, a menu opens only when its button is clicked, and its keys work as ever without it: `Ctrl+Alt+E` `u` undoes. These are the `new` bindings, still being written. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## On a Mac
 
@@ -68,7 +68,7 @@ Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboa
 |---|---|
 | {{in_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
 | {{type_closing_bracket \175 \51 \135}} | |
-| {{newline_and_indent <Return> <S-Return>}} | |
+| {{newline_and_indent <Enter> <S-Enter>}} | |
 | {{tab_to_expected_indent <Tab>}} | |
 | {{exdent_line_in_place <S-Tab>}} | |
 | {{delete_previous_character <Backspace> <S-Backspace>}} | |
@@ -127,7 +127,7 @@ Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboa
 
 ## Selecting
 
-Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Return` or a paste replaces it, and `Backspace` and `Delete`, alone or with Ctrl or Alt, delete it; `^Z` brings it back selected. A search selects what it finds. `Tab` and `Shift+Tab` shift its lines, keeping it.
+Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Enter` or a paste replaces it, and `Backspace` and `Delete`, alone or with Ctrl or Alt, delete it; `^Z` brings it back selected. A search selects what it finds. `Tab` and `Shift+Tab` shift its lines, keeping it.
 
 | | |
 |---|---|
@@ -171,15 +171,12 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | | |
 |---|---|
 | {{find ^F}} | |
-| {{find_previous ^\}} | Open the find box, looking back from the cursor. |
+| {{find_previous ^R}} | Open the find box, looking back from the cursor. |
 | {{search_again <F3>}} | Search again, forward or backward as the last search went. |
-%mode edit
-// Alt+% as in Emacs.
-| {{query_replace_string ^R <A-%>}} | |
 
 ## The Editing menu
 
-`Ctrl+Alt+E` opens a menu of what's done to the text and in it, each with its own key beside it: undoing, copying, deleting, lines, moving, selecting and finding. What everyone knows, the arrows, `Home`, `End`, the page keys, `Backspace`, `Delete`, `Return` and `Tab`, isn't in it, nor what the buttons' menus have.
+`Ctrl+Alt+E` opens a menu of what's done to the text and in it, each with its own key beside it: undoing, copying, deleting, lines, moving, selecting and finding. What everyone knows, the arrows, `Home`, `End`, the page keys, `Backspace`, `Delete`, `Enter` and `Tab`, isn't in it, nor what the buttons' menus have.
 
 %mode edit
 
@@ -220,11 +217,9 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_goto_end_of_file <C-A-e>se}} | To the end of the file. |
 | {{select_all <C-A-e>sa}} | All of it. |
 | {{select_to_matching_bracket <C-A-e>s]}} | To the matching bracket. |
-| {{find <C-A-e>ff}} | Find. |
-| {{find_previous <C-A-e>fb}} | Find, looking back. |
+| {{find <C-A-e>ff}} | Find and replace. |
+| {{find_previous <C-A-e>fb}} | Find and replace, looking back. |
 | {{search_again <C-A-e>fa}} | Search again, the same way. |
-%mode edit
-| {{query_replace_string <C-A-e>fr}} | Replace, asking each time. |
 
 ## Files, windows and buffers
 
@@ -260,7 +255,7 @@ A buffer holds a file, or other text. Most of what's done with them is in the me
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Return` closes them, except that in a preview `Return` goes to that place in the file, and in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode. In a file, the name's menu (`Ctrl+Alt+F`) has `o` to make it readonly or writable, as a click on the `R` does.
+For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Enter` closes them, except that in a preview `Enter` goes to that place in the file, and in the buffer list `Enter`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode. In a file, the name's menu (`Ctrl+Alt+F`) has `o` to make it readonly or writable, as a click on the `R` does.
 
 %mode edit
 
@@ -271,7 +266,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 %mode readonly
 %mode readonly view
 | {{close_view_or_exit q}} | |
-| {{leave_view <Return> <S-Return>}} | |
+| {{leave_view <Enter> <S-Enter>}} | |
 // Space pages down, as in less, and Shift+Space up, as in browsers, where
 // the terminal tells it from Space (the kitty protocol, Windows).
 | {{page_down <Space>}} | |
@@ -279,7 +274,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## Keyboard macros
 
-`F4` runs the remembered keys. The rest is in the `≡` menu's Macros, `Ctrl+Alt+Z` `m`: start and stop remembering, macros 1 to 9, renaming macro 0 to one of them, saving them all to a file (`Return` for `~/.config/zilch/macros.json`, read at start-up) and getting them from one, and what does the same thing every time, for a macro to use. At a prompt, `^@` in a macro has you type the answer, and shows as `<prompt>` where it was typed: Ctrl+Space or Ctrl+Shift+2, whichever the terminal sends.
+`F4` runs the remembered keys. The rest is in the `≡` menu's Macros, `Ctrl+Alt+Z` `m`: start and stop remembering, macros 1 to 9, renaming macro 0 to one of them, saving them all to a file (`Enter` for `~/.config/zilch/macros.json`, read at start-up) and getting them from one, and what does the same thing every time, for a macro to use. At a prompt, `^@` in a macro has you type the answer, and shows as `<prompt>` where it was typed: Ctrl+Space or Ctrl+Shift+2, whichever the terminal sends.
 
 %mode edit readonly view
 
@@ -313,7 +308,7 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 // doing the first entry.
 | {{write_current_buffer <ModifiedClick> <NameClick>s}} | Save this {file}. |
 | {{write_named_file <NameClick>a}} | Save this file as… |
-| {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Return` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
+| {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Enter` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
 | {{change_mappings <NameClick>l}} | Change the {file}'s language. |
 | {{toggle_wrap <NameClick>w}} | Wrap long lines, or not. |
 | {{save_location <NameClick>mr}} | Remember the cursor's place. |
@@ -439,10 +434,10 @@ What to search for or replace can be of several lines: `^J` types a line break, 
 |---|---|
 | {{pr_self_insert \1-\177 <NonASCII> <S-Space>\|Any character}} | |
 | {{pr_paste <Paste>}} | |
-| {{pr_complete <Tab>}} | |
+| {{pr_complete <Tab>}} | Complete a file's name; in the find box, go to the other field. |
 | {{pr_undo ^Z}} | |
 | {{pr_redo ^Y <C-S-z>}} | |
-| {{exit_prompt_mode <Return> <S-Return>}} | |
+| {{exit_prompt_mode <Enter> <S-Enter>}} | |
 | {{pr_abort <Esc> ^C}} | |
 | {{pr_previous_character ^D <Left>}} | |
 | {{pr_next_character ^F <Right>}} | |
@@ -464,42 +459,31 @@ What to search for or replace can be of several lines: `^J` types a line break, 
 
 ## The find box
 
-`^F` opens the find box at the top right of the window, or on a row of its own above the text where it would hide some. It starts with the text selected, if that's on one line, or else what was looked for last, selected so typing replaces it. It searches as you type: the match is selected, the others the window shows are highlighted, and it counts them. In it, `Return` and `^F` go to the next match, `^\` to the one before, and `F3` on the way you last went, round past the end; or click `↑` and `↓`. Esc closes it and leaves the match selected, and `F3` goes on from there; with nothing typed or gone to, a selection of several lines it opened with is selected again. `Up` and `Down` bring back what was looked for before, and a click in what's typed puts the cursor there.
-
-A click in the text closes it too, and puts the cursor there.
+`^F` opens the find box at the top right of the window, going forward, and `^R` going back; where it would hide text, it takes rows of its own above it. Its fields, Find and Replace, say so dimly while they're empty. It starts with the text selected, if that's on one line, or else what was looked for last, selected so typing replaces it. It searches as you type: the match is selected, the others the window shows are highlighted, and it counts them. `Enter` goes to the next match the way it's going, round past the end; in the box `^F` goes forward and `^R` back, and so does `Enter` from then on, and `F3` goes on the way you last went; or click `↑` and `↓`. Esc closes it and leaves the match selected, and `F3` goes on from there, or with `^\` pressed earlier, comes back to where that was, as og-zilch's `=` does when replacing; with nothing typed or gone to, a selection of several lines it opened with is selected again. A click in the text closes it too, and puts the cursor there. `Up` and `Down` bring back what was looked for before, and a click in what's typed puts the cursor there.
 
 Its toggles, which a click turns on or off too: `Aa` capitals count; `|ab|` whole words only; `.*` a regular expression, as the regex crate has them, where `\` types itself (it quotes the next key otherwise, as at any question); `Sel` only in the selection. A selection of several lines is where it looks when it opens.
+
+Its second row is what replaces each match, starting with what replaced last; `Tab` and `Shift+Tab` go from one field to the other. `Enter` there, or the `Once` button, replaces the match selected and goes to the next the way it's going; `Alt+N`, or `Next`, goes on to the next without replacing it; `Alt+Enter` (or `Ctrl+Alt+Enter`) there, or `All`, replaces every one, or every one in the selection, as one change; when there are some before the match and some after it, the button says `End` (`Beg` going back) and replaces only to the end (or from the beginning), and then `All` for the rest. What's been replaced shows in green, and the message says how many of how many. Once `Enter` or a click has gone to a match or replaced, `^Z` and `^Y` undo and redo what it's replaced, until you type in a field again; what was done before it opened is undone once it's closed. With `.*` on, `$1` puts in what the first group matched (`${1}` before a letter or digit, `${name}` a named one, `$0` the whole match, `$$` a `$`). `AB`, on at first, keeps the case: a match with a capital first letter gets one, and one starting with two capitals is all capitals; otherwise it goes in as typed.
 
 %mode prompt
 
 | | |
 |---|---|
-// Shift+Return arrives as Return in most terminals, and Windows Terminal
-// keeps Alt+Return; Shift+Return gives the answer at other questions.
-| {{find_previous <A-Return> <S-F3>}} | The match before (and `^\`, and `Shift+Return` where the terminal sends it). |
+// VS Code's Ctrl+Alt+Enter, and Alt+Enter where the Ctrl is lost;
+// Windows Terminal keeps Alt+Enter.
+| {{find_replace_all <A-Enter> <C-A-Enter>}} | |
 // VS Code's keys, and others for where they don't arrive: Alt+W on the
 // Pixel, Alt+R in Windows Terminal.
 | {{find_match_case <A-c>}} | |
 | {{find_whole_word <A-o> <A-w>}} | |
 | {{find_regex <A-x> <A-r>}} | |
 | {{find_in_selection <A-l>}} | |
-
-## Query replace
-
-%mode change
-
-| | |
-|---|---|
-| {{sr_replace <Space> <S-Space> y}} | |
-| {{sr_no_replace n}} | |
-| {{sr_replace_all !}} | |
-| {{sr_replace_and_stop .}} | |
-| {{sr_return_here =}} | |
-| {{sr_undo ^Z}} | |
-| {{sr_redo ^Y <C-S-z>}} | |
-| {{sr_scroll_one_line_down ^K <C-Up>}} | |
-| {{sr_scroll_one_line_up ^J <C-Down>}} | |
-| Anything else | Stop. |
+| {{find_keep_case <A-p>}} | |
+// og-zilch's n in query replace.
+| {{find_skip <A-n>}} | |
+// og-zilch's = in query replace.
+| {{find_come_back_here ^\}} | |
+| {{find_other_field <S-Tab>}} | |
 
 ## The calculator
 
@@ -508,7 +492,7 @@ Its toggles, which a click turns on or off too: `Aa` capitals count; `|ab|` whol
 | | |
 |---|---|
 | {{calc_digit 0-9 .}} | |
-| {{calc_enter <Return>}} | |
+| {{calc_enter <Enter>}} | |
 | {{calc_plus +}} | |
 | {{calc_minus \-}} | |
 | {{calc_mult *}} | |

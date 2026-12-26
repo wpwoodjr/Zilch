@@ -245,8 +245,12 @@ pub const RETURN: Key = Key::Char('\r');
 pub const TAB: Key = Key::Char('\t');
 
 /// Keys with names of their own that are held as characters.
-const CHAR_KEYS: [(char, &str); 4] = [
+/// The first of a character's names is how it's written, in saved macros
+/// too: `<Enter>`, as keyboards have it (the user's); `<Enter>` is read
+/// as well, as files written before have it.
+const CHAR_KEYS: [(char, &str); 5] = [
     ('\x7f', "Backspace"),
+    ('\r', "Enter"),
     ('\r', "Return"),
     ('\t', "Tab"),
     ('\x1b', "Esc"),
@@ -529,6 +533,9 @@ mod tests {
         assert_eq!(Key::from_name("C-A-x"), m(Mods::ALT, Base::Char('\x18')));
         assert_eq!(Key::from_name("A-^X"), Key::from_name("C-A-x"));
         assert_eq!(Key::from_name("C-A-m"), Key::from_name("A-Return"));
+        // Enter, as keyboards have it, is Return too.
+        assert_eq!(Key::from_name("A-Enter"), Key::from_name("A-Return"));
+        assert_eq!(Key::from_name("Enter"), Some(RETURN));
         assert_eq!(Key::from_name("S-Paste"), None);
         assert_eq!(Key::from_name("nope"), None);
         // Written back as read.
@@ -538,13 +545,13 @@ mod tests {
             "<S-Up>",
             "<C-A-S-F5>",
             "<A-x>",
-            "<A-Return>",
+            "<A-Enter>",
             "<A-Space>",
             "<C-A-h>",
             "<C-A-S-x>",
             "<C-A-;>",
             "<C-Backspace>",
-            "<S-Return>",
+            "<S-Enter>",
             "<C-Tab>",
             "<C-;>",
             "<C-->",

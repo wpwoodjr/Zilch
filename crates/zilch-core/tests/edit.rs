@@ -123,7 +123,7 @@ fn alt_goes_by_words_as_ctrl_does() {
     // In the answer to a question too.
     for back in ["<A-b>", "<A-Left>"] {
         let mut h = open("a.txt", "one xtwo\n");
-        h.keys(&format!("^Fone two{back}x<Return>"));
+        h.keys(&format!("^Fone two{back}x<Enter>"));
         assert_eq!(h.message(), "", "{back}");
     }
 }
@@ -219,7 +219,7 @@ fn readonly_and_help() {
     // Only the key for it takes a file out of readonly mode; the typing and
     // editing keys say which it is.
     for key in [
-        "<Return>",
+        "<Enter>",
         "z",
         "Z",
         "é",
@@ -253,10 +253,10 @@ fn readonly_and_help() {
         h.keys("z");
         assert_eq!(
             h.message(),
-            "Can't be changed; q, Esc or Return closes help."
+            "Can't be changed; q, Esc or Enter closes help."
         );
         assert!(h.screen().contains("Zilch keys"), "{key}: {}", h.screen());
-        h.keys("<Return>");
+        h.keys("<Enter>");
         assert!(h.screen().contains("qone"), "{key}: {}", h.screen());
     }
     // Leaving asks about what isn't saved.
@@ -268,7 +268,7 @@ fn readonly_and_help() {
 #[test]
 fn a_file_can_tell_alt_from_alt_shift() {
     let mut h = open("a.txt", "one\n");
-    let prompt = "%mode prompt\n{{exit_prompt_mode <Return>}}\n%mode running\n{{interrupt ^C}}\n";
+    let prompt = "%mode prompt\n{{exit_prompt_mode <Enter>}}\n%mode running\n{{interrupt ^C}}\n";
     let source = format!(
         "%mode control\n{{{{goto_end_of_file <A-e>}}}} {{{{end_of_line <A-E>}}}}\n{prompt}"
     );
@@ -280,28 +280,28 @@ fn a_file_can_tell_alt_from_alt_shift() {
 #[test]
 fn return_keeps_the_indentation() {
     let mut h = open("a.txt", "    one\n\ttwo\n");
-    h.keys("<End><Return>x");
+    h.keys("<End><Enter>x");
     assert_eq!(h.text(), "    one\n    x\n\ttwo\n");
     // With a tab, as the line has it; from the middle of a line too.
-    h.keys("<Down><End><Left><Return>");
+    h.keys("<Down><End><Left><Enter>");
     assert_eq!(h.text(), "    one\n    x\n\ttw\n\to\n");
     // Before the text, only the blanks before the cursor; at the start of
     // the line, none.
     let mut h = open("a.txt", "    one\n");
-    h.keys("<Right><Right><Return>");
+    h.keys("<Right><Right><Enter>");
     assert_eq!(h.text(), "  \n    one\n");
     let mut h = open("a.txt", "    one\n");
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(h.text(), "\n    one\n");
     // A line of only blanks is left empty, and the indentation carries on.
     let mut h = open("a.txt", "  one");
-    h.keys("<End><A-3><Return>x");
+    h.keys("<End><A-3><Enter>x");
     assert_eq!(h.text(), "  one\n\n\n  x");
     // It and what's typed after it are one undo step.
     h.keys("^Z^Z^Z");
     assert_eq!(h.text(), "  one");
     // It replaces a selection.
-    h.keys("<End><S-Left><Return>x");
+    h.keys("<End><S-Left><Enter>x");
     assert_eq!(h.text(), "  on\n  x");
 }
 
@@ -323,14 +323,14 @@ fn esc_closes_help_lists_and_previews() {
     h.keys("^Pz");
     assert_eq!(
         h.message(),
-        "Can't be changed; Return goes to that buffer; q or Esc closes the list."
+        "Can't be changed; Enter goes to that buffer; q or Esc closes the list."
     );
     h.keys("<Esc>");
     let rows = h.rows();
     h.keys("<C-A-f>pz");
     assert_eq!(
         h.message(),
-        "Return goes to this place in the file; q or Esc closes the preview."
+        "Enter goes to this place in the file; q or Esc closes the preview."
     );
     h.keys("<Esc>");
     assert_eq!(h.rows()[..10], rows[..10]);
@@ -360,15 +360,15 @@ fn exit_exits_from_help_lists_and_previews() {
         assert!(!h.exited, "{key}");
         assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
         assert!(h.screen().contains("x# one"), "{key}: {}", h.screen());
-        h.keys("<Return>");
+        h.keys("<Enter>");
         assert!(h.exited, "{key}: {}", h.screen());
         assert_eq!(h.files["a.md"], b"x# one\n", "{key}");
     }
     // Text with no file yet is asked about from its preview too.
     let mut h = open("a.md", "# one\n");
-    h.keys("<C-A-w>bnotes<Return>");
+    h.keys("<C-A-w>bnotes<Enter>");
     h.keys("two");
-    h.keys("<C-A-f>lmarkdown<Return><C-A-f>p^Q");
+    h.keys("<C-A-f>lmarkdown<Enter><C-A-f>p^Q");
     assert!(!h.exited);
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
 }
@@ -380,7 +380,7 @@ fn alt_q_writes_everything_and_exits() {
     for key in ["", "<F1>", "^P", "<C-A-f>o"] {
         let mut h = open("a.md", "one\n");
         h.files.insert("b.md".into(), b"two\n".to_vec());
-        h.keys("x^Ob.md<Return>y");
+        h.keys("x^Ob.md<Enter>y");
         h.keys(key);
         h.keys("<A-q>");
         assert!(h.exited, "{key}: {}", h.screen());
@@ -396,7 +396,7 @@ fn writing_everything_asks_about_text_with_no_file() {
     for key in ["", "<F1>"] {
         let start = || {
             let mut h = open("a.md", "one\n");
-            h.keys("x<C-A-w>bnotes<Return>two");
+            h.keys("x<C-A-w>bnotes<Enter>two");
             h.keys(key);
             h.keys("<A-q>");
             assert!(!h.exited, "{key}");
@@ -409,16 +409,16 @@ fn writing_everything_asks_about_text_with_no_file() {
         assert!(!h.exited);
         assert_eq!(h.text(), "two");
         let mut h = start();
-        h.keys("n<Return>");
+        h.keys("n<Enter>");
         assert!(h.exited);
         let mut h = start();
-        h.keys("<Return>n.txt<Return>");
+        h.keys("<Enter>n.txt<Enter>");
         assert!(h.exited, "{}", h.screen());
         assert!(h.files["n.txt"].starts_with(b"two"));
     }
     // Not if it isn't the current one.
     let mut h = open("a.md", "one\n");
-    h.keys("<C-A-w>bnotes<Return>two<A-P><A-q>");
+    h.keys("<C-A-w>bnotes<Enter>two<A-P><A-q>");
     assert!(h.exited, "{}", h.screen());
 }
 
@@ -477,7 +477,7 @@ fn q_closes_help_lists_and_previews() {
             "<C-A-p>n",
             "<C-A-f>o",
         ),
-        ("og-zilch", "?", "wl", ("/", "<Return>"), "xp", "w>", "xv"),
+        ("og-zilch", "?", "wl", ("/", "<Enter>"), "xp", "w>", "xv"),
     ] {
         let mut h = open("a.md", "# one\n");
         let source = zilch_core::md_bindings::built_in(set).expect(set);
@@ -495,7 +495,7 @@ fn q_closes_help_lists_and_previews() {
         assert_ne!(h.rows()[..10], before[..10], "{set}");
         h.keys("q");
         assert_eq!(h.rows()[..10], before[..10], "{set}");
-        h.keys(&format!("{preview}<Return>"));
+        h.keys(&format!("{preview}<Enter>"));
         assert_eq!(h.text(), "# one\n", "{set}: the file's window");
         assert_ne!(h.rows()[..10], before[..10], "{set}: still open");
         // The key for leaving readonly mode is only for files.
@@ -572,7 +572,7 @@ fn f3_searches_again_the_same_way() {
     let mut h = open("a.txt", "one x two x three x four\n");
     h.keys("^Fx<Esc><F3>");
     assert_eq!(h.editor.cursor_position(), 11);
-    h.keys("<End>^\\x<Esc>");
+    h.keys("<End>^Rx<Esc>");
     assert_eq!(h.editor.cursor_position(), 19);
     h.keys("<F3>");
     assert_eq!(h.editor.cursor_position(), 11);
@@ -584,7 +584,7 @@ fn f3_searches_again_the_same_way() {
 /// `og-zilch` it types itself, as in the original.
 #[test]
 fn ctrl_c_cancels_a_prompt() {
-    for (set, ask) in [("new", "^R"), ("default", "/")] {
+    for (set, ask) in [("new", "^G"), ("default", "/")] {
         let mut h = Harness::new(80, 10, "one\n");
         let source = zilch_core::md_bindings::built_in(set).unwrap();
         h.editor.load_markdown_bindings(set, source);
@@ -1004,27 +1004,24 @@ fn a_selection_of_several_lines_is_where_searches_look() {
     h.keys("<Esc>");
     assert_eq!(h.cursor(), (1, 1));
     // Backward, from its bottom.
-    h.keys("<C-Home><Down><S-Down><S-Down>^\\x<Esc>");
+    h.keys("<C-Home><Down><S-Down><S-Down>^Rx<Esc>");
     assert_eq!(h.cursor(), (1, 2));
     // Leaving it ends it: the whole file again.
     h.keys("<C-Home>");
     assert!(!scoped(&h, 1));
     h.keys("^Fx<Esc><F3><F3><F3>");
     assert_eq!(h.cursor(), (1, 3));
-    // Replacing all, only there.
+    // Replacing all, only there: the box's replace row.
     let mut h = start();
-    h.keys("<Down><S-Down><S-Down>^R");
-    assert_eq!(h.rows().last().unwrap(), "Old string in selection?");
-    h.keys("x^My^M!");
+    h.keys("<Down><S-Down><S-Down>^Fx<Tab>y<A-Enter>");
     assert_eq!(h.text(), "x1 a\ny2 b\ny3 c\nx4 d\n");
-    assert_eq!(h.message(), "Replaced 2 occurrences.");
-    // All of it, from its middle, then back there.
+    assert_eq!(h.message(), "Replaced 2 of 2.");
+    // All of it, from its middle, round past its end.
     let mut h = start();
     h.keys("<Down><S-Down><S-Down>^Fc<Esc>");
     assert_eq!(h.cursor(), (4, 2));
-    h.keys("^Rx^My^M!");
+    h.keys("^Fx<Tab>y<A-Enter>");
     assert_eq!(h.text(), "x1 a\ny2 b\ny3 c\nx4 d\n");
-    assert_eq!(h.cursor(), (4, 2));
     // Closed finding nothing, it's selected again.
     let mut h = start();
     h.keys("<Down><S-Down><S-Down>^F<Esc>");

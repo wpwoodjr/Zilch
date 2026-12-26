@@ -72,7 +72,7 @@ fn a_new_page_copies_the_current_one() {
 #[test]
 fn deleting_the_last_window_deletes_the_page() {
     let mut h = Harness::new(80, 12, "one\n");
-    h.keys("wca b c d<Return>++wh");
+    h.keys("wca b c d<Enter>++wh");
     assert_eq!(h.mode_line_rows().len(), 2);
     h.keys("wdwd");
     assert_eq!(h.message(), "Page 2 is gone; this is page 1.");
@@ -93,7 +93,7 @@ fn deleting_the_last_window_deletes_the_page() {
     }
     h.keys("q");
     // A negative page only if there's no other; then there's nothing to go to.
-    h.keys("#-1<Return>#1<Return>wd");
+    h.keys("#-1<Enter>#1<Enter>wd");
     assert_eq!(h.message(), "Page 1 is gone; this is page 3.");
     h.keys("wd");
     assert_eq!(h.message(), "Page 3 is gone; this is page -1.");
@@ -1457,7 +1457,7 @@ fn shift_space_types_a_space() {
     h.keys("/a<S-Space>b");
     assert!(h.rows().last().unwrap().ends_with("a b"), "{:?}", h.rows());
     h.keys("^G");
-    h.keys("ca.b<Return>c<Return><S-Space><S-Space>");
+    h.keys("ca.b<Enter>c<Enter><S-Space><S-Space>");
     assert_eq!(h.text(), "c c\n");
 }
 

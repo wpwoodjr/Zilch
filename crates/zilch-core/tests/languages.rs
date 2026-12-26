@@ -208,7 +208,7 @@ fn wm_changes_the_language() {
     assert!(h.screen().contains(
         "Language (Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, Text) [Text]?"
     ));
-    // Return alone keeps the one it has.
+    // Enter alone keeps the one it has.
     h.keys("^M");
     assert_eq!(h.message(), "Language is still Text.");
     h.keys("wmgo^M");

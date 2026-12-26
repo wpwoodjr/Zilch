@@ -2086,7 +2086,7 @@ fn buttons_with_nothing_to_do_are_dim() {
     h.keys("wo");
     assert_eq!(dim(&h), ["R*=+×"]);
     // With another page, it closes this one.
-    h.keys("#1<Return>");
+    h.keys("#1<Enter>");
     assert_eq!(dim(&h), ["R*=+"]);
     let rows = h.rows();
     let col = rows[10].chars().position(|c| c == '×').unwrap();

@@ -351,7 +351,7 @@ fn macros_answer_with_what_was_picked() {
     assert_eq!(h.text(), "ababone\ntwo\nthree\n");
 
     let new = md_bindings::built_in("new").unwrap();
-    let mine = "\n%mode edit\n| {{macro <F9> = <C-A-f>lgo<Return>}} | Go. |\n\
+    let mine = "\n%mode edit\n| {{macro <F9> = <C-A-f>lgo<Enter>}} | Go. |\n\
                 | {{macro <F10> = <C-A-f>l}} | Ask. |\n";
     let mut h = with("new");
     h.editor
@@ -791,7 +791,7 @@ fn a_question_for_a_file_lists_them() {
     );
     h.keys("m<Tab>");
     assert_eq!(prompt(&h), "Visit file: src/main.rs,src/");
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(h.text(), "fn main() {}\n");
     assert!(!h.screen().contains("─ Tab "));
     // What matches nothing lists nothing, and Tab rings the bell.
@@ -803,7 +803,7 @@ fn a_question_for_a_file_lists_them() {
 }
 
 /// Up and Down put the one they select in the prompt, the first leaving the
-/// current file, highlighted to start with, the list staying as it is, and Return answers with it.
+/// current file, highlighted to start with, the list staying as it is, and Enter answers with it.
 #[test]
 fn up_and_down_pick_a_file() {
     let mut h = with_files();
@@ -819,7 +819,7 @@ fn up_and_down_pick_a_file() {
             .iter()
             .all(Option::is_some)
     );
-    h.keys("<Up><Return>");
+    h.keys("<Up><Enter>");
     assert_eq!(h.text(), "all:\n");
 }
 
@@ -854,19 +854,19 @@ fn picking_goes_past_folders() {
     assert_eq!(prompt(&h), "Visit file: ../maps/");
     assert!(listed(&h, &["m"])[0].is_some(), "{}", h.screen());
     h.keys("^G");
-    h.keys("wv../<Down><Down><Down><Down><Down><Down><Return>");
+    h.keys("wv../<Down><Down><Down><Down><Down><Down><Enter>");
     assert_eq!(h.text(), "plan\n");
-    // Return on a folder lists it, as Tab does, the question staying.
+    // Enter on a folder lists it, as Tab does, the question staying.
     // The question starts in `../` now.
-    h.keys("wv<Down><Down><Down><Down><Return>");
+    h.keys("wv<Down><Down><Down><Down><Enter>");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
     assert!(listed(&h, &["m"])[0].is_some(), "{}", h.screen());
     let bells = h.bells;
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
     assert_eq!(h.bells, bells);
     assert!(listed(&h, &["m"])[0].is_some(), "{}", h.screen());
-    h.keys("m<Return>");
+    h.keys("m<Enter>");
     assert_eq!(h.text(), "plan\n");
 }
 
@@ -915,9 +915,9 @@ fn dot_dot_goes_up() {
     assert_eq!(prompt(&h), "Visit file: ../");
     h.keys("<Up>");
     assert_eq!(prompt(&h), "Visit file: ./");
-    h.keys("<Down><Return>");
+    h.keys("<Down><Enter>");
     assert!(listed(&h, &["up.md"])[0].is_some(), "{}", h.screen());
-    h.keys("<Down><Return>");
+    h.keys("<Down><Enter>");
     assert_eq!(prompt(&h), "Visit file: ../../");
     h.keys("^G");
     h.keys("wv^Usrc/");
@@ -928,7 +928,7 @@ fn dot_dot_goes_up() {
     );
     h.keys("<Down>");
     assert_eq!(prompt(&h), "Visit file: ./");
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert!(listed(&h, &["src/"])[0].is_some(), "{}", h.screen());
     h.keys("<Down><Down><Down><Down><Down>");
     assert_eq!(prompt(&h), "Visit file: notes.txt");
@@ -936,7 +936,7 @@ fn dot_dot_goes_up() {
     // A name typed after `./` is answered without it.
     h.keys("wvnotes.txt");
     assert_eq!(prompt(&h), "Visit file: ./notes.txt");
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(h.text(), "notes\n");
     assert!(!h.screen().contains("./notes"), "{}", h.screen());
     h.keys("wv^U/");
@@ -962,7 +962,7 @@ fn dot_dot_goes_up() {
 fn the_question_starts_where_you_were() {
     let mut h = with_files();
     h.files.insert("../maps/m".into(), b"plan\n".to_vec());
-    h.keys("wv../maps/m<Return>");
+    h.keys("wv../maps/m<Enter>");
     assert_eq!(h.text(), "plan\n");
     h.keys("wv");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
@@ -979,21 +979,21 @@ fn the_question_starts_where_you_were() {
     h.keys("<Down><Down>");
     assert_eq!(prompt(&h), "Visit file: ../maps/m");
     h.keys("^G");
-    // Return with the current file highlighted ends the question, as you're
+    // Enter with the current file highlighted ends the question, as you're
     // in it already.
     let bells = h.bells;
-    for keys in ["wv<Return>", "wc<Return>", "wvm<Backspace><Return>"] {
+    for keys in ["wv<Enter>", "wc<Enter>", "wvm<Backspace><Enter>"] {
         h.keys(keys);
         assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
         assert_eq!((h.text(), h.bells), ("plan\n".to_string(), bells));
         assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
     }
-    // Return on the folder it started with otherwise lists it, as on any
+    // Enter on the folder it started with otherwise lists it, as on any
     // other; with nothing there, the one listed is the current one.
-    h.keys("wxnew<Return>wv<Return>");
+    h.keys("wxnew<Enter>wv<Enter>");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
     assert!(listed(&h, &["m"])[0].is_some(), "{}", h.screen());
-    h.keys("^U<Return>");
+    h.keys("^U<Enter>");
     assert_eq!(prompt(&h), "Visit file: ./");
     assert!(listed(&h, &["notes.txt"])[0].is_some(), "{}", h.screen());
     assert_eq!(marked(&h), ["./"]);
@@ -1008,12 +1008,12 @@ fn the_question_starts_where_you_were() {
         ("Visit file: ../", "../")
     );
     h.keys("^Z");
-    h.keys(",<Return>");
+    h.keys(",<Enter>");
     assert_eq!(prompt(&h), "Visit file: ./");
     assert_eq!(h.bells, bells);
     h.keys("^G");
     // For a macro file, nothing means the default.
-    h.keys("xg<Return>");
+    h.keys("xg<Enter>");
     assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
     h.keys("wv^U");
     assert_eq!(prompt(&h), "Visit file:");
@@ -1027,7 +1027,7 @@ fn the_question_starts_where_you_were() {
     assert_eq!(prompt(&n), "Visit file: ../maps/");
     n.keys("^G");
 
-    h.keys("[wvm<Return>]");
+    h.keys("[wvm<Enter>]");
     assert_eq!(h.text(), "plan\n");
     h.keys("wv^Unotes.txt^M");
     assert_eq!(h.text(), "notes\n");
@@ -1044,7 +1044,7 @@ fn the_question_starts_where_you_were() {
 #[test]
 fn tab_completes_keys_typed_ahead() {
     let mut h = with_files();
-    h.keys_ahead("wvs<Tab>m<Tab><Return>");
+    h.keys_ahead("wvs<Tab>m<Tab><Enter>");
     assert_eq!(h.text(), "fn main() {}\n");
 }
 
@@ -1054,7 +1054,7 @@ fn tab_completes_keys_typed_ahead() {
 #[test]
 fn macros_answer_with_the_file_named() {
     let mut h = with_files();
-    h.keys("[wvs<Tab>m<Tab><Return>]");
+    h.keys("[wvs<Tab>m<Tab><Enter>]");
     assert_eq!(h.text(), "fn main() {}\n");
     h.keys("wcnotes.txt^M");
     // Completing now would find another.
@@ -1063,7 +1063,7 @@ fn macros_answer_with_the_file_named() {
     assert_eq!(h.text(), "fn main() {}\n");
 
     let mut h = with_files();
-    h.keys("[wv<Down><Down><Down><Down><Down><Return>]");
+    h.keys("[wv<Down><Down><Down><Down><Down><Enter>]");
     assert_eq!(h.text(), "notes\n");
     h.keys("wcMakefile^M");
     // Down twice now would find another.
@@ -1072,7 +1072,7 @@ fn macros_answer_with_the_file_named() {
     assert_eq!(h.text(), "notes\n");
 
     let mut h = with_files();
-    // While it's remembered, Return ends the question without an answer.
+    // While it's remembered, Enter ends the question without an answer.
     h.keys("[wv^@^M]");
     assert!(!h.screen().contains(" Tab selects "), "{}", h.screen());
     h.keys("^G");
@@ -1124,7 +1124,7 @@ fn tab_completes_answers_too() {
     let mut h = with("new");
     h.keys("<C-A-f>lru<Tab>");
     assert!(prompt(&h).ends_with("? Rust"), "{}", prompt(&h));
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(h.message(), "Language is now Rust.");
 }
 
@@ -1181,7 +1181,7 @@ fn folders_and_picks_are_in_full() {
         prompt(&h),
         "Visit file: ~/zilch/bindings/notes.txt,~/zilch/bindings/"
     );
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(h.text(), "notes\n");
     let path = |h: &Harness| format!("{:?}", h.editor.session().unwrap());
     assert!(path(&h).contains("\"notes.txt\""), "{}", path(&h));
@@ -1199,21 +1199,21 @@ fn folders_and_picks_are_in_full() {
     assert_eq!(prompt(&h), "Visit file: /e");
     h.keys("^U~/a");
     assert_eq!(prompt(&h), "Visit file: ~/a");
-    h.keys("^U../maps/m<Return>");
+    h.keys("^U../maps/m<Enter>");
     assert_eq!(h.text(), "plan\n");
     // What's typed may be short; completed, it's in full.
     h.keys("wv../ma<Tab>");
     assert_eq!(prompt(&h), "Visit file: ~/zilch/maps/");
-    h.keys("m<Return>wv");
+    h.keys("m<Enter>wv");
     assert_eq!(h.text(), "plan\n");
     assert_eq!(prompt(&h), "Visit file: ~/zilch/maps/");
-    h.keys("^U~/asteroids/a<Return>wv");
+    h.keys("^U~/asteroids/a<Enter>wv");
     assert_eq!(prompt(&h), "Visit file: ~/asteroids/");
     h.keys("^G");
     // A macro has the short name, so it does the same in another folder.
-    h.keys("[wv^U../bindings/no<Tab><Return>]");
+    h.keys("[wv^U../bindings/no<Tab><Enter>]");
     assert_eq!(h.text(), "notes\n");
-    h.keys("wc~/asteroids/a<Return>");
+    h.keys("wc~/asteroids/a<Enter>");
     h.editor.set_current_folder("/h/elsewhere");
     h.keys("xm");
     assert_eq!(h.text(), "notes\n");
@@ -1224,7 +1224,7 @@ fn folders_and_picks_are_in_full() {
     h.editor.set_home_folder("/h");
     h.keys("wv");
     assert_eq!(prompt(&h), "Visit file: /srv/x/");
-    h.keys("no<Tab><Return>");
+    h.keys("no<Tab><Enter>");
     assert_eq!(h.text(), "notes\n");
     assert!(path(&h).contains("\"notes.txt\""), "{}", path(&h));
 }
@@ -1238,12 +1238,12 @@ fn a_name_starts_over() {
     let mut h = with_files();
     h.files.insert("/etc/hosts".into(), b"hosts\n".to_vec());
     h.files.insert("../maps/m".into(), b"plan\n".to_vec());
-    h.keys("wv../maps/m<Return>");
+    h.keys("wv../maps/m<Enter>");
     h.keys("wv");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
     h.keys("/");
     assert_eq!(prompt(&h), "Visit file: /");
-    h.keys("etc/hosts<Return>");
+    h.keys("etc/hosts<Enter>");
     assert_eq!(h.text(), "hosts\n");
     h.keys("wv~/");
     assert_eq!(prompt(&h), "Visit file: ~/");
@@ -1253,10 +1253,10 @@ fn a_name_starts_over() {
     assert_eq!(prompt(&h), "Visit file: /x");
     h.keys("^G");
 
-    h.keys("wv^U../maps/m<Return>");
-    h.keys("[wv/etc/hosts<Return>]");
+    h.keys("wv^U../maps/m<Enter>");
+    h.keys("[wv/etc/hosts<Enter>]");
     assert_eq!(h.text(), "hosts\n");
-    h.keys("wv^Unotes.txt<Return>");
+    h.keys("wv^Unotes.txt<Enter>");
     h.keys("xm");
     assert_eq!(h.text(), "hosts\n");
 }
@@ -1268,15 +1268,15 @@ fn one_file_is_one_buffer_however_named() {
     let mut h = with_files();
     h.editor.set_current_folder("/h/zilch/bindings");
     h.editor.set_home_folder("/h");
-    h.keys("wv^Unotes.txt<Return>");
+    h.keys("wv^Unotes.txt<Enter>");
     h.keys("`x`");
     for name in [
         "~/zilch/bindings/notes.txt",
         "/h/zilch/bindings/notes.txt",
         "../../zilch/./bindings/notes.txt",
     ] {
-        h.keys("wv^Umakefile<Return>");
-        h.keys(&format!("wv^U{name}<Return>"));
+        h.keys("wv^Umakefile<Enter>");
+        h.keys(&format!("wv^U{name}<Enter>"));
         assert_eq!(h.text(), "xnotes\n", "{name}");
     }
 }
@@ -1289,7 +1289,7 @@ fn one_file_is_one_buffer_however_named() {
 fn a_prompt_has_undo() {
     let mut h = with_files();
     h.files.insert("../maps/m".into(), b"plan\n".to_vec());
-    h.keys("wv../maps/m<Return>");
+    h.keys("wv../maps/m<Enter>");
     h.keys("wv/");
     assert_eq!(prompt(&h), "Visit file: /");
     h.keys("^Z");
@@ -1322,12 +1322,12 @@ fn a_prompt_has_undo() {
     assert_eq!(prompt(&h), "Visit file: ../");
     h.keys("^Z");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
-    h.keys("m<Return>");
+    h.keys("m<Enter>");
     assert_eq!(h.text(), "plan\n");
     // A macro answers with what undoing left.
-    h.keys("[wv/^Zm<Return>]");
+    h.keys("[wv/^Zm<Enter>]");
     assert_eq!(h.text(), "plan\n");
-    h.keys("wv^Unotes.txt<Return>xm");
+    h.keys("wv^Unotes.txt<Enter>xm");
     assert_eq!(h.text(), "plan\n");
 }
 
@@ -1385,7 +1385,7 @@ fn tilde_is_home_before_a_separator() {
         h.files
             .insert(name.into(), format!("{name}\n").into_bytes());
     }
-    h.keys("wv../maps/m<Return>wv~");
+    h.keys("wv../maps/m<Enter>wv~");
     assert_eq!(prompt(&h), "Visit file: ../maps/~");
     assert!(listed(&h, &["~lock"])[0].is_some(), "{}", h.screen());
     h.keys("/");
@@ -1393,19 +1393,19 @@ fn tilde_is_home_before_a_separator() {
     assert!(listed(&h, &["in-home"])[0].is_some(), "{}", h.screen());
     h.keys("^Z");
     assert_eq!(prompt(&h), "Visit file: ../maps/~");
-    h.keys("lock<Return>");
+    h.keys("lock<Enter>");
     assert_eq!(h.text(), "../maps/~lock\n");
-    h.keys("wv~/~lock<Return>");
+    h.keys("wv~/~lock<Enter>");
     assert_eq!(h.text(), "~/~lock\n");
     h.keys("wv^U~");
     assert!(listed(&h, &["~/"])[0].is_some(), "{}", h.screen());
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(prompt(&h), "Visit file: ~/");
-    h.keys("in<Tab><Return>");
+    h.keys("in<Tab><Enter>");
     assert_eq!(h.text(), "~/in-home\n");
     // In a macro too.
-    h.keys("[wv~/~lock<Return>]");
-    h.keys("wv^U../maps/m<Return>xm");
+    h.keys("[wv~/~lock<Enter>]");
+    h.keys("wv^U../maps/m<Enter>xm");
     assert_eq!(h.text(), "~/~lock\n");
 }
 
@@ -1427,7 +1427,7 @@ fn wildcards_open_every_file_they_match() {
     assert!(on[..3].iter().all(Option::is_some), "{}", h.screen());
     assert!(on[3..].iter().all(Option::is_none), "{}", h.screen());
     assert!(h.screen().contains("src/ (3 files) "), "{}", h.screen());
-    assert!(h.screen().contains(" Return opens all "), "{}", h.screen());
+    assert!(h.screen().contains(" Enter opens all "), "{}", h.screen());
     // All of them highlighted, as Return opens them all.
     let lit = highlighted(&h);
     assert!(
@@ -1442,8 +1442,8 @@ fn wildcards_open_every_file_they_match() {
     assert_eq!(marked(&h), ["a.rs", "main.rs"]);
     h.keys("^Z");
     assert_eq!(prompt(&h), "Visit file: ./src/*.rs");
-    assert!(h.screen().contains(" Return opens all "), "{}", h.screen());
-    h.keys("<Return>");
+    assert!(h.screen().contains(" Enter opens all "), "{}", h.screen());
+    h.keys("<Enter>");
     assert_eq!(h.text(), "src/a.rs\n");
     assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
     assert!(h.message().starts_with("Opened 3 files"), "{}", h.message());
@@ -1459,13 +1459,13 @@ fn wildcards_open_every_file_they_match() {
     // In this window; with one match, only it; a pick is only that one.
     let mut h = with_files();
     h.keys("wcM*");
-    assert!(h.screen().contains(" Return opens it "), "{}", h.screen());
-    h.keys("<Return>");
+    assert!(h.screen().contains(" Enter opens it "), "{}", h.screen());
+    h.keys("<Enter>");
     assert_eq!(h.text(), "all:\n");
     assert_eq!(h.mode_line_rows().len(), 1);
     h.keys("wc^U*.txt<Down>");
     assert_eq!(highlighted(&h).matches(".txt").count(), 1, "{}", h.screen());
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(h.text(), "notes\n");
     let here = h.message().to_string();
     assert!(!here.contains("Opened"), "{here}");
@@ -1478,17 +1478,17 @@ fn wildcards_that_open_nothing() {
     h.files.insert("a[1].txt".into(), b"brackets\n".to_vec());
     h.files.insert("a1.txt".into(), b"one\n".to_vec());
     let before = h.text();
-    h.keys("wv*.zip<Return>");
+    h.keys("wv*.zip<Enter>");
     assert_eq!(h.message(), "No files match *.zip.");
     assert_eq!(h.text(), before);
     assert_eq!(h.mode_line_rows().len(), 1, "{}", h.screen());
-    h.keys("wva[1].txt<Return>");
+    h.keys("wva[1].txt<Enter>");
     assert_eq!(h.text(), "brackets\n");
-    h.keys("wc^Ua[0-9].txt<Return>");
+    h.keys("wc^Ua[0-9].txt<Enter>");
     assert_eq!(h.text(), "one\n");
     // Where only one file will do, they're only characters.
     h.keys("wi^U*.txt");
-    assert!(!h.screen().contains("Return opens"), "{}", h.screen());
+    assert!(!h.screen().contains("Enter opens"), "{}", h.screen());
     h.keys("^G");
 }
 
@@ -1497,10 +1497,10 @@ fn wildcards_that_open_nothing() {
 #[test]
 fn wildcards_in_macros_and_views() {
     let mut h = with_files();
-    h.keys("[wcsrc/*.rs<Return>]");
+    h.keys("[wcsrc/*.rs<Enter>]");
     assert_eq!(h.text(), "// lib\n");
     let mut h = with_files();
-    h.keys("[wc^Usrc/l*<Return>]");
+    h.keys("[wc^Usrc/l*<Enter>]");
     h.files.insert("src/la.rs".into(), b"la\n".to_vec());
     h.keys("xm");
     assert_eq!(h.text(), "la\n");
@@ -1508,7 +1508,7 @@ fn wildcards_in_macros_and_views() {
     assert_eq!(h.text(), "// lib\n");
 
     let mut h = with_files();
-    h.keys("wlwv^Usrc/*<Return>");
+    h.keys("wlwv^Usrc/*<Enter>");
     assert_eq!(h.text(), "// lib\n");
     assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
     h.keys("+");
@@ -1535,7 +1535,7 @@ fn case_counts_but_not_on_windows() {
     h.keys("^UD:/x");
     assert_eq!(prompt(&h), "Visit file: D:/x");
     h.keys("^Um");
-    h.keys("<Tab><Return>");
+    h.keys("<Tab><Enter>");
     assert_eq!(h.text(), "all:\n");
 }
 
@@ -1546,7 +1546,7 @@ fn case_counts_but_not_on_windows() {
 fn a_question_for_a_buffer_lists_them() {
     let mut h = with_files();
     h.files.insert("Notes".into(), b"capital\n".to_vec());
-    h.keys("wcnotes.txt<Return>wcMakefile<Return>wcNotes<Return>wb");
+    h.keys("wcnotes.txt<Enter>wcMakefile<Enter>wcNotes<Enter>wb");
     let all = ["Makefile", "Notes", "notes.txt", "test.txt"];
     let on = listed(&h, &all);
     assert!(on.iter().all(Option::is_some), "{}", h.screen());
@@ -1564,24 +1564,24 @@ fn a_question_for_a_buffer_lists_them() {
     assert!(on[2].is_some() && on[1].is_none(), "{}", h.screen());
     h.keys("<Tab>");
     assert_eq!(prompt(&h), "Visit buffer: notes.txt,");
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(h.text(), "notes\n");
     assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
     // In this window.
-    h.keys("wx<Up><Return>");
+    h.keys("wx<Up><Enter>");
     assert_eq!(h.text(), "capital\n");
     assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
     // Return with none named leaves you in the one you're in.
-    h.keys("wx<Return>");
+    h.keys("wx<Enter>");
     assert_eq!(h.text(), "capital\n");
     assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
     // A buffer's name isn't a path: `/` and `~` are only characters.
-    h.keys("wxa/../b/<Return>");
+    h.keys("wxa/../b/<Enter>");
     assert_eq!(h.text(), "");
-    h.keys("wx~<Return>wxa<Tab>");
+    h.keys("wx~<Enter>wxa<Tab>");
     assert_eq!(prompt(&h), "Change to buffer: a/../b/,");
-    h.keys("<Return>");
-    h.keys("wx~<Return>wxtest.txt<Return>");
+    h.keys("<Enter>");
+    h.keys("wx~<Enter>wxtest.txt<Enter>");
     assert_eq!(h.text(), "one\n");
 }
 
@@ -1592,9 +1592,9 @@ fn a_question_for_a_buffer_lists_them() {
 fn several_buffers_at_once() {
     let start = || {
         let mut h = with_files();
-        h.keys("wcnotes.txt<Return>wcMakefile<Return>wx");
+        h.keys("wcnotes.txt<Enter>wcMakefile<Enter>wx");
         h.paste("\"my notes\"");
-        h.keys("<Return>wctest.txt<Return>");
+        h.keys("<Enter>wctest.txt<Enter>");
         assert_eq!(h.text(), "one\n");
         h
     };
@@ -1612,14 +1612,14 @@ fn several_buffers_at_once() {
     assert_eq!(prompt(&h), format!("{named}notes.txt"));
     h.keys("^Z<Up>");
     assert_eq!(prompt(&h), format!("{named}Makefile"));
-    h.keys("^ZMa<Tab><Return>");
+    h.keys("^ZMa<Tab><Enter>");
     assert_eq!(names(&h), ["test.txt", "notes.txt", "my notes", "Makefile"]);
     assert_eq!(h.text(), "notes\n");
     assert_eq!(h.message(), "Opened 3 buffers.");
     // Spaces: each on a new page, this one staying. A trailing separator is
     // nothing.
     let mut h = start();
-    h.keys("wxnotes.txt Makefile,new ,<Return>");
+    h.keys("wxnotes.txt Makefile,new ,<Enter>");
     assert_eq!(names(&h), ["notes.txt"]);
     assert!(
         h.message().starts_with("Opened 3 buffers, 2 on new pages;"),
@@ -1630,10 +1630,10 @@ fn several_buffers_at_once() {
     assert_eq!(names(&h), ["Makefile", "new"]);
     // The whole answer is a buffer's name.
     let mut h = start();
-    h.keys("wxmy notes<Return>");
+    h.keys("wxmy notes<Enter>");
     assert_eq!(names(&h), ["my notes"]);
     assert_eq!(h.message(), "");
-    h.keys("wx,<Return>");
+    h.keys("wx,<Enter>");
     assert_eq!(names(&h), ["my notes"]);
 }
 
@@ -1641,9 +1641,9 @@ fn several_buffers_at_once() {
 #[test]
 fn a_buffer_picked_is_remembered_by_name() {
     let mut h = with_files();
-    h.keys("wcnotes.txt<Return>[wx<Down><Return>]");
+    h.keys("wcnotes.txt<Enter>[wx<Down><Enter>]");
     assert_eq!(h.text(), "one\n");
-    h.keys("wcMakefile<Return>xm");
+    h.keys("wcMakefile<Enter>xm");
     assert_eq!(h.text(), "one\n");
 }
 
@@ -1663,20 +1663,20 @@ fn several_files_share_the_page() {
     let mut h = with_files();
     h.keys("wv^U");
     h.paste("notes.txt, src/lib.rs ,Makefile");
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(names(&h), ["test.txt", "notes.txt", "lib.rs", "Makefile"]);
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     assert_eq!(h.text(), "notes\n");
     assert_eq!(h.message(), "Opened 3 files.");
     // In place of the current one, the others staying as they are.
     let mut h = with_files();
-    h.keys("whwc^UMakefile,src/*.rs,<Backspace><Backspace><Backspace><Backspace>notes.txt<Return>");
+    h.keys("whwc^UMakefile,src/*.rs,<Backspace><Backspace><Backspace><Backspace>notes.txt<Enter>");
     assert_eq!(h.text(), "all:\n");
     assert_eq!(h.mode_line_rows()[0], 11, "{}", h.screen());
     let mut h = with_files();
     h.keys("wc^U");
     h.paste("Makefile,src/*.rs,notes.txt");
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(names(&h), ["Makefile", "lib.rs", "notes.txt"]);
     let message = h.message();
     assert!(
@@ -1689,7 +1689,7 @@ fn several_files_share_the_page() {
     assert_eq!(h.text(), "all:\n");
     // Those there's no room for go on a new page, which they share.
     let mut h = with_files();
-    h.keys("wv^Ua,b,c,d,e,f<Return>");
+    h.keys("wv^Ua,b,c,d,e,f<Enter>");
     assert_eq!(names(&h), ["test.txt", "a", "b", "c"]);
     // Reading them adds to the message, as they're new.
     let message = h.message();
@@ -1703,12 +1703,12 @@ fn several_files_share_the_page() {
     h.keys("-wo");
     // An empty name is none, nor is a folder; one problem doesn't stop the
     // rest.
-    h.keys("wc,notes.txt,,*.zip,no/x*,<Return>");
+    h.keys("wc,notes.txt,,*.zip,no/x*,<Enter>");
     assert_eq!(h.text(), "notes\n");
     let message = h.message();
     assert!(message.starts_with("No files match *.zip. "), "{message}");
     assert_eq!(names(&h), ["notes.txt"]);
-    h.keys("wc^U,, <Return>");
+    h.keys("wc^U,, <Enter>");
     assert_eq!(names(&h), ["notes.txt"]);
 }
 
@@ -1716,7 +1716,7 @@ fn several_files_share_the_page() {
 #[test]
 fn spaces_start_pages() {
     let mut h = with_files();
-    h.keys("wve f x y<Return>");
+    h.keys("wve f x y<Enter>");
     assert_eq!(names(&h), ["test.txt", "e"]);
     let message = h.message();
     assert!(
@@ -1731,7 +1731,7 @@ fn spaces_start_pages() {
     let mut h = with_files();
     h.keys("wc");
     h.paste("a,b no*.txt , c  src/*,d ");
-    h.keys("<Return>");
+    h.keys("<Enter>");
     for page in [
         &["a", "b"][..],
         &["notes.txt", "c"],
@@ -1743,7 +1743,7 @@ fn spaces_start_pages() {
     }
     // Nothing on the first page: the next is this one.
     let mut h = with_files();
-    h.keys("wc*.zip notes.txt b<Return>");
+    h.keys("wc*.zip notes.txt b<Enter>");
     assert_eq!(names(&h), ["notes.txt"]);
     assert!(h.message().starts_with("No files match *.zip. Opened 2"));
 }
@@ -1781,7 +1781,7 @@ fn the_next_name_starts_in_the_same_folder() {
         prompt(&h),
         "Visit file: src/lib.rs,Makefile ~/a,/etc/x /etc/"
     );
-    h.keys("^Usrc/lib.rs,m<Tab> <Return>");
+    h.keys("^Usrc/lib.rs,m<Tab> <Enter>");
     assert_eq!(names(&h), ["test.txt", "lib.rs", "main.rs"]);
     assert_eq!(h.message(), "Opened 2 files.");
     // A folder with a space is in quotes, left open for the rest.
@@ -1790,11 +1790,11 @@ fn the_next_name_starts_in_the_same_folder() {
     h.files.insert("my dir/c".into(), b"c\n".to_vec());
     h.keys("wvm<Tab>a<Tab>,");
     assert_eq!(prompt(&h), "Visit file: \"my dir/a b.txt\",\"my dir/");
-    h.keys("c<Tab><Return>");
+    h.keys("c<Tab><Enter>");
     assert_eq!(names(&h), ["test.txt", "a b.txt", "c"]);
     h.keys("wv");
     assert_eq!(prompt(&h), "Visit file: \"my dir/");
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
     assert_eq!(names(&h).len(), 3);
     // Where only one file will do, a space is only a character.
@@ -1844,12 +1844,12 @@ fn the_list_is_for_the_last_name() {
         "{}",
         h.screen()
     );
-    h.keys("<Backspace>sr<Down><Return>l");
+    h.keys("<Backspace>sr<Down><Enter>l");
     assert!(listed(&h, &["lib.rs"])[0].is_some(), "{}", h.screen());
     assert!(listed(&h, &["main.rs"])[0].is_none(), "{}", h.screen());
     h.keys("^U*.txt,src/*");
     assert!(h.screen().contains("src/ (2 files) "), "{}", h.screen());
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(names(&h), ["test.txt", "notes.txt", "lib.rs"]);
 }
 
@@ -1863,13 +1863,13 @@ fn quotes_keep_a_comma_in_a_name() {
     h.files.insert("'tis.txt".into(), b"tis\n".to_vec());
     h.keys("wcSm<Tab>");
     assert_eq!(prompt(&h), "Change to file: \"Smith, John.txt\",./");
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert_eq!(h.text(), "john\n");
     h.keys("wca<Tab>");
     assert_eq!(prompt(&h), "Change to file: \"a,b/");
     h.keys("c<Tab>");
     assert_eq!(prompt(&h), "Change to file: \"a,b/c d.txt\",\"a,b/");
-    h.keys("<Backspace><Backspace><Backspace><Backspace><Backspace>no<Tab><Return>");
+    h.keys("<Backspace><Backspace><Backspace><Backspace><Backspace>no<Tab><Enter>");
     assert_eq!(names(&h), ["c d.txt", "notes.txt"]);
     h.keys("wo");
     for (typed, text) in [
@@ -1882,14 +1882,14 @@ fn quotes_keep_a_comma_in_a_name() {
     ] {
         h.keys("wc^U");
         h.paste(typed);
-        h.keys("<Return>");
+        h.keys("<Enter>");
         assert_eq!(h.text(), text, "{typed} {}", h.message());
         assert_eq!(names(&h).len(), 1, "{typed}");
     }
     // New files.
-    h.keys("wc^U\"x, y.txt\"<Return>");
+    h.keys("wc^U\"x, y.txt\"<Enter>");
     assert_eq!(names(&h), ["x, y.txt"]);
-    h.keys("wc^U[id].tsx<Return>");
+    h.keys("wc^U[id].tsx<Enter>");
     assert_eq!(names(&h), ["[id].tsx"]);
     // Where only one file will do, a comma is only a character.
     h.keys("wi^Ux,no<Tab>");
@@ -1901,11 +1901,11 @@ fn quotes_keep_a_comma_in_a_name() {
 #[test]
 fn several_files_in_macros_and_views() {
     let mut h = with_files();
-    h.keys("[wc^UM<Tab>,no<Tab><Return>]wo");
-    h.keys("wc^Usrc/lib.rs<Return>xm");
+    h.keys("[wc^UM<Tab>,no<Tab><Enter>]wo");
+    h.keys("wc^Usrc/lib.rs<Enter>xm");
     assert_eq!(names(&h), ["Makefile", "notes.txt"]);
     let mut h = with_files();
-    h.keys("wlwv^UMakefile,notes.txt<Return>");
+    h.keys("wlwv^UMakefile,notes.txt<Enter>");
     assert_eq!(names(&h).len(), 3, "{}", h.screen());
     assert_eq!(h.text(), "all:\n");
 }
@@ -1973,7 +1973,7 @@ fn ctrl_click_names_several() {
     assert_eq!(prompt(&h), "Visit file: ~/zilch/");
     // Only the current file, Return staying in it.
     assert_eq!(marked(&h), ["test.txt"]);
-    h.keys("^Y^Y<Return>");
+    h.keys("^Y^Y<Enter>");
     assert_eq!(names(&h), ["test.txt", "notes.txt", "a b"]);
 
     // A folder's only listed, and a click opens them all.
@@ -1991,14 +1991,14 @@ fn ctrl_click_names_several() {
 
     // Buffers, and in a macro.
     let mut h = with_files();
-    h.keys("wcnotes.txt<Return>wcMakefile<Return>[wb");
+    h.keys("wcnotes.txt<Enter>wcMakefile<Enter>[wb");
     ctrl_click(&mut h, "notes.txt");
     ctrl_click(&mut h, "test.txt");
     assert_eq!(prompt(&h), "Visit buffer: notes.txt,test.txt,");
     assert_eq!(marked(&h), ["notes.txt", "test.txt"]);
-    h.keys("<Return>]");
+    h.keys("<Enter>]");
     assert_eq!(names(&h), ["Makefile", "notes.txt", "test.txt"]);
-    h.keys("wowcMakefile<Return>xm");
+    h.keys("wowcMakefile<Enter>xm");
     assert_eq!(names(&h), ["Makefile", "notes.txt", "test.txt"]);
 
     // A space typed takes the place of the comma, and a comma of a space.
@@ -2812,7 +2812,7 @@ fn tab_selects_a_file() {
     assert_eq!(prompt(&h), "Visit file: ~/zilch/notes.txt,~/zilch/src/");
     assert!(listed(&h, &["lib.rs"])[0].is_some(), "{}", h.screen());
     // Typed ahead of the list, a file's selected all the same.
-    h.keys("ma<Tab>li<Tab><Return>");
+    h.keys("ma<Tab>li<Tab><Enter>");
     assert_eq!(names(&h), ["test.txt", "notes.txt", "main.rs", "lib.rs"]);
 
     // Out of what wildcards match.

@@ -15,7 +15,8 @@ fn open(text: &str) -> Harness {
 }
 
 /// The window's rows, a character for each column of the text: `S` where
-/// it's selected, `F` a match highlighted, `.` the rest.
+/// it's selected, `F` a match highlighted, `G` what was replaced, `.` the
+/// rest.
 fn marks(h: &Harness, rows: usize) -> Vec<String> {
     let frame = h.editor.render();
     frame.rows[..rows]
@@ -29,6 +30,7 @@ fn marks(h: &Harness, rows: usize) -> Vec<String> {
                 let c = match span.style {
                     Style::Selected => 'S',
                     Style::Found(_) => 'F',
+                    Style::Replaced(_) => 'G',
                     _ => '.',
                 };
                 s.extend(span.text.chars().map(|_| c));
@@ -51,13 +53,30 @@ fn find_box(h: &Harness, row: usize) -> String {
 fn it_searches_as_you_type_and_counts() {
     let mut h = open("one foo\ntwo foo\nfoo three\n");
     h.keys("^F");
-    // Empty at first: nothing searched for yet.
-    assert_eq!(find_box(&h, 0).trim(), "Aa |ab| .* Sel  ↑   ↓");
+    // Empty at first: nothing searched for yet, the fields named dimly.
+    assert_eq!(
+        find_box(&h, 0).trim(),
+        "Find                               Aa |ab| .* Sel  ↑   ↓"
+    );
+    assert!(
+        find_box(&h, 1).starts_with(" Replace "),
+        "{}",
+        find_box(&h, 1)
+    );
+    assert_eq!(toggle_style(&h, 0, "Find"), Style::FindPlaceholder);
+    let hint = h.screen().lines().last().unwrap_or("").to_string();
+    assert!(
+        hint.starts_with("Enter: next, ^R: prev, Esc: close, Alt+C: case"),
+        "{hint}"
+    );
     h.keys("fo");
     assert_eq!(
         find_box(&h, 0),
-        " fo                   1 of 3        Aa |ab| .* Sel  ↑   ↓"
+        " fo                         1 of 3  Aa |ab| .* Sel  ↑   ↓"
     );
+    // The count on the text's own background, a column of the box before
+    // and after it.
+    assert_eq!(toggle_style(&h, 0, "1 of 3"), Style::FindCount);
     assert_eq!(marks(&h, 3), ["....SS", "....FF", "FF"]);
     // The cursor's in the box, after what's typed.
     assert_eq!(h.cursor(), (25, 0));
@@ -71,7 +90,7 @@ fn it_searches_as_you_type_and_counts() {
             .lines()
             .last()
             .unwrap()
-            .starts_with("Return next, ^\\ previous")
+            .starts_with("Enter: next, ^R: prev, Esc: close")
     );
 }
 
@@ -80,19 +99,15 @@ fn return_goes_on_round_past_the_end_and_back() {
     let mut h = open("one foo\ntwo foo\nfoo three\n");
     h.keys("^Ffoo");
     assert!(find_box(&h, 0).contains("1 of 3"));
-    h.keys("<Return>");
+    h.keys("<Enter>");
     assert!(find_box(&h, 0).contains("2 of 3"));
     assert_eq!(marks(&h, 3), ["....FFF", "....SSS", "FFF"]);
-    h.keys("<F3><Return>");
+    h.keys("<F3><Enter>");
     assert!(find_box(&h, 0).contains("1 of 3"));
-    h.keys("^\\");
-    assert!(
-        find_box(&h, 0).contains("3 of 3"),
-        "{} {}",
-        find_box(&h, 0),
-        h.message()
-    );
-    h.keys("<A-Return>");
+    // ^R back, and Return then goes back too.
+    h.keys("^R");
+    assert!(find_box(&h, 0).contains("3 of 3"));
+    h.keys("<Enter>");
     assert!(find_box(&h, 0).contains("2 of 3"));
     // Esc closes it, the match still selected; F3 goes on from it, the
     // way the box last went.
@@ -133,11 +148,11 @@ fn toggles_change_what_matches() {
 fn a_selection_of_lines_is_where_it_looks() {
     let mut h = open("foo\nfoo a\nfoo b\nfoo\n");
     h.keys("<Down><S-Down><S-Down>^F");
-    assert_eq!(find_box(&h, 0).trim(), "Aa |ab| .* Sel  ↑   ↓");
+    assert!(find_box(&h, 0).trim().ends_with("Aa |ab| .* Sel  ↑   ↓"));
     h.keys("foo");
     assert!(find_box(&h, 0).contains("1 of 2"));
     assert_eq!(marks(&h, 4), ["", "SSS", "FFF", ""]);
-    h.keys("<Return><Return>");
+    h.keys("<Enter><Enter>");
     assert!(find_box(&h, 0).contains("1 of 2"));
     // Alt+L: everywhere, and back.
     h.keys("<A-l>");
@@ -153,9 +168,11 @@ fn it_takes_a_row_of_its_own_rather_than_hide_text() {
     h.keys("^Ffoo");
     let screen = h.screen();
     let rows: Vec<&str> = screen.lines().collect();
+    // Both its rows: the replace row would hide it too.
     assert!(rows[0].starts_with(&" ".repeat(LEFT)));
-    assert_eq!(rows[1], long);
-    assert_eq!(rows[2], "foo");
+    assert!(rows[1].starts_with(&" ".repeat(LEFT)));
+    assert_eq!(rows[2], long);
+    assert_eq!(rows[3], "foo");
     h.keys("<Esc>");
     assert_eq!(h.screen().lines().next(), Some(long.as_str()));
 }
@@ -188,16 +205,18 @@ fn the_keys_that_find_step_through_it() {
     let mut h = open("foo\nfoo\nfoo\nfoo\n");
     h.keys("^Ffoo^F");
     assert!(find_box(&h, 0).contains("2 of 4"));
-    h.keys("^\\^\\");
+    h.keys("^R^R");
     assert!(find_box(&h, 0).contains("4 of 4"));
-    // F3 the way it last went, back; Return forward.
+    // F3 and Return the way it last went, back.
     h.keys("<F3>");
     assert!(find_box(&h, 0).contains("3 of 4"));
-    h.keys("<Return><F3>");
+    h.keys("<Enter><F3>");
     assert!(find_box(&h, 0).contains("1 of 4"));
+    h.keys("^F<Enter>");
+    assert!(find_box(&h, 0).contains("3 of 4"));
     // At other questions ^F is still the cursor's.
-    h.keys("<Esc>^Rab<Left>^Fc");
-    assert_eq!(h.screen().lines().last(), Some("Old string? abc"));
+    h.keys("<Esc>^Gab<Left>^Fc");
+    assert_eq!(h.screen().lines().last(), Some("Line number? abc"));
 }
 
 #[test]
@@ -255,12 +274,13 @@ fn an_empty_match_shows_where_it_is() {
     let mut h = open("ab cd\n");
     h.keys("^F<A-x>\\\\b");
     assert!(find_box(&h, 0).contains("1 of 4"), "{}", find_box(&h, 0));
-    assert_eq!(marks(&h, 1), ["S"]);
-    h.keys("<Return>");
-    assert_eq!(marks(&h, 1), ["..S"]);
+    // On the character after it, the others too.
+    assert_eq!(marks(&h, 1), ["S.FF.F"]);
+    h.keys("<Enter>");
+    assert_eq!(marks(&h, 1), ["F.SF.F"]);
     // At the end of the line, a space.
-    h.keys("<Return><Return>");
-    assert_eq!(marks(&h, 1), [".....S"]);
+    h.keys("<Enter><Enter>");
+    assert_eq!(marks(&h, 1), ["F.FF.S"]);
     // Without .*, \ quotes the next key, as at other questions.
     h.keys("<A-x>^U\\\\\\\\");
     assert!(find_box(&h, 0).starts_with(" \\ "), "{}", find_box(&h, 0));
@@ -274,7 +294,7 @@ fn esc_gives_back_the_lines_unless_it_went_somewhere() {
     h.keys("<Down><S-Down><S-Down>^F<Esc>");
     assert_eq!(marks(&h, 4), ["", "SSSSS", "SSSSS", ""]);
     // Gone to one, it's that.
-    h.keys("^F<Return><Esc>");
+    h.keys("^F<Enter><Esc>");
     assert_eq!(marks(&h, 4), ["", "", "SSS", ""]);
 }
 
@@ -297,4 +317,270 @@ fn the_selection_it_looks_in_lasts_in_another_window() {
     assert_eq!(scoped(&h), 2);
     h.keys("<A-N><F3>");
     assert_eq!(scoped(&h), 2);
+}
+
+// ---- The replace row ---------------------------------------------------------
+
+/// The screen column where `s` is in the box's row `row`.
+fn box_col(h: &Harness, row: usize, s: &str) -> u16 {
+    let b = find_box(h, row);
+    (LEFT + b[..b.find(s).unwrap()].chars().count()) as u16
+}
+
+/// The style of the toggle `label` in the box's row `row`.
+fn toggle_style(h: &Harness, row: usize, label: &str) -> Style {
+    let spans = &h.editor.render().rows[row].spans;
+    spans.iter().find(|s| s.text.contains(label)).unwrap().style
+}
+
+#[test]
+fn the_replace_row_is_always_there_and_tab_goes_between() {
+    let mut h = open("one cat\ntwo\n");
+    h.keys("^F");
+    assert!(
+        find_box(&h, 1)
+            .trim_end()
+            .ends_with(" AB  Once   Next   All"),
+        "{}",
+        find_box(&h, 1)
+    );
+    // Keep case is on at first.
+    assert_eq!(toggle_style(&h, 1, "AB"), Style::FindOn);
+    // Typing goes in the find field first, then Tab to the other.
+    h.keys("cat");
+    assert_eq!(h.cursor(), (LEFT as u16 + 4, 0));
+    h.keys("<Tab>dog");
+    assert_eq!(h.cursor(), (LEFT as u16 + 4, 1));
+    assert!(find_box(&h, 1).starts_with(" dog "));
+    let hint = h.screen().lines().last().unwrap_or("").to_string();
+    assert_eq!(
+        hint,
+        "Enter: replace one, Alt+N: next, Alt+Enter: replace all, Alt+P: keep case, Esc:$"
+    );
+    // Back, and what's found is still what was typed there.
+    h.keys("<S-Tab>");
+    assert_eq!(h.cursor(), (LEFT as u16 + 4, 0));
+    assert!(find_box(&h, 0).starts_with(" cat ") && find_box(&h, 0).contains("1 of 1"));
+    // A click in the replace field goes there.
+    h.click(1, LEFT as u16 + 2);
+    h.keys("x");
+    assert!(find_box(&h, 1).starts_with(" dxog "), "{}", find_box(&h, 1));
+    // What replaced last is there from the start next time.
+    h.keys("<Esc>^F");
+    assert!(find_box(&h, 1).starts_with(" dxog "), "{}", find_box(&h, 1));
+}
+
+#[test]
+fn return_in_the_replace_field_replaces_one_and_goes_on() {
+    let mut h = open("cat Cat\nno cat\nCAT\n");
+    h.keys("^Fcat<Tab>dog<Enter>");
+    assert_eq!(h.text(), "dog Cat\nno cat\nCAT\n");
+    assert_eq!(h.message(), "Replaced 1 of 4.");
+    // The next selected, the one replaced in green.
+    assert_eq!(marks(&h, 3), ["GGG.SSS", "...FFF", "FFF"]);
+    // Keeping case: a capital first letter, or all capitals.
+    h.keys("<Enter><Enter><Enter>");
+    assert_eq!(h.text(), "dog Dog\nno dog\nDOG\n");
+    assert_eq!(h.message(), "Replaced 4 of 4. None left.");
+    assert_eq!(marks(&h, 3), ["GGG.GGG", "...GGG", "GGG"]);
+    // Gone on from the fields: ^Z and ^Y are the text's.
+    h.keys("^Z");
+    assert_eq!(h.text(), "dog Dog\nno dog\nCAT\n");
+    assert_eq!(marks(&h, 3), ["", "", "SSS"]);
+    h.keys("^Y");
+    assert_eq!(h.text(), "dog Dog\nno dog\nDOG\n");
+    // Typed in a field, they're the field's again.
+    h.keys("^Z^Zs^Z");
+    assert_eq!(h.text(), "dog Dog\nno cat\nCAT\n");
+    assert!(find_box(&h, 1).starts_with(" dog "), "{}", find_box(&h, 1));
+}
+
+#[test]
+fn ctrl_r_goes_back_and_so_does_replacing() {
+    let mut h = open("a1 a2 a3\n");
+    h.keys("<End>^Ra<Tab>b<Enter>");
+    assert_eq!(h.text(), "a1 a2 b3\n");
+    assert_eq!(marks(&h, 1), ["F..S..G"]);
+    h.keys("<Enter><Enter>");
+    assert_eq!(h.text(), "b1 b2 b3\n");
+    // In the box ^F turns it forward again.
+    let mut h = open("a1 a2 a3\n");
+    h.keys("<End>^Ra^F<Tab>b<Enter>");
+    assert_eq!(h.text(), "b1 a2 a3\n");
+}
+
+#[test]
+fn all_goes_to_the_end_first_when_there_are_some_before() {
+    let mut h = open("a1 a2 a3\n");
+    h.keys("<Right><Right><Right>^Fa<Tab>b");
+    assert!(
+        find_box(&h, 1).trim_end().ends_with(" Next   End"),
+        "{}",
+        find_box(&h, 1)
+    );
+    let hint = h.screen().lines().last().unwrap_or("").to_string();
+    assert!(hint.contains("Alt+Enter: replace to the end"), "{hint}");
+    h.keys("<A-Enter>");
+    assert_eq!(h.text(), "a1 b2 b3\n");
+    assert_eq!(h.message(), "Replaced 2 of 3.");
+    // Then the rest.
+    assert!(
+        find_box(&h, 1).trim_end().ends_with(" Next   All"),
+        "{}",
+        find_box(&h, 1)
+    );
+    h.keys("<A-Enter>");
+    assert_eq!(h.text(), "b1 b2 b3\n");
+    assert_eq!(h.message(), "Replaced 3 of 3.");
+    // Going back, from the beginning.
+    let mut h = open("a1 a2 a3\n");
+    h.keys("<Right><Right><Right><Right>^Ra<Tab>b");
+    assert!(
+        find_box(&h, 1).trim_end().ends_with(" Next   Beg"),
+        "{}",
+        find_box(&h, 1)
+    );
+    h.click(1, box_col(&h, 1, "Beg"));
+    assert_eq!(h.text(), "b1 b2 a3\n");
+    assert_eq!(h.message(), "Replaced 2 of 3.");
+    h.click(1, box_col(&h, 1, "All"));
+    assert_eq!(h.text(), "b1 b2 b3\n");
+}
+
+#[test]
+fn once_and_all_replace_one_and_every_one() {
+    let mut h = open("foo foo foo\n");
+    h.keys("^Ffoo<Tab>x");
+    h.click(1, box_col(&h, 1, "Once") + 1);
+    assert_eq!(h.text(), "x foo foo\n");
+    assert!(find_box(&h, 0).contains("1 of 2"), "{}", find_box(&h, 0));
+    assert_eq!(marks(&h, 1), ["G.SSS.FFF"]);
+    h.click(1, box_col(&h, 1, "All"));
+    assert_eq!(h.text(), "x x x\n");
+    assert_eq!(h.message(), "Replaced 3 of 3.");
+    assert!(find_box(&h, 0).contains("No results"));
+    // Each is one change, and ^Z in the box undoes them now.
+    h.keys("^Z");
+    assert_eq!(h.text(), "x foo foo\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "foo foo foo\n");
+    // Not Alt+Enter in the find field: nothing's replaced from there.
+    h.keys("<S-Tab><A-Enter>");
+    assert_eq!(h.text(), "foo foo foo\n");
+    // Not what was done before it opened.
+    let mut h = open("foo\n");
+    h.keys("<End>!^Ffoo<Tab>x<Enter>");
+    assert_eq!(h.text(), "x!\n");
+    h.keys("^Z^Z");
+    assert_eq!(h.text(), "foo!\n");
+    assert!(
+        h.message() == "No replacements left to undo.",
+        "{}",
+        h.message()
+    );
+    // Nor redoes what wasn't undone in it.
+    h.keys("^Y");
+    assert_eq!(h.text(), "x!\n");
+    h.keys("^Y");
+    assert_eq!(h.text(), "x!\n");
+    assert_eq!(h.message(), "No replacements to redo.");
+    h.keys("^Z<Esc>^Z");
+    assert_eq!(h.text(), "foo\n");
+}
+
+#[test]
+fn groups_and_keeping_case() {
+    let mut h = open("key=value\nx=1\n");
+    h.keys("^F<A-x>(\\\\w+)=(\\\\w+)<Tab>$2:${1}0<A-Enter>");
+    assert_eq!(h.text(), "value:key0\n1:x0\n");
+    // Empty matches: not the same one again and again.
+    let mut h = open("ab cd\n");
+    h.keys("^F<A-x>\\\\b<Tab>|<Enter><Enter><Enter><Enter>");
+    assert_eq!(h.text(), "|ab| |cd|\n");
+    h.keys("<A-Enter>");
+    assert_eq!(h.text(), "||ab|| ||cd||\n");
+    // Without .*, as typed.
+    let mut h = open("a b\n");
+    h.keys("^Fa<Tab>$1<A-Enter>");
+    assert_eq!(h.text(), "$1 b\n");
+    // Keep case, and Alt+P turning it off.
+    let mut h = open("Foo foo FOO\n");
+    h.keys("^Ffoo<Tab>bar<A-Enter>");
+    assert_eq!(h.text(), "Bar bar BAR\n");
+    let mut h = open("Foo foo FOO\n");
+    h.keys("^Ffoo<Tab>bar<A-p>");
+    assert_eq!(toggle_style(&h, 1, "AB"), Style::FindBox);
+    h.keys("<A-Enter>");
+    assert_eq!(h.text(), "bar bar bar\n");
+}
+
+#[test]
+fn it_takes_as_few_rows_as_leave_no_text_under_it() {
+    // The second line reaches under the replace row: one row above is
+    // enough, as the first doesn't.
+    let long = "this line is long enough to reach under the box, or so";
+    let mut h = open(&format!("a\n{long}\n"));
+    h.keys("^F");
+    assert!(h.screen().lines().nth(1).unwrap().starts_with("a "));
+    assert_eq!(h.screen().lines().nth(2), Some(long));
+    // Neither does: none.
+    let mut h = open("a\nb\n");
+    h.keys("^F");
+    assert!(h.screen().lines().nth(1).unwrap().starts_with("b "));
+}
+
+#[test]
+fn a_macro_that_replaces_in_the_box_undoes_in_one_step() {
+    let mut h = open("a a\na a\n");
+    h.keys("<C-A-z>m[!^Fa<Tab>b<A-Enter><Esc><C-A-z>m]");
+    assert_eq!(h.text(), "!b b\nb b\n");
+    h.keys("^Z^Z");
+    assert_eq!(h.text(), "a a\na a\n");
+    h.keys("<F4>");
+    assert_eq!(h.text(), "!b b\nb b\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "a a\na a\n");
+}
+
+#[test]
+fn ctrl_backslash_has_esc_come_back_there() {
+    let mut h = open("a1 a2 a3 a4\n");
+    h.keys("^Fa<Tab>b<Enter>");
+    // At a2 now: Esc is to come back here.
+    h.keys("^\\");
+    assert_eq!(h.message(), "Esc comes back here.");
+    h.keys("<Enter><Enter><Esc>");
+    assert_eq!(h.text(), "b1 b2 b3 a4\n");
+    assert_eq!(h.cursor(), (3, 0));
+    // Not selected: the marks show nothing selected.
+    assert_eq!(marks(&h, 1), [""]);
+    // Without it, Esc leaves the match selected.
+    h.keys("^Fa<Esc>");
+    assert_eq!(marks(&h, 1), [".........S"]);
+}
+
+#[test]
+fn a_hint_too_long_for_the_screen_ends_in_a_dollar() {
+    let mut h = open("one cat\n");
+    h.keys("^Fc");
+    let hint = h.screen().lines().last().unwrap_or("").to_string();
+    assert!(
+        hint.starts_with("Enter: next, ^R: prev, Esc: close, Alt+C: case, Alt+O: word"),
+        "{hint}"
+    );
+    assert!(hint.ends_with('$') && hint.chars().count() == 80, "{hint}");
+}
+
+#[test]
+fn alt_n_and_next_go_on_without_replacing() {
+    let mut h = open("a1 a2 a3\n");
+    h.keys("^Fa<Tab>b<A-n><Enter>");
+    assert_eq!(h.text(), "a1 b2 a3\n");
+    // The button, going back: from a1 round to a3.
+    h.keys("^R");
+    assert!(find_box(&h, 0).contains("1 of 2"), "{}", find_box(&h, 0));
+    h.click(1, box_col(&h, 1, "Next") + 1);
+    assert!(find_box(&h, 0).contains("2 of 2"), "{}", find_box(&h, 0));
+    h.keys("<Enter>");
+    assert_eq!(h.text(), "a1 b2 b3\n");
 }

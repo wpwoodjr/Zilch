@@ -394,9 +394,11 @@ impl Editor {
             return;
         }
         let (b, mut height, placed) = (win.buffer, win.height, win.placed);
-        // The find box may take the top row: the cursor stays off the last.
-        if self.find_window() == Some(w) && height > 1 {
-            height -= 1;
+        // The find box may take the top rows: the cursor stays off the
+        // last.
+        let box_rows = self.find_rows(w);
+        if height > box_rows {
+            height -= box_rows;
         }
         let buffer = &self.buffers[b];
         let (old, dot) = (buffer.pos(win.top), buffer.pos(win.dot));

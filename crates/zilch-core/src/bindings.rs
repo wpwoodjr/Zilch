@@ -798,8 +798,8 @@ mod tests {
         );
         // `^\` is a key of its own, before others too.
         assert_eq!(
-            super::split_alternatives("^\\ <A-Return> \\  x"),
-            ["^\\", "<A-Return>", "\\ ", "x"]
+            super::split_alternatives("^\\ <A-Enter> \\  x"),
+            ["^\\", "<A-Enter>", "\\ ", "x"]
         );
     }
 

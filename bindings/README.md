@@ -86,12 +86,12 @@ doesn't read it, and help leaves it out. It can go between a table's rows:
 | `<Up>` `<Down>` `<Left>` `<Right>` | The arrow keys |
 | `<Home>` `<End>` `<PageUp>` `<PageDown>` | |
 | `<Insert>` `<Delete>` | |
-| `<Return>` `<Tab>` `<Esc>` `<Backspace>` `<Space>` | To a terminal these are `^M`, `^I`, `^[`, `\177` and `\40`, which a file can write instead: Ctrl+M is Return, and Ctrl+Space is `^@` |
+| `<Enter>` `<Tab>` `<Esc>` `<Backspace>` `<Space>` | To a terminal these are `^M`, `^I`, `^[`, `\177` and `\40`, which a file can write instead: Ctrl+M is Enter, and Ctrl+Space is `^@`; `<Return>`, as files written before have it, is `<Enter>` too |
 | `<Menu>` `<Pause>` `<PrintScreen>` | Where the terminal reports them |
 | `<F1>` to `<F24>` | Function keys (terminals don't all send the higher ones) |
 | `<S-Up>` `<C-Left>` `<C-S-End>` `<A-F5>` | A named key held with Shift (`S-`), Ctrl (`C-`) or Alt (`A-`), in any mix |
 | `<S-Tab>` | Shift+Tab, which every terminal sends (as "back tab": `<BackTab>` is the same key) |
-| `<A-Backspace>` `<C-Return>` `<C-;>` | Ctrl or Shift with Backspace, Return, Tab or Esc, or Ctrl with a digit or symbol, only where the terminal can report it: many send Ctrl+Backspace as `^H` and Shift+Return as Return, and Ctrl+/ as `^_` |
+| `<A-Backspace>` `<C-Enter>` `<C-;>` | Ctrl or Shift with Backspace, Enter, Tab or Esc, or Ctrl with a digit or symbol, only where the terminal can report it: many send Ctrl+Backspace as `^H` and Shift+Enter as Enter, and Ctrl+/ as `^_` |
 | `<A-x>` `<A-X>` | Alt with a character. As with a plain letter, `<A-x>` matches either case: Alt+X, and Alt+Shift+X unless `<A-X>` is bound too, which is only that (Ctrl with a letter is `^X`). A character typed with Shift is written as it is: `<A->>` is Alt+Shift+`.` on many keyboards |
 | `<C-A-x>` | Ctrl+Alt with a character; on Windows only a letter, and not one the keyboard has an AltGr character on, as those arrive as Ctrl+Alt |
 | `<C-S-z>` | Ctrl+Shift with a letter, where the terminal can tell it from Ctrl+Z |
@@ -183,7 +183,7 @@ A line `%define N NAME SETTINGS` says what map N is like:
 | `insert=split` (or `nosplit`) | While inserting, the rest of the line shows on the next row, as the original's insert mode did |
 | `exit=previous` or `exit=NAME` | Where `exit_insert_mode`, `exit_overstrike_mode` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
 | `cursor=block`, `bar`, `underline` or `default` | The terminal's cursor in this map, where the terminal can change it (`default`: its own); `blinking-block`, `blinking-bar` and `blinking-underline` blink |
-| `menu` | After a key that begins longer sequences, such as `Ctrl+Alt+E` in `new`, a menu of the keys that can follow pops up at once (with `zilch --no-popup-menu` they open only when asked for, by a click), with what the file's rows or the reference say they do (none unless given). While it's up, the arrows, Home, End, the page keys, Return and Esc are the menu's: the page keys move by as much as shows (to the end or the top of a menu that isn't scrolled), Right goes into the menu an entry leads to, or across a column, Left goes back a level, or closes it at the first. It starts with nothing selected, so Return does nothing, unless its key or click again does something: then that's the first entry, selected. A key that doesn't go on with those typed but begins longer sequences itself switches to its menu. In such a map, choosing a language (`change_mappings`) shows a menu of them too, at once: typing selects the first one that begins so |
+| `menu` | After a key that begins longer sequences, such as `Ctrl+Alt+E` in `new`, a menu of the keys that can follow pops up at once (with `zilch --no-popup-menu` they open only when asked for, by a click), with what the file's rows or the reference say they do (none unless given). While it's up, the arrows, Home, End, the page keys, Enter and Esc are the menu's: the page keys move by as much as shows (to the end or the top of a menu that isn't scrolled), Right goes into the menu an entry leads to, or across a column, Left goes back a level, or closes it at the first. It starts with nothing selected, so Enter does nothing, unless its key or click again does something: then that's the first entry, selected. A key that doesn't go on with those typed but begins longer sequences itself switches to its menu. In such a map, choosing a language (`change_mappings`) shows a menu of them too, at once: typing selects the first one that begins so |
 
 What a line doesn't say is the first of each: write, no indicator,
 `insert=nosplit`, `exit=previous`, `cursor=default`. A map
@@ -200,11 +200,11 @@ every map they use, at the top of the file.
 A key can type other keys, as if you had typed them:
 
 ```
-| {{macro <F1> = ^Q\\<Return>}} | Leave insert mode and search backward again. |
+| {{macro <F1> = ^Q\\<Enter>}} | Leave insert mode and search backward again. |
 ```
 
 The keys that run it come before `=`, and the keys it types after. Here, in
-insert mode, `^Q` leaves insert mode, then `\` and Return search backward for
+insert mode, `^Q` leaves insert mode, then `\` and Enter search backward for
 the last string. Macro keys are exact: letters don't match the other case. A
 macro isn't in `reference.md`, so its row needs a description.
 

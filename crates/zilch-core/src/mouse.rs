@@ -168,11 +168,11 @@ impl Editor {
         {
             let (top, left) = (self.rows_of(w).0, self.pane_left(w));
             let (row, col) = (m.row as usize, m.col as usize);
-            if row == top && col >= left && self.find_click(w, col - left) {
+            if row >= top && col >= left && self.find_click(w, row - top, col - left) {
                 self.track_prompt();
                 return;
             }
-            self.close_find();
+            self.close_find(false);
         }
         // Not at prompts, in the calculator, or while macros run.
         if self.prompt.is_some() || self.mode == Mode::Calc || self.is_busy() {

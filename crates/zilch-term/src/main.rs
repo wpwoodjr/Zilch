@@ -1377,6 +1377,14 @@ fn look(style: Style) -> Option<ContentStyle> {
     match style {
         Style::FindBox => return look(Style::ModeLine),
         Style::FindField => return look(Style::OtherModeLine),
+        // Its name while empty: grey on the field.
+        Style::FindPlaceholder => {
+            let grey = match has_256_colours() {
+                true => Color::AnsiValue(245),
+                false => Color::Grey,
+            };
+            return look(Style::OtherModeLine).map(|s| s.with(grey));
+        }
         Style::FindOn | Style::FindButton => return look(Style::ModeLineButton),
         _ => {}
     }
@@ -1475,7 +1483,13 @@ fn look(style: Style) -> Option<ContentStyle> {
         // to be read on any theme.
         Style::Found(_) if has_256_colours() => s.with(Color::Black).on(Color::AnsiValue(215)),
         Style::Found(_) => s.with(Color::Black).on(Color::DarkYellow),
+        // What it replaced: black on a soft green (151), as a diff shows
+        // what's added, else the theme's dark green.
+        Style::Replaced(_) if has_256_colours() => s.with(Color::Black).on(Color::AnsiValue(151)),
+        Style::Replaced(_) => s.with(Color::Black).on(Color::DarkGreen),
         Style::FindBox | Style::FindField | Style::FindOn | Style::FindButton => return None,
+        // The find box's count: on the text's own background.
+        Style::FindCount | Style::FindPlaceholder => return None,
         // Between the theme's background and the mode line's grey.
         Style::Menu if has_256_colours() => s.on(Color::AnsiValue(235)),
         Style::Menu => return None,

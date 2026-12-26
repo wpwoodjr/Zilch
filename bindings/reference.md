@@ -50,12 +50,17 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `search_reverse` | Search backward, selecting the match. |
 | `search_again` | Search again for the last string, forward or backward as the last search went, selecting the match. |
 | `query_replace_string` | Query replace one string with another, starting with any text selected. |
-| `find` | Open the find box at the top of the window, searching as you type; in it, the next match. |
-| `find_previous` | In the find box, the match before; outside it, open it, looking back. |
+| `find` | Open the find box at the top of the window, searching forward as you type; in it, the next match, and the way is forward. |
+| `find_previous` | In the find box, the match before, and the way is back; outside it, open it, looking back. |
 | `find_match_case` | In the find box, whether capitals count. |
 | `find_whole_word` | In the find box, whether only whole words match. |
 | `find_regex` | In the find box, whether it's a regular expression. |
 | `find_in_selection` | In the find box, whether it looks only in the selection it opened with. |
+| `find_skip` | In the find box, go to the next match the way it's going, leaving this one as it is. |
+| `find_come_back_here` | In the find box, have Esc come back here, to the match selected and the window as it is. |
+| `find_replace_all` | In the find box's replace field, replace every match, or every one in the selection. |
+| `find_other_field` | In the find box, go to the other field: what to find, or what replaces it. |
+| `find_keep_case` | In the find box, whether what replaces a match takes its case. |
 
 ## Typing
 
@@ -261,8 +266,8 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | Command | Description |
 |---|---|
 | `execute_dcl_command` | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. An empty answer: a shell whose output also goes to the Session log when you exit it. |
-| `session_shell` | Go to the Session log window, where your shell is running, to type commands (as visiting that buffer does): `Return` runs what's typed, or on an earlier command copies it to the end to run again; Up and Down at the prompt go back through the commands typed, those that start with what's there. `^C` there, with nothing selected, stops what's running; `exit` ends the shell and closes the window. Programs that take over the whole screen, such as `vim`, don't work in it. (On Windows, for now, it asks for a command instead.) |
-| `toggle_session_shell` | Go to the Session log window, where your shell is running, or from there close it and go back; the shell keeps running. In it, `Return` runs what's typed, or on an earlier command copies it to the end to run again; Up and Down at the prompt go back through the commands typed, those that start with what's there. `^C` there, with nothing selected, stops what's running; `exit` ends the shell and closes the window. Programs that take over the whole screen, such as `vim`, don't work in it. (On Windows, for now, it asks for a command instead.) |
+| `session_shell` | Go to the Session log window, where your shell is running, to type commands (as visiting that buffer does): `Enter` runs what's typed, or on an earlier command copies it to the end to run again; Up and Down at the prompt go back through the commands typed, those that start with what's there. `^C` there, with nothing selected, stops what's running; `exit` ends the shell and closes the window. Programs that take over the whole screen, such as `vim`, don't work in it. (On Windows, for now, it asks for a command instead.) |
+| `toggle_session_shell` | Go to the Session log window, where your shell is running, or from there close it and go back; the shell keeps running. In it, `Enter` runs what's typed, or on an earlier command copies it to the end to run again; Up and Down at the prompt go back through the commands typed, those that start with what's there. `^C` there, with nothing selected, stops what's running; `exit` ends the shell and closes the window. Programs that take over the whole screen, such as `vim`, don't work in it. (On Windows, for now, it asks for a command instead.) |
 | `enter_dcl` | A shell, until you type `exit`. |
 | `enter_calc_mode` | The calculator (RPN), with X on the message line. |
 | `repeat_count` | A repeat count for the next command. |

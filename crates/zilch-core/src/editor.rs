@@ -310,6 +310,8 @@ pub struct Editor {
     /// New: the find box, while it's open (find.rs), and how it searches.
     pub(crate) find: Option<crate::find::FindBox>,
     pub(crate) find_options: crate::find::FindOptions,
+    /// What the find box's replace field had last.
+    pub(crate) replacement: String,
     /// Which way the last search went, for `search_again` (new).
     pub(crate) search_forward: bool,
     /// New: where searches look, a selection of more than one line when
@@ -449,6 +451,7 @@ impl Editor {
             finder: None,
             find: None,
             find_options: Default::default(),
+            replacement: String::new(),
             search_forward: true,
             search_scope: None,
             scope_asked: None,
@@ -2259,6 +2262,10 @@ impl Editor {
     }
 
     fn prompt_step(&mut self, back: bool) -> CommandResult {
+        // The find box, once it's gone to a match or replaced: the text's.
+        if let Some(done) = self.find_undo(back) {
+            return done;
+        }
         let pick = self.picked_from();
         let p = self.prompt_mut()?;
         let now = p.step(pick);
@@ -2345,9 +2352,9 @@ impl Editor {
                 Key::Mod(m, crate::keys::Base::Char('\r')) if m.has(crate::keys::Mods::SHIFT)
             );
             if accept {
-                return crate::find::find_step(self, !shifted);
+                return crate::find::find_return(self, shifted);
             }
-            self.close_find();
+            self.close_find(true);
             return Ok(());
         }
         let mut p = self.prompt.take().ok_or_else(CommandError::bell)?;
@@ -3131,6 +3138,15 @@ impl Editor {
             _ => Vec::new(),
         };
         let mut next_found = 0;
+        // What the find box replaced, in green.
+        let replaced = match (
+            segments.iter().flatten().next(),
+            segments.iter().flatten().last(),
+        ) {
+            (Some(first), Some(last)) => self.replaced_in(w, first.start, last.end.max(first.end)),
+            _ => Vec::new(),
+        };
+        let mut next_replaced = 0;
         let gutter = self.window_gutter(w);
         let numbered = self.gutter(win.buffer) > 0;
         let width = win.width;
@@ -3175,22 +3191,43 @@ impl Editor {
                             marked || dragged.is_some_and(|(a, b)| pos >= a && pos < b),
                         );
                         layout.set_scoped(scope.is_some_and(|(a, b)| pos >= a && pos < b));
-                        while found.get(next_found).is_some_and(|&(_, e)| e <= pos) {
+                        // Past those that end here, but not an empty one
+                        // here, which shows on this character.
+                        while found
+                            .get(next_found)
+                            .is_some_and(|&(s, e)| e < pos || (e == pos && s < e))
+                        {
                             next_found += 1;
                         }
                         let in_found = found.get(next_found).is_some_and(|&(s, _)| s <= pos);
                         layout.set_found(in_found);
+                        while replaced.get(next_replaced).is_some_and(|&(_, e)| e <= pos) {
+                            next_replaced += 1;
+                        }
+                        let in_replaced =
+                            replaced.get(next_replaced).is_some_and(|&(s, _)| s <= pos);
+                        layout.set_replaced(in_replaced);
                         layout.set_kind(kind_at(&kinds, &mut next_kind, pos));
                         layout.push_grapheme(g);
                     }
                     col += w;
                     pos += n;
                 }
-                // At the end of its line, a space for it.
-                if empty_match == Some(seg.end) && text.eol(seg.start) == seg.end {
+                // At the end of its line, a space for it; for the others
+                // found there too.
+                let at_eol = text.eol(seg.start) == seg.end;
+                if empty_match == Some(seg.end) && at_eol {
                     layout.set_selected(true);
                     layout.push_spaces(1);
                     layout.set_selected(false);
+                } else if at_eol && found.contains(&(seg.end, seg.end)) {
+                    layout.set_selected(false);
+                    layout.set_replaced(false);
+                    layout.set_scoped(false);
+                    layout.set_kind(None);
+                    layout.set_found(true);
+                    layout.push_spaces(1);
+                    layout.set_found(false);
                 }
             }
             if has_cursor {
@@ -3220,9 +3257,13 @@ impl Editor {
             }
             rows.push(row);
         }
-        if let (Some(l), Some(top)) = (self.find_layout(w), rows.first_mut()) {
-            crate::screen::lay_over(top, l.left, &l.row, l.width);
-            *cursor = Some((l.cursor, 0));
+        if let Some(l) = self.find_layout(w) {
+            for (row, over) in rows.iter_mut().zip(&l.rows) {
+                crate::screen::lay_over(row, l.left, over, l.width);
+            }
+            if l.cursor.is_some() {
+                *cursor = l.cursor;
+            }
         }
         rows
     }
@@ -3237,12 +3278,20 @@ impl Editor {
         match &self.prompt {
             // The find box is in its window (find.rs).
             Some(p) if p.purpose.is_find() => {
-                rows.push(plain_row(
-                    &self.find_message(),
-                    width,
-                    Style::Message,
-                    false,
-                ));
+                // Too long for the screen: a `$` at its edge says there's
+                // more, as a line's does (the user's).
+                let mut hint = self.find_message();
+                if hint.width() > width && width > 0 {
+                    let mut cut = String::new();
+                    for c in hint.chars() {
+                        if cut.width() + c.to_string().width() >= width {
+                            break;
+                        }
+                        cut.push(c);
+                    }
+                    hint = cut + "$";
+                }
+                rows.push(plain_row(&hint, width, Style::Message, false));
             }
             Some(p) => {
                 let before: String = p.text[..p.cursor].iter().collect();
@@ -3419,17 +3468,26 @@ impl Editor {
             }
             line += 1;
         }
-        // The find box takes a row of its own if it would hide text.
-        if let Some(Some(s)) = segments.first() {
+        // The find box takes rows of its own where it would hide text: as
+        // few as leave none under it.
+        let covered = |s: &Option<Segment>| {
+            let Some(s) = s else {
+                return false;
+            };
             let long = s.end - s.start > s.skip + 4 * win.width;
             let end = match long {
                 true => usize::MAX / 2,
                 false => crate::rows::advance(text, s.start, s.end, s.indent),
             };
             let reach = self.window_gutter(w) + end.saturating_sub(s.skip) + usize::from(s.dollar);
-            if self.find_pushes(w, reach) {
-                segments.insert(0, None);
-            }
+            self.find_covers(w, reach)
+        };
+        let box_rows = self.find_rows(w);
+        let pushed = (0..=box_rows)
+            .find(|&n| !segments.iter().take(box_rows - n).any(covered))
+            .unwrap_or(box_rows);
+        for _ in 0..pushed {
+            segments.insert(0, None);
         }
         segments.truncate(win.height);
         segments

@@ -1027,7 +1027,7 @@ impl Editor {
         } else if self.prefix.len() > 1 {
             " Left goes back, Esc closes "
         } else {
-            " Arrows and Return pick, Esc or Left closes "
+            " Arrows and Enter pick, Esc or Left closes "
         };
         put(p.top + 1 + p.rows, &border('└', hint, '┘', across));
         if menu.choices.is_some() || menu.unselected {

@@ -205,15 +205,15 @@ fn words_are_deleted_with_backspace_and_delete() {
 #[test]
 fn shift_with_return_and_backspace_is_bound_where_they_edit() {
     let mut h = ten_rows("");
-    h.keys("`ab<S-Backspace><S-Return>c<S-Esc>");
+    h.keys("`ab<S-Backspace><S-Enter>c<S-Esc>");
     assert_eq!(h.message(), "Shift+Esc isn't bound to anything.");
-    h.keys("^[<S-Return>");
-    assert_eq!(h.message(), "Shift+Return isn't bound to anything.");
+    h.keys("^[<S-Enter>");
+    assert_eq!(h.message(), "Shift+Enter isn't bound to anything.");
     assert_eq!(h.text(), "a\nc");
-    h.keys("t/A<S-Return>");
+    h.keys("t/A<S-Enter>");
     assert_eq!(h.cursor(), (1, 0));
-    h.keys("`<C-Return>");
-    assert_eq!(h.message(), "Ctrl+Return isn't bound to anything.");
+    h.keys("`<C-Enter>");
+    assert_eq!(h.message(), "Ctrl+Enter isn't bound to anything.");
     h.keys("<C-;>");
     assert_eq!(h.text(), "a\nc");
 }
@@ -452,11 +452,12 @@ fn query_replace_selects_each_match() {
         };
         rows.filter_map(on).collect()
     };
-    for set in ["og-zilch", "new"] {
+    // New's find box: tests/find.rs.
+    for set in ["og-zilch", "default"] {
         let mut h = ten_rows("a cat\nCat\nno cat\n");
         let source = zilch_core::md_bindings::built_in(set).unwrap();
         h.editor.load_markdown_bindings(set, source);
-        let keys = if set == "new" { "^R" } else { "c" };
+        let keys = "c";
         h.keys(&format!("{keys}cat^Mdogs^M"));
         assert_eq!(selected(&h), [(0, "cat".to_string())], "{set}");
         h.keys("y");
@@ -612,12 +613,12 @@ fn query_replace_one_at_a_time_undoes_one_at_a_time() {
 /// it again; `^Y` replaces it again.
 #[test]
 fn query_replace_undoes_and_goes_on() {
-    for set in ["og-zilch", "default", "new"] {
+    // New's find box has no y/n: tests/find.rs.
+    for set in ["og-zilch", "default"] {
         let mut h = ten_rows("a b a b a b a\n");
         let source = zilch_core::md_bindings::built_in(set).unwrap();
         h.editor.load_markdown_bindings(set, source);
-        h.keys(if set == "new" { "^R" } else { "c" });
-        h.keys("a^Mxyz^M^Z");
+        h.keys("ca^Mxyz^M^Z");
         assert!(
             h.message().starts_with("Nothing to undo. ' 'change"),
             "{set}"
@@ -867,7 +868,7 @@ fn control_at_lets_the_user_answer_a_prompt_in_a_macro() {
 fn control_at_is_remembered_as_it_is_written() {
     let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
     let written =
-        format!("{og}\n%mode control\n| {{{{macro <A-f> = t/x^@abc<Return>}}}} | Find. |\n");
+        format!("{og}\n%mode control\n| {{{{macro <A-f> = t/x^@abc<Enter>}}}} | Find. |\n");
     for (remember, play) in [
         ("", "<A-f>"),
         ("[t/x^@abc^M]", "xm"),

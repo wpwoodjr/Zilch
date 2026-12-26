@@ -65,8 +65,8 @@ impl FileList {
     /// What it says at its foot, for `n` files.
     pub(super) fn hint(&self, n: usize) -> &'static str {
         match (self.opens_all(), n) {
-            (true, 1) => " Return opens it ",
-            (true, _) => " Return opens all ",
+            (true, 1) => " Enter opens it ",
+            (true, _) => " Enter opens all ",
             _ if self.several => SELECTS,
             _ => HINT,
         }
@@ -653,6 +653,10 @@ impl Editor {
     /// taken out, as with Ctrl+click: the next name starts after it. Without
     /// a list, as in the original, it types a tab.
     pub(crate) fn complete_prompt(&mut self) -> CommandResult {
+        // In the find box, the other field.
+        if let Some(r) = self.find_tab() {
+            return r;
+        }
         if let Some(selected) = self.select_on_tab() {
             return selected;
         }

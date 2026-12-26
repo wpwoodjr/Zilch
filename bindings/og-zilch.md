@@ -11,7 +11,7 @@
 
 # Zilch keys
 
-Type `q` or Return to leave this help. Move around it with the usual keys; `/` searches it.
+Type `q` or Enter to leave this help. Move around it with the usual keys; `/` searches it.
 
 Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are the original Zilch's keys (the `og-zilch` bindings), with a few new ones on keys it left free. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
@@ -73,8 +73,8 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 | {{beginning_of_window wt}} | |
 | {{search_forward /}} | |
 | {{search_reverse \\}} | |
-| {{macro <F2> = /<Return>}} | Search forward again. |
-| {{macro <F1> = \\<Return>}} | Search backward again. |
+| {{macro <F2> = /<Enter>}} | Search forward again. |
+| {{macro <F1> = \\<Enter>}} | Search backward again. |
 | {{save_location =}} | |
 | {{goto_save_location \^}} | |
 | {{exchange_dot_and_save_location *}} | |
@@ -90,13 +90,13 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
 | {{delete_white_space ^F}} | |
 | {{enter_overstrike_mode ~}} | |
-| {{exit <Return>}} | |
+| {{exit <Enter>}} | |
 | {{enter_readonly_mode xv}} | |
 %mode readonly
 | {{exit_readonly_mode xv}} | |
 %mode readonly view
 | {{close_view_or_exit q}} | |
-| {{leave_view_or_exit <Return>}} | |
+| {{leave_view_or_exit <Enter>}} | |
 // Space pages down, as in less, and Shift+Space up, as in browsers, where
 // the terminal tells it from Space (the kitty protocol, Windows).
 | {{page_down <Space>}} | |
@@ -135,7 +135,7 @@ macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option
 %mode control readonly view
 | {{change_mappings wm}} | |
 %mode control readonly
-| {{preview xp}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Return` goes to the same place in the file and `q` closes it; in the file, it follows the cursor. |
+| {{preview xp}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Enter` goes to the same place in the file and `q` closes it; in the file, it follows the cursor. |
 %mode control
 | {{indent_line ^B}} | |
 | {{exdent_line ^V <S-Tab>}} | |
@@ -192,7 +192,7 @@ A buffer holds a file, or other text.
 | {{udk_0 xm x0}} | |
 | {{udk_replace_1 xr1}} {{udk_replace_2 xr2}} {{udk_replace_3 xr3}} {{udk_replace_4 xr4}} {{udk_replace_5 xr5}} {{udk_replace_6 xr6}} {{udk_replace_7 xr7}} {{udk_replace_8 xr8}} {{udk_replace_9 xr9}} | |
 | {{udk_1 x1}} {{udk_2 x2}} {{udk_3 x3}} {{udk_4 x4}} {{udk_5 x5}} {{udk_6 x6}} {{udk_7 x7}} {{udk_8 x8}} {{udk_9 x9}} | |
-| {{write_macros xw}} | Write all the macros to a file (`Return` for `~/.config/zilch/macros.json`, read at start-up). |
+| {{write_macros xw}} | Write all the macros to a file (`Enter` for `~/.config/zilch/macros.json`, read at start-up). |
 | {{read_macros xg}} | |
 %mode prompt
 | {{pr_read_from_user ^@ <C-S-2>}} | |
@@ -204,7 +204,7 @@ A buffer holds a file, or other text.
 | | |
 |---|---|
 %mode control readonly view
-| {{execute_dcl_command x$ xdcl}} | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. Just `Return`: a shell whose output also goes to the Session log when you exit it. |
+| {{execute_dcl_command x$ xdcl}} | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. Just `Enter`: a shell whose output also goes to the Session log when you exit it. |
 | {{enter_dcl $ dcl}} | |
 
 ## The calculator
@@ -214,7 +214,7 @@ A buffer holds a file, or other text.
 | {{enter_calc_mode xc}} | |
 %mode calc
 | {{calc_digit 0-9 .}} | |
-| {{calc_enter <Return>}} | |
+| {{calc_enter <Enter>}} | |
 | {{calc_plus +}} | |
 | {{calc_minus \-}} | |
 | {{calc_mult *}} | |
@@ -232,7 +232,7 @@ A buffer holds a file, or other text.
 
 %mode control insert overstrike
 
-New: Shift with a key that moves the cursor selects text as it moves, and so does dragging with the mouse. A selection is marks 1 and 2 too, so `s`, `^E`, `^D`, `^P` and `x^` act on it; the marks stay when it ends. Moving without Shift ends it, except that `h`, `l`, Left and Right go to its start or end. Typing, `Return` or a paste replaces it, and `Backspace`, `Delete`, `PF3` and `PF4` delete it; `^Z` brings it back selected. A search selects what it finds. `^B`, `^V`, `Shift+Tab` and insert-mode `Tab` shift its lines, and `x^` changes its case, keeping it. `^C` copies the selection, or with nothing selected the line, to `Save` and the system clipboard, and `^X` cuts it; `^A` puts `Save` in.
+New: Shift with a key that moves the cursor selects text as it moves, and so does dragging with the mouse. A selection is marks 1 and 2 too, so `s`, `^E`, `^D`, `^P` and `x^` act on it; the marks stay when it ends. Moving without Shift ends it, except that `h`, `l`, Left and Right go to its start or end. Typing, `Enter` or a paste replaces it, and `Backspace`, `Delete`, `PF3` and `PF4` delete it; `^Z` brings it back selected. A search selects what it finds. `^B`, `^V`, `Shift+Tab` and insert-mode `Tab` shift its lines, and `x^` changes its case, keeping it. `^C` copies the selection, or with nothing selected the line, to `Save` and the system clipboard, and `^X` cuts it; `^A` puts `Save` in.
 
 | | |
 |---|---|
@@ -309,7 +309,7 @@ New: Shift with a key that moves the cursor selects text as it moves, and so doe
 
 ## Readonly mode
 
-New: for looking without changing. Help, previews and the buffer list are in it, and `q` or `Return` leaves them, except that in the buffer list `Return`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. `xv` puts a file in it, and takes it out again; `Return` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text. The buffer list and help have the same keys, but for `xp` and `xv`.
+New: for looking without changing. Help, previews and the buffer list are in it, and `q` or `Enter` leaves them, except that in the buffer list `Enter`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. `xv` puts a file in it, and takes it out again; `Enter` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text. The buffer list and help have the same keys, but for `xp` and `xv`.
 
 ## Insert mode
 
@@ -324,7 +324,7 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{exit_insert_mode_without_popping_mappings ^Q}} | Back to control mode, keeping a template's next parts for the next `Esc`. |
 | {{exit_insert_mode_without_popping_mappings <LeaveWindow>\|Moving to another window}} | Back to control mode first, as the original had you do, keeping a template's next parts. |
 | {{macro <Insert> = <Esc>~}} | Overstrike mode. |
-| {{newline <Return> <S-Return>}} | |
+| {{newline <Enter> <S-Enter>}} | |
 | {{delete_previous_character <Backspace> <S-Backspace>}} | |
 | {{delete_next_character <Delete>}} | |
 | {{kill_to_beginning_of_line ^U}} | |
@@ -350,8 +350,8 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{scroll_one_line_down <C-Up>}} | |
 | {{scroll_one_line_up <C-Down>}} | |
 | {{goto_line <A-g>}} | |
-| {{macro <F1> = ^Q\\<Return>}} | Leave insert mode and search backward again. |
-| {{macro <F2> = ^Q/<Return>}} | Leave insert mode and search forward again. |
+| {{macro <F1> = ^Q\\<Enter>}} | Leave insert mode and search backward again. |
+| {{macro <F2> = ^Q/<Enter>}} | Leave insert mode and search forward again. |
 | {{in_delete_white_space ^F}} | |
 | {{tab_to_indent <Tab>}} | |
 | {{in_decrease_indent ^W}} | |
@@ -378,7 +378,7 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{exit_overstrike_mode <Esc> ` ^Q}} | Back to control mode. |
 | {{exit_overstrike_mode <LeaveWindow>\|Moving to another window}} | Back to control mode first, as the original had you do. |
 | {{macro <Insert> = <Esc><Esc>}} | Insert mode. |
-| {{newline <Return> <S-Return>}} | |
+| {{newline <Enter> <S-Enter>}} | |
 | {{overstrike_tab <Tab>}} | |
 | {{exdent_line_in_place <S-Tab>}} | |
 | {{toggle_comment <A-/> <C-/> ^_}} | |
@@ -404,8 +404,8 @@ New: for looking without changing. Help, previews and the buffer list are in it,
 | {{scroll_one_line_down <C-Up>}} | |
 | {{scroll_one_line_up <C-Down>}} | |
 | {{goto_line <A-g>}} | |
-| {{macro <F1> = ^Q\\<Return>}} | Leave overstrike mode and search backward again. |
-| {{macro <F2> = ^Q/<Return>}} | Leave overstrike mode and search forward again. |
+| {{macro <F1> = ^Q\\<Enter>}} | Leave overstrike mode and search backward again. |
+| {{macro <F2> = ^Q/<Enter>}} | Leave overstrike mode and search forward again. |
 | {{stop_remembering ^]}} | |
 | {{undo ^Z}} | |
 | {{redo ^Y <C-S-z>}} | |
@@ -428,7 +428,7 @@ What to search for or replace can be of several lines: `^J` types a line break, 
 // original's ^Y here redrew the screen and typed a ^Y (PROMPT.BND:122).
 | {{pr_undo ^Z}} | |
 | {{pr_redo ^Y <C-S-z>}} | |
-| {{exit_prompt_mode <Return> <S-Return>}} | |
+| {{exit_prompt_mode <Enter> <S-Enter>}} | |
 | {{pr_abort ^G <Esc>}} | |
 | {{pr_previous_character ^D <Left>}} | |
 | {{pr_next_character ^F <Right>}} | |

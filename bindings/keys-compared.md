@@ -114,9 +114,9 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
-| sr_replace | `Space`, `y` | `Space`, `y` | `Return` |
+| sr_replace | `Space`, `y` | `Space`, `y` | `Enter` |
 | sr_no_replace | `n` | `n` | `F3` |
-| sr_replace_all | `!` | `!` | `Ctrl+Alt+Return` |
+| sr_replace_all | `!` | `!` | `Ctrl+Alt+Enter` |
 | sr_replace_and_stop | `.` | `.` | – |
 | sr_return_here | `=` | `=` | – |
 | sr_scroll_one_line_down | `Ctrl+K`, `Ctrl+Up` | `Ctrl+K`, `Ctrl+Up` | – |
@@ -130,8 +130,8 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | paste | terminal's paste | terminal's paste | `Ctrl+V`, `Shift+Insert` |
 | overstrike | overstrike: any character | – | – |
 | paste_over | overstrike: terminal's paste | – | – |
-| newline | insert/overstrike: `Return`, `Shift+Return` | – | – |
-| newline_and_indent | – | `Return`, `Shift+Return` | `Return` |
+| newline | insert/overstrike: `Enter`, `Shift+Enter` | – | – |
+| newline_and_indent | – | `Enter`, `Shift+Enter` | `Enter` |
 | overstrike_tab | overstrike: `Tab` | – | – |
 | tab_to_indent | insert: `Tab` | `Tab` | `Tab` |
 | get_mapping | insert: `\` | – | ≈ `Tab` (after typing a snippet's name) |
@@ -182,7 +182,7 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | read_named_file | `wr` | `Ctrl+Alt+F r` | – |
 | insert_named_file | `wi` | `Ctrl+Alt+F i` | – |
 | checkpoint_modified_files | `!` | `Alt+!` | – |
-| exit | `Return` | `Ctrl+Q` | `Alt+F4` |
+| exit | `Enter` | `Ctrl+Q` | `Alt+F4` |
 | write_all_modified_files_and_exit | `Ctrl+Q` | – | – |
 
 ## Buffers
@@ -271,8 +271,8 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 | enter_readonly_mode | `xv` | `Ctrl+Alt+F o` | – |
 | exit_readonly_mode | readonly: `xv` | readonly: `Ctrl+Alt+F o` | – |
 | close_view | readonly: `q` | readonly: `q` | – |
-| leave_view | – | readonly: `Return`, `Shift+Return` | – |
-| leave_view_or_exit | readonly: `Return` | – | – |
+| leave_view | – | readonly: `Enter`, `Shift+Enter` | – |
+| leave_view_or_exit | readonly: `Enter` | – | – |
 | say_readonly | – | readonly: typing and editing keys | – |
 | mode_0 to mode_10 | – | – | – |
 | *macro:* insert mode, typing a space first | `Space` | – | – |
@@ -299,7 +299,7 @@ VS Code's boxes take the usual editing keys; it has no separate commands for the
 |---|---|---|---|
 | pr_self_insert | any character | any character | – |
 | pr_paste | terminal's paste | terminal's paste | – |
-| exit_prompt_mode | `Return`, `Shift+Return` | `Return`, `Shift+Return` | – |
+| exit_prompt_mode | `Enter`, `Shift+Enter` | `Enter`, `Shift+Enter` | – |
 | pr_abort | `Ctrl+G`, `Esc` | `Esc` | – |
 | pr_previous_character | `Ctrl+D`, `Left` | `Ctrl+D`, `Left` | – |
 | pr_next_character | `Ctrl+F`, `Right` | `Ctrl+F`, `Right` | – |
@@ -324,7 +324,7 @@ VS Code's boxes take the usual editing keys; it has no separate commands for the
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
 | calc_digit | `0-9`, `.` | `0-9`, `.` | – |
-| calc_enter | `Return` | `Return` | – |
+| calc_enter | `Enter` | `Enter` | – |
 | calc_plus | `+` | `+` | – |
 | calc_minus | `-` | `-` | – |
 | calc_mult | `*` | `*` | – |
