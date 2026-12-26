@@ -275,7 +275,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## Keyboard macros
 
-`F4` runs the remembered keys. The rest is in the `≡` menu's Macros, `Ctrl+Alt+Z` `m`: start and stop remembering, macros 1 to 9, renaming macro 0 to one of them, saving them all to a file (`Enter` for `~/.config/zilch/macros.json`, read at start-up) and getting them from one, and what does the same thing every time, for a macro to use. At a prompt, `\@` in a macro has you type the answer, and shows as `<prompt>` where it was typed (`\0` types the character `^@`).
+`F4` runs the remembered keys. The rest is in the `≡` menu's Macros, `Ctrl+Alt+Z` `m`: start and stop remembering, macros 1 to 9, renaming macro 0 to one of them, saving them all to a file (`Enter` for `~/.config/zilch/macros.json`, read at start-up) and getting them from one, and what does the same thing every time, for a macro to use. At a prompt, `\@` in a macro has you type the answer, up to `Enter`, when it runs. While remembering, you type a sample there, which the macro goes on with but leaves out; written in a macro by hand, it shows as `<prompt>` (`\0` types the character `^@`).
 
 %mode edit readonly view
 

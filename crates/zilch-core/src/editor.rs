@@ -1889,11 +1889,14 @@ impl Editor {
     }
 
     /// Prompt `^@`, in a macro: the user types, up to Return, and then the
-    /// macro carries on. New: typed, it does nothing but be remembered, so a
-    /// macro remembered is what would be written by hand (the original asked
-    /// then too, and remembered the answer and its Return).
-    /// Typed, it shows as `<prompt>` where it was (new), as `^J` shows as
-    /// `<newline>`.
+    /// macro carries on (`WOOD/NEW.DOC`, Feb 27, 1987; the code isn't on
+    /// `window-last`). New (the user's, 2026-12-26): typed while a macro is
+    /// being remembered, the user types a sample answer, up to Return, which
+    /// the question goes on with now, so what the rest of the macro does can
+    /// be seen, but which isn't remembered: the macro has `^@`, and asks each
+    /// time it runs, as one written by hand would. Typed otherwise, it shows
+    /// as `<prompt>`, as `^J` shows as `<newline>`, and is no part of the
+    /// answer.
     pub(crate) fn prompt_from_user(&mut self) -> CommandResult {
         self.answer_from_user(self.prefix_typed)
     }
@@ -1902,10 +1905,13 @@ impl Editor {
     fn answer_from_user(&mut self, typed: bool) -> CommandResult {
         let remembering = self.recording.is_some();
         let p = self.prompt_mut()?;
-        p.from_user = !typed;
-        p.for_user = typed && remembering;
-        if typed {
-            p.insert(crate::prompt::USERS_PART);
+        match typed && !remembering {
+            true => p.insert(crate::prompt::USERS_PART),
+            // What's typed up to Return isn't remembered (`process_input`).
+            false => {
+                p.from_user = true;
+                p.sampled |= typed;
+            }
         }
         Ok(())
     }

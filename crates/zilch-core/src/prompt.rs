@@ -425,9 +425,10 @@ pub struct Prompt {
     /// After `^@`: the answer is being typed by the user, even in the middle
     /// of a macro, until Return (`WOOD/NEW.DOC`, Feb 27, 1987).
     pub from_user: bool,
-    /// `^@` was typed, for a macro being remembered: the answer is the
-    /// user's when it's done, so Return now ends the question without one.
-    pub for_user: bool,
+    /// `^@` was typed while a macro was being remembered: the user typed a
+    /// sample answer, which the macro leaves out, so the keys remembered
+    /// aren't to be swapped for the answer (`record_prompt`).
+    pub sampled: bool,
     /// New: the answers there are, for a menu of them (menu.rs), and which
     /// Return alone gives. None: there's no menu.
     pub choices: Vec<String>,
@@ -729,7 +730,7 @@ impl Prompt {
             return_mode,
             recall_index: recall.entries.len(),
             from_user: false,
-            for_user: false,
+            sampled: false,
             choices: Vec::new(),
             current: 0,
             folder: None,

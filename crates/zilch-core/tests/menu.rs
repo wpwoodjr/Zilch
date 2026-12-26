@@ -1072,10 +1072,13 @@ fn macros_answer_with_the_file_named() {
     assert_eq!(h.text(), "notes\n");
 
     let mut h = with_files();
-    // While it's remembered, Enter ends the question without an answer.
-    h.keys("[wv^@^M]");
-    assert!(!h.screen().contains(" Tab selects "), "{}", h.screen());
-    h.keys("^G");
+    // While it's remembered, the user types a sample, with the list, and
+    // the question goes on with it; the macro leaves it out.
+    h.keys("[wv^@s<Tab>m<Tab>");
+    assert!(h.screen().contains(" Tab selects "), "{}", h.screen());
+    h.keys("^M^M]");
+    assert_eq!(h.text(), "fn main() {}\n");
+    h.keys("wcnotes.txt^M");
     h.keys("xm");
     assert!(h.screen().contains(" Tab selects "), "{}", h.screen());
     h.keys("s<Tab>l<Tab>^M");

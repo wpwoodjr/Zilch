@@ -685,3 +685,23 @@ fn escapes_in_what_replaces() {
     h.keys(r"^Fa\\nb<Tab>X<A-Enter>");
     assert_eq!(h.text(), "X\n");
 }
+
+/// New: `\@` while a macro is remembered takes a sample of what to find,
+/// which the box finds but the macro leaves out; it asks each time it runs.
+#[test]
+fn a_macro_asks_what_to_find() {
+    let mut h = Harness::empty(80, 10);
+    let source = zilch_core::md_bindings::built_in("new").expect("new");
+    h.editor.load_markdown_bindings("new", source);
+    h.files
+        .insert("a.txt".into(), b"foo one\nfoo two\nfoo three\n".to_vec());
+    h.open("a.txt");
+    h.keys(r"<C-A-z>m[^F\\@two");
+    assert!(h.rows()[0].contains(" two "), "{}", h.rows()[0]);
+    h.keys("<Enter><Esc>X<C-A-z>m]");
+    assert_eq!(h.text(), "foo one\nfoo X\nfoo three\n");
+    h.keys("<F4>");
+    assert!(h.rows()[0].contains(" Find "), "{}", h.rows()[0]);
+    h.keys("thr<Enter>");
+    assert_eq!(h.text(), "foo one\nfoo X\nfoo Xee\n");
+}

@@ -757,6 +757,17 @@ fn restore_terminal() {
     if KITTY.swap(false, std::sync::atomic::Ordering::Relaxed) {
         let _ = execute!(out, PopKeyboardEnhancementFlags);
     }
+    // New (the user's, 2026-12-26): the cursor to the start of the message
+    // line, cleared, so a terminal without an alternate screen, which
+    // leaves Zilch's screen as it was, has the shell's prompt below the
+    // text, not in it. Where there is one, its cursor goes with it.
+    if let Ok((_, rows)) = terminal::size() {
+        let _ = execute!(
+            out,
+            cursor::MoveTo(0, rows.saturating_sub(1)),
+            Clear(ClearType::CurrentLine)
+        );
+    }
     let _ = execute!(
         out,
         DisableMouseCapture,

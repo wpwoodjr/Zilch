@@ -429,7 +429,7 @@ impl Editor {
                 || (picked || !current && (alone || !e.text.ends_with('/')))
                     && self.in_prompt(p, files, e)
                 // With nothing there, Return puts in the folder listed.
-                || alone && p.unnamed() && !p.for_user && e.text == "./"
+                || alone && p.unnamed() && e.text == "./"
         };
         entries.map(lit).collect()
     }
@@ -605,15 +605,14 @@ impl Editor {
             return false;
         }
         let name = p.last_name(&p.answer()).text;
-        // The folder a name after a comma or space started with is no name,
-        // and after `^@` in a macro being remembered there needn't be one.
-        let needs_none = p.for_user || p.only_started(&self.folders);
+        // The folder a name after a comma or space started with is no name.
+        let needs_none = p.only_started(&self.folders);
         if name == "~" {
             // The home folder, as `Tab` takes it.
             if self.complete_prompt().is_err() {
                 return true;
             }
-        } else if p.unnamed() && !p.for_user {
+        } else if p.unnamed() {
             // The folder listed is the current one.
             p.set_answer(&p.quoted(&self.folders.folder_in_full("")));
             self.record_prompt();
@@ -755,7 +754,7 @@ impl Editor {
         let (Some(rec), Some(p)) = (&mut self.recording, &self.prompt) else {
             return;
         };
-        let Some((_, end)) = p.recorded else {
+        let Some((_, end)) = p.recorded.filter(|_| !p.sampled) else {
             return;
         };
         rec.truncate(end);

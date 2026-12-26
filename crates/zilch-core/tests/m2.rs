@@ -847,13 +847,14 @@ fn calling_macro_0_while_defining_it() {
 #[test]
 fn control_at_lets_the_user_answer_a_prompt_in_a_macro() {
     // WOOD/NEW.DOC Feb 27, 1987: Return ends the user's part; the macro's
-    // own Return ends the prompt. New: remembering it doesn't ask.
+    // own Return ends the prompt. New: remembering it, the user types a
+    // sample, which the search goes on with but the macro leaves out.
     let mut h = ten_rows("aa bb aa bb\n");
-    h.keys("/b^Mt[/^@");
-    // New: shown where it was typed, as ^J is <newline>.
-    assert_eq!(h.rows().last().unwrap(), "Search for: <prompt>");
-    assert_eq!(h.cursor(), (20, 9));
-    h.keys("^M]");
+    h.keys("/b^Mt[/^@aa^M");
+    assert_eq!(h.rows().last().unwrap(), "Search for: aa");
+    h.keys("^M");
+    assert_eq!(h.cursor(), (2, 0));
+    h.keys("]");
     assert_eq!(h.message(), "Keyboard macro defined.");
     h.keys("t");
     h.keys("xmbb^M");
@@ -871,19 +872,18 @@ fn control_at_is_remembered_as_it_is_written() {
         format!("{og}\n%mode control\n| {{{{macro <A-f> = t/x^@abc<Enter>}}}} | Find. |\n");
     for (remember, play) in [
         ("", "<A-f>"),
-        ("[t/x^@abc^M]", "xm"),
-        ("[t/x<C-S-2>abc^M]", "xm"),
+        ("[t/x^@foo^Mabc^M]", "xm"),
+        ("[t/x<C-S-2>foo^Mabc^M]", "xm"),
     ] {
         let mut h = ten_rows("xabc foo fooabc xfooabc\n");
         h.editor.load_markdown_bindings("written", &written);
         if remember.is_empty() {
             h.keys(play);
         } else {
-            // Shown where it was typed, and what comes after.
-            let (keys, after) = remember.split_at(remember.len() - 6);
-            h.keys(keys);
-            assert!(h.rows().last().unwrap().ends_with(" x<prompt>"), "{keys}");
-            h.keys(after);
+            // The sample, foo, is the search's as it's remembered.
+            h.keys(remember);
+            assert_eq!(h.cursor(), (23, 0), "{remember}");
+            h.keys("t");
             h.keys(play);
         }
         assert!(h.rows().last().is_some_and(|r| r.ends_with(" x")), "{play}");
