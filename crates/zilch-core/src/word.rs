@@ -33,6 +33,17 @@ pub fn continues(c: char, class: u8) -> bool {
     }
 }
 
+/// The class of the word that ends at `p`, or 0 if none does: a word
+/// started on the line, and `p` just past its last character.
+pub fn class_ending_at(char_at: impl Fn(usize) -> Option<char>, p: usize) -> u8 {
+    let start = previous(&char_at, p, false);
+    let class = char_at(start).map_or(0, primary_class);
+    if class == 0 || start >= p || next(&char_at, start, false) != p {
+        return 0;
+    }
+    class
+}
+
 /// Where moving by a word forward from `p` goes: past the end of the next
 /// word (`WORD.RAT`), stopping at a line's end unless `cross`.
 pub fn next(char_at: impl Fn(usize) -> Option<char>, mut p: usize, cross: bool) -> usize {

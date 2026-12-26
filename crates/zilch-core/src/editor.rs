@@ -974,6 +974,24 @@ impl Editor {
     /// one that opens a menu: the menu, at once, by the button. Again, with
     /// the menu up, what a second click does, or else the menu closes. Whether
     /// it was that.
+    /// Whether `key`, at a question, is bound to nothing there but begins a
+    /// menu (`%menu`) in the map the question came from.
+    fn opens_menu_from_prompt(&self, key: Key) -> bool {
+        let Some(p) = self.prompt.as_ref().filter(|p| !p.from_user) else {
+            return false;
+        };
+        let mode = p.return_mode;
+        if self.mode != Mode::Prompt
+            || self.bindings.lookup(Mode::Prompt, &[key]) != Lookup::Unbound
+            || !self.bindings.settings(mode).menu
+        {
+            return false;
+        }
+        let keys = [self.bindings.click_for(key).unwrap_or(key)];
+        self.bindings.lookup(mode, &keys) == Lookup::Prefix
+            && self.bindings.menu_name(&keys).is_some()
+    }
+
     fn key_click(&mut self, click: Key, origin: Origin) -> bool {
         if self.prefix == [click] {
             match self.bindings.lookup(self.mode, &[click, click]) {
@@ -1425,6 +1443,14 @@ impl Editor {
             self.read_next_key(r, key, origin);
             return;
         }
+        // New (the user's, 2026-12-26): a key that opens a menu in the
+        // text, with nothing at the question, cancels the question as Esc
+        // does (closing the find box), and opens its menu.
+        if self.prefix.is_empty() && self.opens_menu_from_prompt(key) {
+            let _ = self.finish_prompt(false);
+            // Its list of answers (files) goes with it, for the menu.
+            self.offer_choices();
+        }
         if let Some(click) = self.bindings.click_for(key)
             && self.key_click(click, origin)
         {
@@ -1491,12 +1517,17 @@ impl Editor {
             return;
         }
         // Each command typed is one undo step, except that a run of typing
-        // is one, back to the Return that began it, and so is a run of
-        // Backspace (plan section 3.5). In query replace each key is too,
-        // so one replacement too many can be undone alone. Prompts and the
-        // calculator make theirs as they go.
+        // is one, a word at a time (as VS Code, with Zilch's words: a
+        // character that doesn't go on with the word just typed begins the
+        // next), and from a Return; and so is a run of Backspace, or of
+        // Delete (plan section 3.5; the user's, 2026-12-26). In query
+        // replace each key is too, so one replacement too many can be
+        // undone alone. Prompts and the calculator make theirs as they go.
         let run = run_of(&action);
-        let continues = run.is_some() && run == self.last_run && !is_return(&action);
+        let continues = run.is_some()
+            && run == self.last_run
+            && !is_return(&action)
+            && !(run == Some(Run::Typing) && self.ends_word(key));
         let makes_steps = !self.mode.is_fixed() || self.mode == Mode::Change;
         let seal = makes_steps && !continues;
         if self.prefix_typed && seal {
@@ -1513,6 +1544,17 @@ impl Editor {
         if let Err(e) = result {
             self.fail(e);
         }
+    }
+
+    /// Whether typing `key` at the cursor ends the word just before it,
+    /// for undo: it's no part of that word.
+    fn ends_word(&self, key: Key) -> bool {
+        let Key::Char(c) = key else {
+            return false;
+        };
+        let t = self.text();
+        let class = crate::word::class_ending_at(|i| t.char_at(i), self.dot());
+        class != 0 && !crate::word::continues(c, class)
     }
 
     /// After a key's or an event's command: the column `i` and `u` hug,
@@ -4160,9 +4202,11 @@ fn kind_at(kinds: &[(Range<usize>, Kind)], next: &mut usize, pos: usize) -> Opti
 /// Commands a run of which is one undo step.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Run {
-    /// Typing, from a Return (which begins a run) to the next.
+    /// Typing, a word at a time, from a Return (which begins a run) to the
+    /// next.
     Typing,
     Backspace,
+    Delete,
 }
 
 /// How wide text is on the screen, a column at the least for each
@@ -4234,7 +4278,11 @@ fn run_of(action: &Action) -> Option<Run> {
         | "overstrike"
         | "newline"
         | "newline_and_indent" => Some(Run::Typing),
-        "delete_previous_character" => Some(Run::Backspace),
+        // From control mode too, where they enter insert mode.
+        "delete_previous_character" | "delete_and_enter_insert_mode" => Some(Run::Backspace),
+        "delete_next_character" | "delete_next_character_and_enter_insert_mode" => {
+            Some(Run::Delete)
+        }
         _ => None,
     }
 }

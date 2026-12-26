@@ -314,8 +314,9 @@ fn undo_and_redo_a_command() {
 
 #[test]
 fn undo_takes_back_typing_through_the_last_return() {
-    // As in every map: each command is a step, a run of typing is one,
-    // back through the Return that began it, and a run of Backspace is one.
+    // As in every map: each command is a step, a run of typing is one, a
+    // word at a time, back through the Return that began it, and a run of
+    // Backspace is one.
     let mut h = ten_rows("\n");
     h.keys("`one^Mtwo^Mthr");
     h.keys("^Z");
@@ -332,6 +333,29 @@ fn undo_takes_back_typing_through_the_last_return() {
     h.keys("`^Z^Z^Z");
     assert_eq!(h.text(), "\n");
     assert_eq!(h.cursor(), (0, 0));
+}
+
+/// New (the user's, 2026-12-26): typing is undone a word at a time, as in
+/// VS Code but with Zilch's words: a character that doesn't go on with the
+/// word just typed begins the next step; a run of Delete is one, as
+/// Backspace's is.
+#[test]
+fn undo_takes_back_typing_a_word_at_a_time() {
+    let mut h = ten_rows("\n");
+    h.keys("`foo.bar(x2) = y_1");
+    let mut seen = vec![];
+    while !h.text().is_empty() && h.text() != "\n" {
+        h.keys("^Z");
+        seen.push(h.text().trim_end().to_string());
+    }
+    assert_eq!(seen, ["foo.bar(x2)", "foo.bar(x2", "foo.bar", "foo", ""]);
+    h.keys("`");
+    // From control mode too, where the first enters insert mode.
+    for keys in ["`<Delete><Delete><Delete>^Z", "<Delete><Delete><Delete>^Z"] {
+        let mut h = ten_rows("abcdef\n");
+        h.keys(keys);
+        assert_eq!(h.text(), "abcdef\n", "{keys}");
+    }
 }
 
 #[test]

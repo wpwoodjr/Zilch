@@ -2,9 +2,6 @@
 
 ## To-do
 
-### Moving and matching
-
-
 ### Marks, search and clipboard
 
 - what is fallout from search not setting the marks?  confusing b/c user thinks since they are selected they are marked? It is nice tho in macros to set mark, then search, then mark 2 and delete or cut or something.  That would require commands in default binding for handling marks and deleting between them, cutting, etc.
@@ -13,10 +10,6 @@
   in new (2026-12-26): none; ^K and ^U are plain deletes, to the line's end and back to its start (undo brings them back), as new has no key to put a kill back; og-zilch and default left as they are, as they may go
 - should undo also restore the Save buffer?
 - should write selection go in the edit...select menu too?  Or should all the mark 1/2 stuff go there?
-
-### Undo grouping
-
-- need to think about a "run of typing" rule - not at all like vscode; delete from control mode is an undo "group" which is weird
 
 ### Key audit and the bindings files
 
@@ -90,6 +83,7 @@
 - prompts have the bar cursor, as they're edited as text is (2026-12-26): %define 3 prompt cursor=blinking-bar in new; a fixed map takes cursor= now, its only setting
 - the find box's fields take the same keys (stage 2, 2026-12-26), each with its own selection and undo
 - a click in the text cancels a question, as Esc, then does what it does (every set; 2026-12-26); in the answer itself a click puts the cursor there and a drag selects, in the find box's fields too (stage 3, 2026-12-26)
+- menu keys (Ctrl+Alt+Z, Ctrl+Alt+F, ...) at a question or in the find box cancel it, as Esc, and open their menu (the user's, 2026-12-26); they rang the bell; a key counts as a menu's if %menu names it in the text's map, so keys bound straight to a command still ring
 
 ### Performance
 
@@ -211,6 +205,8 @@
 
 ### Macros and undo
 
+- need to think about a "run of typing" rule - not at all like vscode; delete from control mode is an undo "group" which is weird
+  done (2026-12-26): VS Code's rule with Zilch's words: typing undoes a word at a time (a character that doesn't go on with the word just typed begins the next step, so foo.bar(x2) undoes as ), (x2, .bar, foo); a run of Delete is one step, as Backspace's is, from control mode too
 - ^@ in a macro is one key, Ctrl+@ (Ctrl+Space, or Ctrl+Shift+2 in most terminals; one or the other works in all tested); typed at a prompt it shows as <prompt>; a typed ^ is written \^ in a macro file
 - macro to delete the next test module: it worked, F3 had been pressed instead of F4; a macro cut short now says "The macro stopped: " and why
 - undoing a macro run 31 times left the wrong text selected; undo now selects only what was selected when the step began

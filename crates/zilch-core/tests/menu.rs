@@ -2912,3 +2912,37 @@ fn the_zilch_menu_leads_to_editing_and_names_every_key() {
         h.screen()
     );
 }
+
+/// New: a key that opens a menu in the text cancels a question, as Esc
+/// does, closing the find box, and opens its menu; other keys the text
+/// has, but the question hasn't, still ring the bell.
+#[test]
+fn a_menu_key_cancels_a_question() {
+    for (ask, key, title) in [
+        ("^Ffoo", "<C-A-z>", "┌─ Zilch (Ctrl+Alt+Z)"),
+        ("^G", "<C-A-w>", "┌─ This window (Ctrl+Alt+W)"),
+        // The list of files goes, for the menu.
+        ("^O", "<C-A-w>", "┌─ This window (Ctrl+Alt+W)"),
+        ("^O", "<C-A-f>", "┌─ This file (Ctrl+Alt+F)"),
+    ] {
+        let mut h = Harness::empty(80, 12);
+        let source = zilch_core::md_bindings::built_in("new").expect("new");
+        h.editor.load_markdown_bindings("new", source);
+        h.files.insert("a.txt".into(), b"foo one\n".to_vec());
+        h.open("a.txt");
+        h.keys(ask);
+        if ask != "^O" {
+            h.keys("<F4>");
+            assert_eq!(h.bells, 1, "{ask}");
+        }
+        let bells = h.bells;
+        h.keys(key);
+        assert_eq!(h.bells, bells, "{ask} {key}");
+        assert!(h.screen().contains(title), "{ask} {key}\n{}", h.screen());
+        assert!(!h.screen().contains("Tab selects"), "{ask} {key}");
+        assert!(!h.rows()[0].contains("Aa |ab|"), "{ask} {key}");
+        h.keys("<Esc>");
+        assert!(!h.screen().contains("┌─"), "{ask} {key}");
+        assert!(!h.rows().last().unwrap().contains('?'), "{ask} {key}");
+    }
+}
