@@ -159,6 +159,21 @@ impl Editor {
                 ..m
             };
         }
+        // The find box: a click on it turns a toggle on or off; anywhere
+        // else closes it, and does what it does.
+        if let Some(w) = self.find_window()
+            && m.kind == MouseKind::Press
+            && m.button == Button::Left
+            && !self.is_busy()
+        {
+            let (top, left) = (self.rows_of(w).0, self.pane_left(w));
+            let (row, col) = (m.row as usize, m.col as usize);
+            if row == top && col >= left && self.find_click(w, col - left) {
+                self.track_prompt();
+                return;
+            }
+            self.close_find();
+        }
         // Not at prompts, in the calculator, or while macros run.
         if self.prompt.is_some() || self.mode == Mode::Calc || self.is_busy() {
             self.drag = None;

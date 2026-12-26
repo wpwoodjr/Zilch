@@ -187,6 +187,19 @@ impl Text {
         Haystack {
             text: self,
             s: self.rope.to_string(),
+            base: (0, 0),
+        }
+    }
+
+    /// The text from `from` to `until` only, for a search of a little of a
+    /// big text, such as what a window shows; places are still the text's.
+    pub fn haystack_of(&self, from: usize, until: usize) -> Haystack<'_> {
+        let (from, until) = (from.min(self.len()), until.min(self.len()));
+        let from = from.min(until);
+        Haystack {
+            text: self,
+            s: self.rope.slice(from..until).to_string(),
+            base: (from, self.rope.char_to_byte(from)),
         }
     }
 
@@ -210,15 +223,20 @@ impl std::fmt::Display for Text {
 pub struct Haystack<'a> {
     text: &'a Text,
     s: String,
+    /// Where the string starts in the text, in characters and bytes.
+    base: (usize, usize),
 }
 
 impl Haystack<'_> {
     fn byte(&self, c: usize) -> usize {
-        self.text.rope.char_to_byte(c.min(self.text.len()))
+        let c = c
+            .clamp(self.base.0, self.base.0 + self.s.len())
+            .min(self.text.len());
+        (self.text.rope.char_to_byte(c) - self.base.1).min(self.s.len())
     }
 
     fn char(&self, b: usize) -> usize {
-        self.text.rope.byte_to_char(b)
+        self.text.rope.byte_to_char(b + self.base.1)
     }
 
     fn input(&self, from: usize, until: usize) -> Input<'_> {
@@ -363,6 +381,17 @@ mod tests {
                     all,
                     "{text:?} {pat:?}"
                 );
+                // A piece of the text finds what the whole does there.
+                for from in 0..=n {
+                    for until in from..=n {
+                        let piece = t.haystack_of(from, until);
+                        assert_eq!(
+                            piece.find_all(&re, from, until).collect::<Vec<_>>(),
+                            hay.find_all(&re, from, until).collect::<Vec<_>>(),
+                            "{text:?} {pat:?} {from} {until}"
+                        );
+                    }
+                }
             }
         }
     }

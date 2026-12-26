@@ -202,7 +202,7 @@ fn grapheme_at(t: &crate::text::Text, pos: usize) -> (usize, usize) {
 
 /// Whether a command leaves the selection as it is.
 pub(crate) fn keeps_selection(name: &str) -> bool {
-    let fixed = ["calc_", "pr_", "sr_"];
+    let fixed = ["calc_", "pr_", "sr_", "find"];
     KEEPS_SELECTION.contains(&name) || fixed.iter().any(|p| name.starts_with(p))
 }
 
@@ -385,7 +385,7 @@ impl Editor {
         }
     }
 
-    fn set_selection(&mut self, anchor: usize, head: usize) {
+    pub(crate) fn set_selection(&mut self, anchor: usize, head: usize) {
         let w = self.current;
         self.end_selection(w);
         let b = self.windows[w].buffer;

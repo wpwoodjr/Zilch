@@ -58,6 +58,9 @@ pub enum Purpose {
         /// and in query replace.
         selected: bool,
     },
+    /// New (the user's, 2026-12-25): what VS Code's find box at the top
+    /// of the window is searching for, as it's typed (find.rs).
+    Find,
     /// `c`: the string to replace, then what to replace it with.
     ReplaceOld {
         count: usize,
@@ -108,8 +111,16 @@ impl Purpose {
     pub fn is_search(self) -> bool {
         matches!(
             self,
-            Purpose::Search { .. } | Purpose::ReplaceOld { .. } | Purpose::ReplaceNew { .. }
+            Purpose::Search { .. }
+                | Purpose::Find
+                | Purpose::ReplaceOld { .. }
+                | Purpose::ReplaceNew { .. }
         )
+    }
+
+    /// New: the find box's, shown in the window, not on the message line.
+    pub fn is_find(self) -> bool {
+        self == Purpose::Find
     }
 
     /// Notes whether the answer is the text selected.

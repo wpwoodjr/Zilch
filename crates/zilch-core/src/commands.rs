@@ -330,6 +330,13 @@ commands! {
     "search_reverse", Argument, search::search_reverse;
     "search_again", Argument, search::search_again;
     "query_replace_string", Argument, search::query_replace_string;
+    // New: VS Code's find box (find.rs).
+    "find", Ignore, crate::find::find;
+    "find_previous", Ignore, crate::find::find_previous;
+    "find_match_case", Ignore, crate::find::find_match_case;
+    "find_whole_word", Ignore, crate::find::find_whole_word;
+    "find_regex", Ignore, crate::find::find_regex;
+    "find_in_selection", Ignore, crate::find::find_in_selection;
     "sr_replace", Ignore, search::sr_replace;
     "sr_replace_all", Ignore, search::sr_replace_all;
     "sr_no_replace", Ignore, search::sr_no_replace;

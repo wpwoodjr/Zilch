@@ -292,7 +292,11 @@ fn searches_start_with_the_text_selected() {
         on.map(|s| &*s.text).collect()
     };
     let bottom = |h: &Harness| h.rows().last().unwrap().clone();
-    for (set, find, back, replace) in [("og-zilch", "/", "\\\\", "c"), ("new", "^F", "^\\", "^R")] {
+    // `new` has the find box instead (find.rs).
+    for (set, find, back, replace) in [
+        ("og-zilch", "/", "\\\\", "c"),
+        ("default", "/", "\\\\", "c"),
+    ] {
         let mut h = ten_rows("cat dog cat Cat ox\ncat\n");
         let source = zilch_core::md_bindings::built_in(set).unwrap();
         h.editor.load_markdown_bindings(set, source);
@@ -385,10 +389,13 @@ fn searches_of_several_lines() {
     let mut h = ten_rows("one\ntwo\none\n");
     let source = zilch_core::md_bindings::built_in("new").unwrap();
     h.editor.load_markdown_bindings("new", source);
+    // In the find box, at the top of the window.
+    let top = |h: &Harness| h.screen().lines().next().unwrap_or("").to_string();
     h.keys("^C^F^V");
-    assert_eq!(bottom(&h), "Search for: one");
-    h.keys("<Esc><S-Down><S-Right>^C^F<Backspace>^V");
-    assert_eq!(bottom(&h), "Search selection for: one<newline>t");
+    assert!(top(&h).starts_with(" one "), "{}", top(&h));
+    // Esc leaves the match selected, so from the top.
+    h.keys("<Esc><C-Home><S-Down><S-Right>^C^F<Backspace>^V");
+    assert!(top(&h).contains("ine>t "), "{}", top(&h));
     h.keys("<Esc><C-A-f>l");
     h.paste("x\ny");
     assert!(bottom(&h).ends_with(" xy"), "{}", bottom(&h));

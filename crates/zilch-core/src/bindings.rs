@@ -493,19 +493,22 @@ impl Bindings {
 }
 
 /// Splits keys written in notation at spaces and tabs that aren't escaped.
+/// The `\` of `^\` escapes nothing: it's the key's.
 pub(crate) fn split_alternatives(s: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut start = None;
-    let mut escaped = false;
+    let (mut escaped, mut caret) = (false, false);
     for (i, c) in s.char_indices() {
-        if !escaped && (c == ' ' || c == '\t') {
+        if !escaped && !caret && (c == ' ' || c == '\t') {
             if let Some(st) = start.take() {
                 out.push(&s[st..i]);
             }
         } else if start.is_none() {
             start = Some(i);
         }
-        escaped = !escaped && c == '\\';
+        let plain = !escaped && !caret;
+        escaped = plain && c == '\\';
+        caret = plain && c == '^';
     }
     if let Some(st) = start {
         out.push(&s[st..]);
@@ -792,6 +795,11 @@ mod tests {
         assert_eq!(
             b.lookup(Mode::Control, &[RUBOUT]),
             Lookup::Found(&cmd("rubout"))
+        );
+        // `^\` is a key of its own, before others too.
+        assert_eq!(
+            super::split_alternatives("^\\ <A-Return> \\  x"),
+            ["^\\", "<A-Return>", "\\ ", "x"]
         );
     }
 

@@ -43,6 +43,13 @@ pub enum Style {
     /// question was asked (search.rs), shown faintly behind the text, of
     /// its kind if it has one.
     SearchScope(Option<Kind>),
+    /// New: the find box's matches (find.rs), but the one selected, of
+    /// their kind if they have one; and the box, where what's being looked
+    /// for is typed, and a toggle that's on.
+    Found(Option<Kind>),
+    FindBox,
+    FindField,
+    FindOn,
     /// The menu of keys (menu.rs): what each does, the key, and the one
     /// selected.
     Menu,
@@ -148,6 +155,8 @@ pub struct LineLayout {
     selected: bool,
     /// In the search scope (search.rs), shown faintly.
     scoped: bool,
+    /// A match of the find box's.
+    found: bool,
     /// The kind of text pushed next.
     kind: Option<Kind>,
     /// Columns of the line before this row's first (slid off the left), for
@@ -164,6 +173,7 @@ impl LineLayout {
             cursor: None,
             selected: false,
             scoped: false,
+            found: false,
             kind: None,
             offset: 0,
         }
@@ -211,6 +221,11 @@ impl LineLayout {
         self.scoped = on;
     }
 
+    /// Shows what's pushed from now on as a match of the find box's, or not.
+    pub fn set_found(&mut self, on: bool) {
+        self.found = on;
+    }
+
     /// The kind of the text pushed from now on.
     pub fn set_kind(&mut self, kind: Option<Kind>) {
         self.kind = kind;
@@ -222,6 +237,7 @@ impl LineLayout {
         }
         let style = match (self.selected, self.kind, style) {
             (true, _, _) => Style::Selected,
+            (false, k, Style::Text) if self.found => Style::Found(k),
             (false, k, Style::Text) if self.scoped => Style::SearchScope(k),
             (false, Some(k), Style::Text) => Style::Kind(k),
             _ => style,

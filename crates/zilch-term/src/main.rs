@@ -1371,6 +1371,14 @@ fn colour(c: scheme::Rgb) -> Color {
 /// 10) would replace this table.
 fn look(style: Style) -> Option<ContentStyle> {
     let s = ContentStyle::new();
+    // The find box as a mode line, where what's typed is a darker field,
+    // as other windows' mode lines are, and a toggle that's on a button.
+    match style {
+        Style::FindBox => return look(Style::ModeLine),
+        Style::FindField => return look(Style::OtherModeLine),
+        Style::FindOn => return look(Style::ModeLineButton),
+        _ => {}
+    }
     if let Some(shades) = scheme::shades() {
         let on = |p: scheme::Pair| s.with(colour(p.text)).on(colour(p.back));
         match style {
@@ -1461,6 +1469,12 @@ fn look(style: Style) -> Option<ContentStyle> {
                 (false, _) => text.on(Color::DarkGrey),
             }
         }
+        // The find box's matches: black on a light orange (215 of the
+        // 256, else the theme's dark yellow), as VS Code's are orange, and
+        // to be read on any theme.
+        Style::Found(_) if has_256_colours() => s.with(Color::Black).on(Color::AnsiValue(215)),
+        Style::Found(_) => s.with(Color::Black).on(Color::DarkYellow),
+        Style::FindBox | Style::FindField | Style::FindOn => return None,
         // Between the theme's background and the mode line's grey.
         Style::Menu if has_256_colours() => s.on(Color::AnsiValue(235)),
         Style::Menu => return None,

@@ -393,7 +393,11 @@ impl Editor {
         if win.height == 0 || win.width == 0 {
             return;
         }
-        let (b, height, placed) = (win.buffer, win.height, win.placed);
+        let (b, mut height, placed) = (win.buffer, win.height, win.placed);
+        // The find box may take the top row: the cursor stays off the last.
+        if self.find_window() == Some(w) && height > 1 {
+            height -= 1;
+        }
         let buffer = &self.buffers[b];
         let (old, dot) = (buffer.pos(win.top), buffer.pos(win.dot));
         let v = self.view(w);

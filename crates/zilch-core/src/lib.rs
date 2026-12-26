@@ -13,6 +13,7 @@ pub mod commands;
 pub mod editor;
 pub mod encoding;
 pub mod files;
+pub mod find;
 pub mod help;
 pub mod highlight;
 mod indent;

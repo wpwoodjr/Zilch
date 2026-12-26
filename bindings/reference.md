@@ -50,6 +50,12 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `search_reverse` | Search backward, selecting the match. |
 | `search_again` | Search again for the last string, forward or backward as the last search went, selecting the match. |
 | `query_replace_string` | Query replace one string with another, starting with any text selected. |
+| `find` | Open the find box at the top of the window, searching as you type; in it, the next match. |
+| `find_previous` | In the find box, the match before; outside it, open it, looking back. |
+| `find_match_case` | In the find box, whether capitals count. |
+| `find_whole_word` | In the find box, whether only whole words match. |
+| `find_regex` | In the find box, whether it's a regular expression. |
+| `find_in_selection` | In the find box, whether it looks only in the selection it opened with. |
 
 ## Typing
 

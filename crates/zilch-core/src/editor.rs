@@ -207,7 +207,7 @@ pub struct Editor {
     pub(crate) focus: Option<(WindowId, BufferId)>,
     pub(crate) recall: Recall,
     /// New: searches and query replaces have their own.
-    search_recall: Recall,
+    pub(crate) search_recall: Recall,
     /// New: the folder of the last file named at a question for one, which
     /// the next question for one starts with (kept in sessions).
     pub(crate) last_folder: String,
@@ -307,6 +307,9 @@ pub struct Editor {
     /// The search string, as typed (`SEARCH.RAT`), and what finds it.
     pub(crate) search: String,
     pub(crate) finder: Option<regex_automata::meta::Regex>,
+    /// New: the find box, while it's open (find.rs), and how it searches.
+    pub(crate) find: Option<crate::find::FindBox>,
+    pub(crate) find_options: crate::find::FindOptions,
     /// Which way the last search went, for `search_again` (new).
     pub(crate) search_forward: bool,
     /// New: where searches look, a selection of more than one line when
@@ -444,6 +447,8 @@ impl Editor {
             cancel_mark: None,
             search: String::new(),
             finder: None,
+            find: None,
+            find_options: Default::default(),
             search_forward: true,
             search_scope: None,
             scope_asked: None,
@@ -853,7 +858,8 @@ impl Editor {
             [
                 opens.map(|k| format!("{k} goes to that buffer")),
                 closes.map(|k| format!("{k} closes {what}")),
-                key("search_forward")
+                key("find")
+                    .or_else(|| key("search_forward"))
                     .filter(|_| search)
                     .map(|k| format!("{k} searches it")),
             ]
@@ -1413,6 +1419,8 @@ impl Editor {
                 _ => None,
             },
         };
+        // In the find box, the keys that find in the text step through it.
+        let action = self.find_keys(&self.prefix).or(action);
         let keys = std::mem::take(&mut self.prefix);
         self.prefix_changed(false);
         let Some(action) = action else {
@@ -2236,6 +2244,8 @@ impl Editor {
             }
         }
         p.seen = Some(now);
+        // The find box searches as you type.
+        self.follow_find();
     }
 
     /// `pr_undo` and `pr_redo` (new): the answer as it was before the last
@@ -2307,7 +2317,12 @@ impl Editor {
     }
 
     pub(crate) fn prompt_quote(&mut self) -> CommandResult {
-        self.prompt_mut()?;
+        // New: in the find box with `.*` on, `\` types itself, as regular
+        // expressions are full of them.
+        let regex = self.find_options.regex;
+        if self.prompt_mut()?.purpose.is_find() && regex && self.last_key == Key::Char('\\') {
+            return self.prompt_insert('\\');
+        }
         self.read_next = Some(ReadNext::PromptQuote);
         Ok(())
     }
@@ -2320,6 +2335,19 @@ impl Editor {
         {
             // Return ends only the user's part; the macro carries on.
             p.from_user = false;
+            return Ok(());
+        }
+        // The find box: Return goes to the next match, Esc closes it.
+        if self.prompt.as_ref().is_some_and(|p| p.purpose.is_find()) {
+            // Shift+Return, where the terminal sends it, the match before.
+            let shifted = matches!(
+                self.last_key,
+                Key::Mod(m, crate::keys::Base::Char('\r')) if m.has(crate::keys::Mods::SHIFT)
+            );
+            if accept {
+                return crate::find::find_step(self, !shifted);
+            }
+            self.close_find();
             return Ok(());
         }
         let mut p = self.prompt.take().ok_or_else(CommandError::bell)?;
@@ -2464,6 +2492,7 @@ impl Editor {
                     }
                 }
             }
+            Purpose::Find => Ok(()),
             Purpose::ReplaceOld { count, selected } => {
                 self.set_search(&answer)?;
                 self.take_scope_asked();
@@ -3080,6 +3109,11 @@ impl Editor {
         let dot = buffer.pos(win.dot);
         let scope = self.scope_in(w);
         let dragged = self.selection(w).filter(|_| self.scope_asking(w).is_none());
+        // The find box's match when it's empty (`^`, `\b`), as the cursor
+        // is in the box: the character after it, as if it were the cursor.
+        let empty_match = dragged
+            .filter(|&(a, b)| a == b && self.find_window() == Some(w))
+            .map(|(a, _)| a);
         let segments = self.segments(w);
         let kinds = match (segments.first(), segments.iter().flatten().last()) {
             (Some(Some(first)), Some(last)) => {
@@ -3088,6 +3122,15 @@ impl Editor {
             _ => Vec::new(),
         };
         let mut next_kind = 0;
+        // The find box's matches.
+        let found = match (
+            segments.iter().flatten().next(),
+            segments.iter().flatten().last(),
+        ) {
+            (Some(first), Some(last)) => self.found_in(w, first.start, last.end.max(first.end)),
+            _ => Vec::new(),
+        };
+        let mut next_found = 0;
         let gutter = self.window_gutter(w);
         let numbered = self.gutter(win.buffer) > 0;
         let width = win.width;
@@ -3127,13 +3170,27 @@ impl Editor {
                         if seg.with_cursor && dot >= pos && dot < pos + n {
                             layout.mark_cursor();
                         }
-                        layout.set_selected(dragged.is_some_and(|(a, b)| pos >= a && pos < b));
+                        let marked = empty_match == Some(pos);
+                        layout.set_selected(
+                            marked || dragged.is_some_and(|(a, b)| pos >= a && pos < b),
+                        );
                         layout.set_scoped(scope.is_some_and(|(a, b)| pos >= a && pos < b));
+                        while found.get(next_found).is_some_and(|&(_, e)| e <= pos) {
+                            next_found += 1;
+                        }
+                        let in_found = found.get(next_found).is_some_and(|&(s, _)| s <= pos);
+                        layout.set_found(in_found);
                         layout.set_kind(kind_at(&kinds, &mut next_kind, pos));
                         layout.push_grapheme(g);
                     }
                     col += w;
                     pos += n;
+                }
+                // At the end of its line, a space for it.
+                if empty_match == Some(seg.end) && text.eol(seg.start) == seg.end {
+                    layout.set_selected(true);
+                    layout.push_spaces(1);
+                    layout.set_selected(false);
                 }
             }
             if has_cursor {
@@ -3163,6 +3220,10 @@ impl Editor {
             }
             rows.push(row);
         }
+        if let (Some(l), Some(top)) = (self.find_layout(w), rows.first_mut()) {
+            crate::screen::lay_over(top, l.left, &l.row, l.width);
+            *cursor = Some((l.cursor, 0));
+        }
         rows
     }
 
@@ -3174,6 +3235,15 @@ impl Editor {
             rows.push(Row::default());
         }
         match &self.prompt {
+            // The find box is in its window (find.rs).
+            Some(p) if p.purpose.is_find() => {
+                rows.push(plain_row(
+                    &self.find_message(),
+                    width,
+                    Style::Message,
+                    false,
+                ));
+            }
             Some(p) => {
                 let before: String = p.text[..p.cursor].iter().collect();
                 let before = format!("{}{}", p.label, p.shown(&before));
@@ -3348,6 +3418,18 @@ impl Editor {
                 segments.push(Some(s));
             }
             line += 1;
+        }
+        // The find box takes a row of its own if it would hide text.
+        if let Some(Some(s)) = segments.first() {
+            let long = s.end - s.start > s.skip + 4 * win.width;
+            let end = match long {
+                true => usize::MAX / 2,
+                false => crate::rows::advance(text, s.start, s.end, s.indent),
+            };
+            let reach = self.window_gutter(w) + end.saturating_sub(s.skip) + usize::from(s.dollar);
+            if self.find_pushes(w, reach) {
+                segments.insert(0, None);
+            }
         }
         segments.truncate(win.height);
         segments

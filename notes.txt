@@ -8,6 +8,8 @@
 
 ### Moving and matching
 
+- we need to figure out how to quote things in prompts if \ doesn't do it
+  for now (2026-12-25): \ quotes the next key at every question, but types itself in the find box with .* on; revisit prompt mode later
 
 ### Marks, search and clipboard
 
@@ -26,6 +28,7 @@
 - look at keys which have >1 binding like ?
 - lots of stuff is not bound
 - check prompt mode bindings too
+  ^F moves right at prompts (pr_next_character), but in the find box it goes to the next match, as the box runs a key that finds in the mode it came from (2026-12-25)
 - what to do about ctrl keys in prompts
 - why are ^D, ^A, ^E etc bound in readonly mode?
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs (f & v) etc
@@ -104,6 +107,25 @@
 ### Moving and matching
 
 - search speed: through the regex crate's engine now (2026-12-25), the text copied whole for each search: 10 MB read in 5-10 ms, not 100-200; a near match about 2 ms (the copying), not 0.1; regular expressions and a VS Code find box at the top of the window next (plan backlog 7)
+- VS Code's find box in new (2026-12-25): ^F at the top right of the window, or its own row where it would hide text; searches as you type, wraps, highlights and counts matches; Return/^F next, ^\ or Alt+Return previous, F3 the way you last went, Esc closes leaving the match; toggles Aa (Alt+C), |ab| (Alt+O, Alt+W), .* (Alt+X, Alt+R), Sel (Alt+L), clickable; the replace field next (plan backlog 7)
+- why does find selection unhighlight after switch windows then returning?
+  the Sel area ended when its window wasn't current; now it lasts until that window's cursor leaves it (2026-12-25)
+- shouldn't ^F from search box take you to next match like ^\ does?
+  yes (2026-12-25): in the box, the keys that find in the text step through it, ^F next, ^\ before, F3 on; ^F still moves right at other questions
+- should F3 go to next in current direction, not always forward? Even in search box?
+  yes, the way you last went, in the box too (2026-12-25); Return is always next, ^\ always before
+- F3 doesn't wrap without search box? Should it?
+  no, kept (2026-12-25): stopping makes it easy to get to the first or last, and ^F wraps
+- have up and down buttons to click to go next/prev (like vscode)
+  done (2026-12-25): ↑ ↓ and × to close, left out where the box is too narrow for them
+- don't need alt r for redraw, we have ^L
+  done (2026-12-25): Alt+R is only the box's regex toggle now
+- what is \b, it doesn't highlight but there are lots of them
+  a regex word boundary: the empty place where a word starts or ends, two to a word; an empty match now shows as a block on the character after it, or a space at a line's end (2026-12-25)
+- if you open the box on one and close it without finding anything, the selection comes back - you mean if select, ^F, then ESC?  b/c selection didn't come back when I tried that; seems to be tied to whether the search found something with current search term or not?
+  it was: the last search term found one in the lines; now Esc gives the lines back unless you typed, edited or went to a match (2026-12-25)
+- no way to edit the current search term by placing cursor, only with arrows
+  done (2026-12-25): a click in the box's text puts the cursor there (not yet at the message line's questions)
 - use Zilch's word definitions for movement by word? let x2 = foo_bar(3.14, "café") + a.b;
   yes, already: the original's WORD.RAT classes (words, numbers like 3.14, and ')'; _ a letter, Unicode letters), for moving, deleting and selecting by word, double-click and the prompt's word keys; kept (2026-12-25), as VS Code stops too often (at runs of punctuation, and inside 3.14)
 - Up and i at the file's start, Down and u at its end: checked, as VS Code (2026-12-25): the first press goes there keeping the column for coming back, a second forgets it; built so in 0523ea5 (2026-12-11), from the user's description of VS Code

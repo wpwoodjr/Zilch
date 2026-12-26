@@ -21,7 +21,7 @@ pub fn fold(c: char) -> char {
 }
 
 /// The most characters selected that a question starts with.
-const MOST_SELECTED: usize = 1000;
+pub(crate) const MOST_SELECTED: usize = 1000;
 
 /// A query replace in progress.
 #[derive(Clone, Debug)]
@@ -330,8 +330,9 @@ impl Editor {
             .windows
             .get(s.window)
             .is_some_and(|w| w.buffer == s.buffer);
+        // In its window, whichever is current (the user's, 2026-12-25).
         let inside = self
-            .scope_range()
+            .scope_in(s.window)
             .zip(dot)
             .is_some_and(|((a, b), d)| a <= d && d <= b);
         if !shows || !inside {
@@ -348,7 +349,7 @@ impl Editor {
         }
     }
 
-    fn not_found(&self) -> CommandError {
+    pub(crate) fn not_found(&self) -> CommandError {
         match self.scope_range() {
             Some(_) => CommandError::msg("Can't find it in the selection."),
             None => CommandError::msg("Can't find it!"),
@@ -609,6 +610,10 @@ pub fn search_reverse(e: &mut Editor) -> CommandResult {
 /// New: the last string again, the way the last search went (`F3`), the
 /// match selected.
 pub fn search_again(e: &mut Editor) -> CommandResult {
+    // In the find box, its next match, the way it last went.
+    if let Some(r) = e.find_again() {
+        return r;
+    }
     let count = e.count_arg();
     e.set_search("")?;
     let (start, end) = e.search_repeatedly(e.search_forward, count)?;

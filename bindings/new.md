@@ -170,8 +170,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 
 | | |
 |---|---|
-| {{search_forward ^F}} | |
-| {{search_reverse ^\}} | |
+| {{find ^F}} | |
+| {{find_previous ^\}} | Open the find box, looking back from the cursor. |
 | {{search_again <F3>}} | Search again, forward or backward as the last search went. |
 %mode edit
 // Alt+% as in Emacs.
@@ -220,8 +220,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_goto_end_of_file <C-A-e>se}} | To the end of the file. |
 | {{select_all <C-A-e>sa}} | All of it. |
 | {{select_to_matching_bracket <C-A-e>s]}} | To the matching bracket. |
-| {{search_forward <C-A-e>ff}} | Search forward. |
-| {{search_reverse <C-A-e>fb}} | Search backward. |
+| {{find <C-A-e>ff}} | Find. |
+| {{find_previous <C-A-e>fb}} | Find, looking back. |
 | {{search_again <C-A-e>fa}} | Search again, the same way. |
 %mode edit
 | {{query_replace_string <C-A-e>fr}} | Replace, asking each time. |
@@ -423,7 +423,7 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 |---|---|
 | {{repeat_count <A-0>-<A-9>}} | |
 | {{toggle_session_shell ^J <A-`>}} | |
-| {{redraw ^L <A-r>}} | |
+| {{redraw ^L}} | |
 // Some terminals and keyboards have no F1.
 | {{help <F1> <A-?>}} | |
 %mode running
@@ -461,6 +461,26 @@ What to search for or replace can be of several lines: `^J` types a line break, 
 | {{pr_add_text_before_cursor ^A}} | |
 | {{pr_paste_copied ^V}} | |
 | {{pr_special_character \\}} | |
+
+## The find box
+
+`^F` opens the find box at the top right of the window, or on a row of its own above the text where it would hide some. It starts with the text selected, if that's on one line, or else what was looked for last, selected so typing replaces it. It searches as you type: the match is selected, the others the window shows are highlighted, and it counts them. In it, `Return` and `^F` go to the next match, `^\` to the one before, and `F3` on the way you last went, round past the end; or click `↑` and `↓`. Esc, or `×`, closes it and leaves the match selected, and `F3` goes on from there; with nothing typed or gone to, a selection of several lines it opened with is selected again. `Up` and `Down` bring back what was looked for before, and a click in what's typed puts the cursor there.
+
+Its toggles, which a click turns on or off too: `Aa` capitals count; `|ab|` whole words only; `.*` a regular expression, as the regex crate has them, where `\` types itself (it quotes the next key otherwise, as at any question); `Sel` only in the selection. A selection of several lines is where it looks when it opens.
+
+%mode prompt
+
+| | |
+|---|---|
+// Shift+Return arrives as Return in most terminals, and Windows Terminal
+// keeps Alt+Return; Shift+Return gives the answer at other questions.
+| {{find_previous <A-Return> <S-F3>}} | The match before (and `^\`, and `Shift+Return` where the terminal sends it). |
+// VS Code's keys, and others for where they don't arrive: Alt+W on the
+// Pixel, Alt+R in Windows Terminal.
+| {{find_match_case <A-c>}} | |
+| {{find_whole_word <A-o> <A-w>}} | |
+| {{find_regex <A-x> <A-r>}} | |
+| {{find_in_selection <A-l>}} | |
 
 ## Query replace
 

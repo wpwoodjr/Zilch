@@ -60,9 +60,9 @@ fn keys_other_editors_have() {
     h.keys("^Z^G2^M");
     assert_eq!(h.cursor().1, 1);
     // Find, and find again; what's typed replaces the match.
-    h.keys("^Fth^M");
+    h.keys("^Fth<Esc>");
     assert_eq!(selected(&h), "th");
-    h.keys("q^C^Fe^M<F3>");
+    h.keys("q^C^Fe<Esc><F3>");
     assert_eq!(
         (h.text().lines().nth(1), selected(&h).as_str()),
         (Some("qree"), "e")
@@ -467,11 +467,17 @@ fn leaving_readonly_after_changing_bindings() {
 /// with a search's match selected. Return in a preview goes to the file.
 #[test]
 fn q_closes_help_lists_and_previews() {
-    for (set, help, list, find, preview, next, exit) in [
+    for (set, help, list, (find, found), preview, next, exit) in [
         (
-            "new", "<A-?>", "^P", "^F", "<C-A-f>p", "<C-A-p>n", "<C-A-f>o",
+            "new",
+            "<A-?>",
+            "^P",
+            ("^F", "<Esc>"),
+            "<C-A-f>p",
+            "<C-A-p>n",
+            "<C-A-f>o",
         ),
-        ("og-zilch", "?", "wl", "/", "xp", "w>", "xv"),
+        ("og-zilch", "?", "wl", ("/", "<Return>"), "xp", "w>", "xv"),
     ] {
         let mut h = open("a.md", "# one\n");
         let source = zilch_core::md_bindings::built_in(set).expect(set);
@@ -480,7 +486,7 @@ fn q_closes_help_lists_and_previews() {
         let before = h.rows();
         for (show, text) in [(help, "keys"), (list, "a.md")] {
             h.keys(show);
-            h.keys(&format!("{find}{text}<Return>"));
+            h.keys(&format!("{find}{text}{found}"));
             assert_eq!(selected(&h), text, "{set}");
             h.keys("q");
             assert!(h.screen().contains("# one"), "{set}: {}", h.screen());
@@ -564,9 +570,9 @@ fn home_and_end_go_by_rows_in_a_wrapped_line() {
 #[test]
 fn f3_searches_again_the_same_way() {
     let mut h = open("a.txt", "one x two x three x four\n");
-    h.keys("^Fx^M<F3>");
+    h.keys("^Fx<Esc><F3>");
     assert_eq!(h.editor.cursor_position(), 11);
-    h.keys("<End>^\\x^M");
+    h.keys("<End>^\\x<Esc>");
     assert_eq!(h.editor.cursor_position(), 19);
     h.keys("<F3>");
     assert_eq!(h.editor.cursor_position(), 11);
@@ -578,7 +584,7 @@ fn f3_searches_again_the_same_way() {
 /// `og-zilch` it types itself, as in the original.
 #[test]
 fn ctrl_c_cancels_a_prompt() {
-    for (set, ask) in [("new", "^F"), ("default", "/")] {
+    for (set, ask) in [("new", "^R"), ("default", "/")] {
         let mut h = Harness::new(80, 10, "one\n");
         let source = zilch_core::md_bindings::built_in(set).unwrap();
         h.editor.load_markdown_bindings(set, source);
@@ -602,7 +608,7 @@ fn undoing_a_macro_selects_what_was_selected_before_it() {
     let mut h = open("a.txt", "aa X1 bb\ncc X2 dd\nee X3 ff\n");
     let source = zilch_core::md_bindings::built_in("new").unwrap();
     h.editor.load_markdown_bindings("new", source);
-    h.keys("<C-A-z>m[^FX^M<S-Right><Backspace><C-A-z>m]");
+    h.keys("<C-A-z>m[^FX<Esc><S-Right><Backspace><C-A-z>m]");
     assert_eq!(h.text(), "aa  bb\ncc X2 dd\nee X3 ff\n");
     h.keys("<A-2><F4>");
     assert_eq!(h.text(), "aa  bb\ncc  dd\nee  ff\n");
@@ -957,7 +963,7 @@ fn the_marks_follow_the_current_window_s_selection() {
 fn a_selection_of_several_lines_is_where_searches_look() {
     let text = "x1 a\nx2 b\nx3 c\nx4 d\n";
     let start = || {
-        let mut h = Harness::empty(60, 12);
+        let mut h = Harness::empty(90, 12);
         let source = zilch_core::md_bindings::built_in("new").unwrap();
         h.editor.load_markdown_bindings("new", source);
         h.files.insert("a.txt".into(), text.as_bytes().to_vec());
@@ -974,8 +980,7 @@ fn a_selection_of_several_lines_is_where_searches_look() {
     // no more there.
     let mut h = start();
     h.keys("<Down><S-Down><S-Down>^F");
-    // Asking, it's drawn as where it will look, and the question says so.
-    assert_eq!(h.rows().last().unwrap(), "Search selection for:");
+    // The find box opens looking there, its `Sel` on, drawn as where.
     let selected = |h: &Harness| {
         let r = &h.editor.render().rows[1];
         r.spans
@@ -983,26 +988,28 @@ fn a_selection_of_several_lines_is_where_searches_look() {
             .any(|s| s.style == zilch_core::Style::Selected)
     };
     assert!(scoped(&h, 1) && !selected(&h));
-    h.keys("x^M");
+    let top = |h: &Harness| h.screen().lines().next().unwrap_or("").to_string();
+    h.keys("x");
+    assert!(top(&h).contains("1 of 2"), "{}", top(&h));
+    h.keys("<Esc>");
     assert_eq!(h.cursor(), (1, 1));
     assert!(scoped(&h, 2) && !scoped(&h, 0) && !scoped(&h, 3));
     h.keys("<F3>");
     assert_eq!(h.cursor(), (1, 2));
     h.keys("<F3>");
     assert_eq!(h.message(), "Can't find it in the selection.");
-    // Still in it, a new search is too, starting with the match.
+    // Still in it, the box is too, starting with the match, from its top.
     h.keys("^F");
-    assert_eq!(h.rows().last().unwrap(), "Search selection for: x");
-    // From its top, wherever the cursor is.
-    h.keys("^M");
+    assert!(top(&h).contains(" x ") && top(&h).contains("1 of 2"));
+    h.keys("<Esc>");
     assert_eq!(h.cursor(), (1, 1));
     // Backward, from its bottom.
-    h.keys("<C-Home><Down><S-Down><S-Down>^\\x^M");
+    h.keys("<C-Home><Down><S-Down><S-Down>^\\x<Esc>");
     assert_eq!(h.cursor(), (1, 2));
     // Leaving it ends it: the whole file again.
     h.keys("<C-Home>");
     assert!(!scoped(&h, 1));
-    h.keys("^Fx^M<F3><F3><F3>");
+    h.keys("^Fx<Esc><F3><F3><F3>");
     assert_eq!(h.cursor(), (1, 3));
     // Replacing all, only there.
     let mut h = start();
@@ -1013,17 +1020,19 @@ fn a_selection_of_several_lines_is_where_searches_look() {
     assert_eq!(h.message(), "Replaced 2 occurrences.");
     // All of it, from its middle, then back there.
     let mut h = start();
-    h.keys("<Down><S-Down><S-Down>^Fc^M");
+    h.keys("<Down><S-Down><S-Down>^Fc<Esc>");
     assert_eq!(h.cursor(), (4, 2));
     h.keys("^Rx^My^M!");
     assert_eq!(h.text(), "x1 a\ny2 b\ny3 c\nx4 d\n");
     assert_eq!(h.cursor(), (4, 2));
-    // Aborted, it's selected again.
+    // Closed finding nothing, it's selected again.
     let mut h = start();
     h.keys("<Down><S-Down><S-Down>^F<Esc>");
     assert!(selected(&h) && !scoped(&h, 1));
     // One line selected is what to look for, as before.
     let mut h = start();
     h.keys("<Down><Right><S-Right><S-Right>^F");
-    assert_eq!(h.rows().last().unwrap(), "Search for: 2");
+    let top = h.screen().lines().next().unwrap_or("").to_string();
+    // The box is 58 wide, from column 32.
+    assert_eq!(&top[32..35], " 2 ", "{top}");
 }
