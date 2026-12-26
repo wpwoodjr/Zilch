@@ -500,7 +500,7 @@ fn define_lines_are_checked() {
     );
     for want in [
         "mine.md:1: map 1 is called insert, not typing",
-        "mine.md:2: prompt takes no settings",
+        "mine.md:2: prompt takes no settings but cursor=",
         "mine.md:3: %define: unknown setting loud",
         "mine.md:5: map 7 is defined twice",
         "mine.md:6: %define: control is another map's name",

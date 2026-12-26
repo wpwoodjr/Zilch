@@ -18,6 +18,40 @@ pub const RECALL_LINES: usize = 50;
 /// Unicode's private use area, which text doesn't have.
 pub const USERS_PART: char = '\u{E000}';
 
+/// New: what stands for a line break in an answer while one of the text's
+/// commands works on it (`Editor::run_on_answer`), so the answer is one
+/// line to them, as it's one row on the screen. Private use, as above.
+pub const LINE_BREAK: char = '\u{E001}';
+
+/// New (the user's, 2026-12-26): the text's commands that work on an
+/// answer, as they do on a line of a file, so keys do the same in both
+/// (`new`). With `select_` before a movement's name, they select.
+const ANSWER_COMMANDS: &[&str] = &[
+    "previous_character",
+    "next_character",
+    "previous_word",
+    "next_word",
+    "beginning_of_line",
+    "beginning_of_text_or_line",
+    "end_of_line",
+    "delete_previous_character",
+    "delete_next_character",
+    "delete_previous_word",
+    "delete_next_word",
+    "delete_line",
+    "delete_to_end_of_line",
+    "delete_to_beginning_of_line",
+    "select_all",
+    "copy",
+    "cut",
+];
+
+/// Whether a command is one of the text's that works on an answer.
+pub fn edits_answer(name: &str) -> bool {
+    let base = crate::commands::selecting(name).map_or(name, |c| c.name);
+    ANSWER_COMMANDS.contains(&base)
+}
+
 /// Where a file or buffer that's visited is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Where {
@@ -411,6 +445,9 @@ pub struct Prompt {
     pub started_selected: bool,
     /// It's still as it started, and shown selected: typing replaces it.
     pub fresh: bool,
+    /// New: where a selection in the answer began, the cursor being its
+    /// other end, made with the text's keys (Shift with a movement, `^A`).
+    pub mark: Option<usize>,
     /// New: the answer before each change, for `pr_undo`, and after each
     /// undone, for `pr_redo` (`Editor::track_prompt`).
     pub undo: Vec<Step>,
@@ -530,7 +567,34 @@ impl Prompt {
     /// Puts an answer in, with the cursor at its end.
     pub fn set_answer(&mut self, answer: &str) {
         self.text = answer.chars().collect();
+        self.mark = None;
         self.end();
+    }
+
+    /// What's selected in the answer, start and end, if anything: all of it
+    /// as it started, or what the text's keys selected.
+    pub fn selection(&self) -> Option<(usize, usize)> {
+        let len = self.text.len();
+        let (a, b) = match (self.fresh, self.mark) {
+            (true, _) => (0, len),
+            (false, Some(m)) => (m.min(self.cursor), m.max(self.cursor)),
+            (false, None) => return None,
+        };
+        let (a, b) = (a.min(len), b.min(len));
+        (a < b).then_some((a, b))
+    }
+
+    /// Takes out what's selected, the cursor where it was. Whether there
+    /// was anything.
+    pub fn delete_selection(&mut self) -> bool {
+        let Some((start, end)) = self.selection() else {
+            return false;
+        };
+        self.text.drain(start..end);
+        self.cursor = start;
+        self.fresh = false;
+        self.mark = None;
+        true
     }
 
     /// The answer as it is now, as a step for `pr_undo`.
@@ -673,6 +737,7 @@ impl Prompt {
             selected: String::new(),
             started_selected: false,
             fresh: false,
+            mark: None,
             undo: Vec::new(),
             redo: Vec::new(),
             seen: None,
@@ -797,6 +862,7 @@ impl Prompt {
             .get(self.recall_index)
             .map(|s| s.chars().collect())
             .unwrap_or_default();
+        self.mark = None;
         self.cursor = self.text.len();
     }
 }
@@ -833,6 +899,32 @@ pub fn is_yes(answer: &str, default: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In `new`, a key for one of the text's commands at a question does
+    /// what it does in the text, so the two can't drift apart.
+    #[test]
+    fn new_s_answer_keys_are_the_text_s() {
+        let mut e = crate::editor::Editor::new(80, 24);
+        let source = crate::md_bindings::built_in("new").expect("new");
+        e.load_markdown_bindings("new", source);
+        let b = &e.bindings;
+        let edit = b.mode_named("edit").expect("edit");
+        let mut checked = 0;
+        for name in ANSWER_COMMANDS
+            .iter()
+            .flat_map(|n| [n.to_string(), format!("select_{n}")])
+        {
+            for keys in b.all_keys_for(Mode::Prompt, &name) {
+                let same = matches!(
+                    b.lookup(edit, keys),
+                    crate::bindings::Lookup::Found(crate::bindings::Action::Command(c)) if *c == name
+                );
+                assert!(same, "{name} on {}", crate::bindings::to_notation(keys));
+                checked += 1;
+            }
+        }
+        assert!(checked > 20, "{checked}");
+    }
 
     #[test]
     fn recall_cycles_through_the_new_entry() {

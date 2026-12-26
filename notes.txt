@@ -2,20 +2,15 @@
 
 ## To-do
 
-### Performance
-
-- the parse after a pause in typing still takes 1.4 s in a 100 MB Markdown file, and the first key after it waits: parse only the blocks around an edit (plan backlog 36)
-
 ### Moving and matching
 
-- we need to figure out how to quote things in prompts if \ doesn't do it
-  for now (2026-12-25): \ quotes the next key at every question, but types itself in the find box with .* on; revisit prompt mode later
 
 ### Marks, search and clipboard
 
 - what is fallout from search not setting the marks?  confusing b/c user thinks since they are selected they are marked? It is nice tho in macros to set mark, then search, then mark 2 and delete or cut or something.  That would require commands in default binding for handling marks and deleting between them, cutting, etc.
 - ^A etc just use system clipboard (paste buffer), no need for local clipboard?
 - what to do with kill buffer in default bindings?
+  in new (2026-12-26): none; ^K and ^U are plain deletes, to the line's end and back to its start (undo brings them back), as new has no key to put a kill back; og-zilch and default left as they are, as they may go
 - should undo also restore the Save buffer?
 - should write selection go in the edit...select menu too?  Or should all the mark 1/2 stuff go there?
 
@@ -27,9 +22,6 @@
 
 - look at keys which have >1 binding like ?
 - lots of stuff is not bound
-- check prompt mode bindings too
-  ^F moves right at prompts (pr_next_character), but in the find box it goes to the next match, as the box runs a key that finds in the mode it came from (2026-12-25)
-- what to do about ctrl keys in prompts
 - why are ^D, ^A, ^E etc bound in readonly mode?
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs (f & v) etc
 - udk_0 - udk_9 - these are specified individually in the bindings file, could use a shortcut
@@ -56,6 +48,7 @@
 - a subtle highlight in gutter for changed rows since last save?
 - how does Zilch display the end of file?  Is there a marker like ~
 - get rid of insert mode line split?  How would you know if you were in insert mode?
+- can it be determined if a terminal will clear the Zilch screen on exit?  Maybe have Zilch put its cursor at the beginning of the msg line before exit
 
 ### Previews and pages
 
@@ -73,7 +66,29 @@
 ### To be chunked
 
 
+## Maybe someday
+
+### Performance
+
+- the parse after a pause in typing still takes 1.4 s in a 100 MB Markdown file, and the first key after it waits: parse only the blocks around an edit (plan backlog 36)
+
 ## To-done
+
+### Prompts
+
+- check prompt mode bindings too
+  ^F moves right at prompts (pr_next_character), but in the find box it goes to the next match, as the box runs a key that finds in the mode it came from (2026-12-25)
+  in new (2026-12-26): ^F is only the find box's now; other questions ring the bell
+- what to do about ctrl keys in prompts
+  in new (2026-12-26): an answer takes the text's keys, as a line of a file (prompts as mini buffers, stage 1): arrows, Home, End, words, Backspace, Delete, ^D all of it, ^K, ^U, Shift selects, ^A all, ^X cuts, ^V pastes, typing replaces what's selected; ^C copies what's selected, else cancels; Up and Down earlier answers; control keys bound to nothing ring the bell, \ types one; og-zilch and default as they were
+- \ then octal digits showed nothing until another key ended the number (the user's); now the \ and the digits show as they're typed, then the character when the number ends (2026-12-26; the original showed ^A, ^O for \177)
+- we need to figure out how to quote things in prompts if \ doesn't do it
+  for now (2026-12-25): \ quotes the next key at every question, but types itself in the find box with .* on; revisit prompt mode later
+  decided (2026-12-26): \ quotes the next key at every question: \n a line break (new has no ^J there now), \t a tab, \\ a \, \ and octal digits a character by its code; with .* on, \ types itself and the regex's escapes do it (\x7F, \n), and in the replace field \n, \t and \\ are a line break, a tab and a \, as VS Code's
+- new: \@ puts <prompt> in (where a macro has you type the answer), not ^@ or Ctrl+Shift+2, which are unbound there now; \0 types ^@ (the user's, 2026-12-26); og-zilch keeps ^@, its \@ typing ^@
+- prompts have the bar cursor, as they're edited as text is (2026-12-26): %define 3 prompt cursor=blinking-bar in new; a fixed map takes cursor= now, its only setting
+- the find box's fields take the same keys (stage 2, 2026-12-26), each with its own selection and undo
+- a click in the text cancels a question, as Esc, then does what it does (every set; 2026-12-26); in the answer itself a click puts the cursor there and a drag selects, in the find box's fields too (stage 3, 2026-12-26)
 
 ### Performance
 

@@ -135,9 +135,9 @@ enum ReadNext {
     /// `mp_get_mapping` with no template for it). Rubout cancels.
     InsertLiteral,
     /// Prompt `\`: the next character as it is, `@` for NUL, or an octal
-    /// code.
+    /// code: its value so far, and how many digits.
     PromptQuote,
-    PromptOctal(u32),
+    PromptOctal(u64, usize),
 }
 
 pub struct Editor {
@@ -202,6 +202,12 @@ pub struct Editor {
     pasted: String,
     read_next: Option<ReadNext>,
     pub(crate) prompt: Option<Prompt>,
+    /// New: a command of the text's is working on the answer, in a buffer
+    /// of its own (`run_on_answer`).
+    on_answer: bool,
+    /// New: the button went down in an answer, here: a drag selects from
+    /// there.
+    pub(crate) answer_drag: Option<usize>,
     /// The window and buffer the mode belongs to, to notice moving to
     /// another (`check_focus`).
     pub(crate) focus: Option<(WindowId, BufferId)>,
@@ -405,6 +411,8 @@ impl Editor {
             read_next: None,
             focus: None,
             prompt: None,
+            on_answer: false,
+            answer_drag: None,
             recall: Recall::default(),
             search_recall: Recall::default(),
             last_folder: String::new(),
@@ -1525,6 +1533,10 @@ impl Editor {
         let Action::Command(name) = action else {
             return;
         };
+        // One that worked on the answer leaves the text's as it was.
+        if self.mode == Mode::Prompt && crate::prompt::edits_answer(name) {
+            return;
+        }
         let select = commands::selecting(name);
         let base = select.map_or(name.as_str(), |c| c.name);
         if !KEEPS_HUG_COLUMN.contains(&base) {
@@ -1542,34 +1554,90 @@ impl Editor {
         }
     }
 
+    /// New (the user's, 2026-12-26): one of the text's commands, at a
+    /// question: it works on the answer, put in a buffer and window of its
+    /// own for it, as on a line of a file, and the answer is what it leaves.
+    /// The line breaks in a search's answer stand in as another character,
+    /// so the answer is one line, and a line break ends it, so the line
+    /// commands treat it as a line (`^X` cuts it as one).
+    pub(crate) fn run_on_answer(&mut self, name: &str) -> CommandResult {
+        let Some(p) = &mut self.prompt else {
+            return Err(CommandError::bell());
+        };
+        let selection = p.selection().map(|(a, b)| match p.cursor <= a {
+            true => (b, a),
+            false => (a, b),
+        });
+        let cursor = p.cursor.min(p.text.len());
+        let mut text: String = p
+            .text
+            .iter()
+            .map(|&c| match c {
+                '\n' => crate::prompt::LINE_BREAK,
+                c => c,
+            })
+            .collect();
+        text.push('\n');
+        (p.fresh, p.mark) = (false, None);
+        let mut buffer = Buffer::new(" answer", None);
+        buffer.set_text(&text, Default::default());
+        let b = self.buffers.insert(buffer);
+        let (dot, top) = (
+            self.buffers[b].new_position(cursor),
+            self.buffers[b].new_position(0),
+        );
+        let w = self.windows.insert(Window::new(b, dot, top, 1));
+        if let Some((anchor, head)) = selection {
+            let ends = (
+                self.buffers[b].new_position(anchor),
+                self.buffers[b].new_position(head),
+            );
+            self.windows[w].selection = Some(ends);
+        }
+        let (current, mode) = (self.current, self.mode);
+        self.current = w;
+        self.on_answer = true;
+        let result = self.run_command(name, None);
+        self.on_answer = false;
+        self.current = current;
+        self.mode = mode;
+        let dot = self.buffers[b].pos(self.windows[w].dot);
+        let ends = self.windows[w]
+            .selection
+            .map(|(a, h)| (self.buffers[b].pos(a), self.buffers[b].pos(h)));
+        let mut text: Vec<char> = self.buffers[b].text.to_string().chars().collect();
+        self.windows.remove(w);
+        self.buffers.remove(b);
+        if text.last() == Some(&'\n') {
+            text.pop();
+        }
+        let p = self.prompt.as_mut().ok_or_else(CommandError::bell)?;
+        let len = text.len();
+        p.text = text
+            .into_iter()
+            .map(|c| match c {
+                crate::prompt::LINE_BREAK => '\n',
+                c => c,
+            })
+            .collect();
+        let keeps = commands::selecting(name).is_some() || crate::selection::keeps_selection(name);
+        let ends = ends.filter(|&(a, h)| keeps && a.min(len) != h.min(len));
+        // The answer's selection is from its mark to the cursor.
+        p.cursor = ends.map_or(dot, |(_, h)| h).min(len);
+        p.mark = ends.map(|(a, _)| a.min(len));
+        result
+    }
+
     fn run_action(&mut self, action: &Action, count: Option<usize>) -> CommandResult {
         match action {
             Action::Command(name) => {
-                if self.replace_selected(name) {
-                    return Ok(());
-                }
-                let select = commands::selecting(name);
-                let Some(cmd) = select.or_else(|| commands::find(name)) else {
-                    return Err(CommandError::bell());
-                };
-                if !crate::mappings::KEEPS_CANCEL.contains(&cmd.name) {
-                    self.forget_cancel();
-                }
-                if select.is_some() {
-                    self.begin_selecting();
-                    self.selecting = true;
-                    let r = self.run_counted(cmd, count, true);
-                    self.selecting = false;
-                    self.extend_selection();
-                    return r;
-                }
-                // Left and Right with a selection go to its start or end.
-                if matches!(cmd.name, "previous_character" | "next_character")
-                    && self.collapse_selection(cmd.name == "next_character")
+                if self.mode == Mode::Prompt
+                    && self.prompt.is_some()
+                    && crate::prompt::edits_answer(name)
                 {
-                    return Ok(());
+                    return self.run_on_answer(name);
                 }
-                self.run_counted(cmd, count, false)
+                self.run_command(name, count)
             }
             Action::Macro(n) => {
                 let keys = self.bindings.macros.get(n).cloned().unwrap_or_default();
@@ -1584,6 +1652,35 @@ impl Editor {
             Action::Udk(n) => self.run_keyboard_macro(*n, count.unwrap_or(1)),
             Action::UdkReplace(n) => self.rename_keyboard_macro(*n),
         }
+    }
+
+    /// A command by name, with a repeat count.
+    fn run_command(&mut self, name: &str, count: Option<usize>) -> CommandResult {
+        if self.replace_selected(name) {
+            return Ok(());
+        }
+        let select = commands::selecting(name);
+        let Some(cmd) = select.or_else(|| commands::find(name)) else {
+            return Err(CommandError::bell());
+        };
+        if !crate::mappings::KEEPS_CANCEL.contains(&cmd.name) {
+            self.forget_cancel();
+        }
+        if select.is_some() {
+            self.begin_selecting();
+            self.selecting = true;
+            let r = self.run_counted(cmd, count, true);
+            self.selecting = false;
+            self.extend_selection();
+            return r;
+        }
+        // Left and Right with a selection go to its start or end.
+        if matches!(cmd.name, "previous_character" | "next_character")
+            && self.collapse_selection(cmd.name == "next_character")
+        {
+            return Ok(());
+        }
+        self.run_counted(cmd, count, false)
     }
 
     /// Runs a command with a repeat count, as its rule says; `select`, for
@@ -1624,18 +1721,36 @@ impl Editor {
     fn read_next_key(&mut self, r: ReadNext, key: Key, origin: Origin) {
         let result = match (r, key) {
             (ReadNext::InsertLiteral, Key::Char(c)) => self.get_mapping(c),
+            // `\@` is NUL, as in the original, where a key has you type
+            // the answer; else it's that (the user's, 2026-12-26: `new`).
+            (ReadNext::PromptQuote, Key::Char('@'))
+                if self
+                    .bindings
+                    .keys_for(Mode::Prompt, "pr_read_from_user")
+                    .is_none() =>
+            {
+                self.answer_from_user(origin == Origin::Typed)
+            }
             (ReadNext::PromptQuote, Key::Char('@')) => self.prompt_insert('\0'),
+            // The digits show as they're typed, after the `\`
+            // (`pending_quote`), until another key ends the number.
             (ReadNext::PromptQuote, Key::Char(c)) if c.is_digit(8) => {
-                self.read_next = Some(ReadNext::PromptOctal(c.to_digit(8).unwrap_or(0)));
+                let d = c.to_digit(8).unwrap_or(0);
+                self.read_next = Some(ReadNext::PromptOctal(d.into(), 1));
                 Ok(())
             }
+            // New (the user's, 2026-12-26): `\n` a line break, `\t` a tab,
+            // as in C, shells and regular expressions.
+            (ReadNext::PromptQuote, Key::Char('n')) => self.prompt_insert('\n'),
+            (ReadNext::PromptQuote, Key::Char('t')) => self.prompt_insert('\t'),
             (ReadNext::PromptQuote, Key::Char(c)) => self.prompt_insert(c),
-            (ReadNext::PromptOctal(n), Key::Char(c)) if c.is_digit(8) => {
-                let n = (n * 8 + c.to_digit(8).unwrap_or(0)).min(0x10FFFF);
-                self.read_next = Some(ReadNext::PromptOctal(n));
+            (ReadNext::PromptOctal(n, k), Key::Char(c)) if c.is_digit(8) => {
+                let n = (n * 8 + u64::from(c.to_digit(8).unwrap_or(0))).min(0o77777777);
+                self.read_next = Some(ReadNext::PromptOctal(n, (k + 1).min(8)));
                 Ok(())
             }
-            (ReadNext::PromptOctal(n), _) => {
+            (ReadNext::PromptOctal(n, _), _) => {
+                let n = u32::try_from(n).unwrap_or(u32::MAX);
                 let r = self.prompt_insert(char::from_u32(n).unwrap_or('\u{FFFD}'));
                 // The key that ended the number is a command of its own.
                 self.dispatch(key, origin);
@@ -1749,6 +1864,30 @@ impl Editor {
         Ok(())
     }
 
+    /// New: a `\` at a question waiting for its key, and the octal digits
+    /// typed after it, to show at the cursor (the user's, 2026-12-26).
+    pub(crate) fn pending_quote(&self) -> Option<String> {
+        match &self.read_next {
+            Some(ReadNext::PromptQuote) => Some("\\".into()),
+            Some(ReadNext::PromptOctal(n, k)) => Some(format!("\\{n:0k$o}")),
+            _ => None,
+        }
+    }
+
+    /// The answer as it's shown: with what `pending_quote` says at the
+    /// cursor.
+    pub(crate) fn shown_prompt<'a>(&self, p: &'a Prompt) -> std::borrow::Cow<'a, Prompt> {
+        let Some(pending) = self.pending_quote() else {
+            return std::borrow::Cow::Borrowed(p);
+        };
+        let mut shown = p.clone();
+        (shown.fresh, shown.mark) = (false, None);
+        for c in pending.chars() {
+            shown.insert(c);
+        }
+        std::borrow::Cow::Owned(shown)
+    }
+
     /// Prompt `^@`, in a macro: the user types, up to Return, and then the
     /// macro carries on. New: typed, it does nothing but be remembered, so a
     /// macro remembered is what would be written by hand (the original asked
@@ -1756,7 +1895,11 @@ impl Editor {
     /// Typed, it shows as `<prompt>` where it was (new), as `^J` shows as
     /// `<newline>`.
     pub(crate) fn prompt_from_user(&mut self) -> CommandResult {
-        let typed = self.prefix_typed;
+        self.answer_from_user(self.prefix_typed)
+    }
+
+    /// The same, for `\@` in a set with no key for it.
+    fn answer_from_user(&mut self, typed: bool) -> CommandResult {
         let remembering = self.recording.is_some();
         let p = self.prompt_mut()?;
         p.from_user = !typed;
@@ -2705,7 +2848,8 @@ impl Editor {
             )));
         }
         let map = self.bindings.settings(self.text_mode());
-        if map.nowrite {
+        // An answer can be edited whatever the text can.
+        if map.nowrite && !self.on_answer {
             return Err(CommandError::msg(format!(
                 "The text can't be changed in {} mode.",
                 map.name
@@ -3319,37 +3463,24 @@ impl Editor {
                 rows.push(plain_row(&hint, width, Style::Message, false));
             }
             Some(p) => {
-                let before: String = p.text[..p.cursor].iter().collect();
-                let before = format!("{}{}", p.label, p.shown(&before));
-                let typed: String = p.text.iter().collect();
-                let line = format!("{}{}", p.label, p.shown(&typed));
-                let across = |s: &str| {
-                    s.graphemes(true)
-                        .fold(0, |col, g| col + columns(g, col).max(1))
-                };
-                // New: too long for the screen, its end shows if the cursor's
-                // there, or else what's before the cursor.
+                let p = &*self.shown_prompt(p);
+                let (line, before, start) = answer_line(p, width);
                 let last = width.saturating_sub(1);
                 let mut col = across(&before);
-                let start_of = |s: &str| {
-                    let mut starts = s.grapheme_indices(true).map(|(i, _)| i);
-                    starts.find(|&i| across(&s[i..]) < last).unwrap_or(s.len())
-                };
-                let start = if across(&line) <= last {
-                    0
-                } else if start_of(&line) <= before.len() {
-                    start_of(&line)
-                } else if col <= last {
-                    0
-                } else {
-                    start_of(&before)
-                };
-                // The text selected, as the question starts with it.
-                let fresh_at = match p.fresh {
-                    true if start > 0 => p.label.len().saturating_sub(start) + "…".len(),
-                    true => p.label.len(),
-                    false => usize::MAX,
-                };
+                // What's selected: all of it as the question starts with it,
+                // or what the text's keys selected; where in the line it
+                // starts and ends, once the line's start is cut.
+                let (from, to) = p.selection().map_or((usize::MAX, usize::MAX), |(a, b)| {
+                    let at = |i: usize| {
+                        let typed: String = p.text[..i].iter().collect();
+                        let at = p.label.len() + p.shown(&typed).len();
+                        match start > 0 {
+                            true => at.saturating_sub(start) + "…".len(),
+                            false => at,
+                        }
+                    };
+                    (at(a), at(b))
+                });
                 let line = if start > 0 {
                     col = 1 + across(&before[start..]);
                     format!("…{}", &line[start..])
@@ -3357,8 +3488,14 @@ impl Editor {
                     line
                 };
                 cursor = (col.min(last) as u16, self.height.saturating_sub(1));
-                let (asked, fresh) = line.split_at(fresh_at.min(line.len()));
-                let parts = [(asked, Style::Message), (fresh, Style::Selected)];
+                let (to, from) = (to.min(line.len()), from.min(line.len()));
+                let (rest, after) = line.split_at(to);
+                let (asked, selected) = rest.split_at(from.min(rest.len()));
+                let parts = [
+                    (asked, Style::Message),
+                    (selected, Style::Selected),
+                    (after, Style::Message),
+                ];
                 rows.push(row_of(&parts, width, None));
             }
             None if self.mode == Mode::Calc => {
@@ -3545,11 +3682,7 @@ impl Editor {
     /// The terminal's cursor: as the map says, except in a prompt, query
     /// replace or the calculator.
     pub fn cursor_shape(&self) -> CursorShape {
-        if self.mode.is_fixed() {
-            CursorShape::Default
-        } else {
-            self.bindings.settings(self.mode).cursor
-        }
+        self.bindings.settings(self.mode).cursor
     }
 
     /// The mode for editing text: under a prompt, the mode it returns to.
@@ -4024,6 +4157,65 @@ enum Run {
     /// Typing, from a Return (which begins a run) to the next.
     Typing,
     Backspace,
+}
+
+/// How wide text is on the screen, a column at the least for each
+/// character.
+fn across(s: &str) -> usize {
+    s.graphemes(true)
+        .fold(0, |col, g| col + columns(g, col).max(1))
+}
+
+/// A question and its answer on the message line: the line, the part of it
+/// before the cursor, and where it starts showing, a byte in it, if it's
+/// too long for the screen (then a `…` goes before). Its end shows if the
+/// cursor's there, or else what's before the cursor (new).
+fn answer_line(p: &Prompt, width: usize) -> (String, String, usize) {
+    let before: String = p.text[..p.cursor.min(p.text.len())].iter().collect();
+    let before = format!("{}{}", p.label, p.shown(&before));
+    let typed: String = p.text.iter().collect();
+    let line = format!("{}{}", p.label, p.shown(&typed));
+    let last = width.saturating_sub(1);
+    let start_of = |s: &str| {
+        let mut starts = s.grapheme_indices(true).map(|(i, _)| i);
+        starts.find(|&i| across(&s[i..]) < last).unwrap_or(s.len())
+    };
+    let start = if across(&line) <= last {
+        0
+    } else if start_of(&line) <= before.len() {
+        start_of(&line)
+    } else if across(&before) <= last {
+        0
+    } else {
+        start_of(&before)
+    };
+    (line, before, start)
+}
+
+/// New: the place in the answer a click at column `col` of the message line
+/// is nearest, of those shown: the last before it.
+pub(crate) fn answer_place(p: &Prompt, width: usize, col: usize) -> usize {
+    let (line, _, start) = answer_line(p, width);
+    let mut place = None;
+    for i in 0..=p.text.len() {
+        let typed: String = p.text[..i].iter().collect();
+        let at = (p.label.len() + p.shown(&typed).len()).min(line.len());
+        if at < start {
+            continue;
+        }
+        let shown = match start > 0 {
+            true => 1 + across(&line[start..at]),
+            false => across(&line[..at]),
+        };
+        if shown > col && place.is_some() {
+            break;
+        }
+        place = Some(i);
+        if shown >= col {
+            break;
+        }
+    }
+    place.unwrap_or(0)
 }
 
 fn run_of(action: &Action) -> Option<Run> {

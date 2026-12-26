@@ -192,7 +192,7 @@ show `I` and `O` and go back to control mode;
 insert splits the line; readonly is `nowrite`. Maps 0 to 6 and 10 keep
 their names; 7 to 9 can be given one, which `%mode` and `exit=` then use,
 after the `%define`. Prompts, query replace, the calculator and `running`
-take no settings, as Zilch runs them itself. Both built-in sets define
+take no settings but `cursor=`, as Zilch runs them itself. Both built-in sets define
 every map they use, at the top of the file.
 
 ### Keyboard macros

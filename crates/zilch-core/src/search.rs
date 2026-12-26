@@ -142,6 +142,17 @@ const CHANGE_HELP: &str =
 /// The same, shorter, to fit in 80 columns with more.
 const SHORT_HELP: &str = "' 'change '!'all '.'change&stop 'n'no '='back here";
 
+/// The prompt's commands that type into the answer, replacing what's
+/// selected in it.
+const TYPES: &[&str] = &[
+    "pr_self_insert",
+    "pr_paste",
+    "pr_paste_copied",
+    "pr_add_text_before_cursor",
+    "pr_special_character",
+    "pr_complete",
+];
+
 impl Editor {
     /// The keys, for the message; undo's and redo's (new) while there's
     /// something for them to do.
@@ -216,6 +227,28 @@ impl Editor {
     /// editors, and any other leaves it to be edited. Returns whether that's
     /// all the command does.
     pub(crate) fn replace_selected(&mut self, command: &str) -> bool {
+        // Some of it selected with the text's keys: the prompt's own keys
+        // for typing replace that, and its deletes delete it; its others end
+        // the selection.
+        if let Some(p) = self
+            .prompt
+            .as_mut()
+            .filter(|p| !p.fresh && p.mark.is_some())
+        {
+            let other_field = p.purpose.is_find() && command == "pr_complete";
+            let keeps = other_field || command == "pr_copy_or_abort";
+            if keeps || !command.starts_with("pr_") {
+                return false;
+            }
+            let deletes =
+                command.starts_with("pr_delete_") || command == "pr_kill_to_beginning_of_line";
+            let types = TYPES.contains(&command);
+            if deletes || types {
+                p.delete_selection();
+            }
+            p.mark = None;
+            return deletes;
+        }
         let Some(p) = self.prompt.as_mut().filter(|p| p.fresh) else {
             return false;
         };
@@ -225,15 +258,7 @@ impl Editor {
         }
         let deletes =
             command.starts_with("pr_delete_") || command == "pr_kill_to_beginning_of_line";
-        let types = [
-            "pr_self_insert",
-            "pr_paste",
-            "pr_paste_copied",
-            "pr_add_text_before_cursor",
-            "pr_special_character",
-            "pr_complete",
-        ]
-        .contains(&command);
+        let types = TYPES.contains(&command);
         // Return needs to know.
         p.fresh = command == "exit_prompt_mode";
         if !deletes && !types {

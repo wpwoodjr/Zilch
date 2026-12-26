@@ -469,9 +469,11 @@ fn define(b: &Bindings, arg: &str) -> Result<(Mode, MapSettings), String> {
     let mut s = MapSettings::plain(mode);
     s.name = name.to_string();
     for word in words {
-        if mode.is_fixed() {
+        // New: but its cursor (the user's, 2026-12-26: a question's answer
+        // is edited as text is).
+        if mode.is_fixed() && !word.starts_with("cursor=") {
             return Err(format!(
-                "{name} takes no settings: Zilch enters it by itself"
+                "{name} takes no settings but cursor=: Zilch enters it by itself"
             ));
         }
         let (key, value) = word.split_once('=').unwrap_or((word, ""));

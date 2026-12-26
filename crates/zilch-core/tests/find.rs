@@ -214,9 +214,9 @@ fn the_keys_that_find_step_through_it() {
     assert!(find_box(&h, 0).contains("1 of 4"));
     h.keys("^F<Enter>");
     assert!(find_box(&h, 0).contains("3 of 4"));
-    // At other questions ^F is still the cursor's.
+    // At other questions ^F isn't bound: the bell, the cursor staying.
     h.keys("<Esc>^Gab<Left>^Fc");
-    assert_eq!(h.screen().lines().last(), Some("Line number? abc"));
+    assert_eq!(h.screen().lines().last(), Some("Line number? acb"));
 }
 
 #[test]
@@ -583,4 +583,105 @@ fn alt_n_and_next_go_on_without_replacing() {
     assert!(find_box(&h, 0).contains("2 of 2"), "{}", find_box(&h, 0));
     h.keys("<Enter>");
     assert_eq!(h.text(), "a1 b2 b3\n");
+}
+
+/// What's typed in a field, from the box's rows.
+fn field(h: &Harness, row: usize) -> String {
+    find_box(h, row)
+        .split("  ")
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+/// The fields take the text's keys: what they do is searched for as
+/// you type; each field keeps its own undo; Shift selects in one and
+/// typing replaces it; `^D` empties one; `^C` copies what's selected,
+/// leaving the box open, or with nothing selected closes it.
+#[test]
+fn its_fields_take_the_text_s_keys() {
+    let mut h = open("foo fob\nfob\n");
+    h.keys("^Ffob");
+    assert!(find_box(&h, 0).contains("1 of 2"), "{}", find_box(&h, 0));
+    h.keys("<Backspace>");
+    assert!(find_box(&h, 0).contains("1 of 3"), "{}", find_box(&h, 0));
+    h.keys("<C-Backspace>");
+    assert_eq!(field(&h, 0), "Find");
+    h.keys("^Zb");
+    assert_eq!(field(&h, 0), "fob");
+    // The replace field, with an undo of its own.
+    h.keys("<Tab>xyz<S-Home>q");
+    assert_eq!(field(&h, 1), "q");
+    h.keys("^Z");
+    assert_eq!(field(&h, 1), "xyz");
+    assert_eq!(field(&h, 0), "fob");
+    h.keys("<S-Tab>^D");
+    assert_eq!(field(&h, 0), "Find");
+    h.keys("^Z^A^C");
+    assert_eq!(h.editor.buffer_text("Save").as_deref(), Some("fob"));
+    assert_eq!(field(&h, 0), "fob");
+    // A click in the field ends what's selected there: typing goes in.
+    h.keys("^A");
+    h.click(0, (LEFT + 2) as u16);
+    h.keys("x");
+    assert_eq!(field(&h, 0), "fxob");
+    h.keys("^C");
+    assert_eq!(find_box(&h, 0).trim(), "");
+}
+
+/// After a replacement, `^Z` undoes it in the text, until a field is
+/// edited again, with any of the text's keys.
+#[test]
+fn undo_is_the_text_s_until_a_field_is_edited() {
+    let mut h = open("foo foo\n");
+    h.keys("^Ffoo<Tab>bar<Enter>");
+    assert_eq!(h.text(), "bar foo\n");
+    h.keys("^Z");
+    assert_eq!(h.text(), "foo foo\n");
+    h.keys("<Enter><Backspace>");
+    assert_eq!(h.text(), "foo bar\n");
+    assert_eq!(field(&h, 1), "ba");
+    h.keys("^Z");
+    assert_eq!(field(&h, 1), "bar");
+    assert_eq!(h.text(), "foo bar\n");
+}
+
+/// A drag in a field selects in it.
+#[test]
+fn a_drag_in_a_field_selects() {
+    use zilch_core::MouseKind::{Drag, Press, Release};
+    let mut h = open("foobar\n");
+    h.keys("^Ffoobar");
+    let at = |i: usize| (LEFT + 1 + i) as u16;
+    h.mouse(Press, 0, at(1));
+    h.mouse(Drag, 0, at(3));
+    h.mouse(Release, 0, at(4));
+    h.keys("X");
+    assert_eq!(field(&h, 0), "fXar");
+}
+
+/// A `\` waiting for its key shows in the field, as on the message line.
+#[test]
+fn a_backslash_waiting_shows_in_a_field() {
+    let mut h = open("a\n");
+    h.keys(r"^Fa\\");
+    assert_eq!(field(&h, 0), r"a\");
+    h.keys("101");
+    assert_eq!(field(&h, 0), r"a\101");
+    h.keys("<Right>");
+    assert_eq!(field(&h, 0), "aA");
+}
+
+/// With `.*` on, `\n`, `\t` and `\\` in what replaces are a line break, a
+/// tab and a `\`, as VS Code has them; without it, `\n` types a line break
+/// in either field.
+#[test]
+fn escapes_in_what_replaces() {
+    let mut h = open("a,b\n");
+    h.keys(r"^F<A-x>,<Tab>\\n\\t\\\\<A-Enter>");
+    assert_eq!(h.text(), "a\n\t\\b\n");
+    let mut h = open("a\nb\n");
+    h.keys(r"^Fa\\nb<Tab>X<A-Enter>");
+    assert_eq!(h.text(), "X\n");
 }

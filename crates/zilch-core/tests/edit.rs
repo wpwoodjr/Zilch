@@ -1033,3 +1033,236 @@ fn a_selection_of_several_lines_is_where_searches_look() {
     // The box is 58 wide, from column 32.
     assert_eq!(&top[32..35], " 2 ", "{top}");
 }
+
+/// `^K` and `^U` delete to the line's end and back to its start, keeping
+/// nothing to put back (`new` has no key for it); undo brings either back.
+#[test]
+fn ctrl_k_and_ctrl_u_delete_the_line_s_ends() {
+    let mut h = open("a.txt", "one two three\nfour\n");
+    h.keys("<Right><Right><Right><Right>^K");
+    assert_eq!(h.text(), "one \nfour\n");
+    h.keys("<Down><End>^U");
+    assert_eq!(h.text(), "one \n\n");
+    assert_eq!(h.editor.buffer_text("kill"), None);
+    h.keys("^Z^Z");
+    assert_eq!(h.text(), "one two three\nfour\n");
+}
+
+/// What's on the message line, a question and its answer.
+fn asked(h: &Harness) -> String {
+    h.rows().last().unwrap().trim_end().to_string()
+}
+
+/// An answer is edited with the text's keys: Shift selects, typing
+/// replaces what's selected, `^A` `^X` `^V` cut it all and put it back,
+/// `^D` deletes it all, `^K` and `^U` to its end and back to its start.
+#[test]
+fn an_answer_takes_the_text_s_keys() {
+    let mut h = open("a.txt", "one\n");
+    h.keys("^G12345<Home><S-Right><S-Right>");
+    assert_eq!(selected(&h), "12");
+    h.keys("9");
+    assert_eq!(asked(&h), "Line number? 9345");
+    assert_eq!(selected(&h), "");
+    h.keys("^A");
+    assert_eq!(selected(&h), "9345");
+    h.keys("^X");
+    assert_eq!(asked(&h), "Line number?");
+    h.keys("^V^V");
+    assert_eq!(asked(&h), "Line number? 93459345");
+    h.keys("^D");
+    assert_eq!(asked(&h), "Line number?");
+    // Undo brings it back, as the prompt's own undo did.
+    h.keys("^Z");
+    assert_eq!(asked(&h), "Line number? 93459345");
+    h.keys("<Home><C-Right>^K");
+    assert_eq!(asked(&h), "Line number? 93459345");
+    h.keys("<Home><Right><Right>^K");
+    assert_eq!(asked(&h), "Line number? 93");
+    h.keys("<Left>^U");
+    assert_eq!(asked(&h), "Line number? 3");
+    // The text wasn't touched, nor its cursor.
+    assert_eq!(h.text(), "one\n");
+    h.keys("<Esc>");
+    assert_eq!(h.cursor(), (0, 0));
+}
+
+/// `^C` copies what's selected in the answer, or with nothing selected
+/// cancels the question; a control key with no binding here rings the
+/// bell and types nothing.
+#[test]
+fn ctrl_c_copies_in_an_answer_or_cancels() {
+    let mut h = open("a.txt", "one\n");
+    h.keys("^G12<S-Left>^C");
+    assert_eq!(asked(&h), "Line number? 12");
+    assert_eq!(selected(&h), "2");
+    let bells = h.bells;
+    h.keys("<End>^B^E");
+    assert_eq!(h.bells, bells + 2);
+    assert_eq!(asked(&h), "Line number? 12");
+    h.keys("^V");
+    assert_eq!(asked(&h), "Line number? 122");
+    h.keys("^C");
+    assert_eq!(asked(&h), "Aborted.");
+    assert_eq!(h.editor.buffer_text("Save").as_deref(), Some("2"));
+}
+
+/// A question asked in readonly mode has an answer that can be edited.
+#[test]
+fn an_answer_is_edited_in_readonly_mode_too() {
+    let mut h = open("a.txt", "one\ntwo\n");
+    h.keys("<C-A-f>r^G23<Backspace><S-Home>");
+    assert_eq!(asked(&h), "Line number? 2");
+    assert_eq!(selected(&h), "2");
+    h.keys("<Enter>");
+    assert_eq!(h.cursor(), (0, 1));
+}
+
+/// A click in the text cancels a question, then puts the cursor there.
+#[test]
+fn a_click_in_the_text_cancels_a_question() {
+    let mut h = open("a.txt", "one\ntwo\n");
+    h.keys("^G2");
+    h.click(1, 2);
+    assert_eq!(asked(&h), "");
+    assert_eq!(h.cursor(), (2, 1));
+    h.keys("X");
+    assert_eq!(h.text(), "one\ntwXo\n");
+}
+
+/// The find box's fields take the text's keys too: what's selected in
+/// one shows, and typing replaces it.
+#[test]
+fn the_find_box_s_fields_take_the_text_s_keys() {
+    let mut h = open("a.txt", "one two\n");
+    h.keys("^Ftwo<S-Left><S-Left>");
+    let frame = h.editor.render();
+    let spans = &frame.rows[0].spans;
+    assert!(
+        spans
+            .iter()
+            .any(|s| s.style == Style::Selected && s.text == "wo")
+    );
+    h.keys("ne");
+    assert!(h.rows()[0].contains("tne"), "{}", h.rows()[0]);
+}
+
+/// In an answer, a click puts the cursor there and a drag selects, past
+/// its end to the end; the question stays.
+#[test]
+fn a_click_or_drag_in_an_answer() {
+    use zilch_core::MouseKind::{Drag, Press, Release};
+    let mut h = open("a.txt", "one\n");
+    h.keys("^G12345");
+    // "Line number? " is 13 columns: 1 is at 13.
+    let row = 11;
+    h.click(row, 15);
+    h.keys("x");
+    assert_eq!(asked(&h), "Line number? 12x345");
+    h.mouse(Press, row, 13);
+    h.mouse(Drag, row, 15);
+    h.mouse(Release, row, 16);
+    assert_eq!(selected(&h), "12x");
+    h.keys("9");
+    assert_eq!(asked(&h), "Line number? 9345");
+    // From inside it past its end; in the question's words, its start.
+    h.mouse(Press, row, 15);
+    h.mouse(Drag, row, 40);
+    h.mouse(Release, row, 40);
+    assert_eq!(selected(&h), "45");
+    h.click(row, 3);
+    h.keys("7");
+    assert_eq!(asked(&h), "Line number? 79345");
+}
+
+/// An answer too long for the screen shows its end after a `…`: a click
+/// goes to the character under it.
+#[test]
+fn a_click_in_a_long_answer() {
+    let mut h = open("a.txt", "one\n");
+    let digits: String = (0..70).map(|i| char::from(b'0' + (i % 10) as u8)).collect();
+    h.keys(&format!("^G{digits}"));
+    let shown = asked(&h);
+    assert!(shown.starts_with('…'), "{shown}");
+    let under: char = shown.chars().nth(5).unwrap();
+    h.click(11, 5);
+    h.keys("X");
+    let now = asked(&h);
+    let x = now.find('X').unwrap();
+    assert_eq!(now[x + 1..].chars().next(), Some(under), "{now}");
+}
+
+/// A question's cursor is a bar in `new`, as the text's is; og-zilch's
+/// stays the terminal's own.
+#[test]
+fn a_question_has_the_bar_cursor() {
+    let mut h = open("a.txt", "one\n");
+    h.keys("<C-A-f>r");
+    assert_eq!(h.editor.cursor_shape(), CursorShape::Default);
+    h.keys("^G");
+    assert_eq!(h.editor.cursor_shape(), CursorShape::BlinkingBar);
+    let mut h = Harness::new(40, 8, "one\n");
+    h.keys("/");
+    assert_eq!(h.editor.cursor_shape(), CursorShape::Default);
+}
+
+/// `\` then octal digits types the character they make: the `\` and the
+/// digits show as they're typed, until another key ends the number and
+/// the character goes in; `\\` types a `\`.
+#[test]
+fn a_character_by_its_code_shows_its_digits_as_typed() {
+    let mut h = open("a.txt", "one\n");
+    h.keys(r"^Gx\\");
+    assert_eq!(asked(&h), r"Line number? x\");
+    h.keys("1");
+    assert_eq!(asked(&h), r"Line number? x\1");
+    h.keys("01");
+    assert_eq!(asked(&h), r"Line number? x\101");
+    h.keys("<Left>");
+    assert_eq!(asked(&h), "Line number? xA");
+    assert_eq!(h.cursor().0, 14);
+    h.keys(r"\\007y");
+    assert_eq!(asked(&h), "Line number? x^GyA");
+    h.keys(r"<End>\\\\");
+    assert_eq!(asked(&h), r"Line number? x^GyA\");
+    h.keys("^Z");
+    assert_eq!(asked(&h), "Line number? x^GyA");
+}
+
+/// In `new`, `\@` at a question is where a macro has you type the answer,
+/// shown as `<prompt>`; `\0` types the character `^@`, and `^@` itself
+/// isn't bound.
+#[test]
+fn backslash_at_has_you_type_the_answer() {
+    let new = zilch_core::md_bindings::built_in("new").expect("new");
+    let written = format!("{new}\n%mode edit\n| {{{{macro <F9> = ^G\\\\@<Enter>}}}} | Go. |\n");
+    let mut h = open("a.txt", "one\ntwo\nthree\n");
+    h.editor.load_markdown_bindings("written", &written);
+    assert_eq!(h.editor.binding_warnings(), [] as [&str; 0]);
+    h.keys(r"^G\\@");
+    assert_eq!(asked(&h), "Line number? <prompt>");
+    h.keys(r"<Esc>^G\\0");
+    assert_eq!(asked(&h), r"Line number? \0");
+    // ^@ ends the number, and isn't bound.
+    let bells = h.bells;
+    h.keys("^@");
+    assert_eq!(
+        (asked(&h).as_str(), h.bells),
+        ("Line number? ^@", bells + 1)
+    );
+    h.keys("<Esc><F9>");
+    assert_eq!(asked(&h), "Line number?");
+    h.keys("3<Enter>");
+    assert_eq!(h.cursor(), (0, 2));
+}
+
+/// `\n` types a line break at a question and `\t` a tab; `^J` isn't bound.
+#[test]
+fn backslash_n_and_t_at_a_question() {
+    let mut h = open("a.txt", "one\n");
+    h.keys(r"^Ga\\nb\\tc");
+    assert_eq!(asked(&h), "Line number? a<newline>b^Ic");
+    let bells = h.bells;
+    h.keys("^J");
+    assert_eq!(h.bells, bells + 1);
+}

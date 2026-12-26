@@ -140,7 +140,66 @@ const DOUBLE_CLICK_MS: u64 = 500;
 const SWIPE_MS: u64 = 300;
 
 impl Editor {
+    /// New (the user's, 2026-12-26): in an answer on the message line, a
+    /// press puts the cursor there and a drag selects, as in the text; in
+    /// the find box's fields too, once a press there began it. Whether it
+    /// was that.
+    fn answer_mouse(&mut self, m: Mouse) -> bool {
+        if let Some(anchor) = self.answer_drag {
+            if !matches!(
+                m.kind,
+                MouseKind::Drag | MouseKind::Release | MouseKind::Move
+            ) {
+                self.answer_drag = None;
+            } else if self.prompt.is_none() {
+                self.answer_drag = None;
+                return false;
+            } else {
+                if m.kind != MouseKind::Move {
+                    match self.find_window() {
+                        Some(w) => self.find_drag(
+                            w,
+                            anchor,
+                            (m.col as usize).saturating_sub(self.pane_left(w)),
+                        ),
+                        None => {
+                            let width = self.width as usize;
+                            if let Some(p) = &mut self.prompt {
+                                let i = crate::editor::answer_place(p, width, m.col as usize);
+                                p.cursor = i;
+                                p.mark = (i != anchor).then_some(anchor);
+                            }
+                        }
+                    }
+                }
+                if m.kind != MouseKind::Drag {
+                    self.answer_drag = None;
+                }
+                return true;
+            }
+        }
+        let on_question = (m.row as usize) + 1 == self.height as usize;
+        if !on_question || m.kind != MouseKind::Press || m.button != Button::Left || self.is_busy()
+        {
+            return false;
+        }
+        let width = self.width as usize;
+        let Some(p) = self.prompt.as_mut().filter(|p| !p.purpose.is_find()) else {
+            return false;
+        };
+        let i = crate::editor::answer_place(p, width, m.col as usize);
+        p.cursor = i;
+        p.fresh = false;
+        p.mark = None;
+        self.answer_drag = Some(i);
+        true
+    }
+
     pub fn handle_mouse(&mut self, mut m: Mouse) {
+        if self.answer_mouse(m) {
+            self.track_prompt();
+            return;
+        }
         if self.menu.is_some() && !self.menu_for_another(m) {
             self.menu_mouse(m);
             self.track_prompt();
@@ -173,6 +232,22 @@ impl Editor {
                 return;
             }
             self.close_find(false);
+        }
+        // New (the user's, 2026-12-26): a press in the text, or anywhere
+        // but the question's row, cancels a question, as Esc does, and
+        // then does what it does.
+        if self.prompt.is_some()
+            && m.kind == MouseKind::Press
+            && (m.row as usize) + 1 < self.height as usize
+            && !self.is_busy()
+        {
+            // A macro being remembered leaves the question out, as the
+            // click isn't in it.
+            let asked = self.prompt.as_ref().and_then(|p| p.recorded);
+            if let (Some(rec), Some((start, _))) = (&mut self.recording, asked) {
+                rec.truncate(start);
+            }
+            let _ = self.finish_prompt(false);
         }
         // Not at prompts, in the calculator, or while macros run.
         if self.prompt.is_some() || self.mode == Mode::Calc || self.is_busy() {

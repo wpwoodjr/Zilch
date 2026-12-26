@@ -213,13 +213,18 @@ fn a_double_click_opens_a_buffer_from_the_list() {
     assert!(h.screen().contains("Buffer list"));
 }
 
+/// A click in the text cancels a question, as Esc does, then does what it
+/// does; one on the question's row leaves it.
 #[test]
-fn the_mouse_waits_at_prompts() {
+fn a_click_cancels_a_prompt() {
     let mut h = Harness::new(40, 10, "one\ntwo\n");
-    h.keys("/");
+    h.keys("/x");
+    h.click(9, 1);
+    assert_eq!(h.rows()[9].trim_end(), "Search for: x");
     h.click(1, 1);
-    h.keys("^G");
-    assert_eq!(h.cursor(), (0, 0));
+    assert_eq!(h.cursor(), (1, 1));
+    h.keys("j");
+    assert_eq!(h.cursor(), (0, 2));
 }
 
 /// New: moving to another window sends `<LeaveWindow>` and `<EnterWindow>`;

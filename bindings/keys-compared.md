@@ -1,6 +1,6 @@
 # Every command and its keys: og-zilch, new and VS Code
 
-Made on 2026-12-16, its searching updated on 2026-12-26, from `og-zilch.md`, `new.md` and `reference.md` as they were then, and VS Code 1.149's own list of default keys for Windows. What each command does is in [`reference.md`](reference.md).
+Made on 2026-12-16, its searching and prompts updated on 2026-12-26, from `og-zilch.md`, `new.md` and `reference.md` as they were then, and VS Code 1.149's own list of default keys for Windows. What each command does is in [`reference.md`](reference.md).
 
 - **–**: no key, or nothing like it in VS Code. **≈**: the nearest thing in VS Code, not the same.
 - A letter on its own, such as `wn`, is typed as it is. Keys after `insert:`, `overstrike:` or `readonly:` work only in that mode; otherwise they work in the set's main mode, and perhaps others.
@@ -146,31 +146,32 @@ Only `new` has it. In both, `Enter` in the find field goes to the next match, an
 
 ## At a prompt
 
-VS Code's boxes take the usual editing keys; it has no separate commands for them.
+VS Code's boxes take the usual editing keys; it has no separate commands for them. Nor, now, does `new`: an answer takes the text's own commands, on the same keys as in the text, `–` below, from the Typing, Moving and Selecting sections: `Left`, `Right`, the word keys, `Home`, `End`, `Backspace`, `Delete`, `Ctrl+D` (delete_line: all of it), `Ctrl+K`, `Ctrl+U`, Shift with those to select, `Ctrl+A` (select_all), `Ctrl+X` (cut). Control keys bound to nothing ring the bell rather than type themselves.
 
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
-| pr_self_insert | any character | any character | – |
+| pr_self_insert | any character | any printable character (`\n` a line break) | – |
 | pr_paste | terminal's paste | terminal's paste | – |
 | exit_prompt_mode | `Enter`, `Shift+Enter` | `Enter`, `Shift+Enter` | – |
 | pr_abort | `Ctrl+G`, `Esc` | `Esc` | – |
-| pr_previous_character | `Ctrl+D`, `Left` | `Ctrl+D`, `Left` | – |
-| pr_next_character | `Ctrl+F`, `Right` | `Ctrl+F`, `Right` | – |
-| pr_previous_word | `Ctrl+Left` | `Ctrl+Left` | – |
-| pr_next_word | `Ctrl+Right` | `Ctrl+Right` | – |
-| pr_beginning_of_line | `Ctrl+H`, `Home` | `Home` | – |
-| pr_end_of_line | `Ctrl+E`, `End` | `Ctrl+E`, `End` | – |
+| pr_copy_or_abort | – | `Ctrl+C` (copies what's selected, or cancels) | – |
+| pr_previous_character | `Ctrl+D`, `Left` | – | – |
+| pr_next_character | `Ctrl+F`, `Right` | – | – |
+| pr_previous_word | `Ctrl+Left` | – | – |
+| pr_next_word | `Ctrl+Right` | – | – |
+| pr_beginning_of_line | `Ctrl+H`, `Home` | – | – |
+| pr_end_of_line | `Ctrl+E`, `End` | – | – |
 | pr_previous_line | `Ctrl+B`, `Up` | `Up` | – |
 | pr_next_line | `Down` | `Down` | – |
-| pr_delete_previous_character | `Backspace`, `Shift+Backspace` | `Backspace`, `Shift+Backspace` | – |
-| pr_delete_next_character | `Delete` | `Delete` | – |
-| pr_delete_previous_word | `Alt+Backspace`, `Ctrl+Backspace` | `Alt+Backspace`, `Ctrl+Backspace`, `Ctrl+H` | – |
-| pr_delete_next_word | `Alt+Delete`, `Ctrl+Delete` | `Alt+Delete`, `Ctrl+Delete` | – |
-| pr_kill_to_beginning_of_line | `Ctrl+U` | `Ctrl+U` | – |
-| pr_add_text_before_cursor | `Ctrl+A` | `Ctrl+A` | – |
+| pr_delete_previous_character | `Backspace`, `Shift+Backspace` | – | – |
+| pr_delete_next_character | `Delete` | – | – |
+| pr_delete_previous_word | `Alt+Backspace`, `Ctrl+Backspace` | – | – |
+| pr_delete_next_word | `Alt+Delete`, `Ctrl+Delete` | – | – |
+| pr_kill_to_beginning_of_line | `Ctrl+U` | – | – |
+| pr_add_text_before_cursor | `Ctrl+A` | – | – |
 | pr_paste_copied | – | `Ctrl+V` | – |
 | pr_special_character | `\` | `\` | – |
-| pr_read_from_user | `Ctrl+Space`, `Ctrl+Shift+2` | `Ctrl+Space`, `Ctrl+Shift+2` | – |
+| pr_read_from_user | `Ctrl+Space`, `Ctrl+Shift+2` | – (`\@`) | – |
 
 ## In the calculator
 

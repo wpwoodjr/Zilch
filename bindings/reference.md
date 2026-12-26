@@ -90,6 +90,8 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `kill_to_beginning_of_line` | Delete back to the start of the line. |
 | `kill_through_end_of_line` | Delete through the end of the line, line break included. |
 | `kill_to_end_of_line` | Delete to the end of the line, leaving the line break. |
+| `delete_to_beginning_of_line` | Delete back to the start of the line, without keeping it to put back. |
+| `delete_to_end_of_line` | Delete to the end of the line, leaving the line break, without keeping it to put back. |
 | `add_kill_after_cursor` | Put back what was deleted to a line's end, after the cursor. |
 | `add_kill_before_cursor` | Put back what was deleted to a line's end, before the cursor. |
 | `delete_line` | Delete the line (with a count, that many lines), or the selection's lines, leaving what was copied alone. |
@@ -297,6 +299,7 @@ Zilch uses key map 3 while it asks a question; these commands work only there.
 | `pr_delete_next_character` | Delete the next character. |
 | `pr_delete_previous_word` | Delete the previous word. |
 | `pr_delete_next_word` | Delete the next word. |
+| `pr_copy_or_abort` | Copy what's selected in the answer, or with nothing selected cancel the question. |
 | `pr_kill_to_beginning_of_line` | Delete back to the start. |
 | `pr_add_text_before_cursor` | Put in the saved text. |
 | `pr_paste_copied` | Put in the saved text, without its line breaks unless it's to search for or replace. |

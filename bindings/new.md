@@ -2,7 +2,7 @@
 // doesn't read them, and help leaves them out. Which keys reach Zilch on which
 // terminal is in the keys-*.md files, made by `zilch --test-keys`.
 
-%define 3 prompt
+%define 3 prompt cursor=blinking-bar
 %define 4 change
 %define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default menu
 %define 6 calc
@@ -79,7 +79,8 @@ Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboa
 // The Mac's Terminal sends Option+Forward Delete as Alt+(.
 | {{delete_next_word <C-Delete> <A-Delete> <A-(>}} | |
 | {{delete_line ^D <C-S-k>}} | |
-| {{kill_to_end_of_line ^K}} | |
+| {{delete_to_end_of_line ^K}} | |
+| {{delete_to_beginning_of_line ^U}} | |
 | {{undo ^Z}} | |
 | {{redo ^Y <C-S-z>}} | |
 // Many terminals send Ctrl+/ as ^_, and some send nothing.
@@ -192,7 +193,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{delete_previous_word <C-A-e>db}} | The word before the cursor. |
 | {{delete_next_word <C-A-e>df}} | The word after the cursor. |
 | {{delete_line <C-A-e>dl}} | The line, or the selection's lines. |
-| {{kill_to_end_of_line <C-A-e>de}} | To the end of the line. |
+| {{delete_to_end_of_line <C-A-e>de}} | To the end of the line. |
 | {{toggle_comment <C-A-e>lc}} | Make the lines comments, or not. |
 | {{move_lines_up <C-A-e>lu}} | Move the lines up. |
 | {{move_lines_down <C-A-e>ld}} | Move the lines down. |
@@ -262,7 +263,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | | |
 |---|---|
 %mode readonly view
-| {{say_readonly \41-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^K ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+| {{say_readonly \41-P R-p r-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^K ^U ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
 %mode readonly
 %mode readonly view
 | {{close_view_or_exit q}} | |
@@ -274,16 +275,13 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## Keyboard macros
 
-`F4` runs the remembered keys. The rest is in the `≡` menu's Macros, `Ctrl+Alt+Z` `m`: start and stop remembering, macros 1 to 9, renaming macro 0 to one of them, saving them all to a file (`Enter` for `~/.config/zilch/macros.json`, read at start-up) and getting them from one, and what does the same thing every time, for a macro to use. At a prompt, `^@` in a macro has you type the answer, and shows as `<prompt>` where it was typed: Ctrl+Space or Ctrl+Shift+2, whichever the terminal sends.
+`F4` runs the remembered keys. The rest is in the `≡` menu's Macros, `Ctrl+Alt+Z` `m`: start and stop remembering, macros 1 to 9, renaming macro 0 to one of them, saving them all to a file (`Enter` for `~/.config/zilch/macros.json`, read at start-up) and getting them from one, and what does the same thing every time, for a macro to use. At a prompt, `\@` in a macro has you type the answer, and shows as `<prompt>` where it was typed (`\0` types the character `^@`).
 
 %mode edit readonly view
 
 | | |
 |---|---|
 | {{udk_0 <F4>}} | Run the remembered keys, macro 0. |
-%mode prompt
-// Most terminals send Ctrl+Shift+2 as ^@.
-| {{pr_read_from_user ^@ <C-S-2>}} | |
 
 ## The mouse
 
@@ -426,44 +424,59 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 
 ## Prompts
 
-What to search for or replace can be of several lines: `^J` types a line break, shown as `<newline>`.
+What's typed at a question is edited with the text's keys, as a line of a file is: the arrows, Home and End, the word keys, `Backspace` and `Delete`, `^D` (all of it), `^K` and `^U`; with Shift they select, and `^A` selects it all; typing or a paste replaces what's selected. `^C` copies what's selected, or with nothing selected cancels the question, as Esc does; `^X` cuts what's selected, or all of it. `Up` and `Down` bring back earlier answers. What to search for or replace can be of several lines: `\n` types a line break, shown as `<newline>`, and `\t` a tab. A key that isn't bound here rings the bell; `\` before a key types it as it is, and `\` with octal digits a character by its code (`\177`, shown as typed until another key ends it). A click in the answer puts the cursor there, and a drag selects; a click in the text cancels the question, and does what it does.
 
 %mode prompt
 
 | | |
 |---|---|
-| {{pr_self_insert \1-\177 <NonASCII> <S-Space>\|Any character}} | |
+| {{pr_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
 | {{pr_paste <Paste>}} | |
+| {{pr_paste_copied ^V}} | |
 | {{pr_complete <Tab>}} | Complete a file's name; in the find box, go to the other field. |
 | {{pr_undo ^Z}} | |
 | {{pr_redo ^Y <C-S-z>}} | |
 | {{exit_prompt_mode <Enter> <S-Enter>}} | |
-| {{pr_abort <Esc> ^C}} | |
-| {{pr_previous_character ^D <Left>}} | |
-| {{pr_next_character ^F <Right>}} | |
-// Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
-| {{pr_previous_word <C-Left> <A-Left> <A-b>}} | |
-| {{pr_next_word <C-Right> <A-Right> <A-f>}} | |
-| {{pr_beginning_of_line <Home>}} | |
-| {{pr_end_of_line ^E <End>}} | |
+| {{pr_abort <Esc>}} | |
+| {{pr_copy_or_abort ^C}} | |
 | {{pr_previous_line <Up>}} | |
 | {{pr_next_line <Down>}} | |
-| {{pr_delete_previous_character <Backspace> <S-Backspace>}} | |
-| {{pr_delete_next_character <Delete>}} | |
-| {{pr_delete_previous_word <A-Backspace> <C-Backspace> ^H}} | |
-| {{pr_delete_next_word <A-Delete> <C-Delete> <A-(>}} | |
-| {{pr_kill_to_beginning_of_line ^U}} | |
-| {{pr_add_text_before_cursor ^A}} | |
-| {{pr_paste_copied ^V}} | |
 | {{pr_special_character \\}} | |
+
+The text's keys, doing the same here:
+
+| | |
+|---|---|
+| {{previous_character <Left>}} | |
+| {{next_character <Right>}} | |
+// Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
+| {{previous_word <C-Left> <A-Left> <A-b>}} | |
+| {{next_word <C-Right> <A-Right> <A-f>}} | |
+| {{beginning_of_text_or_line <Home>}} | |
+| {{end_of_line <End>}} | |
+| {{delete_previous_character <Backspace> <S-Backspace>}} | |
+| {{delete_next_character <Delete>}} | |
+| {{delete_previous_word <C-Backspace> <A-Backspace> ^H}} | |
+| {{delete_next_word <C-Delete> <A-Delete> <A-(>}} | |
+| {{delete_line ^D <C-S-k>}} | |
+| {{delete_to_end_of_line ^K}} | |
+| {{delete_to_beginning_of_line ^U}} | |
+| {{select_previous_character <S-Left>}} | |
+| {{select_next_character <S-Right>}} | |
+| {{select_previous_word <C-S-Left> <A-S-Left>}} | |
+| {{select_next_word <C-S-Right> <A-S-Right>}} | |
+| {{select_beginning_of_text_or_line <S-Home>}} | |
+| {{select_end_of_line <S-End>}} | |
+| {{select_all ^A}} | |
+| {{cut ^X}} | |
 
 ## The find box
 
-`^F` opens the find box at the top right of the window, going forward, and `^R` going back; where it would hide text, it takes rows of its own above it. Its fields, Find and Replace, say so dimly while they're empty. It starts with the text selected, if that's on one line, or else what was looked for last, selected so typing replaces it. It searches as you type: the match is selected, the others the window shows are highlighted, and it counts them. `Enter` goes to the next match the way it's going, round past the end; in the box `^F` goes forward and `^R` back, and so does `Enter` from then on, and `F3` goes on the way you last went; or click `↑` and `↓`. Esc closes it and leaves the match selected, and `F3` goes on from there, or with `^\` pressed earlier, comes back to where that was, as og-zilch's `=` does when replacing; with nothing typed or gone to, a selection of several lines it opened with is selected again. A click in the text closes it too, and puts the cursor there. `Up` and `Down` bring back what was looked for before, and a click in what's typed puts the cursor there.
+`^F` opens the find box at the top right of the window, going forward, and `^R` going back; where it would hide text, it takes rows of its own above it. Its fields, Find and Replace, say so dimly while they're empty. It starts with the text selected, if that's on one line, or else what was looked for last, selected so typing replaces it. It searches as you type: the match is selected, the others the window shows are highlighted, and it counts them. `Enter` goes to the next match the way it's going, round past the end; in the box `^F` goes forward and `^R` back, and so does `Enter` from then on, and `F3` goes on the way you last went; or click `↑` and `↓`. Esc closes it and leaves the match selected, and `F3` goes on from there, or with `^\` pressed earlier, comes back to where that was, as og-zilch's `=` does when replacing; with nothing typed or gone to, a selection of several lines it opened with is selected again. A click in the text closes it too, and puts the cursor there. Its fields take the text's keys, as any answer does (Prompts, above), each with its own undo. `Up` and `Down` bring back what was looked for before, and a click in what's typed puts the cursor there, and a drag selects.
 
 Its toggles, which a click turns on or off too: `Aa` capitals count; `|ab|` whole words only; `.*` a regular expression, as the regex crate has them, where `\` types itself (it quotes the next key otherwise, as at any question); `Sel` only in the selection. A selection of several lines is where it looks when it opens.
 
-Its second row is what replaces each match, starting with what replaced last; `Tab` and `Shift+Tab` go from one field to the other. `Enter` there, or the `Once` button, replaces the match selected and goes to the next the way it's going; `Alt+N`, or `Next`, goes on to the next without replacing it; `Alt+Enter` (or `Ctrl+Alt+Enter`) there, or `All`, replaces every one, or every one in the selection, as one change; when there are some before the match and some after it, the button says `End` (`Beg` going back) and replaces only to the end (or from the beginning), and then `All` for the rest. What's been replaced shows in green, and the message says how many of how many. Once `Enter` or a click has gone to a match or replaced, `^Z` and `^Y` undo and redo what it's replaced, until you type in a field again; what was done before it opened is undone once it's closed. With `.*` on, `$1` puts in what the first group matched (`${1}` before a letter or digit, `${name}` a named one, `$0` the whole match, `$$` a `$`). `AB`, on at first, keeps the case: a match with a capital first letter gets one, and one starting with two capitals is all capitals; otherwise it goes in as typed.
+Its second row is what replaces each match, starting with what replaced last; `Tab` and `Shift+Tab` go from one field to the other. `Enter` there, or the `Once` button, replaces the match selected and goes to the next the way it's going; `Alt+N`, or `Next`, goes on to the next without replacing it; `Alt+Enter` (or `Ctrl+Alt+Enter`) there, or `All`, replaces every one, or every one in the selection, as one change; when there are some before the match and some after it, the button says `End` (`Beg` going back) and replaces only to the end (or from the beginning), and then `All` for the rest. What's been replaced shows in green, and the message says how many of how many. Once `Enter` or a click has gone to a match or replaced, `^Z` and `^Y` undo and redo what it's replaced, until you type in a field again; what was done before it opened is undone once it's closed. With `.*` on, `$1` puts in what the first group matched (`${1}` before a letter or digit, `${name}` a named one, `$0` the whole match, `$$` a `$`), and `\n` a line break, `\t` a tab and `\\` a `\`, as typed there. `AB`, on at first, keeps the case: a match with a capital first letter gets one, and one starting with two capitals is all capitals; otherwise it goes in as typed.
 
 %mode prompt
 

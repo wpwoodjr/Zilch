@@ -130,6 +130,8 @@ commands! {
     "select_to_matching_bracket", Ignore, crate::brackets::select_to_matching_bracket;
     "delete_next_character", Repeat, delete_next_character;
     "kill_to_beginning_of_line", Repeat, kill_to_beginning_of_line;
+    "delete_to_beginning_of_line", Repeat, delete_to_beginning_of_line;
+    "delete_to_end_of_line", Repeat, delete_to_end_of_line;
 
     // Control mode (KEY1.BND).
     "previous_line_and_hug_column", Repeat, |e| hug_move(e, false);
@@ -530,6 +532,12 @@ commands! {
     "pr_paste_copied", Ignore, region::pr_paste_copied;
     "exit_prompt_mode", Ignore, |e| e.finish_prompt(true);
     "pr_abort", Ignore, |e| e.finish_prompt(false);
+    // New (the user's, 2026-12-26): `^C`, as in the text, with something
+    // selected in the answer; else it cancels, as in a shell.
+    "pr_copy_or_abort", Ignore, |e| match e.prompt.as_ref().and_then(|p| p.selection()) {
+        Some(_) => e.run_on_answer("copy"),
+        None => e.finish_prompt(false),
+    };
     "pr_kill_to_beginning_of_line", Ignore, |e| {
         e.prompt_mut()?.kill_to_beginning();
         Ok(())
@@ -947,6 +955,28 @@ fn kill_to_beginning_of_line(e: &mut Editor) -> CommandResult {
     let dot = e.dot();
     let bol = e.shell_line_start().unwrap_or(e.text().bol(dot));
     e.kill(bol, dot);
+    Ok(())
+}
+
+/// New: `kill_to_beginning_of_line` without keeping what it deletes in
+/// `kill`, for sets with nothing to put it back (`new`'s `^U`, the user's,
+/// 2026-12-26).
+fn delete_to_beginning_of_line(e: &mut Editor) -> CommandResult {
+    let dot = e.dot();
+    let bol = e.shell_line_start().unwrap_or(e.text().bol(dot));
+    e.delete(bol, dot);
+    Ok(())
+}
+
+/// New: `kill_to_end_of_line` without keeping what it deletes in `kill`
+/// (`new`'s `^K`).
+fn delete_to_end_of_line(e: &mut Editor) -> CommandResult {
+    let dot = e.dot();
+    if dot >= e.text().len() {
+        return Err(CommandError::msg("You're at the end of the buffer."));
+    }
+    let end = e.text().eol(dot);
+    e.delete(dot, end);
     Ok(())
 }
 

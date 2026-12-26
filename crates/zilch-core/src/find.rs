@@ -242,20 +242,64 @@ fn field_parts(
     while shown_from(start) > field.saturating_sub(1) {
         start += 1;
     }
-    let (mut typed, mut used) = (String::new(), 0);
-    for (c, w) in p.text[start..].iter().zip(&widths[start..]) {
+    // What's selected, in the field being typed in.
+    let selected = p.selection().filter(|_| focus);
+    let mut parts: Vec<(String, Style)> = Vec::new();
+    let mut used = 0;
+    for (i, (c, w)) in p.text[start..].iter().zip(&widths[start..]).enumerate() {
         if used + w > field {
             break;
         }
-        typed.push_str(&p.shown(&c.to_string()));
+        let style = match selected.is_some_and(|(a, b)| (a..b).contains(&(start + i))) {
+            true => Style::Selected,
+            false => Style::FindField,
+        };
+        let shown = p.shown(&c.to_string());
+        match parts.last_mut() {
+            Some((s, st)) if *st == style => s.push_str(&shown),
+            _ => parts.push((shown, style)),
+        }
         used += w;
     }
-    let style = match p.fresh && focus {
-        true => Style::Selected,
-        false => Style::FindField,
-    };
-    let parts = vec![(typed, style), (" ".repeat(field - used), Style::FindField)];
+    parts.push((" ".repeat(field - used), Style::FindField));
     (parts, shown_from(start).min(field), start)
+}
+
+/// New (the user's, 2026-12-26, as VS Code's): in what replaces with `.*`
+/// on, where `\` types itself, `\n` is a line break, `\t` a tab and `\\` a
+/// `\`; any other `\` stays as it is.
+pub(crate) fn replace_escapes(s: &str) -> String {
+    let mut out = String::new();
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('\\') => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+/// The place in a field's text a click `col` columns into the field is
+/// at, the field showing from character `start`.
+fn field_place(p: &Prompt, start: usize, col: usize) -> usize {
+    let widths = field_widths(p);
+    let (mut i, mut across) = (start, 0);
+    while i < widths.len() && across + widths[i] <= col {
+        across += widths[i];
+        i += 1;
+    }
+    i
 }
 
 /// How wide the parts are.
@@ -387,9 +431,13 @@ impl Editor {
     /// What replaces each match, as the replace field and the toggles say.
     fn find_with(&self) -> Option<With> {
         let (_, replace) = self.find_fields()?;
+        let regex = self.find_options.regex;
         Some(With {
-            new: replace.answer(),
-            groups: self.find_options.regex,
+            new: match regex {
+                true => replace_escapes(&replace.answer()),
+                false => replace.answer(),
+            },
+            groups: regex,
             keep_case: self.find_options.keep_case,
         })
     }
@@ -1043,7 +1091,11 @@ impl Editor {
             let field = width.saturating_sub(width_of(&after) + 1).max(4);
             let focus = typing && f.in_replace == is_replace;
             let name = if is_replace { "Replace" } else { "Find" };
-            let (typed, at, start) = field_parts(p, field, focus, name);
+            let shown = match focus {
+                true => self.shown_prompt(p),
+                false => std::borrow::Cow::Borrowed(p),
+            };
+            let (typed, at, start) = field_parts(&shown, field, focus, name);
             if focus {
                 cursor = Some((left + 1 + at, row));
             }
@@ -1164,6 +1216,28 @@ impl Editor {
             .join(", ")
     }
 
+    /// New: a drag from what's typed in the field with the cursor selects
+    /// from where it began, past either end of the field to its ends.
+    pub(crate) fn find_drag(&mut self, w: WindowId, anchor: usize, col: usize) {
+        let Some(l) = self.find_layout(w) else {
+            return;
+        };
+        let Some(in_replace) = self.find.as_ref().map(|f| f.in_replace) else {
+            return;
+        };
+        let field = l.parts.iter().find(|p| p.3 == Part::Field(in_replace));
+        let (Some(&(_, at, n, _)), Some(p)) = (field, &mut self.prompt) else {
+            return;
+        };
+        let col = col.clamp(at, at + n.saturating_sub(1));
+        let i = match col + 1 >= at + n {
+            true => p.text.len(),
+            false => field_place(p, l.field_starts[usize::from(in_replace)], col - at),
+        };
+        p.cursor = i;
+        p.mark = (i != anchor).then_some(anchor);
+    }
+
     /// A click on the box: in what's typed, the cursor goes there; a toggle
     /// turns on or off; a button does what its key does. Whether it was on
     /// the box.
@@ -1195,14 +1269,11 @@ impl Editor {
                     let _ = self.find_other_field();
                 }
                 if let Some(p) = &mut self.prompt {
-                    let widths = field_widths(p);
-                    let (mut i, mut across) = (l.field_starts[usize::from(is_replace)], 0);
-                    while i < widths.len() && across + widths[i] <= col - at {
-                        across += widths[i];
-                        i += 1;
-                    }
+                    let i = field_place(p, l.field_starts[usize::from(is_replace)], col - at);
                     p.cursor = i;
                     p.fresh = false;
+                    p.mark = None;
+                    self.answer_drag = Some(i);
                 }
                 Ok(())
             }
