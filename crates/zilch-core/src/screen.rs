@@ -45,11 +45,12 @@ pub enum Style {
     SearchScope(Option<Kind>),
     /// New: the find box's matches (find.rs), but the one selected, of
     /// their kind if they have one; and the box, where what's being looked
-    /// for is typed, and a toggle that's on.
+    /// for is typed, a toggle that's on, and the `↑` and `↓` buttons.
     Found(Option<Kind>),
     FindBox,
     FindField,
     FindOn,
+    FindButton,
     /// The menu of keys (menu.rs): what each does, the key, and the one
     /// selected.
     Menu,

@@ -117,11 +117,11 @@
 - F3 doesn't wrap without search box? Should it?
   no, kept (2026-12-25): stopping makes it easy to get to the first or last, and ^F wraps
 - have up and down buttons to click to go next/prev (like vscode)
-  done (2026-12-25): ↑ ↓ and × to close, left out where the box is too narrow for them
+  done (2026-12-25): ↑ ↓, left out where the box is too narrow for them; drawn as buttons, blocks of three columns, and each toggle takes the space after it, as they were hard to hit; no ×, as Esc and a click in the text close it
 - don't need alt r for redraw, we have ^L
   done (2026-12-25): Alt+R is only the box's regex toggle now
 - what is \b, it doesn't highlight but there are lots of them
-  a regex word boundary: the empty place where a word starts or ends, two to a word; an empty match now shows as a block on the character after it, or a space at a line's end (2026-12-25)
+  a regex word boundary: the empty place where a word starts or ends, two to a word; an empty match now shows as a block on the character after it, or a space at a line's end (2026-12-25); a block, not a bar, as a terminal draws a bar only as its one real cursor, and that's in the box
 - if you open the box on one and close it without finding anything, the selection comes back - you mean if select, ^F, then ESC?  b/c selection didn't come back when I tried that; seems to be tied to whether the search found something with current search term or not?
   it was: the last search term found one in the lines; now Esc gives the lines back unless you typed, edited or went to a match (2026-12-25)
 - no way to edit the current search term by placing cursor, only with arrows

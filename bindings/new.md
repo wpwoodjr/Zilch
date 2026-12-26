@@ -464,7 +464,9 @@ What to search for or replace can be of several lines: `^J` types a line break, 
 
 ## The find box
 
-`^F` opens the find box at the top right of the window, or on a row of its own above the text where it would hide some. It starts with the text selected, if that's on one line, or else what was looked for last, selected so typing replaces it. It searches as you type: the match is selected, the others the window shows are highlighted, and it counts them. In it, `Return` and `^F` go to the next match, `^\` to the one before, and `F3` on the way you last went, round past the end; or click `↑` and `↓`. Esc, or `×`, closes it and leaves the match selected, and `F3` goes on from there; with nothing typed or gone to, a selection of several lines it opened with is selected again. `Up` and `Down` bring back what was looked for before, and a click in what's typed puts the cursor there.
+`^F` opens the find box at the top right of the window, or on a row of its own above the text where it would hide some. It starts with the text selected, if that's on one line, or else what was looked for last, selected so typing replaces it. It searches as you type: the match is selected, the others the window shows are highlighted, and it counts them. In it, `Return` and `^F` go to the next match, `^\` to the one before, and `F3` on the way you last went, round past the end; or click `↑` and `↓`. Esc closes it and leaves the match selected, and `F3` goes on from there; with nothing typed or gone to, a selection of several lines it opened with is selected again. `Up` and `Down` bring back what was looked for before, and a click in what's typed puts the cursor there.
+
+A click in the text closes it too, and puts the cursor there.
 
 Its toggles, which a click turns on or off too: `Aa` capitals count; `|ab|` whole words only; `.*` a regular expression, as the regex crate has them, where `\` types itself (it quotes the next key otherwise, as at any question); `Sel` only in the selection. A selection of several lines is where it looks when it opens.
 

@@ -52,10 +52,10 @@ pub(crate) enum Part {
     /// What's typed: the cursor goes there.
     Field,
     Toggle(Toggle),
-    /// The buttons, as VS Code's: the match before, the next, and close.
+    /// The buttons, as VS Code's: the match before and the next. No `×`:
+    /// Esc closes it, and so does a click in the text.
     Previous,
     Next,
-    Close,
 }
 
 /// What each toggle shows, as VS Code's do.
@@ -439,14 +439,16 @@ impl Editor {
                 true => Style::FindOn,
                 false => Style::FindBox,
             };
+            // The space after it takes its clicks too, so the targets touch.
             after.push((s.into(), style, Some(Part::Toggle(t))));
-            after.push((" ".into(), Style::FindBox, None));
+            after.push((" ".into(), Style::FindBox, Some(Part::Toggle(t))));
         }
         if buttons {
-            for (part, s) in [(Part::Previous, "↑"), (Part::Next, "↓"), (Part::Close, "×")] {
-                after.push((s.into(), Style::FindBox, Some(part)));
-                after.push((" ".into(), Style::FindBox, None));
-            }
+            // Blocks of three columns, as a mode line's buttons, a column
+            // of the box between them; the last at the box's edge.
+            after.push((" ↑ ".into(), Style::FindButton, Some(Part::Previous)));
+            after.push((" ".into(), Style::FindBox, None));
+            after.push((" ↓ ".into(), Style::FindButton, Some(Part::Next)));
         }
         after
     }
@@ -623,10 +625,6 @@ impl Editor {
             Part::Toggle(t) => self.find_toggle(t),
             Part::Previous => self.find_step(false),
             Part::Next => self.find_step(true),
-            Part::Close => {
-                self.close_find();
-                Ok(())
-            }
         };
         if let Err(e) = done {
             self.fail(e);

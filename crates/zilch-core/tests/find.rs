@@ -52,11 +52,11 @@ fn it_searches_as_you_type_and_counts() {
     let mut h = open("one foo\ntwo foo\nfoo three\n");
     h.keys("^F");
     // Empty at first: nothing searched for yet.
-    assert_eq!(find_box(&h, 0).trim(), "Aa |ab| .* Sel ↑ ↓ ×");
+    assert_eq!(find_box(&h, 0).trim(), "Aa |ab| .* Sel  ↑   ↓");
     h.keys("fo");
     assert_eq!(
         find_box(&h, 0),
-        " fo                    1 of 3        Aa |ab| .* Sel ↑ ↓ ×"
+        " fo                   1 of 3        Aa |ab| .* Sel  ↑   ↓"
     );
     assert_eq!(marks(&h, 3), ["....SS", "....FF", "FF"]);
     // The cursor's in the box, after what's typed.
@@ -133,7 +133,7 @@ fn toggles_change_what_matches() {
 fn a_selection_of_lines_is_where_it_looks() {
     let mut h = open("foo\nfoo a\nfoo b\nfoo\n");
     h.keys("<Down><S-Down><S-Down>^F");
-    assert_eq!(find_box(&h, 0).trim(), "Aa |ab| .* Sel ↑ ↓ ×");
+    assert_eq!(find_box(&h, 0).trim(), "Aa |ab| .* Sel  ↑   ↓");
     h.keys("foo");
     assert!(find_box(&h, 0).contains("1 of 2"));
     assert_eq!(marks(&h, 4), ["", "SSS", "FFF", ""]);
@@ -208,19 +208,45 @@ fn its_buttons_and_what_is_typed_take_clicks() {
         let b = find_box(h, 0);
         (LEFT + b[..b.find(s).unwrap()].chars().count()) as u16
     };
+    // The arrows are buttons, blocks of three columns, as a mode line's.
+    let row = &h.editor.render().rows[0].spans;
+    let styled = |style| -> String {
+        row.iter()
+            .filter(|s| s.style == style)
+            .map(|s| s.text.as_str())
+            .collect()
+    };
+    assert_eq!(styled(Style::FindButton), " ↑  ↓ ");
+    let gap = row.iter().position(|s| s.text == "↑").unwrap() + 2;
+    assert_eq!(row[gap].style, Style::FindBox);
+    // The last, at the right edge.
+    assert_eq!(row.last().unwrap().style, Style::FindButton);
+    // Each takes the spaces either side of its arrow.
     let down = at(&h, "↓");
-    h.click(0, down);
+    h.click(0, down + 1);
     assert!(find_box(&h, 0).contains("2 of 3"));
-    let up = at(&h, "↑");
-    h.click(0, up);
-    h.click(0, up);
+    h.click(0, down - 1);
     assert!(find_box(&h, 0).contains("3 of 3"));
+    let up = at(&h, "↑");
+    h.click(0, up - 1);
+    h.click(0, up);
+    h.click(0, up + 1);
+    assert!(find_box(&h, 0).contains("3 of 3"));
+    // A toggle, the space after it too.
+    let sel = at(&h, "Sel");
+    h.click(0, sel + 3);
+    assert!(
+        h.message().starts_with("Nothing to look in"),
+        "{}",
+        h.message()
+    );
     // Between the f and the o: typing goes there.
     h.click(0, LEFT as u16 + 2);
     h.keys("x");
     assert!(find_box(&h, 0).starts_with(" fxoo "));
-    let close = at(&h, "×");
-    h.click(0, close);
+    // No ×: a click in the text closes it.
+    assert!(!find_box(&h, 0).contains('×'));
+    h.click(2, 0);
     assert_eq!(h.screen().lines().next(), Some("foo"));
 }
 

@@ -1372,11 +1372,12 @@ fn colour(c: scheme::Rgb) -> Color {
 fn look(style: Style) -> Option<ContentStyle> {
     let s = ContentStyle::new();
     // The find box as a mode line, where what's typed is a darker field,
-    // as other windows' mode lines are, and a toggle that's on a button.
+    // as other windows' mode lines are, and a toggle that's on and the
+    // arrows buttons.
     match style {
         Style::FindBox => return look(Style::ModeLine),
         Style::FindField => return look(Style::OtherModeLine),
-        Style::FindOn => return look(Style::ModeLineButton),
+        Style::FindOn | Style::FindButton => return look(Style::ModeLineButton),
         _ => {}
     }
     if let Some(shades) = scheme::shades() {
@@ -1474,7 +1475,7 @@ fn look(style: Style) -> Option<ContentStyle> {
         // to be read on any theme.
         Style::Found(_) if has_256_colours() => s.with(Color::Black).on(Color::AnsiValue(215)),
         Style::Found(_) => s.with(Color::Black).on(Color::DarkYellow),
-        Style::FindBox | Style::FindField | Style::FindOn => return None,
+        Style::FindBox | Style::FindField | Style::FindOn | Style::FindButton => return None,
         // Between the theme's background and the mode line's grey.
         Style::Menu if has_256_colours() => s.on(Color::AnsiValue(235)),
         Style::Menu => return None,
