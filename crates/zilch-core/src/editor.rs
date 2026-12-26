@@ -825,7 +825,7 @@ impl Editor {
     pub(crate) fn key_text(&self, mode: Mode, command: &str) -> Option<String> {
         let keys = self.bindings.keys_for(mode, command)?;
         // Only clicks: one in a menu a key opens (`%click`) is said as that
-        // key, Ctrl+Alt+F o, rather than the click.
+        // key, Ctrl+Alt+F r, rather than the click.
         if keys.first().is_some_and(Key::is_mouse) {
             let typed = self.bindings.all_keys_for(mode, command).find_map(|keys| {
                 let key = self.bindings.key_for_click(*keys.first()?)?;
@@ -1203,8 +1203,32 @@ impl Editor {
         self.now = now_ms;
         self.checkpoint_due();
         self.repeat_drag();
+        // A preview first: its parse gives the kinds too.
         self.preview_due();
+        self.highlight_due();
         self.check_files_due();
+    }
+
+    /// When typing has paused: kinds moved along by edits are worked out
+    /// again, after the preview's pause (`preview::pause_for`).
+    fn highlight_wakeup(&self) -> Option<u64> {
+        self.buffers
+            .values()
+            .filter(|b| b.highlighter.as_ref().is_some_and(|h| h.borrow().stale()))
+            .map(|b| self.last_input + crate::preview::pause_for(b.text.len()))
+            .min()
+    }
+
+    pub(crate) fn highlight_due(&mut self) {
+        let (now, last) = (self.now, self.last_input);
+        for b in self.buffers.values_mut() {
+            let pause = crate::preview::pause_for(b.text.len());
+            if let Some(h) = &mut b.highlighter
+                && last + pause <= now
+            {
+                h.get_mut().refresh(&b.text);
+            }
+        }
     }
 
     /// When to call [`Editor::handle_tick`] next, in milliseconds on the
@@ -1214,6 +1238,7 @@ impl Editor {
             self.checkpoint_wakeup(),
             self.drag_repeat,
             self.preview_wakeup(),
+            self.highlight_wakeup(),
             self.check_files_wakeup(),
         ];
         wakeups.into_iter().flatten().min()

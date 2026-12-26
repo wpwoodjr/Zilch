@@ -308,7 +308,7 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 // doing the first entry.
 | {{write_current_buffer <ModifiedClick> <NameClick>s}} | Save this {file}. |
 | {{write_named_file <NameClick>a}} | Save this file as… |
-| {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Enter` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. |
+| {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Enter` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. Not of a file over 15 MB, and one open closes if its file grows past that. |
 | {{change_mappings <NameClick>l}} | Change the {file}'s language. |
 | {{toggle_wrap <NameClick>w}} | Wrap long lines, or not. |
 | {{save_location <NameClick>mr}} | Remember the cursor's place. |
@@ -319,13 +319,13 @@ The menus of the buttons on a mode line open from the keyboard too, for the pane
 | {{select_between_marks <NameClick>mm}} | Select between the marks. |
 | {{write_text <NameClick>mw}} | Write the selected or marked text to a file. |
 %mode edit
-| {{read_named_file <NameClick>r}} | Read a file in place of the text. |
+| {{read_named_file <NameClick>o}} | Overwrite text from a file. |
 | {{insert_named_file <NameClick>i}} | Insert a file at the cursor. |
 | {{toggle_buffer_case <NameClick>\^}} | Type in upper case, or not. |
 | {{change_case <NameClick>m\^}} | Change the case of the selected or marked text. |
-| {{enter_readonly_mode <NameClick>o}} | Make this {file} readonly. |
+| {{enter_readonly_mode <NameClick>r}} | Make this {file} readonly. |
 %mode readonly
-| {{exit_readonly_mode <NameClick>o}} | Make this {file} writable. |
+| {{exit_readonly_mode <NameClick>r}} | Make this {file} writable. |
 %mode edit readonly
 | {{revert_buffer <NameClick>v}} | Revert to the saved file. |
 %mode edit readonly view

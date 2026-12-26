@@ -36,7 +36,10 @@ fn an_unmodified_buffer_is_read_again() {
     assert_eq!(h.text(), "one\ntwo\nthree\n");
     h.tick(5001);
     assert_eq!(h.text(), "zero\none\ntwo\nthree\n");
-    assert_eq!(h.message(), "Read test.txt again: it changed on disk.");
+    assert_eq!(
+        h.message(),
+        "test.txt was re-read because it changed on disk."
+    );
     // On the same line as before, not the same text.
     assert_eq!(h.cursor(), (0, 2));
     assert!(!modified(&h), "{}", h.screen());

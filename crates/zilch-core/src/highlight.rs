@@ -55,6 +55,79 @@ pub trait Highlighter: Debug {
     fn markdown(&mut self, _text: &Text) -> Option<crate::markdown::Parsed> {
         None
     }
+
+    /// Whether its kinds are those from before edits, moved along by them,
+    /// to be worked out again once typing pauses ([`Self::refresh`]).
+    fn stale(&self) -> bool {
+        false
+    }
+
+    /// Works out the kinds again, if they're stale.
+    fn refresh(&mut self, _text: &Text) {}
+}
+
+/// Moves `kinds` along by `edit`: what's inserted inside a range, or at its
+/// end, is of its kind, as typing goes on with what's before it; at the
+/// start of one after a gap, of none.
+pub fn shift_kinds(kinds: &mut Kinds, edit: &Edit) {
+    // Each change: where it starts in the old text, the characters it
+    // removed, and those it put in.
+    let mut changes: Vec<(usize, usize, usize)> = Vec::new();
+    match edit {
+        Edit::Insert { at, text } => changes.push((*at, 0, text.chars().count())),
+        Edit::Delete { at, text } => changes.push((*at, text.chars().count(), 0)),
+        Edit::Replace { places, undo } => {
+            let mut old_end = 0;
+            for p in places.iter() {
+                let (old, new) = if *undo {
+                    (p.new, p.old)
+                } else {
+                    (p.old, p.new)
+                };
+                let start = old_end + p.gap;
+                let removed = old.chars().count();
+                changes.push((start, removed, new.chars().count()));
+                old_end = start + removed;
+            }
+        }
+    }
+    let Some(&(first, ..)) = changes.first() else {
+        return;
+    };
+    // Those before the first change stay as they are.
+    let from = kinds.partition_point(|(r, _)| r.end < first);
+    let tail = kinds.split_off(from);
+    // Through the changes in order, as the places only go up.
+    let (mut next, mut delta) = (0, 0isize);
+    let mut map = |x: usize, start: bool| {
+        while let Some(&(at, removed, added)) = changes.get(next) {
+            if at < x && at + removed <= x {
+                delta += added as isize - removed as isize;
+                next += 1;
+            } else {
+                break;
+            }
+        }
+        let shifted = |y: usize| (y as isize + delta) as usize;
+        match changes.get(next) {
+            // Where it starts: after what's put in, so it goes with the
+            // range before.
+            Some(&(at, _, added)) if at == x => shifted(at) + added,
+            // Inside what was removed: after what's put in, for a start;
+            // before it, for an end.
+            Some(&(at, _, added)) if at < x => match start {
+                true => shifted(at) + added,
+                false => shifted(at),
+            },
+            _ => shifted(x),
+        }
+    };
+    for (range, kind) in tail {
+        let (start, end) = (map(range.start, true), map(range.end, false));
+        if start < end {
+            kinds.push((start..end, kind));
+        }
+    }
 }
 
 /// The engine named by `%highlighter NAME`.
@@ -130,4 +203,101 @@ pub fn ranges(per_char: &[Option<Kind>]) -> Kinds {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::undo::{Place, Replacements};
+
+    fn shifted(kinds: &[(Range<usize>, Kind)], edit: Edit) -> Kinds {
+        let mut kinds = kinds.to_vec();
+        shift_kinds(&mut kinds, &edit);
+        kinds
+    }
+
+    // "ab cd ef": three ranges, with gaps between.
+    const THREE: [(Range<usize>, Kind); 3] = [
+        (0..2, Kind::Keyword),
+        (3..5, Kind::String),
+        (6..8, Kind::Comment),
+    ];
+
+    #[test]
+    fn insertions_go_with_what_is_before_them() {
+        let insert = |at, text: &str| Edit::Insert {
+            at,
+            text: text.into(),
+        };
+        // Inside a range, and at its end: it grows.
+        assert_eq!(
+            shifted(&THREE, insert(4, "xy")),
+            [
+                (0..2, Kind::Keyword),
+                (3..7, Kind::String),
+                (8..10, Kind::Comment)
+            ]
+        );
+        assert_eq!(
+            shifted(&THREE, insert(5, "x")),
+            [
+                (0..2, Kind::Keyword),
+                (3..6, Kind::String),
+                (7..9, Kind::Comment)
+            ]
+        );
+        // At the start of one after a gap: of none.
+        assert_eq!(
+            shifted(&THREE, insert(3, "x")),
+            [
+                (0..2, Kind::Keyword),
+                (4..6, Kind::String),
+                (7..9, Kind::Comment)
+            ]
+        );
+    }
+
+    #[test]
+    fn deletions_shrink_what_they_take_from() {
+        let delete = |at, text: &str| Edit::Delete {
+            at,
+            text: text.into(),
+        };
+        // From the middle of one to the middle of the next.
+        assert_eq!(
+            shifted(&THREE, delete(1, "b c")),
+            [
+                (0..1, Kind::Keyword),
+                (1..2, Kind::String),
+                (3..5, Kind::Comment)
+            ]
+        );
+        // A whole range goes.
+        assert_eq!(
+            shifted(&THREE, delete(2, " cd")),
+            [(0..2, Kind::Keyword), (3..5, Kind::Comment)]
+        );
+    }
+
+    #[test]
+    fn replacements_in_many_places_and_undoing_them() {
+        let mut places = Replacements::default();
+        for (gap, old, new) in [(0, "ab", "x"), (4, "ef", "wxyz")] {
+            places.push(Place { gap, old, new });
+        }
+        let places = Rc::new(places);
+        let done = shifted(
+            &THREE,
+            Edit::Replace {
+                places: places.clone(),
+                undo: false,
+            },
+        );
+        // "x cd wxyz": a range replaced whole goes until the kinds are
+        // worked out again, as what's put in where one starts goes with
+        // what's before it (none here); the one between moves along.
+        assert_eq!(done, [(2..4, Kind::String)]);
+        let undone = shifted(&done, Edit::Replace { places, undo: true });
+        assert_eq!(undone, [(3..5, Kind::String)]);
+    }
 }

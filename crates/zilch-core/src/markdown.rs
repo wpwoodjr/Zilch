@@ -7,7 +7,7 @@
 //! lined up. Every character of the result remembers where in the source
 //! it came from, so a preview can follow the source and go back to it.
 
-use crate::highlight::{Engine, Highlighter, Kinds, in_range};
+use crate::highlight::{Engine, Highlighter, Kinds, in_range, shift_kinds};
 use crate::screen::Kind;
 use crate::text::Text;
 use crate::undo::Edit;
@@ -935,19 +935,27 @@ impl Engine for MarkdownEngine {
 
 /// The Markdown engine at work on a buffer. It keeps only the kinds; a
 /// preview asking for the parse gets it, and the kinds are worked out from
-/// the same parse then, so a change is parsed once for both.
+/// the same parse then, so a change is parsed once for both. After an edit
+/// the kinds are moved along by it, and worked out again once typing
+/// pauses (`Editor::highlight_due`), as parsing a big file takes long: a
+/// second for 100 MB.
 #[derive(Debug, Default)]
 struct MarkdownHighlighter {
     kinds: Option<Kinds>,
+    stale: bool,
 }
 
 impl Highlighter for MarkdownHighlighter {
-    fn edited(&mut self, _text: &Text, _edit: &Edit) {
-        self.kinds = None;
+    fn edited(&mut self, _text: &Text, edit: &Edit) {
+        if let Some(kinds) = &mut self.kinds {
+            shift_kinds(kinds, edit);
+            self.stale = true;
+        }
     }
 
     fn replaced(&mut self, _text: &Text) {
         self.kinds = None;
+        self.stale = false;
     }
 
     fn kinds(&mut self, text: &Text, range: Range<usize>) -> Kinds {
@@ -959,10 +967,22 @@ impl Highlighter for MarkdownHighlighter {
 
     fn markdown(&mut self, text: &Text) -> Option<Parsed> {
         let parsed = parse(&text.to_string());
-        if self.kinds.is_none() {
+        if self.kinds.is_none() || self.stale {
             self.kinds = Some(kinds(&parsed));
+            self.stale = false;
         }
         Some(parsed)
+    }
+
+    fn stale(&self) -> bool {
+        self.stale
+    }
+
+    fn refresh(&mut self, text: &Text) {
+        if self.stale {
+            self.kinds = Some(kinds(&parse(&text.to_string())));
+            self.stale = false;
+        }
     }
 }
 
@@ -1107,7 +1127,8 @@ mod tests {
                 (7..8, Kind::Markup)
             ])
         );
-        // A change: worked out again, when next asked.
+        // A change: the kinds move along, the `!` going on with the title,
+        // until they're worked out again once typing pauses.
         let text = Text::new("# Title!\n");
         h.edited(
             &text,
@@ -1116,7 +1137,17 @@ mod tests {
                 text: "!".into(),
             },
         );
-        assert_eq!(h.kinds, None);
+        assert!(h.stale());
+        assert_eq!(
+            h.kinds(&text, 0..9),
+            vec![
+                (0..2, Kind::Markup),
+                (2..8, Kind::Heading),
+                (8..9, Kind::Markup)
+            ]
+        );
+        h.refresh(&text);
+        assert!(!h.stale());
         assert_eq!(
             h.kinds(&text, 0..9),
             vec![

@@ -676,3 +676,31 @@ fn a_restored_preview_keeps_its_place_at_another_width() {
     );
     assert!(n.cursor().0 > 31, "in the preview");
 }
+
+/// Nor is one made of a file too big for it: laying out 100 MB took a
+/// phone's memory, and the system with it.
+#[test]
+fn a_file_too_big_has_no_preview() {
+    let text = "Words and more words.\n".repeat(700_000);
+    let mut h = editing("huge.md", &text);
+    h.keys("xp");
+    assert_eq!(h.message(), "huge.md is too big to preview: over 15 MB.");
+    // No pane for it: no divider, and the cursor still in the file.
+    assert!(h.rows()[..5].iter().all(|r| !r.contains('│')));
+    assert_eq!(h.cursor(), (0, 0));
+}
+
+/// One open closes once its file grows too big, before it's laid out
+/// again.
+#[test]
+fn a_preview_closes_when_its_file_grows_too_big() {
+    let mut h = editing("r.md", DOC);
+    h.keys("xpw<");
+    assert!(h.rows()[0].contains('│'));
+    h.paste(&"Words and more words.\n".repeat(700_000));
+    assert_eq!(
+        h.message(),
+        "r.md is too big to preview now: over 15 MB, so its preview closed."
+    );
+    assert!(h.rows()[..5].iter().all(|r| !r.contains('│')));
+}

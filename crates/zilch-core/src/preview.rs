@@ -29,6 +29,27 @@ use std::rc::Rc;
 /// milliseconds.
 pub const PAUSE: u64 = 150;
 
+/// The pause after typing before a buffer's Markdown is parsed again, for
+/// its preview or its highlighting: in a big file, where the parse takes
+/// long, a longer one, as fast typing has gaps of over 150 ms between keys
+/// (the user's, 2026-12-26).
+pub(crate) fn pause_for(chars: usize) -> u64 {
+    match chars > BIG {
+        true => BIG_PAUSE,
+        false => PAUSE,
+    }
+}
+
+/// Characters past which a file waits [`BIG_PAUSE`], as no preview is made
+/// of one: parsing 15 MB of Markdown takes about 0.2 s, 100 MB 1.4 s (the
+/// user's, 2026-12-26, after trying a million).
+const BIG: usize = MOST_PREVIEWED;
+const BIG_PAUSE: u64 = 500;
+
+/// The largest file a preview is made of: laying out 100 MB took the
+/// Pixel's memory and the system with it (the user's, 2026-12-26).
+const MOST_PREVIEWED: usize = 15_000_000;
+
 /// What a preview shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -383,6 +404,7 @@ impl Editor {
 
     fn lay_out_previews(&mut self, wait: bool) {
         self.part_previews();
+        self.close_previews_too_big();
         self.preview_due = None;
         let mut shown: Vec<BufferId> = self
             .all_windows()
@@ -414,10 +436,14 @@ impl Editor {
             };
             // Only the source has changed.
             let changed = p.built.is_some_and(|(e, w)| e != edits && w == width);
-            if wait && changed && source.is_some() {
+            if wait
+                && changed
+                && let Some(s) = source
+            {
+                let pause = pause_for(self.buffers[s].text.len());
                 let due = match p.waiting {
                     Some((e, due)) if e == edits => due,
-                    _ => self.now.saturating_add(PAUSE),
+                    _ => self.now.saturating_add(pause),
                 };
                 if due > self.now {
                     self.preview_due = self.preview_due.into_iter().chain([due]).min();
@@ -766,6 +792,13 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
         let name = language.name.clone();
         return Err(CommandError::msg(format!("{name} has no preview.")));
     }
+    let buffer = &e.buffers[b];
+    if buffer.text.len_bytes() > MOST_PREVIEWED {
+        let name = buffer.name.clone();
+        return Err(CommandError::msg(format!(
+            "{name} is too big to preview: over 15 MB."
+        )));
+    }
     // This window's own: another onto the same file can have one too.
     let mut all = e.all_windows().into_iter();
     if let Some(w) = all.find(|&w| e.follows(w, e.current)) {
@@ -794,6 +827,30 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
+impl Editor {
+    /// Closes the previews of files grown past [`MOST_PREVIEWED`] since
+    /// they were opened, before they're laid out again (the user's: a 14 MB
+    /// file previewed, then doubled).
+    fn close_previews_too_big(&mut self) {
+        let too_big: Vec<(WindowId, String)> = self
+            .all_windows()
+            .into_iter()
+            .filter_map(|w| {
+                let p = self.buffers[self.windows[w].buffer].preview.as_ref()?;
+                let source = self.buffers.get(p.source_buffer()?)?;
+                (source.text.len_bytes() > MOST_PREVIEWED).then(|| (w, source.name.clone()))
+            })
+            .collect();
+        for (w, name) in too_big {
+            if self.windows.contains_key(w) && close_preview(self, w).is_ok() {
+                self.set_message(&format!(
+                    "{name} is too big to preview now: over 15 MB, so its preview closed."
+                ));
+            }
+        }
+    }
+}
+
 fn close_preview(e: &mut Editor, w: WindowId) -> CommandResult {
     if e.panes_of(w).len() > 1 {
         e.close_pane(w);
@@ -814,5 +871,16 @@ fn close_preview(e: &mut Editor, w: WindowId) -> CommandResult {
             }
             None => Err(CommandError::msg("Can't delete window!")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_waits_longer_only_past_what_has_a_preview() {
+        assert_eq!(pause_for(MOST_PREVIEWED), PAUSE);
+        assert_eq!(pause_for(MOST_PREVIEWED + 1), BIG_PAUSE);
     }
 }

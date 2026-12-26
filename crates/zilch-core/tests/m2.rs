@@ -912,7 +912,7 @@ fn a_macro_says_it_stopped() {
     h.editor.load_markdown_bindings("new", source);
     h.keys("<C-A-z>m[z<Down><C-A-z>m]");
     assert_eq!(h.text(), "zone\ntwo\nthree\n");
-    h.keys("<C-A-f>o<F4>");
+    h.keys("<C-A-f>r<F4>");
     assert!(
         h.message().starts_with("The macro stopped: ") && h.message().contains("readonly"),
         "{}",

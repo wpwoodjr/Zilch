@@ -259,7 +259,8 @@ impl Editor {
             self.seal_groups();
             let buffer = &mut self.buffers[b];
             buffer.reload(&text, format);
-            self.message = format!("Read {name} again: it changed on disk.");
+            // Said of what happened, not as an order (the user's).
+            self.message = format!("{name} was re-read because it changed on disk.");
         }
         let buffer = &mut self.buffers[b];
         buffer.format = format;

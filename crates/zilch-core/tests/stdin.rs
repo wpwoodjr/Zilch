@@ -62,7 +62,7 @@ fn it_is_shown_readonly_as_it_arrives() {
 fn leaving_readonly_mode_it_can_be_changed_and_saved() {
     let mut h = opened("new", &[STANDARD_INPUT]);
     arrives(&mut h, b"one\n");
-    h.keys("<C-A-f>ox");
+    h.keys("<C-A-f>rx");
     // More of it is no change of the user's, for undoing.
     arrives(&mut h, b"two\n");
     h.keys("<C-End>y");

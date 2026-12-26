@@ -142,10 +142,10 @@ fn lines_move_with_alt_and_shift_too() {
         h.keys(&format!("<C-Home><S-Down><S-Down>{down}"));
         assert_eq!(h.text(), "three\ntwo\none\n", "{down}");
         assert_eq!(selected(&h).replace('\n', ""), "twoone", "{down}");
-        h.keys(&format!("<C-A-f>o{down}"));
+        h.keys(&format!("<C-A-f>r{down}"));
         assert_eq!(
             h.message(),
-            "a.txt is in readonly mode; Ctrl+Alt+F o leaves it."
+            "a.txt is in readonly mode; Ctrl+Alt+F r leaves it."
         );
         assert_eq!(h.text(), "three\ntwo\none\n");
     }
@@ -173,7 +173,7 @@ fn headings_and_paragraphs_are_selected_to() {
     assert_eq!(h.rows()[0], "# Two");
     // Text goes by paragraphs, and it's only looking, so readonly too.
     let mut h = open("a.txt", "one\ntwo\n\nthree\n");
-    h.keys("<C-A-f>o<C-S-Down>");
+    h.keys("<C-A-f>r<C-S-Down>");
     assert_eq!(selected(&h), "onetwo");
 }
 
@@ -214,7 +214,7 @@ fn macros_are_remembered_with_either_prefix() {
 #[test]
 fn readonly_and_help() {
     let mut h = open("a.txt", "one\ntwo\n");
-    h.keys("<C-A-f>o");
+    h.keys("<C-A-f>r");
     assert!(h.rows().join("\n").contains("<R>"), "{}", h.screen());
     // Only the key for it takes a file out of readonly mode; the typing and
     // editing keys say which it is.
@@ -235,16 +235,16 @@ fn readonly_and_help() {
         h.keys(key);
         assert_eq!(
             h.message(),
-            "a.txt is in readonly mode; Ctrl+Alt+F o leaves it."
+            "a.txt is in readonly mode; Ctrl+Alt+F r leaves it."
         );
         assert!(h.rows().join("\n").contains("<R>"), "{}", h.screen());
     }
     h.paste("x");
     assert_eq!(
         h.message(),
-        "a.txt is in readonly mode; Ctrl+Alt+F o leaves it."
+        "a.txt is in readonly mode; Ctrl+Alt+F r leaves it."
     );
-    h.keys("<C-A-f>oq");
+    h.keys("<C-A-f>rq");
     assert_eq!(h.text(), "qone\ntwo\n");
     for key in ["<F1>", "<A-?>"] {
         h.keys(key);
@@ -335,10 +335,10 @@ fn esc_closes_help_lists_and_previews() {
     h.keys("<Esc>");
     assert_eq!(h.rows()[..10], rows[..10]);
     // A file stays in readonly mode.
-    h.keys("<Esc><C-A-f>o<Esc>z");
+    h.keys("<Esc><C-A-f>r<Esc>z");
     assert_eq!(
         h.message(),
-        "a.md is in readonly mode; Ctrl+Alt+F o leaves it."
+        "a.md is in readonly mode; Ctrl+Alt+F r leaves it."
     );
     assert_eq!(h.text(), "# one\n");
 }
@@ -377,7 +377,7 @@ fn exit_exits_from_help_lists_and_previews() {
 /// the buffer list too.
 #[test]
 fn alt_q_writes_everything_and_exits() {
-    for key in ["", "<F1>", "^P", "<C-A-f>o"] {
+    for key in ["", "<F1>", "^P", "<C-A-f>r"] {
         let mut h = open("a.md", "one\n");
         h.files.insert("b.md".into(), b"two\n".to_vec());
         h.keys("x^Ob.md<Enter>y");
@@ -435,8 +435,8 @@ fn the_help_keys_are_all_named() {
 #[test]
 fn leaving_readonly_after_changing_bindings() {
     for (saved, opened, enter, typed) in [
-        ("default", "new", "xv", "<C-A-f>oq"),
-        ("new", "default", "<C-A-f>o", "xv`q`"),
+        ("default", "new", "xv", "<C-A-f>rq"),
+        ("new", "default", "<C-A-f>r", "xv`q`"),
     ] {
         let mut h = Harness::empty(60, 12);
         let load = |h: &mut Harness, name| {
@@ -475,7 +475,7 @@ fn q_closes_help_lists_and_previews() {
             ("^F", "<Esc>"),
             "<C-A-f>p",
             "<C-A-p>n",
-            "<C-A-f>o",
+            "<C-A-f>r",
         ),
         ("og-zilch", "?", "wl", ("/", "<Enter>"), "xp", "w>", "xv"),
     ] {

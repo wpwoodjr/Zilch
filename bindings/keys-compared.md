@@ -1,6 +1,6 @@
 # Every command and its keys: og-zilch, new and VS Code
 
-Made on 2026-12-16 from `og-zilch.md`, `new.md` and `reference.md` as they were then, and VS Code 1.149's own list of default keys for Windows. What each command does is in [`reference.md`](reference.md).
+Made on 2026-12-16, its searching updated on 2026-12-26, from `og-zilch.md`, `new.md` and `reference.md` as they were then, and VS Code 1.149's own list of default keys for Windows. What each command does is in [`reference.md`](reference.md).
 
 - **–**: no key, or nothing like it in VS Code. **≈**: the nearest thing in VS Code, not the same.
 - A letter on its own, such as `wn`, is typed as it is. Keys after `insert:`, `overstrike:` or `readonly:` work only in that mode; otherwise they work in the set's main mode, and perhaps others.
@@ -105,191 +105,44 @@ Selecting by moving is in the table above; these are the rest. Selecting with th
 
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
-| search_forward | `/` | `Ctrl+F` | `Ctrl+F` |
-| search_reverse | `\` | `Ctrl+\` | ≈ `Shift+F3` (after `Ctrl+F`) |
-| query_replace_string | `c` | `Ctrl+R`, `Alt+%` | `Ctrl+H` |
+| search_forward | `/` | – (the find box) | – |
+| search_reverse | `\` | – (the find box) | – |
+| query_replace_string | `c` | – (the find box's replace row) | – |
+| find | – | `Ctrl+F` | `Ctrl+F` |
+| find_previous | – | `Ctrl+R` | ≈ `Shift+F3` (after `Ctrl+F`) |
 | search_again | – (`F2` forward, `F1` backward: macros) | `F3`, the way the last search went | `F3` |
 
 ## In query replace
 
-| Command | og-zilch | new | VS Code |
-|---|---|---|---|
-| sr_replace | `Space`, `y` | `Space`, `y` | `Enter` |
-| sr_no_replace | `n` | `n` | `F3` |
-| sr_replace_all | `!` | `!` | `Ctrl+Alt+Enter` |
-| sr_replace_and_stop | `.` | `.` | – |
-| sr_return_here | `=` | `=` | – |
-| sr_scroll_one_line_down | `Ctrl+K`, `Ctrl+Up` | `Ctrl+K`, `Ctrl+Up` | – |
-| sr_scroll_one_line_up | `Ctrl+J`, `Ctrl+Down` | `Ctrl+J`, `Ctrl+Down` | – |
-
-## Typing
+`new` has no query replace: its find box replaces.
 
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
-| in_self_insert | insert: any character | any character | any character |
-| paste | terminal's paste | terminal's paste | `Ctrl+V`, `Shift+Insert` |
-| overstrike | overstrike: any character | – | – |
-| paste_over | overstrike: terminal's paste | – | – |
-| newline | insert/overstrike: `Enter`, `Shift+Enter` | – | – |
-| newline_and_indent | – | `Enter`, `Shift+Enter` | `Enter` |
-| overstrike_tab | overstrike: `Tab` | – | – |
-| tab_to_indent | insert: `Tab` | `Tab` | `Tab` |
-| get_mapping | insert: `\` | – | ≈ `Tab` (after typing a snippet's name) |
+| sr_replace | `Space`, `y` | – | – |
+| sr_no_replace | `n` | – | – |
+| sr_replace_all | `!` | – | – |
+| sr_replace_and_stop | `.` | – | – |
+| sr_return_here | `=` | – | – |
+| sr_scroll_one_line_down | `Ctrl+K`, `Ctrl+Up` | – | – |
+| sr_scroll_one_line_up | `Ctrl+J`, `Ctrl+Down` | – | – |
 
-## Deleting and undoing
+## In the find box
 
-| Command | og-zilch | new | VS Code |
-|---|---|---|---|
-| delete_previous_character | insert/overstrike: `Backspace`, `Shift+Backspace` | `Backspace`, `Shift+Backspace` | `Backspace`, `Shift+Backspace` |
-| delete_next_character | insert/overstrike: `Delete` | `Delete` | `Delete` |
-| delete_previous_word | insert/overstrike: `F3`, `Alt+Backspace`, `Ctrl+Backspace` | `Ctrl+Backspace`, `Alt+Backspace`, `Ctrl+H` | `Ctrl+Backspace` |
-| delete_next_word | insert/overstrike: `F4`, `Alt+Delete`, `Ctrl+Delete` | `Ctrl+Delete`, `Alt+Delete` | `Ctrl+Delete` |
-| in_delete_white_space | insert: `Ctrl+F` | – | – |
-| kill_to_beginning_of_line | insert: `Ctrl+U` | – | – (Mac: `Cmd+Backspace`) |
-| kill_through_end_of_line | `Ctrl+U` | – | – |
-| kill_to_end_of_line | – | – | – (Mac: `Ctrl+K`) |
-| add_kill_after_cursor | `Ctrl+R` | – | – |
-| add_kill_before_cursor | insert: `Ctrl+R` | – | – |
-| delete_line | – | `Ctrl+D`, `Ctrl+Shift+K` | `Ctrl+Shift+K` |
-| move_lines_up | `Alt+Up`, `Alt+Shift+Up` | `Alt+Up`, `Alt+Shift+Up` | `Alt+Up` |
-| move_lines_down | `Alt+Down`, `Alt+Shift+Down` | `Alt+Down`, `Alt+Shift+Down` | `Alt+Down` |
-| toggle_comment | `Alt+/`, `Ctrl+/`, `Ctrl+_` | `Ctrl+/`, `Ctrl+_`, `Alt+/` | `Ctrl+/` |
-| undo | `Ctrl+Z` | `Ctrl+Z` | `Ctrl+Z` |
-| redo | `Ctrl+Y`, `Ctrl+Shift+Z` | `Ctrl+Y`, `Ctrl+Shift+Z` | `Ctrl+Y`, `Ctrl+Shift+Z` |
-| *macro:* the same two word deletes from control mode | `F3`, `F4`, `Alt+Backspace`, `Ctrl+Backspace`, `Alt+Delete`, `Ctrl+Delete` | – | – |
-
-## Indenting
+Only `new` has it. In both, `Enter` in the find field goes to the next match, and in the replace field replaces the one selected and goes on.
 
 | Command | og-zilch | new | VS Code |
 |---|---|---|---|
-| indent_line | `Ctrl+B` | – | `Ctrl+]` |
-| exdent_line | `Ctrl+V`, `Shift+Tab` | – | `Ctrl+[` |
-| in_increase_indent | insert: `Ctrl+E` | – | `Ctrl+]` |
-| exdent_line_in_place | insert/overstrike: `Shift+Tab` | `Shift+Tab` | `Shift+Tab` |
-| in_decrease_indent | insert: `Ctrl+W` | – | `Ctrl+[` |
-| get_current_indent | `Tab` | – | – |
-| set_indent_at_current_column | insert: `Ctrl+D` | – | – |
-
-## Files
-
-| Command | og-zilch | new | VS Code |
-|---|---|---|---|
-| write_current_buffer | `Ctrl+T`, `Ctrl+S` | `Ctrl+S` | `Ctrl+S` |
-| write_all_modified_files | `wa` | `Ctrl+Alt+Z a` | `Ctrl+K S` |
-| write_named_file | `ww` | `Ctrl+Alt+F a` | `Ctrl+Shift+S` |
-| visit_file | `wv` | `Ctrl+O` | `Ctrl+O` |
-| change_file | `wc` | `Ctrl+Alt+F c` | ≈ `Ctrl+P` (find a file by name) |
-| read_named_file | `wr` | `Ctrl+Alt+F r` | – |
-| insert_named_file | `wi` | `Ctrl+Alt+F i` | – |
-| checkpoint_modified_files | `!` | `Alt+!` | – |
-| exit | `Enter` | `Ctrl+Q` | `Alt+F4` |
-| write_all_modified_files_and_exit | `Ctrl+Q` | – | – |
-
-## Buffers
-
-| Command | og-zilch | new | VS Code |
-|---|---|---|---|
-| list_buffers | `wl` | `Ctrl+P` | `Ctrl+K Ctrl+P` |
-| visit_buffer | `wb` | `Ctrl+Alt+W b` | – |
-| change_buffer | `wx` | `Ctrl+Alt+F x` | ≈ `Ctrl+Tab` (recent tabs) |
-| change_mappings | `wm` | `Ctrl+Alt+F l` | `Ctrl+K M` |
-| preview | `xp` | `Ctrl+Alt+F p` | `Ctrl+Shift+V`, `Ctrl+K V` |
-| toggle_wrap | `wu` | `Ctrl+Alt+F w` | `Alt+Z` |
-| toggle_line_numbers | `wk` | `Ctrl+Alt+Z n` | – |
-| display_window_status | `%` | – | – |
-
-## Windows
-
-| Command | og-zilch | new | VS Code |
-|---|---|---|---|
-| split_window | `wh` | `Ctrl+Alt+W s`, — on the bar twice | ≈ `Ctrl+\` (side by side) |
-| delete_window | `wd` | `Ctrl+Alt+P d` | `Ctrl+W` |
-| delete_other_windows | `wo` | `Ctrl+Alt+W o` | – |
-| previous_window | `wp` | `Alt+Shift+P`, `Ctrl+Alt+W p` | ≈ `Ctrl+K Ctrl+Up` (the one above) |
-| next_window | `wn` | `Alt+Shift+N`, `Ctrl+Alt+W n` | ≈ `Ctrl+K Ctrl+Down` (the one below) |
-| enlarge_window | `we` | `Alt+Shift+E`, `Ctrl+Alt+W +` | – |
-| shrink_window | `ws` | `Alt+Shift+S`, `Ctrl+Alt+W -` | – |
-| fill_window | `wf` | `Ctrl+Alt+W f` | – |
-| toggle_fill_window | double-click on the bar | double-click on the bar, + on the bar | ≈ `Ctrl+K Ctrl+M` (maximise, or put back) |
-| equalize_windows | `wq` | `Ctrl+Alt+W =` | `Ctrl+K =` |
-| set_minimum_pushed_size_of_window | `w#` | `Ctrl+Alt+W #` | – |
-| next_pane | `w>` | `Ctrl+Alt+P n` | ≈ `Ctrl+K Ctrl+Right` (the group on the right) |
-| previous_pane | `w<` | `Ctrl+Alt+P p` | ≈ `Ctrl+K Ctrl+Left` (the group on the left) |
-| enlarge_pane | – | `Ctrl+Alt+P +` | – |
-| shrink_pane | – | `Ctrl+Alt+P -` | – |
-| fill_pane | – | `Ctrl+Alt+P f` | – |
-| equalize_panes | – | `Ctrl+Alt+P =` | ≈ `Ctrl+K =` |
-| set_minimum_pushed_size_of_pane | – | `Ctrl+Alt+P #` | – |
-
-## Pages
-
-| Command | og-zilch | new | VS Code |
-|---|---|---|---|
-| next_page | `+` | `Alt++` | ≈ `Ctrl+Page Down` (next tab) |
-| previous_page | `-` | `Alt+-` | ≈ `Ctrl+Page Up` (previous tab) |
-| switch_to_page | `#` | `Alt+#` | ≈ `Alt+1` (tab 1; to `Alt+9`) |
-
-## The mouse
-
-| Command | og-zilch | new | VS Code |
-|---|---|---|---|
-| move_to_pointer | click | click | click |
-| select_to_pointer | drag, Shift+click, Shift+drag | drag, Shift+click, Shift+drag | drag, Shift+click |
-| select_word | double-click | double-click | double-click |
-| select_line | triple-click | triple-click | triple-click, `Ctrl+L` |
-| switch_to_window_at_pointer | click on the bar | click on the bar | – |
-| delete_window_at_pointer | × on the bar | × on the bar | × on the tab, or middle-click it |
-| move_mode_line | drag the bar | drag the bar | drag the border |
-| scroll_up_at_pointer | wheel up, wheel up on the bar | wheel up, wheel up on the bar | wheel up |
-| scroll_down_at_pointer | wheel down, wheel down on the bar | wheel down, wheel down on the bar | wheel down |
-
-## Keyboard macros
-
-| Command | og-zilch | new | VS Code |
-|---|---|---|---|
-| start_remembering | `[` | `Ctrl+Alt+Z m [` | – |
-| stop_remembering | `]`; insert/overstrike: `Ctrl+]` | `Ctrl+Alt+Z m ]` | – |
-| udk_0 | `xm`, `x0` | `F4`, `Ctrl+Alt+Z m 0` | – |
-| udk_1 to 9 | `x1` to `x9` | `Ctrl+Alt+Z m 1` to `9` | – |
-| udk_replace_1 to 9 | `xr1` to `xr9` | `Ctrl+Alt+Z m r 1` to `9` | – |
-| udk_replace_0 | – | – | – |
-| write_macros | `xw` | `Ctrl+Alt+Z m w` | – |
-| read_macros | `xg` | `Ctrl+Alt+Z m g` | – |
-
-## Key maps
-
-| Command | og-zilch | new | VS Code |
-|---|---|---|---|
-| enter_insert_mode | `Esc`, `` ` ``, `Insert` | – | – |
-| delete_and_enter_insert_mode | `Backspace` | – | – |
-| delete_next_character_and_enter_insert_mode | `Delete` | – | – |
-| delete_white_space | `Ctrl+F` | – | – |
-| exit_insert_mode | insert: `Esc`, `` ` `` | – | ≈ `Tab` (to a template's next part) |
-| exit_insert_mode_without_popping_mappings | insert: `Ctrl+Q`, leaving the window | – | – |
-| enter_overstrike_mode | `~` | – | `Insert` |
-| exit_overstrike_mode | overstrike: `Esc`, `` ` ``, `Ctrl+Q`, leaving the window | – | `Insert` |
-| enter_readonly_mode | `xv` | `Ctrl+Alt+F o` | – |
-| exit_readonly_mode | readonly: `xv` | readonly: `Ctrl+Alt+F o` | – |
-| close_view | readonly: `q` | readonly: `q` | – |
-| leave_view | – | readonly: `Enter`, `Shift+Enter` | – |
-| leave_view_or_exit | readonly: `Enter` | – | – |
-| say_readonly | – | readonly: typing and editing keys | – |
-| mode_0 to mode_10 | – | – | – |
-| *macro:* insert mode, typing a space first | `Space` | – | – |
-| *macro:* overstrike mode from insert mode, and back | insert/overstrike: `Insert` | – | `Insert` |
-
-## Other
-
-| Command | og-zilch | new | VS Code |
-|---|---|---|---|
-| execute_dcl_command | `x$`, `xdcl` | – (`^J`, the Session log's shell) | ≈ `` Ctrl+` `` (terminal panel) |
-| enter_dcl | `$`, `dcl` | `Alt+$` | ≈ `` Ctrl+` `` (terminal panel) |
-| enter_calc_mode | `xc` | `Ctrl+Alt+Z c` | – |
-| repeat_count | `0-9` | `Alt+0 to Alt+9` | – |
-| interrupt | `Ctrl+C` | `Ctrl+C` | – |
-| redraw | `r` | `Ctrl+L`, `Alt+R` | – |
-| help | `?` | `F1`, `Alt+?` | ≈ `Ctrl+K Ctrl+S` (list of shortcuts) |
-| *the Editing menu:* undo, copy, delete, lines, move, select, find, each with its key | – | `Ctrl+Alt+E` | ≈ `F1`, `Ctrl+Shift+P` (command palette) |
+| find | – | `Ctrl+F`: the next match, the way forward | `Enter`, `F3` |
+| find_previous | – | `Ctrl+R`: the one before, the way back | `Shift+Enter`, `Shift+F3` |
+| find_skip | – | `Alt+N`, in the replace field | ≈ `Enter` in the find field |
+| find_replace_all | – | `Alt+Enter`, `Ctrl+Alt+Enter`, in the replace field | `Ctrl+Alt+Enter` |
+| find_other_field | – | `Tab`, `Shift+Tab` | `Tab`, `Shift+Tab` |
+| find_match_case | – | `Alt+C` | `Alt+C` |
+| find_whole_word | – | `Alt+O`, `Alt+W` | `Alt+W` |
+| find_regex | – | `Alt+X`, `Alt+R` | `Alt+R` |
+| find_in_selection | – | `Alt+L` | `Alt+L` |
+| find_keep_case | – | `Alt+P` | `Alt+P` |
+| find_come_back_here | – (`=` in query replace) | `Ctrl+\` | – |
 
 ## At a prompt
 

@@ -261,7 +261,7 @@ fn the_language_changes_in_readonly_mode() {
     for (set, readonly, change) in [
         ("og-zilch", "xv", "wm"),
         ("default", "xv", "wm"),
-        ("new", "<C-A-f>o", "<C-A-f>l"),
+        ("new", "<C-A-f>r", "<C-A-f>l"),
     ] {
         let mut h = editing("a.md", "# One\n");
         let source = zilch_core::md_bindings::built_in(set).unwrap();

@@ -2124,7 +2124,7 @@ fn a_click_on_the_name_opens_its_menu() {
     h.click(bar(&h), 9);
     assert_eq!(
         popped_up(&h),
-        Some(("This file (Ctrl+Alt+F)".into(), "saplwmri^ov".into()))
+        Some(("This file (Ctrl+Alt+F)".into(), "saplwmoi^rv".into()))
     );
     h.keys("<Esc><C-A-w>cb.txt^M");
     // Room for its menu clear of the mode lines.
@@ -2495,13 +2495,13 @@ fn revert_reads_the_file_again() {
     assert!(!modified(&h));
     h.keys("^Z");
     // In readonly mode, from a file changed outside Zilch.
-    h.keys("<C-A-f>v<C-A-f>o");
+    h.keys("<C-A-f>v<C-A-f>r");
     h.files.insert("b.txt".into(), b"new\n".to_vec());
     h.keys("<C-A-f>v");
     assert_eq!(h.text(), "new\n");
     assert!(!modified(&h));
     // A buffer with no file has none.
-    h.keys("<C-A-f>o<C-A-w>bnotes^M<C-A-f>");
+    h.keys("<C-A-f>r<C-A-w>bnotes^M<C-A-f>");
     assert!(!popped_up(&h).unwrap().1.contains('v'));
     h.keys("<Esc>");
     h.editor
@@ -2594,16 +2594,16 @@ fn the_macros_menu() {
     assert_eq!(h.cursor(), (0, 2));
 }
 
-/// The file menu's `o` makes the file readonly, or writable, as `R` does;
+/// The file menu's `r` makes the file readonly, or writable, as `R` does;
 /// not where it can't be.
 #[test]
 fn the_file_menu_switches_readonly() {
     let mut h = new_set("b.txt");
     h.keys("<C-A-f>");
     assert!(h.screen().contains("Make this file readonly"));
-    h.keys("o<C-A-f>");
+    h.keys("r<C-A-f>");
     assert!(h.screen().contains("Make this file writable"));
-    h.keys("o<C-A-f>");
+    h.keys("r<C-A-f>");
     assert!(h.screen().contains("Make this file readonly"));
 }
 
@@ -2717,7 +2717,7 @@ fn the_editing_menu() {
     assert_eq!(h.text(), "two\nthree\n");
     h.keys("<C-A-e>u");
     assert_eq!(h.text(), "one\ntwo\nthree\n");
-    h.keys("<C-A-f>o<C-A-e>");
+    h.keys("<C-A-f>r<C-A-e>");
     assert_eq!(popped_up(&h).unwrap().1, "cmsf");
 }
 

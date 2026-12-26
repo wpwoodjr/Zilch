@@ -180,6 +180,11 @@ impl Text {
         }
     }
 
+    /// Its size in UTF-8 bytes, as a file.
+    pub fn len_bytes(&self) -> usize {
+        self.rope.len_bytes()
+    }
+
     /// The text whole, for searching with a regular expression, which
     /// needs one string: copied each time, about a millisecond per 10 MB,
     /// against a search's tens.
