@@ -106,7 +106,7 @@ fn other_files_can_be_opened_with_it() {
     // On its own, there's no session to save.
     let mut h = opened(&[STANDARD_INPUT]);
     arrives(&mut h, b"# Piped\n");
-    h.keys("<C-A-b>lmarkdown<Enter><C-A-b>p");
+    h.keys("<C-A-b>mmarkdown<Enter><C-A-b>p");
     assert!(h.screen().contains("┴ R   Preview"), "{}", h.screen());
     assert!(h.editor.session().is_none());
 }

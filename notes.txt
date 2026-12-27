@@ -25,7 +25,10 @@
 - bind some other ogz keys like [, +, -, #, and x maybe?  issue is how to rationalize with menus since many are on z or zm menus
 - (some) menus that open from kbd next to the cursor? (m's Macros menu opens at the lower right because it's the Zilch menu's, by its ≡ button at the right of the mode line)
 - other keys missing from ogz: compare og's keys (git tag og-zilch-last) with default's; plan backlog 41 reviews the 62 commands only og-zilch bound
-
+- zj to w$? let's see what x menu looks like before deciding
+- why is bs missing from preview buffers
+- move be and b! to end of buffer menu b/c they are not about this specific buffer
+ 
 ### Help and documentation
 
 - Check help wording
@@ -75,6 +78,7 @@
 - og-zilch and the old default removed, new renamed default, Zilch's one built-in set (stage 3); the original's keys are at the git tag og-zilch-last; the ~600 tests moved to default's keys (h.bind gives a command it has no key for one)
 - the file's menu is on b and Ctrl+Alt+B (b for buffer); f and Ctrl+Alt+F are free
 - we and ws enlarge and shrink the window, as in ogz, and pe and ps the pane (they were + and -)
+- the menus nearer ogz's w keys: wq equalizes (was w=), wt to the window's top (was zmt); the file's menu: bl lists the buffers, first (was zl; the name clicked twice or Ctrl+Alt+B twice too, no longer the ≡), be saves every modified file (was za), b! checkpoints (was z!), bm the buffer's mapping (was bl), bk the Marks menu (was bm)
 
 ### Prompts
 

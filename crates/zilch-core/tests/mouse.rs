@@ -820,7 +820,7 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     // Four windows over 23 rows.
     let four = || {
         let mut h = Harness::new(40, 24, &numbered_lines(60));
-        h.keys("whwhwhw=<A-N>");
+        h.keys("whwhwhwq<A-N>");
         assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
         h
     };
@@ -850,7 +850,7 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     // A window enlarged both ways, then put back, in either order.
     for up_first in [true, false] {
         let mut h = Harness::new(40, 31, &numbered_lines(60));
-        h.keys("whwhwhw=whw=");
+        h.keys("whwhwhwqwhwq");
         assert_eq!(h.mode_line_rows(), [5, 11, 17, 23, 29]);
         drag_bar(&mut h, 17, 24);
         drag_bar(&mut h, 11, 4);
@@ -1050,7 +1050,7 @@ fn a_squashed_window_opens_when_its_gone_into() {
     h.keys("wbb^M<A-P>20mj<A-N>");
     h.service();
     let shown = h.rows()[..10].to_vec();
-    h.keys("whw=<A-P>");
+    h.keys("whwq<A-P>");
     let before = h.rows();
     let bars = h.mode_line_rows();
     drag_bar(&mut h, bars[1] as u16, 0);
@@ -1183,7 +1183,7 @@ fn other_commands_and_squashed_windows() {
         h
     };
     let mut h = squashed();
-    h.keys("w=");
+    h.keys("wq");
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     // Shrinking: to those that were squeezed, the nearest first.
     let mut h = squashed();
@@ -1409,7 +1409,7 @@ fn closing_a_fitted_window_puts_the_sizes_back() {
 fn room_for_a_line_for_every_window() {
     let mut h = Harness::new(60, 12, "x\n");
     // Four over 11 rows: room for one more.
-    h.keys("whwhw=<A-P><A-P>whw=<A-P>");
+    h.keys("whwhwq<A-P><A-P>whwq<A-P>");
     assert_eq!(h.mode_line_rows().len(), 4, "{}", h.screen());
     let top = h.mode_line_rows()[0] as u16;
     drag_bar(&mut h, top, 10);
@@ -1461,7 +1461,7 @@ fn a_smaller_screen_squashes_windows() {
     assert_eq!(current_bar(&h), "d");
     h.keys("wh");
     assert_eq!(h.message(), "Can't split window!");
-    h.keys("w=");
+    h.keys("wq");
     assert_eq!(h.mode_line_rows(), [0, 1, 2, 4]);
     // Too small for all the mode lines and a line.
     assert_eq!(resize(&mut h, 5), [0, 1, 3], "c goes");
@@ -1503,7 +1503,7 @@ fn a_windows_top_survives_every_size() {
         h.tick(1000);
         drag_bar(&mut h, bars[1] as u16, to + 2);
     }
-    h.keys("<A-P>w=");
+    h.keys("<A-P>wq");
     assert_eq!((tops(&h), h.mode_line_rows()), (top, rows));
 }
 
@@ -1522,7 +1522,7 @@ fn windows_always_fill_the_screen() {
     };
     let (mut height, mut most, mut squashed) = (20u16, 0, 0);
     let commands = [
-        "wh", "wh", "wh", "wn", "wp", "pd", "wo", "<A-E>", "<A-S>", "wf", "w#", "w=", "wbb^M",
+        "wh", "wh", "wh", "wn", "wp", "pd", "wo", "<A-E>", "<A-S>", "wf", "w#", "wq", "wbb^M",
         "wbc^M", "5mj", "<A-+>", "<A-->", "^P^M",
     ];
     for step in 0..3000 {
@@ -1854,7 +1854,7 @@ fn mode_lines_have_buttons() {
     let row = h.cursor().1;
     assert!((9..11).contains(&row));
     h.click(11, split);
-    h.keys("=");
+    h.keys("q");
     assert_eq!(mode_rows(&h), [5, 11, 17, 22]);
     assert!((12..17).contains(&h.cursor().1), "still current");
     // Narrow, those two go first, then the encoding.

@@ -178,7 +178,7 @@ fn round_trip(h: &Harness, width: u16, height: u16) -> Harness {
 #[test]
 fn a_session_restores_pages_windows_and_places() {
     let mut h = two_files();
-    h.keys("mjbm1<Right><Right>bm2wvb.txt^Mmj<Right><Right><A-=>");
+    h.keys("mjbk1<Right><Right>bk2wvb.txt^Mmj<Right><Right><A-=>");
     h.keys("<A-#>1^Mwo");
     let mut n = round_trip(&h, 40, 12);
     og_keys(&mut n);
@@ -205,7 +205,7 @@ fn a_session_restores_pages_windows_and_places() {
 fn a_session_keeps_windows_squashed() {
     use zilch_core::MouseKind::{Drag, Press, Release};
     let mut h = two_files();
-    h.keys("wvb.txt^Mwvc.txt^Mw=w#wpwp");
+    h.keys("wvb.txt^Mwvc.txt^Mwqw#wpwp");
     let names = |h: &Harness| mode_lines(h).iter().map(|m| m.0).collect::<Vec<_>>();
     assert_eq!(names(&h), [3, 7, 10]);
     h.mouse(Press, 3, 18);
@@ -294,7 +294,7 @@ fn a_session_keeps_a_fit() {
     // The copy of a page has its fit too, to put back by itself.
     click(&mut n2, '-');
     assert_eq!(n2.rows()[..23], windows_before);
-    n2.keys("w=wnwf");
+    n2.keys("wqwnwf");
     let there = n2.mode_line_rows();
     let mut n2 = round_trip(&n2, 40, 24);
     n2.keys("wf");
@@ -317,7 +317,7 @@ fn a_session_keeps_a_fit() {
     assert!(s.pages[0].fitted.is_none());
 
     // One that can't be right isn't used.
-    h.keys("w=wf");
+    h.keys("wqwf");
     let mut s = h.editor.session().unwrap();
     let fit = s.pages[0].fitted.as_mut().unwrap();
     fit.before[0] += 5;
@@ -381,7 +381,7 @@ fn a_session_keeps_what_was_taken_from_windows() {
     use zilch_core::MouseKind::{Drag, Press, Release};
     let rows = |h: &Harness| h.mode_line_rows();
     let mut h = two_files();
-    h.keys("wvb.txt^Mwvc.txt^Mw=wpwp");
+    h.keys("wvb.txt^Mwvc.txt^Mwqwpwp");
     assert_eq!(rows(&h), [3, 7, 10]);
     h.mouse(Press, 3, 18);
     h.mouse(Drag, 9, 18);
@@ -393,7 +393,7 @@ fn a_session_keeps_what_was_taken_from_windows() {
     assert_eq!(rows(&n), [3, 8, 10]);
 
     // Saved on a smaller screen: as before that, on the one they were on.
-    h.keys("w=");
+    h.keys("wq");
     h.editor.handle_resize(40, 7);
     h.service();
     assert_eq!(rows(&h).len(), 3);
@@ -405,7 +405,7 @@ fn a_session_keeps_what_was_taken_from_windows() {
     // Restored on a smaller one, the highest give up their lines, and have
     // them back when it grows.
     h.editor.handle_resize(40, 24);
-    h.keys("w=");
+    h.keys("wq");
     h.mouse(Press, 7, 18);
     h.mouse(Drag, 11, 18);
     h.mouse(Release, 11, 18);
@@ -1187,7 +1187,7 @@ fn the_prompt_stays_at_the_bottom() {
     assert_eq!(h.cursor().1 + 1, bar(&h));
     h.keys("<C-A-w>f");
     assert_eq!((h.cursor().1 + 1, row(&h)), (bar(&h), "$".into()));
-    h.keys("<C-A-w>=");
+    h.keys("<C-A-w>q");
     assert_eq!(h.cursor().1 + 1, bar(&h));
     h.keys("<C-Home>");
     assert!(h.cursor().1 + 1 < bar(&h));
@@ -1589,19 +1589,16 @@ fn the_buffer_list_has_its_own_menu() {
         h.tick(5000);
         h.screen()
     };
-    for (key, kept, dropped) in [(
-        "<C-A-z>",
-        ["calculator", "Macros"],
-        ["List the buffers", "to go to one"],
-    )] {
-        let (file, list) = (menu("", key), menu("^P", key));
-        for text in kept {
-            assert!(file.contains(text) && list.contains(text), "{text} {list}");
-        }
-        for text in dropped {
-            assert!(file.contains(text), "{text} {file}");
-            assert!(!list.contains(text), "{text} {list}");
-        }
+    // The file's menu, which lists them, has no place there; the Zilch
+    // menu's entries all have.
+    let (file, list) = (menu("", "<C-A-b>"), menu("^P", "<C-A-b>"));
+    for text in ["List the buffers", "Save every modified file"] {
+        assert!(file.contains(text), "{text} {file}");
+        assert!(!list.contains(text), "{text} {list}");
+    }
+    let (file, list) = (menu("", "<C-A-z>"), menu("^P", "<C-A-z>"));
+    for text in ["calculator", "Macros"] {
+        assert!(file.contains(text) && list.contains(text), "{text} {list}");
     }
 }
 

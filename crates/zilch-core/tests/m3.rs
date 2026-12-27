@@ -59,7 +59,7 @@ fn a_low_window_splits_with_lines_from_the_others() {
                         .insert(name.into(), harness::numbered_lines(40).into_bytes());
                 }
                 h.open("a.txt");
-                h.keys("wvb.txt^Mwvc.txt^Mw=");
+                h.keys("wvb.txt^Mwvc.txt^Mwq");
                 h.keys(above);
                 while current_height(&h) > lines {
                     h.keys("<A-S>");
@@ -160,7 +160,7 @@ fn enlarge_shrink_and_equalize() {
     h.keys("ws");
     assert_eq!(mode_lines(&h), [(4, "a.txt".into()), (10, "a.txt".into())]);
     // WINDOW.RAT:283-297: spare lines go to the top windows.
-    h.keys("whw=");
+    h.keys("whwq");
     assert_eq!(
         mode_lines(&h).iter().map(|m| m.0).collect::<Vec<_>>(),
         [3, 7, 10]

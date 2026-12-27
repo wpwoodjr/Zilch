@@ -507,7 +507,7 @@ fn exit_exits_from_help_lists_and_previews() {
     let mut h = open("a.md", "# one\n");
     h.keys("<C-A-w>bnotes<Enter><Esc>");
     h.keys("two");
-    h.keys("<C-A-b>lmarkdown<Enter><C-A-b>p^Q");
+    h.keys("<C-A-b>mmarkdown<Enter><C-A-b>p^Q");
     assert!(!h.exited);
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
 }
@@ -1050,7 +1050,7 @@ fn the_marks_follow_the_current_window_s_selection() {
     h.keys("<Down><Down><S-Right><S-Right><S-Right><S-Right>");
     h.click(1, 2);
     assert_eq!(h.cursor(), (2, 1));
-    h.keys("<C-A-b>mm");
+    h.keys("<C-A-b>km");
     let row = &h.editor.render().rows[0];
     let on = row
         .spans

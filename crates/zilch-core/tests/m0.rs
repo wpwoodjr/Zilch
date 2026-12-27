@@ -424,7 +424,7 @@ fn page_down_and_up_always_move_a_whole_screen() {
 #[test]
 fn beginning_of_window() {
     let mut h = ten_rows(&numbered_lines(40));
-    h.keys("mjmjmjmj<Right>mt");
+    h.keys("mjmjmjmj<Right>wt");
     assert_eq!(h.cursor(), (0, 0));
 }
 

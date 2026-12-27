@@ -14,7 +14,7 @@
 %menu <SplitPaneClick> This pane
 %menu <NameClick> This {file}
 %menu <MenuClick> Zilch
-%menu <NameClick>m Marks
+%menu <NameClick>k Marks
 %menu <MenuClick>m Macros
 %menu <MenuClick>mr Rename macro 0
 %menu <C-A-e> Editing
@@ -318,7 +318,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## The mouse
 
-A click on the mode's letter, first on a mode line, makes the file readonly from control mode (`C`), writable from readonly mode (`R`), and goes to control mode from insert mode (`I`). The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, and `Ctrl+Alt+B` the name. Pressed again, it does what a second click does, the menu's first entry, selected when it opens, or closes the menu: `Ctrl+Alt+P` twice splits the pane, and `Ctrl+Alt+Z` twice lists the buffers. A click on the `*` saves.
+A click on the mode's letter, first on a mode line, makes the file readonly from control mode (`C`), writable from readonly mode (`R`), and goes to control mode from insert mode (`I`). The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, and `Ctrl+Alt+B` the name. Pressed again, it does what a second click does, the menu's first entry, selected when it opens, or closes the menu: `Ctrl+Alt+P` twice splits the pane, and `Ctrl+Alt+B` twice, or two clicks on the name, lists the buffers. A click on the `*` saves.
 
 %mode control insert readonly view
 
@@ -339,25 +339,28 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 %mode readonly view
 | {{exit_readonly_mode <ReadonlyClick>}} | |
 %mode control insert readonly
-// A click on * saves. The name, — and │ have menus, a second click on — or │
-// doing the first entry.
+// A click on * saves. The name, — and │ have menus, a second click on one
+// of them doing the first entry.
+| {{list_buffers <NameClick><NameClick> <NameClick>l}} | List the buffers, to go to one. |
 | {{write_current_buffer <ModifiedClick> <NameClick>s}} | Save this {file}. |
 | {{write_named_file <NameClick>a}} | Save this file as… |
+| {{write_all_modified_files <NameClick>e}} | Save every modified file. |
+| {{checkpoint_modified_files <NameClick>!}} | Write checkpoints of the changed files now. |
 | {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Enter` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. Not of a file over 15 MB, and one open closes if its file grows past that. |
-| {{change_mappings <NameClick>l}} | Change the {file}'s language. |
+| {{change_mappings <NameClick>m}} | Change the {file}'s mapping: its language. |
 | {{toggle_wrap <NameClick>w}} | Wrap long lines, or not. |
-| {{save_location <NameClick>mr}} | Remember the cursor's place. |
-| {{goto_save_location <NameClick>mb}} | Back to the remembered place. |
-| {{exchange_dot_and_save_location <NameClick>ms}} | Swap the cursor and the remembered place. |
-| {{set_mark1 <NameClick>m1}} | Set mark 1. |
-| {{set_mark2 <NameClick>m2}} | Set mark 2. |
-| {{select_between_marks <NameClick>mm}} | Select between the marks. |
-| {{write_text <NameClick>mw}} | Write the selected or marked text to a file. |
+| {{save_location <NameClick>kr}} | Remember the cursor's place. |
+| {{goto_save_location <NameClick>kb}} | Back to the remembered place. |
+| {{exchange_dot_and_save_location <NameClick>ks}} | Swap the cursor and the remembered place. |
+| {{set_mark1 <NameClick>k1}} | Set mark 1. |
+| {{set_mark2 <NameClick>k2}} | Set mark 2. |
+| {{select_between_marks <NameClick>km}} | Select between the marks. |
+| {{write_text <NameClick>kw}} | Write the selected or marked text to a file. |
 %mode control insert
 | {{read_named_file <NameClick>o}} | Overwrite text from a file. |
 | {{insert_named_file <NameClick>i}} | Insert a file at the cursor. |
 | {{toggle_buffer_case <NameClick>\^}} | Type in upper case, or not. |
-| {{change_case <NameClick>m\^}} | Change the case of the selected or marked text. |
+| {{change_case <NameClick>k\^}} | Change the case of the selected or marked text. |
 | {{enter_readonly_mode <NameClick>r}} | Make this {file} readonly. |
 %mode readonly
 | {{exit_readonly_mode <NameClick>r}} | Make this {file} writable. |
@@ -376,7 +379,8 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{enlarge_window <SplitClick>e}} | Enlarge the window by one line. |
 | {{shrink_window <SplitClick>s}} | Shrink the window by one line. |
 | {{fill_window <SplitClick>f}} | Fit the window to the file. |
-| {{equalize_windows <SplitClick>=}} | Make all windows the same size. |
+| {{beginning_of_window <SplitClick>t}} | Cursor to the window's top line. |
+| {{equalize_windows <SplitClick>q}} | Make all windows the same size. |
 | {{set_minimum_pushed_size_of_window <SplitClick>\#}} | Keep this window's size when others push. |
 | {{delete_other_windows <SplitClick>o}} | Close the other windows. |
 | {{delete_whole_window <SplitClick>d}} | Close this window. |
@@ -411,9 +415,6 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 The `≡` on a mode line has a menu of what's useful with the mouse in hand, for that window. What the other buttons and the name do isn't in it: the name's menu is for its buffer.
 
 // In the order of the menu: buffers, line numbers, pages, macros, then Zilch.
-// A second click lists the buffers, as the first entry does.
-%mode control insert readonly
-| {{list_buffers <MenuClick><MenuClick> <MenuClick>l}} | List the buffers, to go to one. |
 %mode control insert readonly view
 | {{toggle_session_shell <MenuClick>j}} | The Session log and its shell, or back. |
 | {{toggle_line_numbers <MenuClick>n}} | Line numbers on or off, in every window. |
@@ -433,15 +434,12 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 | {{beginning_of_line <MenuClick>mh}} | Start of the line. |
 | {{next_line <MenuClick>mj}} | Down a line, to its start. |
 | {{previous_line <MenuClick>mk}} | Up a line, to its start. |
-| {{beginning_of_window <MenuClick>mt}} | Cursor to the window's top line. |
 | {{end_selection <MenuClick>me}} | End the selection. |
 // The Editing menu, Ctrl+Alt+E, from here too.
 | {{macro <MenuClick>e = <C-A-e>}} | Editing. |
 | {{enter_calc_mode <MenuClick>c}} | The calculator. |
 | {{redraw <MenuClick>r}} | Redraw the screen. |
 | {{help <MenuClick>?}} | The help screen: every key and what it does. |
-| {{checkpoint_modified_files <MenuClick>!}} | Write checkpoints of the changed files now. |
-| {{write_all_modified_files <MenuClick>a}} | Save all modified files. |
 | {{write_all_modified_files_and_exit <MenuClick>q}} | Save all modified files and exit. |
 | {{exit <MenuClick>x}} | Exit Zilch, asking about changed files. |
 

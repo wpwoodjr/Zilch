@@ -282,7 +282,7 @@ fn a_session_keeps_a_preview_without_its_file_s_window() {
     let long: String = (1..60).map(|i| format!("Line {i}\n\n")).collect();
     let mut h = editing("r.txt", &long);
     // Markdown by hand, which the session keeps for the file too.
-    h.keys("blmarkdown^Mbp");
+    h.keys("bmmarkdown^Mbp");
     h.keys("pppd");
     assert!(h.screen().contains("r.txt preview"), "{}", h.screen());
     h.keys("<PageDown><PageDown><Down>");
