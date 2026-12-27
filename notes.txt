@@ -93,7 +93,7 @@
 - no overstrike mode in default (2026-12-27): the original's ~ in control mode; little used now; the commands stay in the core for one's own bindings
 - the original's single keys (2026-12-27): + - # = * ^ ? ! and m bound in control, readonly and view mode (Alt+M everywhere for m); w% shows the window status; left unbound: h l i u j k o p f v t ^K ^J < > , . [ ] r ^T ^P Return ^Z, and e g b y n s ^E ^D ^A ^U ^R ^I ^B ^V / \ c %
 - ^F delete white space (the original's): ^\ and edw, the Delete menu's w
-- readonly and view (help, buffer list) compared (2026-12-27): they differ only in what changes or replaces the buffer; help and the buffer list now have a menu on their name (s w k e !), and their R is dim, as a preview's, since they can't be made writable
+- readonly and view (help, buffer list) compared (2026-12-27): they differ only in what changes or replaces the buffer; help and the buffer list now have a menu on their name (l s w k e !), and their R is dim, as a preview's, since they can't be made writable; ^P or l from help goes to the buffer list, F1 or ? from the list to help, each taking the other's place
 
 ### Prompts
 

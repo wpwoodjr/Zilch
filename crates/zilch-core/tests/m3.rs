@@ -231,8 +231,9 @@ fn buffer_list() {
         "{:?}",
         h.rows()[10]
     );
+    // Not again from itself, as help from help (from help, it switches).
     h.keys("^P");
-    assert_eq!(h.message(), "^P isn't bound to anything.");
+    assert_eq!(h.message(), "Can't enter Buffer list!");
     // q goes back to the windows as they were (Enter, in the original).
     h.keys("q");
     assert!(!h.exited);

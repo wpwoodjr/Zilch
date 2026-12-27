@@ -878,6 +878,14 @@ impl Editor {
 
     /// Return in the buffer list or help: back to the windows as they were.
     /// Returns false if neither is showing.
+    /// Leaves help or the buffer list, if it's the one named that's open.
+    fn leave_special_named(&mut self, name: &str) {
+        let open = self.special.as_ref().map(|s| s.buffer);
+        if open.is_some_and(|b| self.buffers.get(b).is_some_and(|b| b.name == name)) {
+            self.leave_special();
+        }
+    }
+
     pub(crate) fn leave_special(&mut self) -> bool {
         let Some(s) = self.special.take() else {
             return false;
@@ -1610,6 +1618,9 @@ impl Editor {
 /// `wl`: the buffer list, alone on the screen until it's left. The cursor
 /// starts on the buffer edited before this one, if there is one.
 pub fn list_buffers(e: &mut Editor) -> CommandResult {
+    // New (the user's, 2026-12-27): from help, the list takes its place,
+    // going back, when it closes, to where help was opened from.
+    e.leave_special_named(HELP_NAME);
     if e.special.is_some() {
         return Err(CommandError::msg("Can't enter Buffer list!"));
     }
@@ -1640,6 +1651,8 @@ pub fn list_buffers(e: &mut Editor) -> CommandResult {
 
 /// `?`: the help text, alone on the screen until Return.
 pub fn help(e: &mut Editor) -> CommandResult {
+    // From the buffer list, as the list from help.
+    e.leave_special_named(BUFFER_LIST);
     if e.special.is_some() {
         return Err(CommandError::msg("Can't enter Help!"));
     }

@@ -1614,14 +1614,18 @@ fn the_buffer_list_has_its_own_menu() {
         h.tick(5000);
         h.screen()
     };
-    // Its own menu has what's about every file, but not listing them,
-    // which it does; the Zilch menu's entries all have a place.
+    // Its own menu has what's about every file; the Zilch menu's entries
+    // all have a place.
     let (file, list) = (menu("", "<C-A-b>"), menu("^P", "<C-A-b>"));
     assert!(list.contains("This buffer list"), "{list}");
-    for text in ["Save every modified file", "Wrap long lines"] {
+    for text in [
+        "Save every modified file",
+        "Wrap long lines",
+        "List the buffers",
+    ] {
         assert!(file.contains(text) && list.contains(text), "{text} {list}");
     }
-    for text in ["List the buffers", "Revert", "Make this file"] {
+    for text in ["Revert", "Make this file"] {
         assert!(file.contains(text), "{text} {file}");
         assert!(!list.contains(text), "{text} {list}");
     }

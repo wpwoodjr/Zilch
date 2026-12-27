@@ -153,6 +153,30 @@ fn white_space_is_deleted_around_the_cursor() {
     assert!(h.message().contains("readonly"), "{}", h.message());
 }
 
+/// Help and the buffer list take each other's place (the user's,
+/// 2026-12-27): ^P or bl from help, F1 or ? from the list; closing either
+/// goes back to the windows they were opened from.
+#[test]
+fn help_and_the_buffer_list_switch() {
+    let mut h = open("a.txt", "one\n");
+    h.keys("<Esc>wh");
+    let before = h.mode_line_rows();
+    assert_eq!(before.len(), 2);
+    let title = |h: &Harness| h.rows()[h.mode_line_rows()[0]].clone();
+    for (help, list) in [("<F1>", "^P"), ("?", "bl")] {
+        h.keys(help);
+        assert!(title(&h).contains("Help"), "{}", title(&h));
+        h.keys(list);
+        assert!(title(&h).contains("Buffer list"), "{}", title(&h));
+        assert_eq!(h.mode_line_rows().len(), 1);
+        h.keys(help);
+        assert!(title(&h).contains("Help"), "{}", title(&h));
+        h.keys("q");
+        assert_eq!(h.mode_line_rows(), before, "{help}");
+        assert_eq!(h.text(), "one\n");
+    }
+}
+
 /// New (the user's, 2026-12-26): files and buffers start in control mode,
 /// `C`, where the keys are insert mode's but don't type: letters open the
 /// menus, or say how to type.

@@ -280,11 +280,8 @@ A buffer holds a file, or other text. Most of what's done with them is in the me
 |---|---|
 | {{write_current_buffer ^S}} | |
 | {{visit_file ^O}} | |
-%mode control insert readonly
-%mode control insert readonly view
-%mode control insert readonly
+// From help too, switching to it.
 | {{list_buffers ^P}} | |
-%mode control insert readonly view
 | {{previous_window <A-P>}} | |
 | {{next_window <A-N>}} | |
 | {{enlarge_window <A-E>}} | |
@@ -371,10 +368,11 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{enter_readonly_mode <ReadonlyClick>}} | |
 %mode readonly view
 | {{exit_readonly_mode <ReadonlyClick>}} | |
-%mode control insert readonly
+%mode control insert readonly view
 // A click on * saves. The name, — and │ have menus, a second click on one
 // of them doing the first entry.
 | {{list_buffers <NameClick><NameClick> <NameClick>l}} | List the buffers, to go to one. |
+%mode control insert readonly
 | {{write_current_buffer <ModifiedClick> <NameClick>s}} | Save this {file}. |
 | {{write_named_file <NameClick>a}} | Save this file as… |
 | {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Enter` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. Not of a file over 15 MB, and one open closes if its file grows past that. |
