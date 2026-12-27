@@ -411,6 +411,7 @@ pub(crate) const KEEPS_CANCEL: &[&str] = &[
     "in_decrease_indent",
     "get_mapping",
     "exit_insert_mode",
+    "end_selection_or_exit_insert_mode",
 ];
 
 impl Editor {

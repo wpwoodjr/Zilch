@@ -16,7 +16,7 @@ fn shows_the_file_with_a_mode_line() {
     assert_eq!(rows[0], "first");
     assert_eq!(rows[1], "second");
     // The encoding only if it isn't plain UTF-8.
-    assert_eq!(without_buttons(&rows[8]), "test.txt");
+    assert_eq!(without_buttons(&rows[8]), "<C> test.txt");
     assert_eq!(rows.len(), 10);
     assert_eq!(h.cursor(), (0, 0));
 }
@@ -25,22 +25,22 @@ fn shows_the_file_with_a_mode_line() {
 fn next_line_scrolls_one_line_at_the_bottom() {
     // EDFUNC.RAT scroll_next_line: move down; if off screen, scroll one line.
     let mut h = ten_rows(&numbered_lines(20));
-    h.keys("jjjjjjj");
+    h.keys("mjmjmjmjmjmjmj");
     assert_eq!(h.cursor(), (0, 7));
     assert_eq!(h.rows()[0], "line 1");
-    h.keys("j");
+    h.keys("mj");
     assert_eq!(h.rows()[0], "line 2");
     assert_eq!(h.cursor(), (0, 7));
-    h.keys("k");
+    h.keys("mk");
     assert_eq!(h.cursor(), (0, 6));
 }
 
 #[test]
 fn repeat_count_repeats_the_command() {
     let mut h = ten_rows(&numbered_lines(20));
-    h.keys("3j");
+    h.keys("3mj");
     assert_eq!(h.cursor(), (0, 3));
-    h.keys("12j");
+    h.keys("12mj");
     assert_eq!(h.rows()[7], "line 16");
 }
 
@@ -48,13 +48,14 @@ fn repeat_count_repeats_the_command() {
 fn next_screen_first_brings_the_cursor_line_to_the_top() {
     // EDFUNC.RAT next_screen.
     let mut h = ten_rows(&numbered_lines(40));
-    h.keys("jj");
-    h.keys("n");
+    h.bind(&["next_screen <F5>", "previous_screen <F6>"]);
+    h.keys("mjmj");
+    h.keys("<F5>");
     assert_eq!(h.rows()[0], "line 3");
     assert_eq!(h.cursor(), (0, 0));
-    h.keys("n");
+    h.keys("<F5>");
     assert_eq!(h.rows()[0], "line 10");
-    h.keys("y");
+    h.keys("<F6>");
     assert_eq!(h.rows()[0], "line 3");
 }
 
@@ -62,13 +63,14 @@ fn next_screen_first_brings_the_cursor_line_to_the_top() {
 fn half_screens() {
     // EDFUNC.RAT next_half_screen / previous_half_screen: (height+1)/2 lines.
     let mut h = ten_rows(&numbered_lines(40));
-    h.keys("b");
+    h.bind(&["next_half_screen <F5>", "previous_half_screen <F6>"]);
+    h.keys("<F5>");
     assert_eq!(h.cursor(), (0, 4));
-    h.keys("b");
+    h.keys("<F5>");
     assert_eq!(h.rows()[0], "line 5");
     assert_eq!(h.cursor(), (0, 4));
     // Back four lines: the cursor reaches the top row without scrolling.
-    h.keys("g");
+    h.keys("<F6>");
     assert_eq!(h.rows()[0], "line 5");
     assert_eq!(h.cursor(), (0, 0));
 }
@@ -77,11 +79,12 @@ fn half_screens() {
 fn beginning_and_last_lines_of_file() {
     // EDFUNC.RAT beginning_of_file, goto_last_lines_of_file.
     let mut h = ten_rows(&numbered_lines(40));
-    h.keys("e");
+    h.bind(&["goto_last_lines_of_file <F5>"]);
+    h.keys("<F5>");
     assert_eq!(h.rows()[0], "line 33");
     assert_eq!(h.rows()[7], "line 40");
     assert_eq!(h.cursor(), (0, 0));
-    h.keys("t");
+    h.keys("<C-Home>");
     assert_eq!(h.rows()[0], "line 1");
 }
 
@@ -89,49 +92,52 @@ fn beginning_and_last_lines_of_file() {
 fn scroll_one_line_keeps_the_cursor_on_screen() {
     // KEY1.BND scroll_one_line_up (^J) / scroll_one_line_down (^K).
     let mut h = ten_rows(&numbered_lines(40));
-    h.keys("^J");
+    h.keys("<C-Down>");
     assert_eq!(h.rows()[0], "line 2");
     assert_eq!(h.cursor(), (0, 0));
-    h.keys("^K^K");
+    h.keys("<C-Up><C-Up>");
     assert_eq!(h.rows()[0], "line 1");
 }
 
 #[test]
 fn ends_of_line_toggles() {
     let mut h = ten_rows("hello world\n");
-    h.keys("m");
+    h.bind(&["ends_of_line <F5>"]);
+    h.keys("<F5>");
     assert_eq!(h.cursor(), (11, 0));
-    h.keys("m");
+    h.keys("<F5>");
     assert_eq!(h.cursor(), (0, 0));
 }
 
 #[test]
 fn character_movement_steps_over_whole_graphemes() {
     let mut h = ten_rows("e\u{301}x\n");
-    h.keys("l");
+    h.keys("<Right>");
     assert_eq!(h.editor.cursor_position(), 2);
-    h.keys("h");
+    h.keys("<Left>");
     assert_eq!(h.editor.cursor_position(), 0);
 }
 
 #[test]
 fn long_lines_are_truncated_with_a_dollar() {
     // SCREEN.RAT sc_fill_window: `$` in the last column, in a buffer whose
-    // lines don't wrap (text wraps to start with: `wu` turns it off).
+    // lines don't wrap (text wraps to start with: toggle_wrap turns it
+    // off).
     let mut h = Harness::new(10, 5, "0123456789abcdefghij\nshort\n");
-    h.keys("wu");
+    h.bind(&["ends_of_line <F5>"]);
+    h.keys("fw");
     assert_eq!(h.message(), "Long lines don't wrap.");
     assert_eq!(h.rows()[0], "012345678$");
     // New: the cursor's line slides half a row at a time to keep the
     // cursor in view, with `$` at the left for what's hidden.
-    h.keys("8l");
+    h.keys("8<Right>");
     assert_eq!((h.rows()[0].as_str(), h.cursor()), ("012345678$", (8, 0)));
-    h.keys("l");
+    h.keys("<Right>");
     assert_eq!((h.rows()[0].as_str(), h.cursor()), ("$56789abc$", (5, 0)));
-    h.keys("mm");
+    h.keys("<F5><F5>");
     assert_eq!((h.rows()[0].as_str(), h.cursor()), ("$defghij", (8, 0)));
     // Only the cursor's line slides.
-    h.keys("j");
+    h.keys("mj");
     assert_eq!(h.rows()[0], "012345678$");
 }
 
@@ -146,7 +152,7 @@ fn unbound_key_rings_the_bell_and_cancels_the_count() {
     let mut h = ten_rows(&numbered_lines(20));
     h.keys("5Q");
     assert_eq!(h.bells, 1);
-    h.keys("j");
+    h.keys("mj");
     assert_eq!(h.cursor(), (0, 1));
 }
 
@@ -156,11 +162,11 @@ fn moving_far_recentres_the_window() {
     let mut h = ten_rows(&numbered_lines(100));
     // Lines 1-9 are 7 characters each, so character 70 is on line 10, just
     // below the window.
-    h.keys("70l");
+    h.keys("70<Right>");
     assert_eq!(h.rows()[0], "line 7");
     assert_eq!(h.cursor(), (7, 3));
     // Character 370 is on line 48.
-    h.keys("300l");
+    h.keys("300<Right>");
     assert_eq!(h.rows()[3], "line 48");
     assert_eq!(h.cursor().1, 3);
 }
@@ -171,7 +177,7 @@ fn write_round_trips_crlf_and_8_bit_files() {
     let mut h = Harness::with_bytes(60, 10, &original);
     assert!(without_buttons(&h.rows()[8]).ends_with("Windows-1252 CRLF"));
     h.files.clear();
-    h.keys("^T");
+    h.keys("^S");
     assert_eq!(h.files["test.txt"], original);
     assert_eq!(h.message(), "Wrote test.txt");
 }
@@ -181,12 +187,12 @@ fn paste_inserts_text_and_marks_the_buffer_modified() {
     let mut h = ten_rows("world\n");
     h.keys("`");
     h.paste("hello\r\n");
-    h.keys("`");
+    h.keys("<Esc>");
     assert_eq!(h.text(), "hello\nworld\n");
-    assert!(h.rows()[8].starts_with("test.txt *"));
-    h.keys("^T");
+    assert!(h.rows()[8].starts_with("<C> test.txt *"));
+    h.keys("^S");
     assert_eq!(h.files["test.txt"], b"hello\nworld\n");
-    assert_eq!(without_buttons(&h.rows()[8]), "test.txt");
+    assert_eq!(without_buttons(&h.rows()[8]), "<C> test.txt");
 }
 
 #[test]
@@ -196,7 +202,7 @@ fn new_file() {
     assert_eq!(h.message(), "New file: new.txt");
     h.keys("`");
     h.paste("x");
-    h.keys("`^T");
+    h.keys("<Esc>^S");
     assert_eq!(h.files["new.txt"], b"x");
 }
 
@@ -206,7 +212,7 @@ fn an_unreadable_file_is_never_overwritten() {
     h.unreadable.push("secret.txt".into());
     h.open("secret.txt");
     assert!(h.message().starts_with("Can't read secret.txt"));
-    h.keys("^T");
+    h.keys("^S");
     assert!(!h.files.contains_key("secret.txt"));
     assert!(h.message().starts_with("Can't write secret.txt"));
 }
@@ -218,7 +224,7 @@ fn keys_wait_while_a_file_is_being_read() {
         .insert("slow.txt".into(), numbered_lines(20).into_bytes());
     h.answer_immediately = false;
     h.open("slow.txt");
-    h.keys("jjj");
+    h.keys("mjmjmj");
     assert_eq!(h.cursor(), (0, 0));
     h.answer();
     assert_eq!(h.cursor(), (0, 3));
@@ -227,34 +233,34 @@ fn keys_wait_while_a_file_is_being_read() {
 #[test]
 fn exit() {
     let mut h = ten_rows("x\n");
-    h.keys("^M");
+    h.keys("^Q");
     assert!(h.exited);
 }
 
 #[test]
 fn redraw() {
     let mut h = ten_rows("x\n");
-    h.keys("r");
+    h.keys("^L");
     assert_eq!(h.redraws, 1);
 }
 
-/// og-zilch with more at the end, as a copy of it with changes would be.
-fn og_zilch_and(extra: &str) -> String {
-    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
-    format!("{og}\n{extra}")
+/// `default` with more at the end, as a copy of it with changes would be.
+fn new_and(extra: &str) -> String {
+    let new = zilch_core::md_bindings::built_in("default").expect("default");
+    format!("{new}\n{extra}")
 }
 
 #[test]
-fn a_copy_of_og_zilch_can_add_keys() {
+fn a_copy_of_new_can_add_keys() {
     let mut h = ten_rows(&numbered_lines(20));
-    let source = og_zilch_and("%mode control\n| {{macro z = jj}} | Down two lines. |\n");
+    let source = new_and("%mode control\n| {{macro <F5> = <Down><Down>}} | Down two lines. |\n");
     h.editor.load_markdown_bindings("mine.md", &source);
     assert!(
         h.editor.binding_warnings().is_empty(),
         "{:?}",
         h.editor.binding_warnings()
     );
-    h.keys("<Down>z");
+    h.keys("<Down><F5>");
     assert_eq!(h.cursor(), (0, 3));
 }
 
@@ -263,7 +269,7 @@ fn a_copy_of_og_zilch_can_add_keys() {
 #[test]
 fn mode_n_switches_key_maps_and_mode_0_is_control() {
     let mut h = ten_rows(&numbered_lines(20));
-    let source = og_zilch_and(
+    let source = new_and(
         "%mode control\n{{mode_7 <F5>}} {{mode_1 <F7>}} {{mode_3 <F8>}}\n\
          %mode 7\n{{next_line z}} {{mode_0 <F5>}}\n",
     );
@@ -278,22 +284,22 @@ fn mode_n_switches_key_maps_and_mode_0_is_control() {
     h.keys("zz");
     assert_eq!(h.cursor(), (0, 2));
     // Control's keys aren't in map 7.
-    h.keys("j");
+    h.keys("<Down>");
     assert_eq!((h.cursor(), h.bells), ((0, 2), 1));
     h.keys("<F5>");
     assert_eq!(h.message(), "Mode 0");
-    h.keys("j");
+    h.keys("mj");
     assert_eq!(h.cursor(), (0, 3));
     // Map 1 is insert mode.
     h.keys("<F7>ab");
     assert!(h.text().contains("abline 4"), "{}", h.text());
-    h.keys("`");
+    h.keys("<Esc>");
     // Prompts are entered only by the commands that ask.
     h.keys("<F8>");
     assert_eq!(h.message(), "Can't switch to mode 3.");
 }
 
-/// The example in bindings/README.md, added to og-zilch, loads cleanly and
+/// The example in bindings/README.md, added to `default`, loads cleanly and
 /// does what it says.
 #[test]
 fn the_bindings_readmes_example_works() {
@@ -305,25 +311,26 @@ fn the_bindings_readmes_example_works() {
         .expect("an example");
     let mut h = ten_rows(&numbered_lines(40));
     h.editor
-        .load_markdown_bindings("mine.md", &og_zilch_and(example));
+        .load_markdown_bindings("mine.md", &new_and(example));
     assert!(
         h.editor.binding_warnings().is_empty(),
         "{:?}",
         h.editor.binding_warnings()
     );
-    // E goes to the very end; e is as it was.
-    h.keys("E`X`");
+    // E goes to the very end; e is as it was, the Editing menu (whose
+    // Move menu's t goes to the top).
+    h.keys("E`X<Esc>");
     assert!(h.text().ends_with("X"), "{}", h.text());
-    h.keys("te");
+    h.keys("emt");
     assert_eq!(h.cursor(), (0, 0));
-    assert!(h.rows()[0].starts_with("line 3"), "{:?}", h.rows());
+    assert!(h.rows()[0].starts_with("line 1"), "{:?}", h.rows());
     // F5 to key map 7 and back.
     // Right is next_word there (Zilch's stops at the end of a word).
-    h.keys("t<F5><Down><Right>");
+    h.keys("<C-Home><F5><Down><Right>");
     assert_eq!(h.cursor(), (4, 1));
     h.keys("j");
     assert_eq!(h.bells, 1);
-    h.keys("<F5>j");
+    h.keys("<F5>mj");
     assert_eq!(h.cursor(), (0, 2));
     // Help shows the new section.
     let help = h.editor.help_markdown();
@@ -343,14 +350,14 @@ fn arrow_keys_move_like_h_l_i_u() {
     assert_eq!(h.cursor(), (3, 2));
     h.keys("<Left><Up>");
     assert_eq!(h.cursor(), (2, 1));
-    // k still goes to the start of the previous line.
-    h.keys("k");
+    // previous_line still goes to the start of the previous line.
+    h.keys("mk");
     assert_eq!(h.cursor(), (0, 0));
     // In insert mode too.
     let text = numbered_lines(20);
-    h.keys("j`<Right><Right><Down>");
+    h.keys("mj`<Right><Right><Down>");
     assert_eq!(h.editor.cursor_position(), text.find("line 3").unwrap() + 2);
-    h.keys("`");
+    h.keys("<Esc>");
 }
 
 #[test]
@@ -359,7 +366,7 @@ fn up_and_down_at_the_first_and_last_line_go_to_its_start_or_end() {
     // file's start or end, keeping the column for coming back; already
     // there, the column is forgotten.
     let mut h = ten_rows("alpha\nbravo charlie\ndelta");
-    h.keys("jlll<Up>");
+    h.keys("mj<Right><Right><Right><Up>");
     assert_eq!(h.cursor(), (3, 0));
     h.keys("<Up>");
     assert_eq!(h.cursor(), (0, 0));
@@ -367,7 +374,7 @@ fn up_and_down_at_the_first_and_last_line_go_to_its_start_or_end() {
     assert_eq!(h.cursor(), (3, 1), "the column kept");
     h.keys("<Up><Up><Up><Down>");
     assert_eq!(h.cursor(), (0, 1), "the column forgotten");
-    h.keys("llll<Down>");
+    h.keys("<Right><Right><Right><Right><Down>");
     assert_eq!(h.cursor(), (4, 2));
     h.keys("<Down>");
     assert_eq!(h.cursor(), (5, 2));
@@ -378,17 +385,17 @@ fn up_and_down_at_the_first_and_last_line_go_to_its_start_or_end() {
     // to line ends).
     h.keys("<Down><Down><Down><Up>");
     assert_eq!(h.cursor(), (5, 1));
-    // i and u are the same commands.
-    h.keys("i");
+    // Up again (the original's i was the same command).
+    h.keys("<Up>");
     assert_eq!(h.cursor(), (5, 0));
-    h.keys("i");
+    h.keys("<Up>");
     assert_eq!(h.cursor(), (0, 0));
 }
 
 #[test]
 fn home_and_end() {
     let mut h = ten_rows("hello world\n");
-    h.keys("lll<End>");
+    h.keys("<Right><Right><Right><End>");
     assert_eq!(h.cursor(), (11, 0));
     h.keys("<End>");
     assert_eq!(h.cursor(), (11, 0));
@@ -400,8 +407,8 @@ fn home_and_end() {
 fn page_down_and_up_always_move_a_whole_screen() {
     // WOOD/VT.BND: Next Screen is WTN, Prev Screen is WTY.
     let mut h = ten_rows(&numbered_lines(40));
-    h.keys("jj<PageDown>");
-    // Unlike n, which would first bring line 3 to the top.
+    h.keys("mjmj<PageDown>");
+    // Unlike next_screen, which would first bring line 3 to the top.
     assert_eq!(h.rows()[0], "line 8");
     assert_eq!(h.cursor(), (0, 0));
     h.keys("<PageDown>");
@@ -417,7 +424,7 @@ fn page_down_and_up_always_move_a_whole_screen() {
 #[test]
 fn beginning_of_window() {
     let mut h = ten_rows(&numbered_lines(40));
-    h.keys("jjjjlwt");
+    h.keys("mjmjmjmj<Right>mt");
     assert_eq!(h.cursor(), (0, 0));
 }
 
@@ -457,18 +464,19 @@ fn without_cross_lines_delete_stops_at_the_line_end() {
 #[test]
 fn an_unbound_key_says_so() {
     let mut h = ten_rows("x\n");
-    h.keys("z");
+    h.bind(&["search_forward <F6>"]);
+    h.keys("<F12>");
     assert_eq!(
         (h.message().as_str(), h.bells),
-        ("z isn't bound to anything.", 1)
+        ("F12 isn't bound to anything.", 1)
     );
-    h.keys("wz");
-    assert_eq!(h.message(), "wz isn't bound to anything.");
+    h.keys("<C-A-e>z");
+    assert_eq!(h.message(), "Ctrl+Alt+E z isn't bound to anything.");
     h.keys("`^N");
     assert_eq!(h.message(), "^N isn't bound to anything.");
-    h.keys("`");
+    h.keys("<Esc>");
     // At a prompt the message line is the question: only the bell.
-    h.keys("/ab<F5>");
+    h.keys("<F6>ab<F5>");
     assert_eq!(h.bells, 4);
     let bottom = h.rows().last().cloned().unwrap_or_default();
     assert!(bottom.trim_end().ends_with("ab"), "{bottom}");
@@ -476,18 +484,28 @@ fn an_unbound_key_says_so() {
 }
 
 /// New: a paste is the `<Paste>` key, so the bindings decide what it does.
-/// og-zilch inserts it in insert and control modes, types it over the text in
-/// overstrike mode and into the answer at a prompt, and doesn't bind it in
-/// readonly mode.
+/// `default` inserts it in insert and control modes and into the answer at a
+/// prompt, and in readonly mode says how to leave it; the test's overstrike
+/// mode, as the original's did, types it over the text.
 #[test]
 fn a_paste_does_what_its_mode_binds() {
     let mut h = ten_rows("abcdef\nxyz\n");
-    h.keys("xv");
+    h.bind_markdown(
+        "%define 2 overstrike write indicator=O insert=nosplit exit=control\n\
+         %mode control\n{{enter_overstrike_mode <F9>}}\n\
+         %mode overstrike\n{{overstrike \\40-~}} {{paste_over <Paste>}} \
+         {{exit_overstrike_mode <Esc>}}\n\
+         %mode control readonly view\n{{search_forward <F6>}}\n",
+    );
+    h.keys("fr");
     h.paste("12");
     assert_eq!((h.text().as_str(), h.bells), ("abcdef\nxyz\n", 1));
-    assert_eq!(h.message(), "Paste isn't bound to anything.");
+    assert_eq!(
+        h.message(),
+        "test.txt is in readonly mode; Ctrl+Alt+F r leaves it."
+    );
     // Control mode: put in, not run as commands, as one undo step.
-    h.keys("xv");
+    h.keys("fr");
     h.paste("wd\nq");
     assert_eq!(h.text(), "wd\nqabcdef\nxyz\n");
     h.keys("^Z");
@@ -495,17 +513,17 @@ fn a_paste_does_what_its_mode_binds() {
     // Insert mode: one undo step.
     h.keys("`q");
     h.paste("12\n3");
-    h.keys("`");
+    h.keys("<Esc>");
     assert_eq!(h.text(), "q12\n3abcdef\nxyz\n");
     h.keys("^Z");
     assert_eq!(h.text(), "qabcdef\nxyz\n");
     // Overstrike mode: over the text, and a line break starts a new line.
-    h.keys("~");
+    h.keys("<F9>");
     h.paste("AB\nX");
-    h.keys("^[");
+    h.keys("<Esc>");
     assert_eq!(h.text(), "qAB\nXdef\nxyz\n");
     // At a prompt: without its line breaks, but for what to search for.
-    h.keys("wl/");
+    h.keys("^P<F6>");
     h.paste("e\nl");
     assert!(h.rows().last().unwrap().ends_with("e<newline>l"));
     h.keys("<Esc>qwb");

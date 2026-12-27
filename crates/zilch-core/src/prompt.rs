@@ -25,7 +25,7 @@ pub const LINE_BREAK: char = '\u{E001}';
 
 /// New (the user's, 2026-12-26): the text's commands that work on an
 /// answer, as they do on a line of a file, so keys do the same in both
-/// (`new`). With `select_` before a movement's name, they select.
+/// (`default`). With `select_` before a movement's name, they select.
 const ANSWER_COMMANDS: &[&str] = &[
     "previous_character",
     "next_character",
@@ -901,13 +901,13 @@ pub fn is_yes(answer: &str, default: bool) -> bool {
 mod tests {
     use super::*;
 
-    /// In `new`, a key for one of the text's commands at a question does
+    /// In `default`, a key for one of the text's commands at a question does
     /// what it does in the text, so the two can't drift apart.
     #[test]
     fn new_s_answer_keys_are_the_text_s() {
         let mut e = crate::editor::Editor::new(80, 24);
-        let source = crate::md_bindings::built_in("new").expect("new");
-        e.load_markdown_bindings("new", source);
+        let source = crate::md_bindings::built_in("default").expect("default");
+        e.load_markdown_bindings("default", source);
         let b = &e.bindings;
         let edit = crate::bindings::Mode::Insert;
         let mut checked = 0;

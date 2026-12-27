@@ -1,4 +1,4 @@
-//! New (the user's, 2026-12-25): VS Code's find box, in `new`. It floats at
+//! New (the user's, 2026-12-25): VS Code's find box, in `default`. It floats at
 //! the top right of the window, or takes a row above the text where it
 //! would hide some. It searches as you type, highlights every match the
 //! window shows and counts them ("3 of 12"), and has toggles for capitals,
@@ -7,8 +7,8 @@
 //! it and leaves the match selected, and searches wrap around the end. `^F`
 //! opens it going forward, `^R` back. Its second row has what replaces
 //! each match: Return there replaces the one selected and goes on, Alt+Return
-//! replaces them all. The original asked on the message line, as `og-zilch`
-//! and `default` still do (search.rs).
+//! replaces them all. The original asked on the message line (search.rs), which
+//! a bindings file of one's own can still have.
 
 use crate::buffer::PosId;
 use crate::commands::{CommandError, CommandResult};
@@ -76,7 +76,7 @@ pub(crate) enum Part {
     Next,
     /// On the replace row: replace the match selected and go to the next;
     /// the next without replacing this one (the user's: Alt+N, as
-    /// og-zilch's `n`); replace them all.
+    /// the original's `n`); replace them all.
     Once,
     Skip,
     All,
@@ -137,7 +137,7 @@ pub struct FindBox {
     /// list, as a macro's changes are one step there.
     steps: (usize, usize),
     /// Where `^\\` was pressed, the place and the window's top: Esc comes
-    /// back there, as og-zilch's `=` in query replace did (the user's).
+    /// back there, as the original's `=` in query replace did (the user's).
     back: Option<(PosId, PosId)>,
 }
 
@@ -1345,13 +1345,13 @@ pub(crate) fn find_return(e: &mut Editor, shifted: bool) -> CommandResult {
     e.find_return(shifted)
 }
 
-/// `^F` in `new`: opens the box; in it, the next match, and the way is
+/// `^F` in `default`: opens the box; in it, the next match, and the way is
 /// forward.
 pub fn find(e: &mut Editor) -> CommandResult {
     e.find_step(true)
 }
 
-/// `^R` in `new`: in the box, the match before, and the way is back;
+/// `^R` in `default`: in the box, the match before, and the way is back;
 /// outside it, opens it, looking back.
 pub fn find_previous(e: &mut Editor) -> CommandResult {
     e.find_step(false)

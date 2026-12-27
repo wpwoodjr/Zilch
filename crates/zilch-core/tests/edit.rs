@@ -1,4 +1,4 @@
-//! Insert mode (map 1) and the `new` bindings, which are to be the next
+//! Insert mode (map 1) and the `default` bindings, which are to be the next
 //! default: typing goes in the text, commands are on Ctrl, Alt and the rest.
 
 mod harness;
@@ -8,8 +8,8 @@ use zilch_core::{CursorShape, Style};
 
 fn open(path: &str, text: &str) -> Harness {
     let mut h = Harness::empty(60, 12);
-    let source = zilch_core::md_bindings::built_in("new").expect("new");
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").expect("default");
+    h.editor.load_markdown_bindings("default", source);
     assert_eq!(h.editor.binding_warnings(), [] as [&str; 0]);
     h.files.insert(path.into(), text.as_bytes().to_vec());
     h.open(path);
@@ -57,8 +57,8 @@ fn letter(h: &Harness) -> String {
 fn files_start_in_control_mode() {
     let start = || {
         let mut h = Harness::empty(60, 12);
-        let source = zilch_core::md_bindings::built_in("new").expect("new");
-        h.editor.load_markdown_bindings("new", source);
+        let source = zilch_core::md_bindings::built_in("default").expect("default");
+        h.editor.load_markdown_bindings("default", source);
         h.files.insert("a.txt".into(), b"one two\n".to_vec());
         h.open("a.txt");
         h
@@ -66,11 +66,15 @@ fn files_start_in_control_mode() {
     let mut h = start();
     assert_eq!(letter(&h), " C ");
     assert_eq!(h.editor.cursor_shape(), CursorShape::Default);
-    for key in ["y", "Y", "q", "1", "}", "<Tab>"] {
+    for key in ["y", "Y", "q", "}", "<Tab>"] {
         h.keys(key);
         assert_eq!(h.message(), "Control mode: Esc to type.", "{key}");
         assert_eq!(h.text(), "one two\n", "{key}");
     }
+    // Digits are a repeat count.
+    h.keys("2<Right>");
+    assert_eq!(h.cursor(), (2, 0));
+    h.keys("<Home>");
     // Moving and deleting as in insert mode.
     h.keys("<End><C-Backspace>");
     assert_eq!((h.text(), letter(&h)), ("one \n".into(), " C ".into()));
@@ -108,8 +112,8 @@ fn files_start_in_control_mode() {
 #[test]
 fn letters_open_the_menus() {
     let mut h = Harness::empty(80, 24);
-    let source = zilch_core::md_bindings::built_in("new").expect("new");
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").expect("default");
+    h.editor.load_markdown_bindings("default", source);
     h.files.insert("a.txt".into(), b"one\n".to_vec());
     h.open("a.txt");
     for readonly in [false, true] {
@@ -140,13 +144,24 @@ fn letters_open_the_menus() {
     assert_eq!(h.text(), "wpfezmone\n");
 }
 
+/// New: a count before a menu's letter is for what's picked from it, as
+/// before the menu's `Ctrl+Alt` key.
+#[test]
+fn a_count_before_a_menu_letter_is_for_its_pick() {
+    let mut h = Harness::new(60, 20, &harness::numbered_lines(20));
+    h.keys("10mj");
+    assert_eq!(h.cursor(), (0, 10));
+    h.keys("3<C-A-z>mk");
+    assert_eq!(h.cursor(), (0, 7));
+}
+
 /// New: a click on the mode's letter: `C` to readonly mode, `R` back to
 /// control mode, `I` to control mode.
 #[test]
 fn the_mode_s_letter_is_a_button() {
     let mut h = Harness::empty(60, 12);
-    let source = zilch_core::md_bindings::built_in("new").expect("new");
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").expect("default");
+    h.editor.load_markdown_bindings("default", source);
     h.files.insert("a.txt".into(), b"one\n".to_vec());
     h.open("a.txt");
     let row = h.mode_line_rows()[0] as u16;
@@ -552,82 +567,53 @@ fn the_help_keys_are_all_named() {
 /// would do anything, not even exit.
 #[test]
 fn leaving_readonly_after_changing_bindings() {
-    for (saved, opened, enter, typed) in [
-        // Out of readonly mode, new is in control mode.
-        ("default", "new", "xv", "<C-A-f>r<Esc>q"),
-        ("new", "default", "<C-A-f>r", "xv`q`"),
-    ] {
-        let mut h = Harness::empty(60, 12);
-        let load = |h: &mut Harness, name| {
-            let source = zilch_core::md_bindings::built_in(name).expect(name);
-            h.editor.load_markdown_bindings(name, source);
-        };
-        load(&mut h, saved);
-        h.files.insert("a.txt".into(), b"one\n".to_vec());
-        h.open("a.txt");
-        h.keys(enter);
-        let session = h.editor.session().expect("session");
-        let mut n = Harness::empty(60, 12);
-        load(&mut n, opened);
-        n.files = h.files.clone();
-        n.editor.restore_session(&session, false);
-        n.service();
-        assert!(
-            n.rows().join("\n").contains("<R>"),
-            "{opened}: {}",
-            n.screen()
-        );
-        n.keys(typed);
-        assert_eq!(n.text(), "qone\n", "{saved} to {opened}: {}", n.message());
-    }
+    let mut h = Harness::empty(60, 12);
+    h.files.insert("a.txt".into(), b"one\n".to_vec());
+    h.open("a.txt");
+    h.keys("<C-A-f>r");
+    let session = h.editor.session().expect("session");
+    // A set of one's own, with no readonly map.
+    let mine = "%define 0 control\n%define 1 insert exit=control\n%mode control\n\
+                {{enter_insert_mode i}}\n%mode insert\n{{in_self_insert \\40-~}}\n";
+    let mut n = Harness::empty(60, 12);
+    n.editor.load_markdown_bindings("mine", mine);
+    n.files = h.files.clone();
+    n.editor.restore_session(&session, false);
+    n.service();
+    n.keys("iq");
+    assert_eq!(n.text(), "qone\n", "{}", n.message());
 }
 
-/// `q` closes what Zilch shows, as in `less`, in both sets: at once, even
-/// with a search's match selected. Return in a preview goes to the file.
+/// `q` closes what Zilch shows, as in `less`: at once, even with a
+/// search's match selected. Return in a preview goes to the file.
 #[test]
 fn q_closes_help_lists_and_previews() {
-    for (set, help, list, (find, found), preview, next, exit) in [
-        (
-            "new",
-            "<A-?>",
-            "^P",
-            ("^F", "<Esc>"),
-            "<C-A-f>p",
-            "<C-A-p>n",
-            "<C-A-f>r",
-        ),
-        ("og-zilch", "?", "wl", ("/", "<Enter>"), "xp", "w>", "xv"),
-    ] {
-        let mut h = open("a.md", "# one\n");
-        let source = zilch_core::md_bindings::built_in(set).expect(set);
-        h.editor.load_markdown_bindings(set, source);
-        assert_eq!(h.editor.binding_warnings(), [] as [&str; 0]);
-        let before = h.rows();
-        for (show, text) in [(help, "keys"), (list, "a.md")] {
-            h.keys(show);
-            h.keys(&format!("{find}{text}{found}"));
-            assert_eq!(selected(&h), text, "{set}");
-            h.keys("q");
-            assert!(h.screen().contains("# one"), "{set}: {}", h.screen());
-        }
-        h.keys(preview);
-        assert_ne!(h.rows()[..10], before[..10], "{set}");
+    let mut h = open("a.md", "# one\n");
+    let before = h.rows();
+    for (show, text) in [("<A-?>", "keys"), ("^P", "a.md")] {
+        h.keys(show);
+        h.keys(&format!("^F{text}<Esc>"));
+        assert_eq!(selected(&h), text, "{show}");
         h.keys("q");
-        assert_eq!(h.rows()[..10], before[..10], "{set}");
-        h.keys(&format!("{preview}<Enter>"));
-        assert_eq!(h.text(), "# one\n", "{set}: the file's window");
-        assert_ne!(h.rows()[..10], before[..10], "{set}: still open");
-        // The key for leaving readonly mode is only for files.
-        h.keys(&format!("{next}{exit}"));
-        assert!(h.message().contains(" the preview."), "{set}");
-        assert_ne!(h.rows()[..10], before[..10], "{set}: still open");
-        h.keys(&format!("q{help}{exit}"));
-        // In `new`, the o after a key that opens no menu in help is typing.
-        let m = h.message();
-        let said = m.ends_with(" isn't bound to anything.") || m.ends_with(" closes help.");
-        assert!(said, "{set}: {m}");
-        assert!(!h.screen().contains("# one"), "{set}: still open");
+        assert!(h.screen().contains("# one"), "{show}: {}", h.screen());
     }
+    h.keys("<C-A-f>p");
+    assert_ne!(h.rows()[..10], before[..10]);
+    h.keys("q");
+    assert_eq!(h.rows()[..10], before[..10]);
+    h.keys("<C-A-f>p<Enter>");
+    assert_eq!(h.text(), "# one\n", "the file's window");
+    assert_ne!(h.rows()[..10], before[..10], "still open");
+    // The key for leaving readonly mode is only for files.
+    h.keys("<C-A-p>n<C-A-f>r");
+    assert!(h.message().contains(" the preview."), "{}", h.message());
+    assert_ne!(h.rows()[..10], before[..10], "still open");
+    h.keys("q<A-?><C-A-f>r");
+    // The r after a key that opens no menu in help says how to close it.
+    let m = h.message();
+    let said = m.ends_with(" isn't bound to anything.") || m.ends_with(" closes help.");
+    assert!(said, "{m}");
+    assert!(!h.screen().contains("# one"), "still open");
 }
 
 #[test]
@@ -657,8 +643,10 @@ fn deleting_a_line_leaves_what_was_copied() {
 #[test]
 fn home_and_end_go_by_rows_in_a_wrapped_line() {
     let mut h = Harness::new(20, 10, "  aaaa bbbb cccc dddd eeee ffff gggg hhhh\nnext\n");
-    h.editor
-        .load_markdown_bindings("new", zilch_core::md_bindings::built_in("new").unwrap());
+    h.editor.load_markdown_bindings(
+        "default",
+        zilch_core::md_bindings::built_in("default").unwrap(),
+    );
     h.keys("<Esc>");
     let at = |h: &mut Harness, keys: &str| {
         h.keys(keys);
@@ -700,25 +688,16 @@ fn f3_searches_again_the_same_way() {
     assert_eq!(h.message(), "Can't find it!");
 }
 
-/// New: ^C cancels a prompt in `new` and `default`, as Esc does; in
-/// `og-zilch` it types itself, as in the original.
+/// New: ^C cancels a prompt, as Esc does; in the original it typed itself.
 #[test]
 fn ctrl_c_cancels_a_prompt() {
-    for (set, ask) in [("new", "^G"), ("default", "/")] {
-        let mut h = Harness::new(80, 10, "one\n");
-        let source = zilch_core::md_bindings::built_in(set).unwrap();
-        h.editor.load_markdown_bindings(set, source);
-        h.keys(ask);
-        h.keys("ab^C");
-        assert_eq!(h.message(), "Aborted.", "{set}");
-        assert_eq!(h.text(), "one\n");
-    }
     let mut h = Harness::new(80, 10, "one\n");
-    h.keys("/ab^C");
-    assert_eq!(h.rows().last().unwrap(), "Search for: ab^C");
+    h.keys("^Gab^C");
+    assert_eq!(h.message(), "Aborted.");
+    assert_eq!(h.text(), "one\n");
 }
 
-/// New: `^]` in `new` goes from a bracket to its match and back, passing
+/// New: `^]` in `default` goes from a bracket to its match and back, passing
 /// over brackets in strings and comments; from inside brackets, to the one
 /// that closes them; `Ctrl+Alt+E s ]` selects the same way.
 /// A macro run is one undo step, and undoing it puts back the selection as
@@ -726,8 +705,8 @@ fn ctrl_c_cancels_a_prompt() {
 #[test]
 fn undoing_a_macro_selects_what_was_selected_before_it() {
     let mut h = open("a.txt", "aa X1 bb\ncc X2 dd\nee X3 ff\n");
-    let source = zilch_core::md_bindings::built_in("new").unwrap();
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").unwrap();
+    h.editor.load_markdown_bindings("default", source);
     h.keys("<C-A-z>m[^FX<Esc><S-Right><Backspace><C-A-z>m]");
     assert_eq!(h.text(), "aa  bb\ncc X2 dd\nee X3 ff\n");
     h.keys("<A-2><F4>");
@@ -811,8 +790,8 @@ fn the_matching_bracket() {
 #[test]
 fn a_language_names_its_brackets() {
     let mut h = Harness::empty(60, 12);
-    let source = zilch_core::md_bindings::built_in("new").expect("new");
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").expect("default");
+    h.editor.load_markdown_bindings("default", source);
     h.editor
         .load_mapping("x.map", "%language Angles\n%extensions txt\n%brackets <>\n");
     assert!(
@@ -872,7 +851,7 @@ fn the_matching_bracket_again_takes_whole_lines() {
     assert_eq!(h.editor.cursor_position(), code.find(lines).unwrap());
 }
 
-/// New, in `new`: Return goes a step deeper after an opener, and between
+/// New, in `default`: Return goes a step deeper after an opener, and between
 /// a pair puts the closer on a line of its own; a closer typed first on its
 /// line goes under the line that opened it; Tab goes to where the line
 /// should start.
@@ -951,8 +930,8 @@ fn scrolling_sideways() {
     let line = |i: usize| format!("{i}{}", &line[1..]);
     let text: String = (0..5).map(|i| line(i) + "\n").collect();
     let mut h = Harness::empty(40, 10);
-    let source = zilch_core::md_bindings::built_in("new").unwrap();
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").unwrap();
+    h.editor.load_markdown_bindings("default", source);
     h.files.insert("a.rs".into(), text.into_bytes());
     h.open("a.rs");
     // From column `skip`: a `$`, 38 columns, a `$`.
@@ -1015,8 +994,8 @@ fn scrolling_sideways() {
     // A session keeps it.
     let session = h.editor.session().unwrap();
     let mut n = Harness::empty(40, 10);
-    let source = zilch_core::md_bindings::built_in("new").unwrap();
-    n.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").unwrap();
+    n.editor.load_markdown_bindings("default", source);
     n.files = h.files.clone();
     n.editor.restore_session(&session, false);
     n.service();
@@ -1038,31 +1017,29 @@ fn go(h: &mut Harness, pos: usize) {
 /// a search's match. (While a selection shows, the region keys act on it.)
 #[test]
 fn the_marks_follow_the_current_window_s_selection() {
-    let start = |set: &str| {
+    let start = || {
         let mut h = Harness::empty(60, 20);
-        let source = zilch_core::md_bindings::built_in(set).unwrap();
-        h.editor.load_markdown_bindings(set, source);
+        h.bind(&["search_forward <F5>", "delete_text <F8>"]);
         h.files
             .insert("a.txt".into(), b"one two\nthree\nfour five\n".to_vec());
         h.open("a.txt");
         h
     };
-    for set in ["og-zilch", "default"] {
-        // "one" in the top window, "four" in the one below, then back up,
-        // and the selection ended: the marks are on "one".
-        let mut h = start(set);
-        h.keys("<S-Right><S-Right><S-Right>wh<Down><Down><S-Right><S-Right><S-Right><S-Right>");
-        h.keys("wp<Down>^D");
-        assert_eq!(h.text(), " two\nthree\nfour five\n", "{set}");
-        // A match leaves them where they were: none here.
-        let mut h = start(set);
-        h.keys("/two^Mwhwp<Down>^D");
-        assert_eq!(h.message(), "Both marks must be set!", "{set}");
-        assert_eq!(h.text(), "one two\nthree\nfour five\n", "{set}");
-    }
+    // "one" in the top window, "four" in the one below, then back up, and
+    // the selection ended: the marks are on "one", which deleting the
+    // marked text takes.
+    let mut h = start();
+    h.keys("<S-Right><S-Right><S-Right>wh<Down><Down><S-Right><S-Right><S-Right><S-Right>");
+    h.keys("<A-P><Down><F8>");
+    assert_eq!(h.text(), " two\nthree\nfour five\n");
+    // A match leaves them where they were: none here.
+    let mut h = start();
+    h.keys("<F5>two^Mwh<A-P><Down><F8>");
+    assert_eq!(h.message(), "Both marks must be set!");
+    assert_eq!(h.text(), "one two\nthree\nfour five\n");
     // Going back by a click, which ends the selection there: as going in,
-    // then the click. In new, Select between the marks brings it back.
-    let mut h = start("new");
+    // then the click. Select between the marks brings it back.
+    let mut h = start();
     h.keys("<S-Right><S-Right><S-Right><C-A-w>h");
     h.keys("<Down><Down><S-Right><S-Right><S-Right><S-Right>");
     h.click(1, 2);
@@ -1084,8 +1061,8 @@ fn a_selection_of_several_lines_is_where_searches_look() {
     let text = "x1 a\nx2 b\nx3 c\nx4 d\n";
     let start = || {
         let mut h = Harness::empty(90, 12);
-        let source = zilch_core::md_bindings::built_in("new").unwrap();
-        h.editor.load_markdown_bindings("new", source);
+        let source = zilch_core::md_bindings::built_in("default").unwrap();
+        h.editor.load_markdown_bindings("default", source);
         h.files.insert("a.txt".into(), text.as_bytes().to_vec());
         h.open("a.txt");
         h
@@ -1155,7 +1132,7 @@ fn a_selection_of_several_lines_is_where_searches_look() {
 }
 
 /// `^K` and `^U` delete to the line's end and back to its start, keeping
-/// nothing to put back (`new` has no key for it); undo brings either back.
+/// nothing to put back (`default` has no key for it); undo brings either back.
 #[test]
 fn ctrl_k_and_ctrl_u_delete_the_line_s_ends() {
     let mut h = open("a.txt", "one two three\nfour\n");
@@ -1312,8 +1289,8 @@ fn a_click_in_a_long_answer() {
     assert_eq!(now[x + 1..].chars().next(), Some(under), "{now}");
 }
 
-/// A question's cursor is a bar in `new`, as the text's is; og-zilch's
-/// stays the terminal's own.
+/// A question's cursor is a bar, as the text's is; the original's
+/// stayed the terminal's own.
 #[test]
 fn a_question_has_the_bar_cursor() {
     let mut h = open("a.txt", "one\n");
@@ -1349,12 +1326,12 @@ fn a_character_by_its_code_shows_its_digits_as_typed() {
     assert_eq!(asked(&h), "Line number? x^GyA");
 }
 
-/// In `new`, `\@` at a question is where a macro has you type the answer,
+/// In `default`, `\@` at a question is where a macro has you type the answer,
 /// shown as `<prompt>`; `\0` types the character `^@`, and `^@` itself
 /// isn't bound.
 #[test]
 fn backslash_at_has_you_type_the_answer() {
-    let new = zilch_core::md_bindings::built_in("new").expect("new");
+    let new = zilch_core::md_bindings::built_in("default").expect("default");
     let written =
         format!("{new}\n%mode control insert\n| {{{{macro <F9> = ^G\\\\@<Enter>}}}} | Go. |\n");
     let mut h = open("a.txt", "one\ntwo\nthree\n");

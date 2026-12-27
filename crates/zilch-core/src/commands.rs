@@ -281,7 +281,7 @@ commands! {
     // New: selection (selection.rs).
     "end_selection", Ignore, Editor::end_selection_command;
     "end_selection_or_close", Ignore, Editor::end_selection_or_close;
-    // New: Esc in `new`'s insert mode.
+    // New: Esc in `default`'s insert mode.
     "end_selection_or_exit_insert_mode", Ignore, |e| {
         if e.ends_selection()? {
             return Ok(());
@@ -971,7 +971,7 @@ fn kill_to_beginning_of_line(e: &mut Editor) -> CommandResult {
 }
 
 /// New: `kill_to_beginning_of_line` without keeping what it deletes in
-/// `kill`, for sets with nothing to put it back (`new`'s `^U`, the user's,
+/// `kill`, for sets with nothing to put it back (`default`'s `^U`, the user's,
 /// 2026-12-26).
 fn delete_to_beginning_of_line(e: &mut Editor) -> CommandResult {
     let dot = e.dot();
@@ -981,7 +981,7 @@ fn delete_to_beginning_of_line(e: &mut Editor) -> CommandResult {
 }
 
 /// New: `kill_to_end_of_line` without keeping what it deletes in `kill`
-/// (`new`'s `^K`).
+/// (`default`'s `^K`).
 fn delete_to_end_of_line(e: &mut Editor) -> CommandResult {
     let dot = e.dot();
     if dot >= e.text().len() {

@@ -1693,11 +1693,29 @@ impl Editor {
             }
             Action::Macro(n) => {
                 let keys = self.bindings.macros.get(n).cloned().unwrap_or_default();
+                // New: one that opens a menu, as `default`'s letters in control
+                // mode do, leaves the count for what's picked from it
+                // (`10mj`), as a count before the menu's own key does.
+                // Its first key may be a click's (`%click`), as `Ctrl+Alt+Z`.
+                let mut first = keys.clone();
+                if let Some(k) = first.first_mut()
+                    && let Some(click) = self.bindings.click_for(*k)
+                {
+                    *k = click;
+                }
+                let opens = self.bindings.lookup(self.mode, &first) == Lookup::Prefix;
+                let times = match opens {
+                    true => {
+                        self.count = count;
+                        1
+                    }
+                    false => count.unwrap_or(1),
+                };
                 let body: Rc<[Input]> = keys
                     .into_iter()
                     .map(|k| Input::Key(k, Origin::Macro))
                     .collect();
-                self.run_macro(body, count.unwrap_or(1));
+                self.run_macro(body, times);
                 Ok(())
             }
             Action::SwitchMode(n) => self.switch_mode(*n),
@@ -1774,7 +1792,7 @@ impl Editor {
         let result = match (r, key) {
             (ReadNext::InsertLiteral, Key::Char(c)) => self.get_mapping(c),
             // `\@` is NUL, as in the original, where a key has you type
-            // the answer; else it's that (the user's, 2026-12-26: `new`).
+            // the answer; else it's that (the user's, 2026-12-26: `default`).
             (ReadNext::PromptQuote, Key::Char('@'))
                 if self
                     .bindings
@@ -4082,7 +4100,7 @@ impl Editor {
             text = " ".into();
         }
         // Too narrow for the buttons, a short mark goes with them, for the
-        // name (new's `C` and `I`).
+        // name (default's `C` and `I`).
         if !mark.is_empty() && !(r && short.is_some()) && (buttons || short.is_none()) {
             // Where there's no button, a short mark is where it would be.
             let gap = if r || star || short.is_none() {

@@ -24,12 +24,7 @@ use std::sync::OnceLock;
 
 /// The bindings files built in, by name: `--bindings NAME` picks one, and
 /// Zilch starts with the first.
-pub const BUILT_IN: &[(&str, &str)] = &[
-    ("default", include_str!("../../../bindings/default.md")),
-    ("og-zilch", include_str!("../../../bindings/og-zilch.md")),
-    // The next `default`, being written (plan backlog 29).
-    ("new", include_str!("../../../bindings/new.md")),
-];
+pub const BUILT_IN: &[(&str, &str)] = &[("default", include_str!("../../../bindings/default.md"))];
 
 /// A built-in bindings file by name.
 pub fn built_in(name: &str) -> Option<&'static str> {

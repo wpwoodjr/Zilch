@@ -10,15 +10,26 @@ use zilch_core::{Button, Mouse, Style, md_bindings};
 
 const HINT: &str = " closes ─";
 
-fn with(set: &str) -> Harness {
+/// Three lines, in insert mode: these tests type.
+fn typing() -> Harness {
     let mut h = Harness::new(80, 24, "one\ntwo\nthree\n");
-    h.editor
-        .load_markdown_bindings(set, md_bindings::built_in(set).expect(set));
+    h.keys("<Esc>");
+    h
+}
+
+/// The same with `default`'s maps not asking for menus.
+fn without_menus() -> Harness {
+    let mut h = Harness::new(80, 24, "one\ntwo\nthree\n");
+    let set: String = harness::SET
+        .lines()
+        .map(|l| match l.strip_prefix("%define ") {
+            Some(_) => l.replace(" menu", ""),
+            None => l.to_string(),
+        })
+        .map(|l| l + "\n")
+        .collect();
+    h.editor.load_markdown_bindings("default", &set);
     assert!(h.editor.binding_warnings().is_empty());
-    // new starts in control mode: these tests type.
-    if set == "new" {
-        h.keys("<Esc>");
-    }
     h
 }
 
@@ -63,7 +74,7 @@ fn press(h: &mut Harness, button: Button, row: u16, col: u16) {
 
 #[test]
 fn it_pops_up_at_once() {
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-w>");
     assert!(is_up(&h), "{}", h.screen());
     assert_eq!(h.editor.next_wakeup(), None);
@@ -82,7 +93,7 @@ fn it_pops_up_at_once() {
 
 #[test]
 fn an_entry_is_picked_with_the_arrows() {
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-w>");
     assert!(h.rows()[23].starts_with("Split the window"));
     // Right stays in a menu of one column, where Left would close it.
@@ -115,7 +126,7 @@ fn an_entry_is_picked_with_the_arrows() {
 /// A key that itself begins longer sequences opens their menu at once.
 #[test]
 fn menus_lead_to_menus() {
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-z>m");
     assert!(
         h.screen().contains("─ Macros (Ctrl+Alt+Z m) ─"),
@@ -141,7 +152,7 @@ fn menus_lead_to_menus() {
 
 #[test]
 fn the_mouse_picks_an_entry() {
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-w>");
     let row = row_of(&h, "Split the window in half");
     let col = h.rows()[row as usize].find("Split").unwrap() as u16;
@@ -170,7 +181,7 @@ fn the_mouse_picks_an_entry() {
 /// on Alt for that window, without a wait. The message line has none.
 #[test]
 fn a_click_opens_it() {
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-w>h<C-A-w>h");
     assert_eq!(windows(&h), 3);
     h.keys("x");
@@ -213,7 +224,7 @@ fn a_click_opens_it() {
 /// menus; keys given up with Esc aren't in it.
 #[test]
 fn macros_remember_what_was_picked() {
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-z>m[<C-A-w>");
     h.keys("^[");
     h.keys("<C-A-w>");
@@ -228,19 +239,15 @@ fn macros_remember_what_was_picked() {
     assert!(!is_up(&h));
 }
 
-/// Only where the map says `menu=`: not in the original's keys, nor (yet)
-/// in `default`, whose mode lines have no `≡`.
+/// Only where the map says `menu`.
 #[test]
 fn only_maps_that_ask_for_it_have_it() {
-    for set in ["og-zilch", "default"] {
-        let mut h = with(set);
-        assert!(h.rows()[22].starts_with("test.txt"), "{set}");
-        h.keys("w");
-        assert_eq!(h.editor.next_wakeup(), None);
-        assert!(!is_up(&h), "{set}");
-        h.keys("h");
-        assert_eq!(windows(&h), 2, "{set}");
-    }
+    let mut h = without_menus();
+    h.keys("w");
+    assert_eq!(h.editor.next_wakeup(), None);
+    assert!(!is_up(&h));
+    h.keys("h");
+    assert_eq!(windows(&h), 2);
 }
 
 /// A question whose answers are known has a menu of them: the languages.
@@ -256,7 +263,7 @@ fn languages_have_a_menu() {
         let mut on = spans.filter(|s| s.style == Style::MenuSelected);
         on.next().map_or(String::new(), |s| s.text.trim().into())
     }
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-f>l");
     assert!(up(&h), "{}", h.screen());
     assert_eq!(chosen(&h), "Text");
@@ -328,14 +335,12 @@ fn languages_have_a_menu() {
     h.keys("x<Backspace>");
     assert_eq!(h.text(), "one\ntwo\nthree\n");
 
-    // The others have the question, with no menu.
-    for set in ["default", "og-zilch"] {
-        let mut h = with(set);
-        h.keys("wm");
-        assert!(!up(&h) && !is_up(&h), "{set}");
-        h.keys("go^M");
-        assert_eq!(h.message(), "Language is now Go.", "{set}");
-    }
+    // Maps that don't ask for menus have the question, with no menu.
+    let mut h = without_menus();
+    h.keys("fl");
+    assert!(!up(&h) && !is_up(&h));
+    h.keys("go^M");
+    assert_eq!(h.message(), "Language is now Go.");
 }
 
 /// A macro has the answer picked, in full, and playing it shows no menu; one
@@ -343,7 +348,7 @@ fn languages_have_a_menu() {
 #[test]
 fn macros_answer_with_what_was_picked() {
     for pick in ["<Home>^M", "ru^M", "go<Home>^M", "rust^M"] {
-        let mut h = with("new");
+        let mut h = typing();
         h.keys(&format!("<C-A-z>m[<C-A-f>l{pick}a<C-A-z>m]"));
         assert_eq!(h.message(), "Keyboard macro defined.", "{pick}");
         h.keys("<C-A-f>lgo^M");
@@ -354,14 +359,14 @@ fn macros_answer_with_what_was_picked() {
         assert_eq!(h.rows()[23], "Language [Rust]?", "{pick}");
     }
     // Closed, it was never asked.
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-z>m[a<C-A-f>lru^[b<C-A-z>m]<F4>");
     assert_eq!(h.text(), "ababone\ntwo\nthree\n");
 
-    let new = md_bindings::built_in("new").unwrap();
+    let new = md_bindings::built_in("default").unwrap();
     let mine = "\n%mode control insert\n| {{macro <F9> = <C-A-f>lgo<Enter>}} | Go. |\n\
                 | {{macro <F10> = <C-A-f>l}} | Ask. |\n";
-    let mut h = with("new");
+    let mut h = typing();
     h.editor
         .load_markdown_bindings("mine.md", &format!("{new}{mine}"));
     h.keys("<F9>");
@@ -375,7 +380,7 @@ fn macros_answer_with_what_was_picked() {
 /// `--no-popup-menu`.
 #[test]
 fn the_command_line_says_whether() {
-    let mut h = with("new");
+    let mut h = typing();
     h.editor.set_menus_pop_up(false);
     h.keys("<C-A-w>");
     assert_eq!(h.editor.next_wakeup(), None);
@@ -393,7 +398,7 @@ fn the_command_line_says_whether() {
     assert!(is_up(&h), "{}", h.screen());
 
     // Keys that have no menus get none.
-    let mut h = with("og-zilch");
+    let mut h = without_menus();
     h.keys("w");
     assert!(!is_up(&h));
 }
@@ -402,8 +407,6 @@ fn the_command_line_says_whether() {
 #[test]
 fn a_small_screen_scrolls_it() {
     let mut h = Harness::new(44, 10, "one\n");
-    h.editor
-        .load_markdown_bindings("new", md_bindings::built_in("new").unwrap());
     h.keys("<C-A-z>");
     // Not over its button, the mode line: it scrolls instead.
     assert!(h.rows()[0].contains("(1–6 of 15)"), "{}", h.screen());
@@ -440,7 +443,7 @@ fn a_small_screen_scrolls_it() {
 /// onto another entry, so it doesn't undo the wheel by drifting.
 #[test]
 fn the_wheel_and_the_pointer_share_the_selection() {
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-z>");
     let row = row_of(&h, "+   Next page");
     let left = h.rows()[row as usize].find('│').unwrap() as u16;
@@ -471,7 +474,7 @@ fn the_wheel_and_the_pointer_share_the_selection() {
 /// been typed, to the entry it came from.
 #[test]
 fn left_goes_back_a_level() {
-    let mut h = with("new");
+    let mut h = typing();
     let title = |h: &Harness| popped_up(h).map(|(t, _)| t);
     h.keys("<C-A-e>m");
     assert_eq!(title(&h).as_deref(), Some("Move (Ctrl+Alt+E m)"));
@@ -509,7 +512,7 @@ fn left_goes_back_a_level() {
 /// Editing menu's from Zilch's, and the window's from that.
 #[test]
 fn a_menu_key_switches_menus() {
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-w>");
     h.keys("<C-A-z>");
     assert!(
@@ -561,8 +564,6 @@ fn it_opens_next_to_where_you_are() {
     let text = "a line of text, and more\n".repeat(60);
     let open = |keys: &str, bar: usize| {
         let mut h = Harness::new(80, 40, &text);
-        h.editor
-            .load_markdown_bindings("new", md_bindings::built_in("new").unwrap());
         h.keys(keys);
         let row = bars(&h)[bar];
         let mark = menu_mark(&h, row);
@@ -578,8 +579,6 @@ fn it_opens_next_to_where_you_are() {
 
     // By a key: below the cursor's line, from its column.
     let mut h = Harness::new(80, 40, &text);
-    h.editor
-        .load_markdown_bindings("new", md_bindings::built_in("new").unwrap());
     h.keys("<Down><Down><Right><Right><Right>");
     let (col, row) = h.cursor();
     h.keys("<C-A-e>");
@@ -600,9 +599,9 @@ fn descriptions_are_whole_where_they_fit() {
     // The columns, and the descriptions cut short.
     let shown = |width: u16, height: u16, keys: &str| {
         let mut h = Harness::new(width, height, &"x\n".repeat(99));
-        let new = md_bindings::built_in("new").unwrap();
+        let new = md_bindings::built_in("default").unwrap();
         h.editor
-            .load_markdown_bindings("new", &format!("{new}{}", many()));
+            .load_markdown_bindings("default", &format!("{new}{}", many()));
         h.keys(keys);
         let rows = h.rows();
         // Not the mode line, with its `│` button.
@@ -639,7 +638,7 @@ fn descriptions_are_whole_where_they_fit() {
 /// for the window clicked on.
 #[test]
 fn macros_can_leave_it_open() {
-    let new = md_bindings::built_in("new").unwrap();
+    let new = md_bindings::built_in("default").unwrap();
     let mine = "\n%mode control insert\n| {{macro <F9> = ab<C-A-w>}} | Type, then a menu. |\n\
                 | {{macro <F10> = <C-A-z>m}} | A menu. |\n\
                 | {{macro <RightClick> = <C-A-w>h}} | Split it. |\n";
@@ -716,7 +715,7 @@ fn its_lines_are_checked() {
 
 // ---- The list of files at a question for one --------------------------------
 
-/// og-zilch, with a few files and a folder.
+/// A few files and a folder.
 fn with_files() -> Harness {
     let mut h = Harness::new(80, 24, "one\n");
     for (name, text) in [
@@ -808,7 +807,7 @@ fn a_question_for_a_file_lists_them() {
     assert_eq!(prompt(&h), "Visit file: zz");
     assert!(!h.screen().contains("─ Tab "));
     assert_eq!(h.bells, 1);
-    h.keys("^G");
+    h.keys("<Esc>");
 }
 
 /// Up and Down put the one they select in the prompt, the first leaving the
@@ -862,7 +861,7 @@ fn picking_goes_past_folders() {
     h.keys("<Up><Up><Up><Tab>");
     assert_eq!(prompt(&h), "Visit file: ../maps/");
     assert!(listed(&h, &["m"])[0].is_some(), "{}", h.screen());
-    h.keys("^G");
+    h.keys("<Esc>");
     h.keys("wv../<Down><Down><Down><Down><Down><Down><Enter>");
     assert_eq!(h.text(), "plan\n");
     // Enter on a folder lists it, as Tab does, the question staying.
@@ -898,13 +897,13 @@ fn the_list_of_files_says_where_it_is() {
     says(&h, "─ Visit file: ~/zilch/bindings/ ─");
     h.keys("../");
     says(&h, "─ Visit file: ~/zilch/ ─");
-    h.keys("^G");
+    h.keys("<Esc>");
     let long = "a-long-name/".repeat(8);
     h.editor.set_current_folder(&format!("/h/{long}last"));
     h.keys("wv");
     says(&h, "─ Visit file: …/");
     says(&h, "/last/ ─");
-    h.keys("^G");
+    h.keys("<Esc>");
 }
 
 /// `./` is the folder listed itself, and `../` goes up a folder, or back
@@ -928,7 +927,7 @@ fn dot_dot_goes_up() {
     assert!(listed(&h, &["up.md"])[0].is_some(), "{}", h.screen());
     h.keys("<Down><Enter>");
     assert_eq!(prompt(&h), "Visit file: ../../");
-    h.keys("^G");
+    h.keys("<Esc>");
     h.keys("wv^Usrc/");
     assert!(
         listed(&h, &["./", "../", "main.rs"])
@@ -941,7 +940,7 @@ fn dot_dot_goes_up() {
     assert!(listed(&h, &["src/"])[0].is_some(), "{}", h.screen());
     h.keys("<Down><Down><Down><Down><Down>");
     assert_eq!(prompt(&h), "Visit file: notes.txt");
-    h.keys("^G");
+    h.keys("<Esc>");
     // A name typed after `./` is answered without it.
     h.keys("wvnotes.txt");
     assert_eq!(prompt(&h), "Visit file: ./notes.txt");
@@ -951,7 +950,7 @@ fn dot_dot_goes_up() {
     h.keys("wv^U/");
     let at_top = listed(&h, &["./", "../"]);
     assert!(at_top[0].is_some() && at_top[1].is_none(), "{}", h.screen());
-    h.keys("^G");
+    h.keys("<Esc>");
     // Only while what's typed could be them.
     h.keys("wv.");
     assert!(
@@ -961,7 +960,7 @@ fn dot_dot_goes_up() {
     );
     h.keys("<Backspace>n");
     assert_eq!(listed(&h, &["./", "../"]), [None, None]);
-    h.keys("^G");
+    h.keys("<Esc>");
 }
 
 /// A question for a file starts with the folder the last one was named in,
@@ -987,7 +986,7 @@ fn the_question_starts_where_you_were() {
     assert_eq!(prompt(&h), "Visit file: ../maps/");
     h.keys("<Down><Down>");
     assert_eq!(prompt(&h), "Visit file: ../maps/m");
-    h.keys("^G");
+    h.keys("<Esc>");
     // Enter with the current file highlighted ends the question, as you're
     // in it already.
     let bells = h.bells;
@@ -1020,31 +1019,31 @@ fn the_question_starts_where_you_were() {
     h.keys(",<Enter>");
     assert_eq!(prompt(&h), "Visit file: ./");
     assert_eq!(h.bells, bells);
-    h.keys("^G");
+    h.keys("<Esc>");
     // For a macro file, nothing means the default.
-    h.keys("xg<Enter>");
+    h.keys("mg<Enter>");
     assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
     h.keys("wv^U");
     assert_eq!(prompt(&h), "Visit file:");
     assert!(listed(&h, &["notes.txt"])[0].is_some(), "{}", h.screen());
-    h.keys("^G");
+    h.keys("<Esc>");
 
     let session = h.editor.session().unwrap();
     let mut n = with_files();
     n.editor.restore_session(&session, false);
     n.keys("wv");
     assert_eq!(prompt(&n), "Visit file: ../maps/");
-    n.keys("^G");
+    n.keys("<Esc>");
 
-    h.keys("[wvm<Enter>]");
+    h.keys("m[wvm<Enter>m]");
     assert_eq!(h.text(), "plan\n");
     h.keys("wv^Unotes.txt^M");
     assert_eq!(h.text(), "notes\n");
     // Named in the current folder: the next starts there.
     h.keys("wv");
     assert_eq!(prompt(&h), "Visit file: ./");
-    h.keys("^G");
-    h.keys("xm");
+    h.keys("<Esc>");
+    h.keys("<F4>");
     assert_eq!(h.text(), "plan\n");
 }
 
@@ -1058,37 +1057,37 @@ fn tab_completes_keys_typed_ahead() {
 }
 
 /// A macro answers with what was in the prompt, however it got there: it
-/// doesn't list folders or complete. With `^@` the user answers, with the
+/// doesn't list folders or complete. With `\@` the user answers, with the
 /// list.
 #[test]
 fn macros_answer_with_the_file_named() {
     let mut h = with_files();
-    h.keys("[wvs<Tab>m<Tab><Enter>]");
+    h.keys("m[wvs<Tab>m<Tab><Enter>m]");
     assert_eq!(h.text(), "fn main() {}\n");
     h.keys("wcnotes.txt^M");
     // Completing now would find another.
     h.files.insert("src/ma.rs".into(), b"// ma\n".to_vec());
-    h.keys("xm");
+    h.keys("<F4>");
     assert_eq!(h.text(), "fn main() {}\n");
 
     let mut h = with_files();
-    h.keys("[wv<Down><Down><Down><Down><Down><Enter>]");
+    h.keys("m[wv<Down><Down><Down><Down><Down><Enter>m]");
     assert_eq!(h.text(), "notes\n");
     h.keys("wcMakefile^M");
     // Down twice now would find another.
     h.files.insert("a.txt".into(), b"a\n".to_vec());
-    h.keys("xm");
+    h.keys("<F4>");
     assert_eq!(h.text(), "notes\n");
 
     let mut h = with_files();
     // While it's remembered, the user types a sample, with the list, and
     // the question goes on with it; the macro leaves it out.
-    h.keys("[wv^@s<Tab>m<Tab>");
+    h.keys("m[wv\\\\@s<Tab>m<Tab>");
     assert!(h.screen().contains(" Tab selects "), "{}", h.screen());
-    h.keys("^M^M]");
+    h.keys("^M^Mm]");
     assert_eq!(h.text(), "fn main() {}\n");
     h.keys("wcnotes.txt^M");
-    h.keys("xm");
+    h.keys("<F4>");
     assert!(h.screen().contains(" Tab selects "), "{}", h.screen());
     h.keys("s<Tab>l<Tab>^M");
     assert_eq!(h.text(), "// lib\n");
@@ -1125,15 +1124,12 @@ fn the_mouse_picks_a_file() {
 #[test]
 fn tab_completes_answers_too() {
     let mut h = with_files();
-    h.keys("/a<Tab>");
+    h.bind(&["search_forward <F5>"]);
+    h.keys("<F5>a<Tab>");
     // Shown as control characters are at the prompt.
     assert!(prompt(&h).ends_with("a^I"), "{}", prompt(&h));
-    h.keys("^G");
-    // og-zilch has no menus, so no menu of languages.
-    h.keys("wmru<Tab>");
-    assert!(prompt(&h).ends_with("? ru^I"), "{}", prompt(&h));
-    h.keys("^G");
-    let mut h = with("new");
+    h.keys("<Esc>");
+    let mut h = typing();
     h.keys("<C-A-f>lru<Tab>");
     assert!(prompt(&h).ends_with("? Rust"), "{}", prompt(&h));
     h.keys("<Enter>");
@@ -1166,7 +1162,7 @@ fn a_long_list_of_files_is_one_column() {
             .iter()
             .any(|r| r.contains("file-0") && r.contains("file-3"))
     );
-    h.keys("^G");
+    h.keys("<Esc>");
 }
 
 /// What Zilch puts in the question is in full, as the list's title has it:
@@ -1221,13 +1217,13 @@ fn folders_and_picks_are_in_full() {
     assert_eq!(prompt(&h), "Visit file: ~/zilch/maps/");
     h.keys("^U~/asteroids/a<Enter>wv");
     assert_eq!(prompt(&h), "Visit file: ~/asteroids/");
-    h.keys("^G");
+    h.keys("<Esc>");
     // A macro has the short name, so it does the same in another folder.
-    h.keys("[wv^U../bindings/no<Tab><Enter>]");
+    h.keys("m[wv^U../bindings/no<Tab><Enter>m]");
     assert_eq!(h.text(), "notes\n");
     h.keys("wc~/asteroids/a<Enter>");
     h.editor.set_current_folder("/h/elsewhere");
-    h.keys("xm");
+    h.keys("<F4>");
     assert_eq!(h.text(), "notes\n");
 
     // Outside the home folder, from the top.
@@ -1259,17 +1255,17 @@ fn a_name_starts_over() {
     assert_eq!(h.text(), "hosts\n");
     h.keys("wv~/");
     assert_eq!(prompt(&h), "Visit file: ~/");
-    h.keys("^G");
+    h.keys("<Esc>");
     // Typed in the middle, too, the cursor staying after it.
     h.keys("wvsrc/x<Left>/");
     assert_eq!(prompt(&h), "Visit file: /x");
-    h.keys("^G");
+    h.keys("<Esc>");
 
     h.keys("wv^U../maps/m<Enter>");
-    h.keys("[wv/etc/hosts<Enter>]");
+    h.keys("m[wv/etc/hosts<Enter>m]");
     assert_eq!(h.text(), "hosts\n");
     h.keys("wv^Unotes.txt<Enter>");
-    h.keys("xm");
+    h.keys("<F4>");
     assert_eq!(h.text(), "hosts\n");
 }
 
@@ -1281,7 +1277,7 @@ fn one_file_is_one_buffer_however_named() {
     h.editor.set_current_folder("/h/zilch/bindings");
     h.editor.set_home_folder("/h");
     h.keys("wv^Unotes.txt<Enter>");
-    h.keys("`x`");
+    h.keys("`x<Esc>");
     for name in [
         "~/zilch/bindings/notes.txt",
         "/h/zilch/bindings/notes.txt",
@@ -1328,7 +1324,7 @@ fn a_prompt_has_undo() {
     assert_eq!(h.bells, bells + 1);
     h.keys("^Y<C-S-z>");
     assert_eq!(prompt(&h), "Visit file: ../maps/ab");
-    h.keys("^G");
+    h.keys("<Esc>");
     // A pick from the list is a change.
     h.keys("wv<Down><Down>");
     assert_eq!(prompt(&h), "Visit file: ../");
@@ -1337,9 +1333,9 @@ fn a_prompt_has_undo() {
     h.keys("m<Enter>");
     assert_eq!(h.text(), "plan\n");
     // A macro answers with what undoing left.
-    h.keys("[wv/^Zm<Enter>]");
+    h.keys("m[wv/^Zm<Enter>m]");
     assert_eq!(h.text(), "plan\n");
-    h.keys("wv^Unotes.txt<Enter>xm");
+    h.keys("wv^Unotes.txt<Enter><F4>");
     assert_eq!(h.text(), "plan\n");
 }
 
@@ -1384,7 +1380,7 @@ fn undo_does_not_list_folders_gone_past() {
     h.keys("^Z");
     assert_eq!(prompt(&h), typed);
     outside(&h);
-    h.keys("^G");
+    h.keys("<Esc>");
 }
 
 /// `~/` after a separator starts a name over, but `~` alone doesn't, as a
@@ -1416,8 +1412,8 @@ fn tilde_is_home_before_a_separator() {
     h.keys("in<Tab><Enter>");
     assert_eq!(h.text(), "~/in-home\n");
     // In a macro too.
-    h.keys("[wv~/~lock<Enter>]");
-    h.keys("wv^U../maps/m<Enter>xm");
+    h.keys("m[wv~/~lock<Enter>m]");
+    h.keys("wv^U../maps/m<Enter><F4>");
     assert_eq!(h.text(), "~/~lock\n");
 }
 
@@ -1460,12 +1456,12 @@ fn wildcards_open_every_file_they_match() {
     assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
     assert!(h.message().starts_with("Opened 3 files"), "{}", h.message());
     // The others, read when their pages are shown.
-    h.keys("+");
+    h.keys("<A-+>");
     assert_eq!(h.text(), "// lib\n");
     assert_eq!(h.mode_line_rows().len(), 1, "{}", h.screen());
-    h.keys("+");
+    h.keys("<A-+>");
     assert_eq!(h.text(), "fn main() {}\n");
-    h.keys("--");
+    h.keys("<A--><A-->");
     assert_eq!(h.text(), "src/a.rs\n");
 
     // In this window; with one match, only it; a pick is only that one.
@@ -1499,9 +1495,9 @@ fn wildcards_that_open_nothing() {
     h.keys("wc^Ua[0-9].txt<Enter>");
     assert_eq!(h.text(), "one\n");
     // Where only one file will do, they're only characters.
-    h.keys("wi^U*.txt");
+    h.keys("fi^U*.txt");
     assert!(!h.screen().contains("Enter opens"), "{}", h.screen());
-    h.keys("^G");
+    h.keys("<Esc>");
 }
 
 /// A macro opens what matches when it runs; from the buffer list, the pages
@@ -1509,23 +1505,23 @@ fn wildcards_that_open_nothing() {
 #[test]
 fn wildcards_in_macros_and_views() {
     let mut h = with_files();
-    h.keys("[wcsrc/*.rs<Enter>]");
+    h.keys("m[wcsrc/*.rs<Enter>m]");
     assert_eq!(h.text(), "// lib\n");
     let mut h = with_files();
-    h.keys("[wc^Usrc/l*<Enter>]");
+    h.keys("m[wc^Usrc/l*<Enter>m]");
     h.files.insert("src/la.rs".into(), b"la\n".to_vec());
-    h.keys("xm");
+    h.keys("<F4>");
     assert_eq!(h.text(), "la\n");
-    h.keys("+");
+    h.keys("<A-+>");
     assert_eq!(h.text(), "// lib\n");
 
     let mut h = with_files();
-    h.keys("wlwv^Usrc/*<Enter>");
+    h.keys("^Pwv^Usrc/*<Enter>");
     assert_eq!(h.text(), "// lib\n");
     assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
-    h.keys("+");
+    h.keys("<A-+>");
     assert_eq!(h.text(), "fn main() {}\n");
-    h.keys("-");
+    h.keys("<A-->");
     assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
 }
 
@@ -1538,7 +1534,7 @@ fn case_counts_but_not_on_windows() {
     assert!(listed(&h, &["Makefile"])[0].is_none(), "{}", h.screen());
     h.keys("^UM");
     assert!(listed(&h, &["Makefile"])[0].is_some(), "{}", h.screen());
-    h.keys("^G");
+    h.keys("<Esc>");
     h.editor.set_current_folder("C:\\me");
     h.keys("wv^Um");
     assert_eq!(prompt(&h), "Visit file: C:/me/m");
@@ -1638,7 +1634,7 @@ fn several_buffers_at_once() {
         "{}",
         h.message()
     );
-    h.keys("+");
+    h.keys("<A-+>");
     assert_eq!(names(&h), ["Makefile", "new"]);
     // The whole answer is a buffer's name.
     let mut h = start();
@@ -1653,18 +1649,21 @@ fn several_buffers_at_once() {
 #[test]
 fn a_buffer_picked_is_remembered_by_name() {
     let mut h = with_files();
-    h.keys("wcnotes.txt<Enter>[wx<Down><Enter>]");
+    h.keys("wcnotes.txt<Enter>m[wx<Down><Enter>m]");
     assert_eq!(h.text(), "one\n");
-    h.keys("wcMakefile<Enter>xm");
+    h.keys("wcMakefile<Enter><F4>");
     assert_eq!(h.text(), "one\n");
 }
 
-/// The names on the mode lines, from the top.
+/// The names on the mode lines, from the top, without their mode's letter.
 fn names(h: &Harness) -> Vec<String> {
     let rows = h.rows();
     let bars = h.mode_line_rows().into_iter();
-    bars.map(|r| rows[r].split("  ").next().unwrap_or_default().to_string())
-        .collect()
+    let name = |r: &str| {
+        let r = r.split_once("> ").map_or(r, |(_, r)| r);
+        r.split("  ").next().unwrap_or_default().to_string()
+    };
+    bars.map(|r| name(&rows[r])).collect()
 }
 
 /// `wv` and `wc` take several names. Those separated by commas: windows of the same
@@ -1695,9 +1694,9 @@ fn several_files_share_the_page() {
         message.starts_with("Opened 4 files, 1 on new pages;"),
         "{message}"
     );
-    h.keys("+");
+    h.keys("<A-+>");
     assert_eq!(names(&h), ["main.rs"]);
-    h.keys("-");
+    h.keys("<A-->");
     assert_eq!(h.text(), "all:\n");
     // Those there's no room for go on a new page, which they share.
     let mut h = with_files();
@@ -1710,9 +1709,9 @@ fn several_files_share_the_page() {
         "{message}"
     );
     assert!(message.ends_with(" New: a, b, c"), "{message}");
-    h.keys("+");
+    h.keys("<A-+>");
     assert_eq!(names(&h), ["d", "e", "f"]);
-    h.keys("-wo");
+    h.keys("<A-->wo");
     // An empty name is none, nor is a folder; one problem doesn't stop the
     // rest.
     h.keys("wc,notes.txt,,*.zip,no/x*,<Enter>");
@@ -1736,7 +1735,7 @@ fn spaces_start_pages() {
         "{message}"
     );
     for name in ["f", "x", "y"] {
-        h.keys("+");
+        h.keys("<A-+>");
         assert_eq!(names(&h), [name]);
     }
     // Commas and spaces; each other match is on a page after its name's.
@@ -1751,7 +1750,7 @@ fn spaces_start_pages() {
         &["main.rs"],
     ] {
         assert_eq!(names(&h), page);
-        h.keys("+");
+        h.keys("<A-+>");
     }
     // Nothing on the first page: the next is this one.
     let mut h = with_files();
@@ -1810,9 +1809,9 @@ fn the_next_name_starts_in_the_same_folder() {
     assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
     assert_eq!(names(&h).len(), 3);
     // Where only one file will do, a space is only a character.
-    h.keys("wi^Usrc/x y,");
+    h.keys("fi^Usrc/x y,");
     assert_eq!(prompt(&h), "Insert file: src/x y,");
-    h.keys("^G");
+    h.keys("<Esc>");
 }
 
 /// The list, Tab, Up and Down are for the last name, the
@@ -1904,20 +1903,20 @@ fn quotes_keep_a_comma_in_a_name() {
     h.keys("wc^U[id].tsx<Enter>");
     assert_eq!(names(&h), ["[id].tsx"]);
     // Where only one file will do, a comma is only a character.
-    h.keys("wi^Ux,no<Tab>");
+    h.keys("fi^Ux,no<Tab>");
     assert_eq!(prompt(&h), "Insert file: x,no");
-    h.keys("^G");
+    h.keys("<Esc>");
 }
 
 /// In a macro, and from the buffer list.
 #[test]
 fn several_files_in_macros_and_views() {
     let mut h = with_files();
-    h.keys("[wc^UM<Tab>,no<Tab><Enter>]wo");
-    h.keys("wc^Usrc/lib.rs<Enter>xm");
+    h.keys("m[wc^UM<Tab>,no<Tab><Enter>m]wo");
+    h.keys("wc^Usrc/lib.rs<Enter><F4>");
     assert_eq!(names(&h), ["Makefile", "notes.txt"]);
     let mut h = with_files();
-    h.keys("wlwv^UMakefile,notes.txt<Enter>");
+    h.keys("^Pwv^UMakefile,notes.txt<Enter>");
     assert_eq!(names(&h).len(), 3, "{}", h.screen());
     assert_eq!(h.text(), "all:\n");
 }
@@ -2003,14 +2002,14 @@ fn ctrl_click_names_several() {
 
     // Buffers, and in a macro.
     let mut h = with_files();
-    h.keys("wcnotes.txt<Enter>wcMakefile<Enter>[wb");
+    h.keys("wcnotes.txt<Enter>wcMakefile<Enter>m[wb");
     ctrl_click(&mut h, "notes.txt");
     ctrl_click(&mut h, "test.txt");
     assert_eq!(prompt(&h), "Visit buffer: notes.txt,test.txt,");
     assert_eq!(marked(&h), ["notes.txt", "test.txt"]);
-    h.keys("<Enter>]");
+    h.keys("<Enter>m]");
     assert_eq!(names(&h), ["Makefile", "notes.txt", "test.txt"]);
-    h.keys("wowcMakefile<Enter>xm");
+    h.keys("wowcMakefile<Enter><F4>");
     assert_eq!(names(&h), ["Makefile", "notes.txt", "test.txt"]);
 
     // A space typed takes the place of the comma, and a comma of a space.
@@ -2022,11 +2021,11 @@ fn ctrl_click_names_several() {
     assert_eq!(prompt(&h), "Visit buffer: notes.txt test.txt,");
     h.keys(" ,");
     assert_eq!(prompt(&h), "Visit buffer: notes.txt test.txt,");
-    h.keys("^Gwbno<Tab>, ");
+    h.keys("<Esc>wbno<Tab>, ");
     assert_eq!(prompt(&h), "Visit buffer: notes.txt");
     h.keys("^Z");
     assert_eq!(prompt(&h), "Visit buffer: notes.txt,");
-    h.keys("^Gwc");
+    h.keys("<Esc>wc");
     ctrl_click(&mut h, "src/");
     ctrl_click(&mut h, "lib.rs");
     h.keys(" ");
@@ -2038,24 +2037,21 @@ fn ctrl_click_names_several() {
     assert_eq!(prompt(&h), "Change to file: src/lib.rs src/");
     h.keys("m<Tab>, ");
     assert_eq!(prompt(&h), "Change to file: src/lib.rs src/main.rs src/");
-    h.keys("^G");
+    h.keys("<Esc>");
 
     // Where only one will do, it's a click.
-    h.keys("wi");
+    h.keys("fi");
     ctrl_click(&mut h, "notes.txt");
     assert!(h.text().starts_with("notes\n"), "{}", h.text());
 }
 
-/// `new`'s keys, with two files.
+/// `default`'s keys, with two files.
 fn new_set(name: &str) -> Harness {
     let mut h = Harness::empty(100, 40);
     for (f, text) in [("a.md", "# A\n"), ("b.txt", "bee\n"), ("c.txt", "see\n")] {
         h.files.insert(f.into(), text.as_bytes().to_vec());
     }
     h.open(name);
-    let source = zilch_core::md_bindings::built_in("new").unwrap();
-    h.editor.load_markdown_bindings("new", source);
-    assert!(h.editor.binding_warnings().is_empty());
     // It starts in control mode: these tests type.
     h.keys("<Esc>");
     h
@@ -2518,8 +2514,6 @@ fn revert_reads_the_file_again() {
     h.keys("<C-A-f>r<C-A-w>bnotes^M<C-A-f>");
     assert!(!popped_up(&h).unwrap().1.contains('v'));
     h.keys("<Esc>");
-    h.editor
-        .load_markdown_bindings("new", zilch_core::md_bindings::built_in("new").unwrap());
 }
 
 /// The window and pane menus: the window's size kept, and the others
@@ -2671,8 +2665,6 @@ fn alt_shift_keys_for_windows() {
 #[test]
 fn the_window_menu_opens_under_the_current_pane() {
     let mut h = Harness::new(140, 30, &"text line\n".repeat(30));
-    h.editor
-        .load_markdown_bindings("new", md_bindings::built_in("new").unwrap());
     h.keys("<C-A-p>h");
     let left_of = |h: &Harness, title: &str| {
         let row = row_of(h, title) as usize;
@@ -2697,7 +2689,7 @@ fn the_window_menu_opens_under_the_current_pane() {
 /// each entry with its own key; in readonly mode, only what works there.
 #[test]
 fn the_editing_menu() {
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-e>");
     assert_eq!(
         popped_up(&h),
@@ -2739,7 +2731,7 @@ fn the_editing_menu() {
 /// twice lists them.
 #[test]
 fn the_zilch_menu_starts_on_the_buffer_list() {
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-z>");
     assert!(
         h.rows()[23].starts_with("List the buffers"),
@@ -2748,7 +2740,7 @@ fn the_zilch_menu_starts_on_the_buffer_list() {
     );
     h.keys("^M");
     assert!(h.screen().contains("Buffer list"), "{}", h.screen());
-    let mut h = with("new");
+    let mut h = typing();
     h.keys("<C-A-z><C-A-z>");
     assert!(h.screen().contains("Buffer list"), "{}", h.screen());
 }
@@ -2758,9 +2750,9 @@ fn the_zilch_menu_starts_on_the_buffer_list() {
 #[test]
 fn right_goes_across_the_columns() {
     let mut h = Harness::new(80, 24, &"x\n".repeat(99));
-    let new = md_bindings::built_in("new").unwrap();
+    let new = md_bindings::built_in("default").unwrap();
     h.editor
-        .load_markdown_bindings("new", &format!("{new}{}", many()));
+        .load_markdown_bindings("default", &format!("{new}{}", many()));
     h.keys("<F12><Down>");
     assert!(
         h.rows()[23].starts_with("Top of the window"),
@@ -2838,7 +2830,7 @@ fn tab_selects_a_file() {
 
     // Where only one can be named, it completes.
     let mut h = with_files();
-    h.keys("wr");
+    h.keys("fo");
     assert!(h.screen().contains(" Tab completes "), "{}", h.screen());
     h.keys("no<Tab>");
     assert!(prompt(&h).ends_with(" notes.txt"), "{}", prompt(&h));
@@ -2871,8 +2863,8 @@ fn the_list_and_help_show_nothing_else_here() {
 #[test]
 fn the_zilch_menu_leads_to_editing_and_names_every_key() {
     let mut h = Harness::empty(80, 30);
-    let source = zilch_core::md_bindings::built_in("new").unwrap();
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").unwrap();
+    h.editor.load_markdown_bindings("default", source);
     h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
     h.open("a.txt");
     h.keys("<C-A-z>");
@@ -2937,8 +2929,8 @@ fn a_menu_key_cancels_a_question() {
         ("^O", "<C-A-f>", "┌─ This file (Ctrl+Alt+F)"),
     ] {
         let mut h = Harness::empty(80, 12);
-        let source = zilch_core::md_bindings::built_in("new").expect("new");
-        h.editor.load_markdown_bindings("new", source);
+        let source = zilch_core::md_bindings::built_in("default").expect("default");
+        h.editor.load_markdown_bindings("default", source);
         h.files.insert("a.txt".into(), b"foo one\n".to_vec());
         h.open("a.txt");
         h.keys(ask);

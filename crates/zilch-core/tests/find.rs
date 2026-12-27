@@ -1,4 +1,4 @@
-//! New: the find box at the top of the window, in `new` (find.rs).
+//! New: the find box at the top of the window, in `default` (find.rs).
 
 mod harness;
 
@@ -9,8 +9,8 @@ fn open(text: &str) -> Harness {
     let mut h = Harness::empty(80, 8);
     h.files.insert("a.txt".into(), text.as_bytes().to_vec());
     h.open("a.txt");
-    let source = zilch_core::md_bindings::built_in("new").expect("new");
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").expect("default");
+    h.editor.load_markdown_bindings("default", source);
     // Files start in control mode: these tests type.
     h.keys("<Esc>");
     h
@@ -693,8 +693,8 @@ fn escapes_in_what_replaces() {
 #[test]
 fn a_macro_asks_what_to_find() {
     let mut h = Harness::empty(80, 10);
-    let source = zilch_core::md_bindings::built_in("new").expect("new");
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").expect("default");
+    h.editor.load_markdown_bindings("default", source);
     h.files
         .insert("a.txt".into(), b"foo one\nfoo two\nfoo three\n".to_vec());
     h.open("a.txt");

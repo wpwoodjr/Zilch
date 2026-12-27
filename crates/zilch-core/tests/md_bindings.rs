@@ -278,27 +278,17 @@ fn the_small_set_answers_questions() {
     assert_eq!(h.files["test.txt"], b"Xone\n");
 }
 
+/// ^S saves, in control mode and in insert mode without leaving it.
 #[test]
-fn the_default_set_saves_with_ctrl_s() {
-    let default = zilch_core::md_bindings::built_in("default").expect("default");
-    let mut h = with("default", default, "one\n");
-    assert!(
-        h.editor.binding_warnings().is_empty(),
-        "{:?}",
-        h.editor.binding_warnings()
-    );
-    // ^T no longer writes in control mode.
-    h.keys("`a`^T");
-    assert_eq!(h.bells, 1);
-    assert_eq!(h.files["test.txt"], b"one\n");
-    h.keys("^S");
+fn ctrl_s_saves() {
+    let mut h = Harness::new(40, 12, "one\n");
+    h.keys("`a<Esc>^S");
     assert_eq!(h.files["test.txt"], b"aone\n");
-    // In insert mode too, without leaving it.
-    h.keys("`b^Sc`");
+    h.keys("`b^Sc<Esc>");
     assert_eq!(h.files["test.txt"], b"abone\n");
     assert_eq!(h.text(), "abcone\n");
     let help = h.editor.help_markdown();
-    assert!(help.contains("| `^S` | Save the current file. |"), "{help}");
+    assert!(help.contains("| `^S` |"), "{help}");
 }
 
 #[test]
@@ -350,32 +340,27 @@ fn buffers_start_in_the_first_mode_named() {
 /// the buffer list have map 8, `view`, much the same.
 #[test]
 fn readonly_mode() {
-    let default = zilch_core::md_bindings::built_in("default").expect("default");
-    let mine = format!(
-        "{default}\n%mode control\n| {{{{enter_readonly_mode <F9>}}}} | |\n\
-         %mode readonly\n| {{{{exit_readonly_mode <F9>}}}} | |\n"
-    );
-    let mut h = with("mine", &mine, "one\ntwo\n");
-    assert!(
-        h.editor.binding_warnings().is_empty(),
-        "{:?}",
-        h.editor.binding_warnings()
+    let mut h = Harness::new(40, 12, "one\ntwo\n");
+    h.bind_markdown(
+        "%mode control\n| {{enter_readonly_mode <F9>}} | |\n\
+         %mode readonly\n| {{exit_readonly_mode <F9>}} | |\n",
     );
     // Help has a map like it: no insert mode, no pasting, no leaving it.
-    h.keys("?`");
-    assert_eq!(h.message(), "` isn't bound to anything.");
+    let help = "Can't be changed; q, Esc or Enter closes help.";
+    h.keys("<F1>`");
+    assert_eq!(h.message(), help);
     h.paste("x");
-    assert_eq!(h.message(), "Paste isn't bound to anything.");
-    // Closing it is back to control mode in the file; the key for taking a
-    // file out of readonly mode doesn't.
-    h.keys("xv");
-    assert_eq!(h.message(), "xv isn't bound to anything.");
-    h.keys("q`a`");
+    assert_eq!(h.message(), help);
+    h.keys("<F9>");
+    assert_eq!(h.message(), "F9 isn't bound to anything.");
+    // Closing it is back to control mode in the file.
+    h.keys("q`a<Esc>");
     assert_eq!(h.text(), "aone\ntwo\n");
     // The file in readonly mode, and out again.
+    // Its message names the key, the first bound.
     h.keys("<F9>`");
-    assert_eq!(h.message(), "` isn't bound to anything.");
-    h.keys("j<F9>`b`");
+    assert_eq!(h.message(), "test.txt is in readonly mode; F9 leaves it.");
+    h.keys("mj<F9>`b<Esc>");
     assert_eq!(h.text(), "aone\nbtwo\n");
     assert!(!h.screen().contains("Save file"));
 }
@@ -463,26 +448,28 @@ fn a_mode_line_can_name_several_maps() {
     assert_eq!(help.matches("| `j` |").count(), 1, "{help}");
 }
 
-/// default's readonly mode has control mode's keys, except those that change
-/// the text.
+/// Readonly mode has control mode's keys, except those that change the
+/// text, which say so.
 #[test]
 fn readonly_has_controls_keys_that_dont_change_text() {
-    let default = zilch_core::md_bindings::built_in("default").expect("default");
-    let mut h = with("default", default, "one\ntwo\n");
-    h.keys("?");
+    let mut h = Harness::new(40, 12, "one\ntwo\n");
+    h.keys("<F1>");
     // Windows: split, and back to one.
     h.keys("wh");
     assert!(!h.message().contains("isn't bound"), "{}", h.message());
+    assert_eq!(h.mode_line_rows().len(), 2);
     h.keys("wo");
+    assert_eq!(h.mode_line_rows().len(), 1);
     // The calculator, which doesn't change the text, and back.
-    h.keys("xc1^Q");
+    h.keys("zc1<Esc>");
     assert!(!h.message().contains("isn't bound"), "{}", h.message());
-    // Editing keys aren't bound.
-    for k in ["^Z", "c", "^U", "\\177", "wr"] {
+    // Editing keys say how to leave.
+    for k in ["^Z", "c", "^U", "<Backspace>"] {
         h.keys(k);
         assert_eq!(
             h.message(),
-            format!("{k} isn't bound to anything.").replace("\\177", "Backspace")
+            "Can't be changed; q, Esc or Enter closes help.",
+            "{k}"
         );
     }
 }
@@ -595,133 +582,117 @@ fn exit_previous_goes_back_where_the_buffer_came_from() {
     assert_eq!(h.text(), "abone\n");
 }
 
-/// In `default`, Enter in readonly mode leaves help, and opens the buffer
-/// on the buffer list's line.
+/// Enter in readonly mode leaves help, and opens the buffer on the buffer
+/// list's line.
 #[test]
-fn return_in_default_s_readonly_mode_leaves_views() {
-    let default = zilch_core::md_bindings::built_in("default").expect("default");
-    let mut h = with("default", default, "one\n");
-    h.keys("?");
+fn return_in_readonly_mode_leaves_views() {
+    let mut h = Harness::new(40, 12, "one\n");
+    h.keys("<F1>");
     assert_ne!(h.rows()[0], "one");
     h.keys("^M");
     assert_eq!(h.rows()[0], "one", "help closed");
-    h.keys("wl");
+    h.keys("^P");
     assert!(h.screen().contains("test.txt"), "{}", h.screen());
     h.keys("^M");
     assert_eq!(h.rows()[0], "one", "the list closed");
     assert!(!h.screen().contains("Save file"));
 }
 
-/// `xv` puts a file in readonly mode and takes it out again; `q`, which
-/// closes help, only says so there, and Enter exits Zilch, as in control
-/// mode, asking about changes (back-ported to `og-zilch`).
+/// `Ctrl+Alt+F r` puts a file in readonly mode and takes it out again, to
+/// control mode; `q`, which closes help, exits Zilch in a file, as in
+/// less, asking about changes; in help it only closes that.
 #[test]
-fn xv_views_a_file_in_readonly_mode() {
+fn readonly_mode_from_the_file_menu() {
     let mut h = Harness::new(40, 12, "one\n");
-    h.keys("xv");
+    h.keys("<C-A-f>r");
     assert!(
         h.rows().iter().any(|r| r.starts_with("<R> test.txt")),
         "{:?}",
         h.rows()
     );
     h.keys("`");
-    assert_eq!(h.message(), "` isn't bound to anything.");
-    h.keys("xv`a`");
+    assert_eq!(
+        h.message(),
+        "test.txt is in readonly mode; Ctrl+Alt+F r leaves it."
+    );
+    h.keys("<C-A-f>r<Esc>a<Esc>");
     assert_eq!(h.text(), "aone\n");
-    h.keys("xvxv`b`");
+    h.keys("<C-A-f>r<C-A-f>r<Esc>b<Esc>");
     assert_eq!(h.text(), "abone\n");
-    // q exits, as in less, asking about the changed file.
-    h.keys("xvq");
+    h.keys("<C-A-f>r<F1>q");
+    assert!(!h.exited);
+    h.keys("q");
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
     h.keys("n^M");
     assert!(h.exited);
-    for set in ["og-zilch", "default"] {
-        let source = zilch_core::md_bindings::built_in(set).expect(set);
-        let mut h = with(set, source, "one\n");
-        h.keys("`a`xv^M");
-        assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
-        let mut h = with(set, source, "one\n");
-        // In help it only closes that; in the file it exits.
-        h.keys("xv?^M");
-        assert!(!h.exited, "{set}");
-        h.keys("^M");
-        assert!(h.exited, "{set}");
-    }
 }
 
 /// Keys typed, and the cursor and text they left.
 type Seen = std::cell::RefCell<std::collections::HashMap<String, ((u16, u16), String)>>;
 
 /// What the Mac's Terminal sends for moving, selecting and deleting by word
-/// does as the Ctrl keys do, in each of the original's modes; and sections
-/// can be selected.
+/// does as the Ctrl keys do, in control, insert and readonly modes; and
+/// sections can be selected.
 #[test]
-fn the_mac_s_word_keys_work_in_the_original_s_modes_too() {
-    for set in ["og-zilch", "default"] {
-        let source = zilch_core::md_bindings::built_in(set).unwrap();
-        for mode in ["", "`", "<Insert>", "xv"] {
-            // Each run of keys once: an editor each is slow.
-            let seen = Seen::default();
-            let after = |keys: &str| {
-                if let Some(done) = seen.borrow().get(keys) {
-                    return done.clone();
-                }
-                let mut h = with(set, source, "one two three four\n");
-                h.keys(mode);
-                h.keys(keys);
-                let message = h.message();
-                assert!(!message.contains("bound"), "{set} {mode} {keys}: {message}");
-                let done = (h.cursor(), h.text());
-                seen.borrow_mut().insert(keys.to_string(), done.clone());
-                done
-            };
-            let same = |a: &str, b: &str| assert_eq!(after(a), after(b), "{set} {mode} {a}");
-            same("<A-Right><A-Right><A-Left>", "<C-Right><C-Right><C-Left>");
-            same("<A-f><A-f><A-b>", "<C-Right><C-Right><C-Left>");
-            assert_ne!(
-                after("<C-Right><C-Right><C-Left>").0,
-                after("").0,
-                "{set} {mode}"
-            );
-            if mode != "xv" {
-                same(
-                    "<A-S-Right><A-S-Right><A-S-Left>^X",
-                    "<C-S-Right><C-S-Right><C-S-Left>^X",
-                );
-                assert_ne!(after("<A-S-Right>^X").1, after("").1, "{set} {mode}");
-                same("<A-(>", "<C-Delete>");
-                assert_ne!(after("<A-(>").1, after("").1, "{set} {mode}");
+fn the_mac_s_word_keys_work_in_every_mode() {
+    for mode in ["", "<Esc>", "fr"] {
+        // Each run of keys once: an editor each is slow.
+        let seen = Seen::default();
+        let after = |keys: &str| {
+            if let Some(done) = seen.borrow().get(keys) {
+                return done.clone();
             }
-        }
-        // At a prompt: the answer as typed so far.
-        let answer = |keys: &str| {
-            let mut h = with(set, source, "one\n");
-            h.keys(&format!("/one two{keys}"));
-            h.rows().last().unwrap().clone()
+            let mut h = Harness::new(40, 12, "one two three four\n");
+            h.keys(mode);
+            h.keys(keys);
+            let message = h.message();
+            assert!(!message.contains("bound"), "{mode} {keys}: {message}");
+            let done = (h.cursor(), h.text());
+            seen.borrow_mut().insert(keys.to_string(), done.clone());
+            done
         };
-        let ctrl = answer("<C-Left><C-Left><C-Delete>x<C-Right>y");
-        for (back, on) in [("<A-b>", "<A-f>"), ("<A-Left>", "<A-Right>")] {
-            let alt = answer(&format!("{back}{back}<A-(>x{on}y"));
-            assert_eq!(alt, ctrl, "{set} {back}");
-            assert!(alt.contains('x') && alt != answer("x"), "{set}: {alt}");
+        let same = |a: &str, b: &str| assert_eq!(after(a), after(b), "{mode} {a}");
+        same("<A-Right><A-Right><A-Left>", "<C-Right><C-Right><C-Left>");
+        same("<A-f><A-f><A-b>", "<C-Right><C-Right><C-Left>");
+        assert_ne!(after("<C-Right><C-Right><C-Left>").0, after("").0, "{mode}");
+        if mode != "fr" {
+            same(
+                "<A-S-Right><A-S-Right><A-S-Left>^X",
+                "<C-S-Right><C-S-Right><C-S-Left>^X",
+            );
+            assert_ne!(after("<A-S-Right>^X").1, after("").1, "{mode}");
+            same("<A-(>", "<C-Delete>");
+            assert_ne!(after("<A-(>").1, after("").1, "{mode}");
         }
-        let text = "a\n# One\nb\n# Two\nc\n";
-        let mut h = Harness::empty(60, 24);
-        h.files.insert("a.md".into(), text.into());
-        h.open("a.md");
-        h.editor.load_markdown_bindings(set, source);
-        h.keys("<C-S-Down>");
-        assert_eq!(h.cursor(), (0, 1), "{set}");
-        h.keys("<C-S-Down><C-S-Up>^X");
-        assert_eq!(h.text(), "# One\nb\n# Two\nc\n", "{set}");
     }
+    // At a prompt: the answer as typed so far.
+    let answer = |keys: &str| {
+        let mut h = Harness::new(40, 12, "one\n");
+        h.bind(&["search_forward <F5>"]);
+        h.keys(&format!("<F5>one two{keys}"));
+        h.rows().last().unwrap().clone()
+    };
+    let ctrl = answer("<C-Left><C-Left><C-Delete>x<C-Right>y");
+    for (back, on) in [("<A-b>", "<A-f>"), ("<A-Left>", "<A-Right>")] {
+        let alt = answer(&format!("{back}{back}<A-(>x{on}y"));
+        assert_eq!(alt, ctrl, "{back}");
+        assert!(alt.contains('x') && alt != answer("x"), "{alt}");
+    }
+    let text = "a\n# One\nb\n# Two\nc\n";
+    let mut h = Harness::empty(60, 24);
+    h.files.insert("a.md".into(), text.into());
+    h.open("a.md");
+    h.keys("<C-S-Down>");
+    assert_eq!(h.cursor(), (0, 1));
+    h.keys("<C-S-Down><C-S-Up>^X");
+    assert_eq!(h.text(), "# One\nb\n# Two\nc\n");
 }
 
-/// `^K` in `new`, as on the Mac and in bash.
+/// `^K` in `default`, as on the Mac and in bash.
 #[test]
 fn new_deletes_to_the_end_of_the_line() {
-    let new = include_str!("../../../bindings/new.md");
-    let mut h = with("new.md", new, "one two\nthree\n");
+    let new = include_str!("../../../bindings/default.md");
+    let mut h = with("default.md", new, "one two\nthree\n");
     h.keys("<Right><Right><Right>^K");
     assert_eq!(h.text(), "one\nthree\n");
     h.keys("^Z");

@@ -116,7 +116,7 @@ impl ChangeState {
     }
 }
 
-/// `new` in the case of the text it replaces: a capital first letter, or all
+/// `default` in the case of the text it replaces: a capital first letter, or all
 /// capitals when the first two are (`sr_replace`).
 fn in_case_of(old: &str, new: &str) -> String {
     let mut upper = old.chars().map(char::is_uppercase);

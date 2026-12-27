@@ -50,9 +50,8 @@ A FILE of - is the same, to open other files with it.
 
 Options:
   --bindings NAME
-        The key bindings: a built-in set (default; og-zilch, the original
-        Zilch's keys; or new, still being written) or a bindings file of
-        your own (see bindings/README.md).
+        The key bindings: the built-in set, default, or a bindings file
+        of your own (see bindings/README.md).
 
         DEFAULT_BINDINGS
 
@@ -1238,13 +1237,12 @@ mod tests {
                 "/a b/s.zil"
             ]
         );
-        let options =
-            super::parse_args(words("--bindings og-zilch --readonly --no-mouse")).unwrap();
+        let options = super::parse_args(words("--bindings default --readonly --no-mouse")).unwrap();
         let text = super::write_defaults(&options.saveable);
-        assert_eq!(text, "--bindings og-zilch\n--readonly\n--no-mouse\n");
+        assert_eq!(text, "--bindings default\n--readonly\n--no-mouse\n");
         assert_eq!(
             super::read_defaults(&text),
-            words("--bindings og-zilch --readonly --no-mouse")
+            words("--bindings default --readonly --no-mouse")
         );
         // Files are saved with their full paths.
         let options = super::parse_args(words("--macros m.json --bindings mine.md")).unwrap();

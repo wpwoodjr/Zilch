@@ -31,9 +31,20 @@
   - cannot enter insert mode from RO mode
   - a file or buffer starts in control mode
   - Now R in status line is a mode switch from R->C.  C->R.  In insert mode it says I and clicking takes you to C.  You can't get to I by clicking there.
-  - done (2026-12-26, merge-bindings branch, stages 1 and 2): all of the above; also Space, Enter, Backspace and Delete in control mode go to insert mode doing what they do, and other characters say "Control mode: Esc to type."; i goes to insert mode too, as in Vim; Esc in insert mode ends a selection first; insert mode is map 1 now (was map 7, edit)
+  - done (2026-12-26, merge-bindings branch, stages 1 and 2): all of the above; also Space, Enter, Backspace and Delete in control mode go to insert mode doing what they do, and other characters say "Control mode: Esc to type."; i goes to insert mode too, as in Vim; 0-9 are repeat counts in control mode, as well as Alt+0-9; Esc in insert mode ends a selection first; insert mode is map 1 now (was map 7, edit)
 - remove and purge og-zilch and default, rename new to default
-
+  - done (2026-12-26, merge-bindings branch, stage 3): og-zilch.md and default.md removed, new.md is default.md, Zilch's one built-in set; the original's is at the git tag og-zilch-last; the ~600 tests moved to its keys (commands it has no key for get one in the test, h.bind); review of the 62 commands only og-zilch bound is plan backlog 41
+- should we and ws be mapped too for + and -; any other missing ones from ogz?
+- can windows have their own mode, control or insert?  or is that confusing?  buffer determines mode?
+- why is macros menu at lower right after m in control mode?
+- maybe q should do alt-q in Control mode
+- bind 0-9 in control mode
+  - done (2026-12-26): and a count before a menu letter is for what's picked from the menu (10mj)
+- move f menu to b (for buffer) menu
+- bind some other ogz keys like [ and x maybe?
+- R->C->I->C
+- need binding to enter RO mode from Control and from Insert
+ 
 ### Help and documentation
 
 - Check help wording
@@ -63,6 +74,7 @@
 
 ### To be chunked
 
+- macro ^Fthe^Mesc not taking me to next occurence of "the"
 
 ## Maybe someday
 

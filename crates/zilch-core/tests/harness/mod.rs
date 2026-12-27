@@ -2,12 +2,17 @@
 //! text, cursor and screen (architecture-plan.md section 6).
 //!
 //! A fake front end answers requests from an in-memory file system. The
-//! editor has the `og-zilch` bindings, the original's keys.
+//! editor has the `default` bindings, Zilch's own, and a file starts in their
+//! control mode, as it does in Zilch: Esc goes to insert mode, to type.
+//! Commands they leave without a key get one from [`Harness::bind`].
 
 #![allow(dead_code)]
 
 use std::collections::HashMap;
 use zilch_core::{Editor, IoError, IoErrorKind, Key, Request, Response};
+
+/// The bindings the tests type.
+pub const SET: &str = include_str!("../../../../bindings/default.md");
 
 pub struct Harness {
     pub editor: Editor,
@@ -46,9 +51,7 @@ impl Harness {
         // Looking for files changed outside wakes the editor every few
         // seconds, which tests of its timers don't expect: on where wanted.
         editor.set_watch_files(false);
-        // The tests type the original's keys.
-        let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
-        editor.load_markdown_bindings("og-zilch", og);
+        editor.load_markdown_bindings("default", SET);
         Harness {
             editor,
             files: HashMap::new(),
@@ -85,6 +88,43 @@ impl Harness {
     pub fn open(&mut self, path: &str) {
         self.editor.open_files(&[path.to_string()]);
         self.service();
+    }
+
+    /// Gives commands keys, on top of the set, in control and insert
+    /// modes: `h.bind(&["search_forward <F5>", "next_line <F6>"])`, for
+    /// tests of commands it leaves without one. The buffers start again in
+    /// control mode.
+    pub fn bind(&mut self, rows: &[&str]) {
+        let rows: String = rows
+            .iter()
+            .map(|r| format!("| {{{{{r}}}}} | |\n"))
+            .collect();
+        self.bind_markdown(&format!("%mode control insert\n\n| | |\n|---|---|\n{rows}"));
+    }
+
+    /// Adds a bindings file's lines to the set, as [`Self::bind`] does, for
+    /// maps and modes of its own; a `%define` takes the place of the set's
+    /// for that map.
+    pub fn bind_markdown(&mut self, lines: &str) {
+        let defines: Vec<&str> = lines
+            .lines()
+            .filter_map(|l| l.strip_prefix("%define "))
+            .filter_map(|l| l.split_whitespace().next())
+            .collect();
+        let set: String = SET
+            .lines()
+            .filter(|l| {
+                let map = l
+                    .strip_prefix("%define ")
+                    .and_then(|l| l.split_whitespace().next());
+                !map.is_some_and(|m| defines.contains(&m))
+            })
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let source = format!("{set}\n## The tests'\n\n{lines}");
+        self.editor.load_markdown_bindings("default", &source);
+        let warnings = self.editor.binding_warnings();
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     /// Types keys written in bindings-file notation: `^X` for control keys,

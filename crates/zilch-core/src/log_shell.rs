@@ -148,7 +148,7 @@ impl Editor {
     }
 
     /// Whether being in the Session log means having a shell there: there can
-    /// be one, and the bindings have a key for it, so not in `og-zilch`.
+    /// be one, and the bindings have a key for it, so not in a set of one's own without it.
     fn log_has_shell(&self) -> bool {
         self.shell_in_log
             && self.log_shell.is_none()

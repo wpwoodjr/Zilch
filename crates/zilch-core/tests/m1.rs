@@ -18,35 +18,59 @@ fn bottom(h: &Harness) -> String {
     h.rows()[9].clone()
 }
 
+/// The original's insert mode, where the rest of the line moves to the next
+/// row while inserting (`insert=split`); `default`'s doesn't.
+const SPLIT_INSERT: &str =
+    "%define 1 insert write indicator=I insert=split exit=control cursor=blinking-bar menu\n";
+
+/// An overstrike mode, which `default` lacks, as the original had it: F9 from
+/// control mode, and Insert from insert mode, switch to it; Insert switches
+/// back to insert mode, and Esc to control mode.
+const OVERSTRIKE: &str = r"%define 2 overstrike write indicator=O insert=nosplit exit=control
+%mode control
+{{enter_overstrike_mode <F9>}}
+%mode insert
+{{macro <Insert> = <Esc><F9>}}
+%mode overstrike
+{{overstrike \40-~ <NonASCII> <S-Space> \\\0-\177 \\<NonASCII>}}
+{{paste_over <Paste>}}
+{{exit_overstrike_mode <Esc>}}
+{{macro <Insert> = <Esc><Esc>}}
+{{overstrike_tab <Tab>}}
+";
+
 // ---- Insert mode -----------------------------------------------------------
 
 #[test]
 fn esc_enters_and_leaves_insert_mode() {
     // KEY1.BND enter_insert_mode, exit_insert_mode; INSERT.RAT in_enter.
     let mut h = ten_rows("world\n");
-    h.keys("^[");
+    h.keys("<Esc>");
     assert!(mode_line(&h).starts_with("<I> test.txt"));
-    h.keys("hello ^[");
+    h.keys("hello <Esc>");
     assert_eq!(h.text(), "hello world\n");
-    assert!(mode_line(&h).starts_with("test.txt *"));
+    assert!(mode_line(&h).starts_with("<C> test.txt *"));
     assert_eq!(h.cursor(), (6, 0));
 }
 
 #[test]
-fn backtick_enters_and_leaves_insert_mode() {
-    // ZILCH.DOC 2.1; WOOD/NEW.DOC item 19.7; WOOD/VT.BND.
+fn backtick_enters_insert_mode() {
+    // ZILCH.DOC 2.1; WOOD/NEW.DOC item 19.7; WOOD/VT.BND. In `default` a
+    // backtick in insert mode types itself: Esc leaves.
     let mut h = ten_rows("\n");
-    h.keys("`ab`");
+    h.keys("`ab<Esc>");
     assert_eq!(h.text(), "ab\n");
-    assert!(mode_line(&h).starts_with("test.txt"));
+    assert!(mode_line(&h).starts_with("<C> test.txt"));
 }
 
 #[test]
 fn backslash_types_the_next_character_as_it_is() {
     // MAPPINGS.RAT mp_get_mapping with no template for the character.
+    // the original's \ in insert mode; `default`'s types itself. In test notation
+    // `\\` is the backslash key.
     let mut h = ten_rows("\n");
-    // In test notation `\\` is the backslash key.
-    h.keys("`\\\\`\\\\\\\\x\\\\^Gy\\\\\\177z`");
+    h.bind(&["get_mapping <F5>"]);
+    h.keys("`<F5>`<F5>\\\\x<F5>^Gy<F5>\\177z<Esc>");
     assert_eq!(h.text(), "`\\x\x07yz\n");
 }
 
@@ -56,7 +80,8 @@ fn the_rest_of_the_line_moves_to_the_next_row_while_inserting() {
     // of the line goes to a new line at the cursor's column. Only the screen
     // changes; the text doesn't.
     let mut h = ten_rows("hello world\nnext\n");
-    h.keys("pl^[");
+    h.bind_markdown(SPLIT_INSERT);
+    h.keys("<C-Right><Right><Esc>");
     assert_eq!(h.rows()[0], "hello");
     assert_eq!(h.rows()[1], "      world");
     assert_eq!(h.rows()[2], "next");
@@ -65,7 +90,7 @@ fn the_rest_of_the_line_moves_to_the_next_row_while_inserting() {
     assert_eq!(h.rows()[0], "hello big");
     assert_eq!(h.rows()[1], "          world");
     assert_eq!(h.text(), "hello big world\nnext\n");
-    h.keys("^[");
+    h.keys("<Esc>");
     assert_eq!(h.rows()[0], "hello big world");
     assert_eq!(h.rows()[1], "next");
 }
@@ -73,7 +98,8 @@ fn the_rest_of_the_line_moves_to_the_next_row_while_inserting() {
 #[test]
 fn inserting_at_the_end_of_a_line_opens_a_blank_row() {
     let mut h = ten_rows("one\ntwo\n");
-    h.keys("m^[");
+    h.bind_markdown(SPLIT_INSERT);
+    h.keys("<End><Esc>");
     assert_eq!(h.rows()[0], "one");
     assert_eq!(h.rows()[1], "");
     assert_eq!(h.rows()[2], "two");
@@ -83,7 +109,7 @@ fn inserting_at_the_end_of_a_line_opens_a_blank_row() {
 fn return_and_rubout_in_insert_mode() {
     // INSERT.RAT in_carriage_return, in_delete_previous_character.
     let mut h = ten_rows("ab\n");
-    h.keys("l^[^Mx\\177\\177\\177");
+    h.keys("<Right><Esc>^Mx\\177\\177\\177");
     assert_eq!(h.text(), "b\n");
     assert_eq!(h.cursor(), (0, 0));
 }
@@ -92,9 +118,9 @@ fn return_and_rubout_in_insert_mode() {
 fn rubout_without_cross_lines_stops_at_the_line_start() {
     let mut h = ten_rows("ab\ncd\n");
     h.editor.set_cross_lines(false);
-    h.keys("j^[\\177");
+    h.keys("mj<Esc>\\177");
     assert_eq!(h.text(), "ab\ncd\n");
-    h.keys("^[\\177");
+    h.keys("<Esc><Backspace>");
     assert_eq!(h.text(), "ab\ncd\n");
 }
 
@@ -102,7 +128,7 @@ fn rubout_without_cross_lines_stops_at_the_line_start() {
 fn rubout_in_control_mode_deletes_and_enters_insert_mode() {
     // KEY1.BND delete_and_enter_insert_mode.
     let mut h = ten_rows("abc\n");
-    h.keys("ll\\177x");
+    h.keys("<Right><Right><Backspace>x");
     assert_eq!(h.text(), "axc\n");
     assert!(mode_line(&h).starts_with("<I>"));
 }
@@ -111,7 +137,7 @@ fn rubout_in_control_mode_deletes_and_enters_insert_mode() {
 fn space_enters_insert_mode_and_types_a_space() {
     // KEY1.BND macro_x \40: ^[\40.
     let mut h = ten_rows("ab\n");
-    h.keys("l x");
+    h.keys("<Right> x");
     assert_eq!(h.text(), "a xb\n");
 }
 
@@ -128,22 +154,29 @@ fn delete_key_in_control_mode_enters_insert_mode() {
 }
 
 #[test]
-fn control_u_kills_to_the_start_of_the_line() {
-    // EDFUNC.RAT kill_to_beginning_of_line.
+fn kill_to_the_start_of_the_line() {
+    // EDFUNC.RAT kill_to_beginning_of_line, the original's ^U in insert mode
+    // (`default`'s ^U doesn't keep what it deletes).
     let mut h = ten_rows("hello world\n");
-    h.keys("p^[^U");
+    h.bind(&["kill_to_beginning_of_line <F5>"]);
+    h.keys("<C-Right><Esc><F5>");
     assert_eq!(h.text(), " world\n");
     assert_eq!(h.editor.buffer_text("kill").as_deref(), Some("hello"));
 }
 
 #[test]
-fn control_f_deletes_white_space() {
-    // INDENT.RAT delete_white_space; KEY1.BND delete_white_space.
+fn deleting_white_space() {
+    // INDENT.RAT delete_white_space; KEY1.BND delete_white_space (^F, in
+    // control mode and insert mode's in_delete_white_space).
     let mut h = ten_rows("a  \t b\n");
-    h.keys("ll^F");
+    h.bind_markdown(
+        "%mode control\n{{delete_white_space <F5>}}\n\
+         %mode insert\n{{in_delete_white_space <F5>}}\n",
+    );
+    h.keys("<Right><Right><F5>");
     assert_eq!(h.text(), "ab\n");
     assert!(mode_line(&h).starts_with("<I>"));
-    h.keys("   ^F");
+    h.keys("   <F5>");
     assert_eq!(h.text(), "ab\n");
 }
 
@@ -151,7 +184,7 @@ fn control_f_deletes_white_space() {
 fn tab_inserts_a_tab() {
     // KEY1.BND tab_to_indent, with the default indent.
     let mut h = ten_rows("x\n");
-    h.keys("^[^I");
+    h.keys("<Esc>^I");
     assert_eq!(h.text(), "\tx\n");
 }
 
@@ -159,7 +192,7 @@ fn tab_inserts_a_tab() {
 fn movement_in_insert_mode_stays_in_insert_mode() {
     // KEY1.BND in_previous_character etc.; WOOD/VT.BND arrows.
     let mut h = ten_rows("one two\nthree\n");
-    h.keys("^[^P^Px^T^Ty^J^Lz<Right><Down><Up><Left>");
+    h.keys("<Esc><C-Right><C-Right>x<C-Left><C-Left>y<C-A-z>mj<Right>z<Right><Down><Up><Left>");
     assert_eq!(h.text(), "yone twox\ntzhree\n");
     assert!(mode_line(&h).starts_with("<I>"));
     h.keys("<End>!<PageDown>");
@@ -169,16 +202,19 @@ fn movement_in_insert_mode_stays_in_insert_mode() {
 #[test]
 fn typing_unicode() {
     let mut h = ten_rows("\n");
-    h.keys("`caf\u{e9} \u{4E2D}\u{6587}`");
+    h.keys("`caf\u{e9} \u{4E2D}\u{6587}<Esc>");
     assert_eq!(h.text(), "caf\u{e9} \u{4E2D}\u{6587}\n");
     assert_eq!(h.rows()[0], "caf\u{e9} \u{4E2D}\u{6587}");
 }
 
 #[test]
-fn control_q_leaves_insert_mode() {
+fn the_mode_letter_leaves_insert_mode() {
+    // the original's ^Q in insert mode, exit_insert_mode_without_popping_mappings,
+    // is a click on the mode's letter in `default` (where ^Q exits).
     let mut h = ten_rows("\n");
-    h.keys("`ab^Q");
-    assert!(mode_line(&h).starts_with("test.txt"));
+    h.keys("`ab");
+    h.click(8, 1);
+    assert!(mode_line(&h).starts_with("<C> test.txt"));
     assert!(!h.exited);
 }
 
@@ -188,17 +224,19 @@ fn control_q_leaves_insert_mode() {
 fn overstrike_replaces_characters_but_not_line_ends() {
     // KEY1.BND overstrike.
     let mut h = ten_rows("abc\ndef\n");
-    h.keys("~");
+    h.bind_markdown(OVERSTRIKE);
+    h.keys("<F9>");
     assert!(mode_line(&h).starts_with("<O> test.txt"));
-    h.keys("XYZW^[");
+    h.keys("XYZW<Esc>");
     assert_eq!(h.text(), "XYZW\ndef\n");
-    assert!(mode_line(&h).starts_with("test.txt"));
+    assert!(mode_line(&h).starts_with("<C> test.txt"));
 }
 
 #[test]
 fn overstrike_replaces_a_tab_only_at_its_last_column() {
     let mut h = ten_rows("a\tb\n");
-    h.keys("~123456");
+    h.bind_markdown(OVERSTRIKE);
+    h.keys("<F9>123456");
     assert_eq!(h.text(), "123456\tb\n");
     h.keys("7");
     assert_eq!(h.text(), "1234567\tb\n");
@@ -212,7 +250,8 @@ fn overstrike_tab_and_backslash() {
     let mut h = ten_rows("abcdefghij\n");
     // In test notation `\\` is the backslash key: \\ types a backslash,
     // and \ Esc an Esc character rather than leaving overstrike mode.
-    h.keys("l~^I\\\\\\\\\\\\^[");
+    h.bind_markdown(OVERSTRIKE);
+    h.keys("<Right><F9>^I\\\\\\\\\\\\^[");
     assert_eq!(h.text(), "a\t\\\u{1b}\n");
     assert!(mode_line(&h).starts_with("<O>"));
 }
@@ -221,6 +260,7 @@ fn overstrike_tab_and_backslash() {
 fn insert_key_switches_between_insert_and_overstrike() {
     // WOOD/VT.BND Insert Here.
     let mut h = ten_rows("abc\n");
+    h.bind_markdown(OVERSTRIKE);
     h.keys("<Insert>");
     assert!(mode_line(&h).starts_with("<I>"));
     h.keys("<Insert>");
@@ -234,29 +274,29 @@ fn insert_key_switches_between_insert_and_overstrike() {
 // ---- Movement --------------------------------------------------------------
 
 #[test]
-fn u_and_i_keep_the_column() {
-    // EDFUNC.RAT scroll_next_line_col: the column is kept while u and i are
-    // repeated, even across short lines.
+fn up_and_down_keep_the_column() {
+    // EDFUNC.RAT scroll_next_line_col: the column is kept while Up and Down
+    // (the original's i and u) are repeated, even across short lines.
     let mut h = ten_rows("abcdef\nab\nabcdef\n");
-    h.keys("llllu");
+    h.keys("<Right><Right><Right><Right><Down>");
     assert_eq!(h.cursor(), (2, 1));
-    h.keys("u");
+    h.keys("<Down>");
     assert_eq!(h.cursor(), (4, 2));
-    h.keys("ii");
+    h.keys("<Up><Up>");
     assert_eq!(h.cursor(), (4, 0));
     // Another command forgets the column.
-    h.keys("uhui");
+    h.keys("<Down><Left><Down><Up>");
     assert_eq!(h.cursor(), (1, 1));
 }
 
 #[test]
-fn u_from_the_end_of_a_line_keeps_its_column() {
+fn down_from_the_end_of_a_line_keeps_its_column() {
     // New (plan section 8), as VS Code: the original kept to line ends,
     // reaching (3, 2).
     let mut h = ten_rows("ab\nabcdef\nabc\n");
-    h.keys("mu");
+    h.keys("<End><Down>");
     assert_eq!(h.cursor(), (2, 1), "not further right on a longer line");
-    h.keys("u");
+    h.keys("<Down>");
     assert_eq!(h.cursor(), (2, 2));
 }
 
@@ -266,13 +306,13 @@ fn words() {
     let mut h = ten_rows("foo bar12 3.5x (a) caf\u{e9}\n");
     let mut stops = Vec::new();
     for _ in 0..6 {
-        h.keys("p");
+        h.keys("<C-Right>");
         stops.push(h.cursor().0);
     }
     assert_eq!(stops, [3, 9, 14, 17, 18, 23]);
     let mut back = Vec::new();
     for _ in 0..6 {
-        h.keys("o");
+        h.keys("<C-Left>");
         back.push(h.cursor().0);
     }
     // Backwards, "3.5x" splits at the "." as in the original: the scan
@@ -284,12 +324,12 @@ fn words() {
 fn words_stop_at_line_ends_without_cross_lines() {
     let mut h = ten_rows("ab  \n  cd\n");
     h.editor.set_cross_lines(false);
-    h.keys("pp");
+    h.keys("<C-Right><C-Right>");
     assert_eq!(h.cursor(), (4, 0));
-    h.keys("jo");
+    h.keys("mj<C-Left>");
     assert_eq!(h.cursor(), (0, 1));
     h.editor.set_cross_lines(true);
-    h.keys("p");
+    h.keys("<C-Right>");
     assert_eq!(h.cursor(), (4, 1));
 }
 
@@ -298,12 +338,12 @@ fn words_stop_at_line_ends_without_cross_lines() {
 #[test]
 fn undo_and_redo_a_command() {
     let mut h = ten_rows("abc\n");
-    h.keys("l\\177^[");
+    h.keys("<Right><Backspace><Esc>");
     assert_eq!(h.text(), "bc\n");
-    h.keys("l^Z");
+    h.keys("<Right>^Z");
     assert_eq!(h.text(), "abc\n");
     assert_eq!(h.cursor(), (1, 0));
-    assert_eq!(without_buttons(&mode_line(&h)), "test.txt");
+    assert_eq!(without_buttons(&mode_line(&h)), "<C> test.txt");
     h.keys("^Y");
     assert_eq!(h.text(), "bc\n");
     assert_eq!(h.cursor(), (0, 0));
@@ -330,7 +370,7 @@ fn undo_takes_back_typing_through_the_last_return() {
     assert_eq!(h.text(), "one\ntwo\nt\n");
     h.keys("^Z");
     assert_eq!(h.text(), "one\ntwo\nthr\n");
-    h.keys("`^Z^Z^Z");
+    h.keys("<Esc>^Z^Z^Z");
     assert_eq!(h.text(), "\n");
     assert_eq!(h.cursor(), (0, 0));
 }
@@ -349,7 +389,7 @@ fn undo_takes_back_typing_a_word_at_a_time() {
         seen.push(h.text().trim_end().to_string());
     }
     assert_eq!(seen, ["foo.bar(x2)", "foo.bar(x2", "foo.bar", "foo", ""]);
-    h.keys("`");
+    h.keys("<Esc>");
     // From control mode too, where the first enters insert mode.
     for keys in ["`<Delete><Delete><Delete>^Z", "<Delete><Delete><Delete>^Z"] {
         let mut h = ten_rows("abcdef\n");
@@ -363,7 +403,7 @@ fn redo_puts_the_cursor_where_the_editing_ended() {
     // Moving after typing, still in insert mode, doesn't change where a
     // redo puts the cursor: after what it put back.
     let mut h = ten_rows("a\nb\nc\nd\n");
-    h.keys("jjj`X^MYZ<Up><Up><Up>`");
+    h.keys("mjmjmj`X^MYZ<Up><Up><Up><Esc>");
     assert_eq!(h.text(), "a\nb\nc\nX\nYZd\n");
     assert_eq!(h.cursor(), (1, 1));
     h.keys("^Z^Z");
@@ -378,10 +418,10 @@ fn redo_puts_the_cursor_where_the_editing_ended() {
 #[test]
 fn undoing_back_to_the_saved_text_clears_modified() {
     let mut h = ten_rows("abc\n");
-    h.keys("`x`^T");
+    h.keys("`x<Esc>^S");
     assert_eq!(h.files["test.txt"], b"xabc\n");
     assert!(!mode_line(&h).contains('*'));
-    h.keys("`y`");
+    h.keys("`y<Esc>");
     assert!(mode_line(&h).contains('*'));
     h.keys("^Z");
     assert!(!mode_line(&h).contains('*'));
@@ -394,21 +434,21 @@ fn a_macro_undoes_in_one_step() {
     // Space is a macro: ^[ then a space. Typing after it in insert mode
     // joins the same line's group.
     let mut h = ten_rows("ab\n");
-    h.keys("l xy^[^Z");
+    h.keys("<Right> xy<Esc>^Z");
     assert_eq!(h.text(), "ab\n");
 }
 
 #[test]
 fn a_repeat_count_undoes_in_one_step() {
     let mut h = ten_rows("abcdef\n");
-    h.keys("m3\\177^[^Z");
+    h.keys("<End>3<Backspace><Esc>^Z");
     assert_eq!(h.text(), "abcdef\n");
 }
 
 #[test]
 fn ctrl_shift_z_redoes() {
     let mut h = ten_rows("ab\n");
-    h.keys("<Delete>^[^Z<C-S-z>");
+    h.keys("<Delete><Esc>^Z<C-S-z>");
     assert_eq!(h.text(), "b\n");
 }
 
@@ -418,7 +458,7 @@ fn ctrl_shift_z_redoes() {
 fn exit_asks_to_save_the_current_file() {
     // EDIT.RAT q_ed_finish: "Save file [y]?"; anything but n saves.
     let mut h = ten_rows("abc\n");
-    h.keys("`x`^M");
+    h.keys("`x<Esc>^Q");
     assert!(!h.exited);
     assert_eq!(bottom(&h), "Save file [Y/n]?");
     assert_eq!(h.cursor(), (17, 9));
@@ -430,41 +470,42 @@ fn exit_asks_to_save_the_current_file() {
 #[test]
 fn answering_no_exits_without_saving() {
     let mut h = ten_rows("abc\n");
-    h.keys("`x`^Mno^M");
+    h.keys("`x<Esc>^Qno^M");
     assert_eq!(h.files["test.txt"], b"abc\n");
     assert!(h.exited);
 }
 
 #[test]
-fn control_g_aborts_the_prompt() {
-    // PROMPT.BND pr_abort.
+fn esc_aborts_the_prompt() {
+    // PROMPT.BND pr_abort (the original's ^G).
     let mut h = ten_rows("abc\n");
-    h.keys("`x`^Mn^G");
+    h.keys("`x<Esc>^Qn<Esc>");
     assert!(!h.exited);
     assert_eq!(h.message(), "Aborted.");
     assert_eq!(h.bells, 1);
-    assert!(mode_line(&h).starts_with("test.txt"));
-    h.keys("l");
+    assert!(mode_line(&h).starts_with("<C> test.txt"));
+    h.keys("<Right>");
     assert_eq!(h.cursor(), (2, 0));
 }
 
 #[test]
 fn unmodified_exits_at_once() {
     let mut h = ten_rows("abc\n");
-    h.keys("^M");
+    h.keys("^Q");
     assert!(h.exited);
 }
 
 #[test]
 fn prompt_line_editing() {
-    // PROMPT.BND: ^D ^F back and forward, ^H start, ^E end, Rubout, ^U.
+    // PROMPT.BND: ^D ^F back and forward, ^H start, ^E end, Rubout, ^U;
+    // in `default` Left, Right, Home, End, Backspace and ^U.
     let mut h = ten_rows("abc\n");
-    h.keys("`x`^Mabc^D\\177");
+    h.keys("`x<Esc>^Qabc<Left><Backspace>");
     assert_eq!(bottom(&h), "Save file [Y/n]? ac");
     assert_eq!(h.cursor(), (18, 9));
-    h.keys("^Hn^Ez^D^D^F^U");
+    h.keys("<Home>n<End>z<Left><Left><Right>^U");
     assert_eq!(bottom(&h), "Save file [Y/n]? z");
-    h.keys("^Hn<End>q<Home>");
+    h.keys("<Home>n<End>q<Home>");
     assert_eq!(bottom(&h), "Save file [Y/n]? nzq");
     assert_eq!(h.cursor(), (17, 9));
     h.keys("^M");
@@ -476,34 +517,36 @@ fn prompt_line_editing() {
 fn prompt_quoting() {
     // PROMPT.BND pr_special_character: \c literally, \@ for NUL, \ooo octal.
     let mut h = ten_rows("abc\n");
-    h.keys("`x`^M\\\\101\\\\^Gb");
+    h.keys("`x<Esc>^Q\\\\101\\\\^Gb");
     assert_eq!(bottom(&h), "Save file [Y/n]? A^Gb");
 }
 
 #[test]
 fn prompt_recall() {
-    // PROMPT.BND pr_previous_line (^B); recall starts with the file names.
+    // PROMPT.BND pr_previous_line (^B, `default`'s Up); recall starts with the
+    // file names.
     let mut h = ten_rows("abc\n");
-    h.keys("`x`^M^B");
+    h.keys("`x<Esc>^Q<Up>");
     assert_eq!(bottom(&h), "Save file [Y/n]? test.txt");
-    h.keys("^B");
+    h.keys("<Up>");
     assert_eq!(bottom(&h), "Save file [Y/n]?");
-    h.keys("<Down>^Unope^G");
-    h.keys("^M^B");
+    h.keys("<Down>^Unope<Esc>");
+    h.keys("^Q<Up>");
     // An aborted answer isn't remembered.
     assert_eq!(bottom(&h), "Save file [Y/n]? test.txt");
 }
 
 #[test]
-fn control_q_writes_everything_and_exits() {
-    // KEY1.BND write_all_modified_files_and_exit (the original's ^Z).
+fn alt_q_writes_everything_and_exits() {
+    // KEY1.BND write_all_modified_files_and_exit (the original's ^Z,
+    // the original's ^Q).
     let mut h = ten_rows("abc\n");
-    h.keys("`x`^Q");
+    h.keys("`x<Esc><A-q>");
     assert_eq!(h.files["test.txt"], b"xabc\n");
     assert!(h.exited);
     // Text with no file, here, is asked about (EDIT.RAT:192).
     let mut h = ten_rows("abc\n");
-    h.keys("wbnotes^M`x`^Q");
+    h.keys("wbnotes^M`x<Esc><A-q>");
     assert_eq!(bottom(&h), "Save file [Y/n]?");
     assert!(!h.exited);
 }
@@ -511,7 +554,7 @@ fn control_q_writes_everything_and_exits() {
 #[test]
 fn write_all_modified_files() {
     let mut h = ten_rows("abc\n");
-    h.keys("`x`wa");
+    h.keys("`x<Esc>za");
     assert_eq!(h.files["test.txt"], b"xabc\n");
     assert!(!h.exited);
     // FILEIO.RAT:152-174.
@@ -523,7 +566,7 @@ fn a_scratch_buffer_is_offered_for_saving_when_current() {
     // WOOD/NEW.DOC 29-Oct-1986: only the current buffer is asked about when
     // it has no file name; saving it asks for one (EDIT.RAT:187-205).
     let mut h = Harness::empty(40, 10);
-    h.keys("`x`^M^M");
+    h.keys("`x<Esc>^Q^M");
     assert!(!h.exited);
     assert_eq!(h.rows()[9], "Write buffer main to file: ./");
     h.keys("new.txt^M");
@@ -537,7 +580,7 @@ fn repeat_count_is_shown() {
     let mut h = ten_rows(&numbered_lines(20));
     h.keys("12");
     assert_eq!(h.message(), "Repeat count: 12");
-    h.keys("j");
+    h.keys("mj");
     assert_eq!(h.message(), "");
     assert_eq!(h.rows()[7], "line 13");
 }
@@ -552,6 +595,6 @@ fn mode_line_with_wide_characters_in_the_name() {
     h.open("t\u{eb}st-\u{6587}\u{5b57}-\u{1F642}.txt");
     let line = mode_line(&h);
     let line = without_buttons(&line);
-    assert!(line.starts_with("t\u{eb}st-\u{6587}\u{5b57}-\u{1F642}.txt"));
+    assert!(line.starts_with("<C> t\u{eb}st-\u{6587}\u{5b57}-\u{1F642}.txt"));
     assert!(line.ends_with("Windows-1252"), "{line:?}");
 }

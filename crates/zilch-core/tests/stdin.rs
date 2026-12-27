@@ -6,10 +6,8 @@ use harness::Harness;
 use zilch_core::{IoError, IoErrorKind, Kind, Response, STANDARD_INPUT, Style};
 
 /// An editor opened on these files, with nothing read from the pipe yet.
-fn opened(bindings: &str, words: &[&str]) -> Harness {
+fn opened(words: &[&str]) -> Harness {
     let mut h = Harness::empty(100, 12);
-    let source = zilch_core::md_bindings::built_in(bindings).unwrap();
-    h.editor.load_markdown_bindings(bindings, source);
     h.files.insert("a.txt".into(), b"apple\n".to_vec());
     let groups: Vec<Vec<String>> = words
         .iter()
@@ -35,32 +33,26 @@ fn ends(h: &mut Harness) {
 
 #[test]
 fn it_is_shown_readonly_as_it_arrives() {
-    for set in ["new", "og-zilch", "default"] {
-        let mut h = opened(set, &[STANDARD_INPUT]);
-        assert!(
-            h.rows().join("\n").contains("<R> stdin"),
-            "{set}: {}",
-            h.screen()
-        );
-        arrives(&mut h, b"one\ntwo\n");
-        assert_eq!(h.text(), "one\ntwo\n");
-        assert_eq!(h.cursor(), (0, 0), "{set}");
-        h.keys("<Down>");
-        arrives(&mut h, b"three");
-        ends(&mut h);
-        assert_eq!(h.text(), "one\ntwo\nthree");
-        assert_eq!(h.cursor(), (0, 1), "{set}");
-        assert_eq!(h.message(), "", "{set}");
-        // Not changed, so exiting doesn't ask.
-        h.keys(if set == "new" { "x^Q" } else { "^M" });
-        assert!(h.exited, "{set}: {}", h.screen());
-        assert_eq!(h.text(), "one\ntwo\nthree");
-    }
+    let mut h = opened(&[STANDARD_INPUT]);
+    assert!(h.rows().join("\n").contains("<R> stdin"), "{}", h.screen());
+    arrives(&mut h, b"one\ntwo\n");
+    assert_eq!(h.text(), "one\ntwo\n");
+    assert_eq!(h.cursor(), (0, 0));
+    h.keys("<Down>");
+    arrives(&mut h, b"three");
+    ends(&mut h);
+    assert_eq!(h.text(), "one\ntwo\nthree");
+    assert_eq!(h.cursor(), (0, 1));
+    assert_eq!(h.message(), "");
+    // Not changed, so exiting doesn't ask.
+    h.keys("^Q");
+    assert!(h.exited, "{}", h.screen());
+    assert_eq!(h.text(), "one\ntwo\nthree");
 }
 
 #[test]
 fn leaving_readonly_mode_it_can_be_changed_and_saved() {
-    let mut h = opened("new", &[STANDARD_INPUT]);
+    let mut h = opened(&[STANDARD_INPUT]);
     arrives(&mut h, b"one\n");
     h.keys("<C-A-f>r<Esc>x");
     // More of it is no change of the user's, for undoing.
@@ -87,7 +79,7 @@ fn leaving_readonly_mode_it_can_be_changed_and_saved() {
 
 #[test]
 fn a_cursor_at_the_end_follows() {
-    let mut h = opened("new", &[STANDARD_INPUT]);
+    let mut h = opened(&[STANDARD_INPUT]);
     let lines = |r: std::ops::Range<u32>| r.map(|i| format!("{i}\n")).collect::<String>();
     arrives(&mut h, lines(0..30).as_bytes());
     assert_eq!(h.rows()[0], "0");
@@ -101,7 +93,7 @@ fn a_cursor_at_the_end_follows() {
 
 #[test]
 fn other_files_can_be_opened_with_it() {
-    let mut h = opened("new", &["-,a.txt"]);
+    let mut h = opened(&["-,a.txt"]);
     arrives(&mut h, b"piped\n");
     let screen = h.screen();
     assert!(
@@ -112,7 +104,7 @@ fn other_files_can_be_opened_with_it() {
     let s = serde_json::to_string(&h.editor.session().unwrap()).unwrap();
     assert!(s.contains("a.txt") && !s.contains("stdin"), "{s}");
     // On its own, there's no session to save.
-    let mut h = opened("new", &[STANDARD_INPUT]);
+    let mut h = opened(&[STANDARD_INPUT]);
     arrives(&mut h, b"# Piped\n");
     h.keys("<C-A-f>lmarkdown<Enter><C-A-f>p");
     assert!(h.screen().contains("┴ R   Preview"), "{}", h.screen());
@@ -121,7 +113,7 @@ fn other_files_can_be_opened_with_it() {
 
 #[test]
 fn encodings_line_ends_and_languages() {
-    let mut h = opened("new", &[STANDARD_INPUT]);
+    let mut h = opened(&[STANDARD_INPUT]);
     arrives(&mut h, b"#!/usr/bin/env python3\r\n");
     arrives(&mut h, b"x = 1\r\n");
     assert_eq!(h.text(), "#!/usr/bin/env python3\nx = 1\n");
@@ -132,7 +124,7 @@ fn encodings_line_ends_and_languages() {
     let row = &h.editor.render().rows[0];
     assert!(row.spans.iter().any(|s| s.style == comment), "{row:?}");
     // Windows-1252, then what that can't store.
-    let mut h = opened("new", &[STANDARD_INPUT]);
+    let mut h = opened(&[STANDARD_INPUT]);
     arrives(&mut h, b"caf\xe9\n");
     arrives(&mut h, "日本\n".as_bytes());
     assert_eq!(h.text(), "café\n日本\n");
@@ -142,7 +134,7 @@ fn encodings_line_ends_and_languages() {
 
 #[test]
 fn nothing_or_an_error_says_so() {
-    let mut h = opened("new", &[STANDARD_INPUT]);
+    let mut h = opened(&[STANDARD_INPUT]);
     ends(&mut h);
     assert_eq!(h.message(), "There was nothing on standard input.");
     h.editor.handle_response(Response::InputEnded {

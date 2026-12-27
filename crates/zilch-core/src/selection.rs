@@ -1,5 +1,5 @@
-//! Selection (new; the original had marks and `Save` instead, which
-//! `og-zilch` keeps). A window's selection runs from its anchor, where it
+//! Selection (new; the original had marks and `Save` instead, which are
+//! kept, with no keys). A window's selection runs from its anchor, where it
 //! began, to its head, where it was last extended; both follow edits.
 //!
 //! Keys select with `select_` before a movement command's name
@@ -106,7 +106,7 @@ const KEEPS_SELECTION: &[&str] = &[
     // They end it themselves; undo may select again what it brings back.
     "undo",
     "redo",
-    // `og-zilch`'s copy, and writing the region to a file.
+    // the original's copy, and writing the region to a file.
     "save_text",
     "write_text",
     // With a selection, they act on it and keep it.
@@ -364,7 +364,7 @@ impl Editor {
     }
 
     /// A search's match, selected so typing replaces it and Shift extends
-    /// it, but without moving the marks: `og-zilch`'s `,`, a search, then
+    /// it, but without moving the marks: the original's `,`, a search, then
     /// `.` still marks from where the search began.
     pub(crate) fn select_match(&mut self, start: usize, end: usize) {
         self.set_selection(start, end);
@@ -422,7 +422,7 @@ impl Editor {
         true
     }
 
-    /// Text copied or cut: to `Save`, which `og-zilch`'s `^A` puts in too,
+    /// Text copied or cut: to `Save`, which the original's `^A` puts in too,
     /// and the system clipboard. `line`: a whole line, with nothing
     /// selected, or several.
     pub(crate) fn save_copy(&mut self, text: String, line: bool) {
