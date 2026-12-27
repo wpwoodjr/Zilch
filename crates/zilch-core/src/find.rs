@@ -963,6 +963,55 @@ impl Editor {
         Ok(())
     }
 
+    /// The wheel is scrolling the find box's window: how it was first, to
+    /// go back to.
+    pub(crate) fn note_find_scroll(&mut self, w: WindowId) {
+        if self.find_scrolled.is_none() {
+            let win = &self.windows[w];
+            let top = self.buffers[win.buffer].pos(win.top);
+            self.find_scrolled = Some((top, win.hscroll, win.slide));
+        }
+    }
+
+    /// A key, or a paste, after the wheel scrolled the find box's window:
+    /// if its cursor is out of sight, the window goes back to how it was,
+    /// and that's all the key does. Whether it did.
+    pub(crate) fn back_from_find_scroll(&mut self) -> bool {
+        let Some((top, hscroll, slide)) = self.find_scrolled.take() else {
+            return false;
+        };
+        let Some(w) = self.find_window() else {
+            return false;
+        };
+        if self.cursor_in_sight(w) {
+            return false;
+        }
+        let win = &mut self.windows[w];
+        (win.hscroll, win.slide) = (hscroll, slide);
+        let (b, t) = (win.buffer, win.top);
+        self.buffers[b].set_pos(t, top);
+        true
+    }
+
+    /// Whether window `w` shows its cursor, below the box's rows and
+    /// across, where lines don't wrap.
+    fn cursor_in_sight(&self, w: WindowId) -> bool {
+        let win = &self.windows[w];
+        let buffer = &self.buffers[win.buffer];
+        let (top, dot) = (buffer.pos(win.top), buffer.pos(win.dot));
+        let height = win.height.saturating_sub(self.find_rows(w)).max(1);
+        if self.rows_down(self.view(w), top, dot, height).is_none() {
+            return false;
+        }
+        if buffer.wrap {
+            return true;
+        }
+        let col = crate::column::column_of(&buffer.text, dot);
+        let room = self.text_width(w).saturating_sub(2).max(1);
+        let h = win.slide;
+        (h == 0 || col > h) && col <= h + room
+    }
+
     /// Esc: closes the box, leaving the match selected; F3 goes on from it.
     /// Closes the box; `come_back`, Esc, to where `^\\` was pressed, if it
     /// was.
@@ -971,6 +1020,7 @@ impl Editor {
             return;
         }
         self.forget_replaced();
+        self.find_scrolled = None;
         let Some(p) = self.prompt.take_if(|p| p.purpose.is_find()) else {
             return;
         };

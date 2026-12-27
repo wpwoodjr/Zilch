@@ -319,6 +319,11 @@ pub struct Editor {
     /// text: from which screen row, and by how many rows, the rest of that
     /// press, to its release, is moved up, as the text was.
     pub(crate) mouse_shift: Option<(u16, u16)>,
+    /// The wheel has scrolled the find box's window, leaving its cursor,
+    /// the match, where it was, perhaps out of sight: how the window was
+    /// before (its top, sideways scroll and slide), to go back to at the
+    /// next key if the cursor is out of sight (the user's, 2026-12-27).
+    pub(crate) find_scrolled: Option<(usize, usize, usize)>,
     pub(crate) find_options: crate::find::FindOptions,
     /// What the find box's replace field had last.
     pub(crate) replacement: String,
@@ -467,6 +472,7 @@ impl Editor {
             finder: None,
             find: None,
             mouse_shift: None,
+            find_scrolled: None,
             find_options: Default::default(),
             replacement: String::new(),
             search_forward: true,
@@ -1149,6 +1155,12 @@ impl Editor {
             return;
         }
         self.last_input = self.now;
+        // The cursor scrolled out of sight in the find box's window: back
+        // to it, and nothing more (the user's, 2026-12-27).
+        if self.back_from_find_scroll() {
+            self.place_windows();
+            return;
+        }
         if self.menu.is_some() && self.menu_key(key) {
             self.track_prompt();
             return;
@@ -1196,6 +1208,10 @@ impl Editor {
 
     /// Bracketed paste: the `<Paste>` key, whose command takes the text.
     pub fn handle_paste(&mut self, text: &str) {
+        if self.back_from_find_scroll() {
+            self.place_windows();
+            return;
+        }
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         self.last_input = self.now;
         self.input.push_back(Input::Paste(text));
@@ -3411,8 +3427,12 @@ impl Editor {
             .filter(|&(a, b)| a == b && self.find_window() == Some(w))
             .map(|(a, _)| a);
         let segments = self.segments(w);
-        let kinds = match (segments.first(), segments.iter().flatten().last()) {
-            (Some(Some(first)), Some(last)) => {
+        // From the first row of text: the find box may take the rows above.
+        let kinds = match (
+            segments.iter().flatten().next(),
+            segments.iter().flatten().last(),
+        ) {
+            (Some(first), Some(last)) => {
                 self.kinds_in(win.buffer, first.start, last.end.max(first.end))
             }
             _ => Vec::new(),

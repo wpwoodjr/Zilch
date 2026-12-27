@@ -884,3 +884,99 @@ fn undo_in_the_box_goes_back_to_the_match() {
     h.keys("^Y");
     assert_eq!(state(&h).0, 33);
 }
+
+/// The wheel scrolls while the box is open, the box staying: in its own
+/// window the text only, up and down or sideways, the cursor staying on
+/// the match out of sight; the next key then only brings it back, and the
+/// key after does what it does (a key with the match in sight does it at
+/// once). Another window scrolls as anywhere (the user's, 2026-12-27: the
+/// wheel did nothing while a question was open).
+#[test]
+fn the_wheel_scrolls_while_the_box_is_open() {
+    use zilch_core::MouseKind::{ScrollDown, ScrollRight};
+    let text: String = (1..=60).map(|i| format!("foo {i}\n")).collect();
+    let open_box = |h: &Harness| h.screen().lines().any(|l| l.contains(" of "));
+    let mut h = Harness::new(100, 12, &text);
+    h.keys("^Ffoo 1");
+    for _ in 0..3 {
+        h.mouse(ScrollDown, 5, 10);
+    }
+    assert!(h.rows()[0].starts_with("foo 10"), "{:?}", h.rows());
+    assert!(open_box(&h));
+    // The cursor still on foo 1's match.
+    assert_eq!(h.editor.cursor_position(), 5);
+    // Return brings it back, and only that.
+    h.keys("<Enter>");
+    assert_eq!(h.editor.cursor_position(), 5);
+    assert!(h.rows()[0].starts_with("foo 1 "), "{:?}", h.rows());
+    // Then it goes on from it: foo 10.
+    h.keys("<Enter>");
+    assert_eq!(h.editor.cursor_position(), 6 * 9 + 5);
+    // So does Esc: the box closes at the second.
+    for _ in 0..3 {
+        h.mouse(ScrollDown, 5, 10);
+    }
+    h.keys("<Esc>");
+    assert!(open_box(&h));
+    assert!(h.rows().iter().any(|r| r.starts_with("foo 10")));
+    h.keys("<Esc>");
+    assert!(!open_box(&h));
+    // With the match still in sight, a key does what it does at once.
+    let mut h = Harness::new(100, 12, &text);
+    h.keys("^Ffoo 5");
+    h.mouse(ScrollDown, 5, 10);
+    h.keys("<Enter>");
+    assert_eq!(h.editor.cursor_position(), 6 * 9 + 7 * 40 + 5);
+    // Sideways, where lines don't wrap.
+    let wide: String = (0..20)
+        .map(|i| format!("{}x{i}\n", "-".repeat(150)))
+        .collect();
+    let mut h = Harness::empty(60, 12);
+    h.files.insert("a.rs".into(), wide.into_bytes());
+    h.open("a.rs");
+    h.keys("^F-x1");
+    let at = h.editor.cursor_position();
+    for _ in 0..4 {
+        h.mouse(ScrollRight, 6, 10);
+    }
+    assert_eq!(h.editor.cursor_position(), at);
+    h.keys("<Enter>");
+    assert_eq!(h.editor.cursor_position(), at);
+    h.keys("<Enter>");
+    assert_ne!(h.editor.cursor_position(), at);
+    // Another window scrolls, the box staying open in its own.
+    let mut h = Harness::new(100, 30, &text);
+    h.keys("<C-A-w>h^Ffoo");
+    let other = h.mode_line_rows()[0] + 3;
+    assert_eq!(h.rows()[other], "foo 3");
+    h.mouse(ScrollDown, other as u16, 10);
+    assert_eq!(h.rows()[other], "foo 6");
+    assert!(open_box(&h));
+}
+
+/// Where the box takes rows above the text, the text is highlighted still
+/// (until 2026-12-27 it wasn't: the kinds began at the window's first row,
+/// the box's).
+#[test]
+fn the_text_is_highlighted_below_the_box() {
+    let line = "**bold** and a long line that reaches under the box on the right\n";
+    let mut h = Harness::empty(80, 12);
+    h.files.insert("a.md".into(), line.repeat(20).into_bytes());
+    h.open("a.md");
+    h.keys("^Fand");
+    let rows = h.editor.render().rows;
+    let first = rows
+        .iter()
+        .position(|r| r.spans.iter().any(|s| s.text.contains("bold")));
+    let first = &rows[first.expect("a row of text")];
+    assert!(
+        first
+            .spans
+            .iter()
+            .any(|s| matches!(s.style, Style::Kind(_))),
+        "{:?}",
+        first.spans
+    );
+    // And the box took rows of its own.
+    assert!(!h.rows()[0].contains("bold"), "{:?}", h.rows());
+}

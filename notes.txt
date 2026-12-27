@@ -54,8 +54,6 @@
 
 ### To be chunked
 
-- scrolling current and other windows should work when in find/replace mode
-- should find/replace remain up when switching windows and panes? so you can switch back and forth?
 - why is it that Home and End work in keys-mac but not in keys-mac-settings?
   - should enable them somehow so could have ctrl-home and ctrl-end too
   - otherwise bind alt-h to ctrl-home and alt-e to ctrl-end in control/readonly/insert/view mode?
@@ -228,6 +226,9 @@
 - macro ^Fthe^Mesc in a selection now goes to the next "the" each run (2026-12-27): ^F starts from a selection (the match left selected), else the cursor, as outside a scope, not the scope's start (only for lines just selected); lines selected before ^F stay the find scope after the box closes, by Esc or a click, found or not, until the cursor leaves them (where the box took rows above the text, a click that closed it landed lines lower)
 - F3 with lines selected searches only in them, from their start, as ^F does, so the macro x[<F3>x] finds the first, then the next each run, in a selection or not (2026-12-27; ^F reopening on the match you left was kept)
 - undo in replace takes you back to the match undone, selected so Enter replaces it again; redo goes on to the next; the "Replaced n of m" count and the green follow undo and redo (2026-12-27)
+- the wheel scrolls the current and other windows while the find box (or any question) is open, the box staying; in its window, up and down or sideways, without moving the cursor, which stays on the match; if that's out of sight, the next key only brings the window back as it was, and the key after acts (2026-12-27)
+- highlighting stopped (the whole window) where the find box took rows above the text, as when scrolling brought long lines under it (2026-12-27)
+- should find/replace remain up when switching windows and panes? so you can switch back and forth? - no
 
 ### Indenting
 

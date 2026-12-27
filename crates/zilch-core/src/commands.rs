@@ -744,7 +744,7 @@ impl Editor {
 }
 
 /// Moves the text up one row in the window (the top row scrolls off).
-fn scroll_one_line_up(e: &mut Editor) {
+pub(crate) fn scroll_one_line_up(e: &mut Editor) {
     let top = e.top();
     let p = e
         .next_row(e.view(e.current), top)
@@ -753,7 +753,7 @@ fn scroll_one_line_up(e: &mut Editor) {
 }
 
 /// Moves the text down one row in the window.
-fn scroll_one_line_down(e: &mut Editor) {
+pub(crate) fn scroll_one_line_down(e: &mut Editor) {
     let p = e.previous_row(e.view(e.current), e.top()).unwrap_or(0);
     e.set_top(p);
 }
