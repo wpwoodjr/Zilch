@@ -136,7 +136,7 @@ fn selected_lines_move_together_and_stay_selected() {
 #[test]
 fn redo_selects_what_the_command_kept_selected() {
     let text = "a\nBb\ncc\nd\n";
-    for key in ["<A-Down>", "<A-Up>", "<Esc>^I", "<A-/>", "<C-A-f>m\\^"] {
+    for key in ["<A-Down>", "<A-Up>", "<Esc>^I", "<A-/>", "<C-A-b>m\\^"] {
         let mut h = open("a.rs", text);
         h.keys("<C-Home><Down><S-Down><S-Right>");
         assert_eq!(copied(&mut h), "Bb\nc");

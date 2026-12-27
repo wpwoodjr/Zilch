@@ -217,7 +217,7 @@ fn another_file_goes_in_the_current_pane_only() {
     let split = button(&h, 18, '│');
     h.click(18, split);
     h.keys("h");
-    h.keys("fp");
+    h.keys("bp");
     assert_eq!(dividers(&h, 0).len(), 2);
     // The other pane shows the file still, so its preview stays.
     h.keys("ppwcb.txt^M");
@@ -356,7 +356,7 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
     let split = button(&h, 18, '│');
     h.click(18, split);
     h.keys("h");
-    h.keys("ppfp");
+    h.keys("ppbp");
     // a.md | preview | a.md, the preview current.
     assert_eq!(dividers(&h, 0), [25, 50]);
     let style_at = |h: &Harness, row: usize, col: usize| {
@@ -545,7 +545,7 @@ fn return_in_a_preview_goes_to_the_pane_it_follows() {
     h.keys("h");
     // The right pane, a few lines down, previewed: left | right | preview.
     h.keys("6mj");
-    h.keys("fp");
+    h.keys("bp");
     assert_eq!(dividers(&h, 0), [40, 60]);
     h.keys("^M");
     // Back in the right pane, at its place, not the leftmost one's.
@@ -560,14 +560,14 @@ fn other_files_from_a_window_with_panes() {
     h.files.insert("b.txt".into(), b"b\n".to_vec());
     h.open("a.md");
     // From the preview beside its file, another file takes its place.
-    h.keys("fp");
+    h.keys("bp");
     assert_eq!(h.cursor().0, 32);
     h.keys("wcb.txt^M");
     assert_eq!(dividers(&h, 0), [30]);
     assert_eq!((h.text(), h.cursor()), ("b\n".into(), (32, 0)));
     assert_eq!(h.columns(0, 30)[0], "# A");
     // From the file, the preview beside it stays till it's closed.
-    h.keys("pdfpppwcb.txt^M");
+    h.keys("pdbpppwcb.txt^M");
     assert_eq!(dividers(&h, 0), [30]);
     assert!(
         h.rows()[0].starts_with("b ") && h.rows()[0].ends_with("│ A"),
@@ -674,9 +674,9 @@ fn panes_are_sized_from_the_keyboard() {
     h.keys("<C-A-p>h");
     let at = dividers(&h, 0)[0];
     // In the right pane: a column wider, then narrower.
-    h.keys("<C-A-p>+");
+    h.keys("<C-A-p>e");
     assert_eq!(dividers(&h, 0), [at - 1]);
-    h.keys("<C-A-p>-<C-A-p>-");
+    h.keys("<C-A-p>s<C-A-p>s");
     assert_eq!(dividers(&h, 0), [at + 1]);
     h.keys("<C-A-p>=");
     assert_eq!(dividers(&h, 0), [at]);
@@ -691,11 +691,11 @@ fn panes_are_sized_from_the_keyboard() {
         h.message()
             .starts_with("Pane width will not be pushed below")
     );
-    h.keys("<C-A-p>n<C-A-p>+");
+    h.keys("<C-A-p>n<C-A-p>e");
     assert_eq!(dividers(&h, 0), [at]);
     assert_eq!(h.message(), "Can't enlarge pane!");
     // With no other pane, they say so.
-    h.keys("<C-A-p>o<C-A-p>+");
+    h.keys("<C-A-p>o<C-A-p>e");
     assert_eq!(h.message(), "No other pane!");
 }
 
@@ -731,7 +731,7 @@ fn a_narrow_pane_drops_its_gutter() {
     let mut h = Harness::empty(60, 14);
     h.files.insert("a.md".into(), long.repeat(6).into_bytes());
     h.open("a.md");
-    h.keys("znfp");
+    h.keys("znbp");
     h.finish_work();
     let at = dividers(&h, 0)[0] as u16;
     // The preview to the right edge but one: a `$` on its rows of text.

@@ -264,7 +264,7 @@ fn languages_have_a_menu() {
         on.next().map_or(String::new(), |s| s.text.trim().into())
     }
     let mut h = typing();
-    h.keys("<C-A-f>l");
+    h.keys("<C-A-b>l");
     assert!(up(&h), "{}", h.screen());
     assert_eq!(chosen(&h), "Text");
     assert_eq!(h.rows()[23], "Language [Text]?");
@@ -275,20 +275,20 @@ fn languages_have_a_menu() {
     assert!(!up(&h));
     assert_eq!(h.message(), "Language is still Text.");
     for close in ["^[", "<Left>"] {
-        h.keys(&format!("<C-A-f>l{close}"));
+        h.keys(&format!("<C-A-b>l{close}"));
         assert!(!up(&h), "{close}");
         assert_eq!(h.message(), "", "{close}");
         h.keys("z<Backspace>");
         assert_eq!(h.text(), "one\ntwo\nthree\n");
     }
     // With the arrows, round from the last to the first.
-    h.keys("<C-A-f>l<Down>");
+    h.keys("<C-A-b>l<Down>");
     assert_eq!(chosen(&h), "Rust");
     h.keys("<Down>^M");
     assert_eq!(h.message(), "Language is now Go.");
 
     // What's typed selects the first it begins, in either case.
-    h.keys("<C-A-f>l");
+    h.keys("<C-A-b>l");
     assert_eq!(chosen(&h), "Go");
     for (key, to) in [
         ("c", "C"),
@@ -304,13 +304,13 @@ fn languages_have_a_menu() {
     h.keys("^M");
     assert_eq!(h.message(), "Language is now Python.");
     // One it has none of is refused, as at any prompt.
-    h.keys("<C-A-f>lcobol");
+    h.keys("<C-A-b>lcobol");
     assert_eq!(chosen(&h), "");
     h.keys("^M");
     assert!(!up(&h));
     assert_eq!(h.message(), "Unknown language: cobol");
     // Moving in the menu forgets what was typed.
-    h.keys("<C-A-f>lcob<Home>");
+    h.keys("<C-A-b>lcob<Home>");
     assert_eq!(chosen(&h), "Rust");
     assert_eq!(h.rows()[23], "Language [Python]?");
     // Esc closes it, and the question, quietly.
@@ -319,7 +319,7 @@ fn languages_have_a_menu() {
     assert_eq!(h.message(), "");
 
     // The mouse: a click picks, and one elsewhere closes it.
-    h.keys("<C-A-f>l");
+    h.keys("<C-A-b>l");
     let row = row_of(&h, "│ Swift ");
     let col = h.rows()[row as usize]
         .chars()
@@ -327,7 +327,7 @@ fn languages_have_a_menu() {
         .unwrap();
     h.click(row, col as u16 + 3);
     assert_eq!(h.message(), "Language is now Swift.");
-    h.keys("<C-A-f>l");
+    h.keys("<C-A-b>l");
     h.mouse(ScrollUp, 0, 60);
     assert_eq!(chosen(&h), "Python");
     h.click(20, 70);
@@ -337,7 +337,7 @@ fn languages_have_a_menu() {
 
     // Maps that don't ask for menus have the question, with no menu.
     let mut h = without_menus();
-    h.keys("fl");
+    h.keys("bl");
     assert!(!up(&h) && !is_up(&h));
     h.keys("go^M");
     assert_eq!(h.message(), "Language is now Go.");
@@ -349,23 +349,23 @@ fn languages_have_a_menu() {
 fn macros_answer_with_what_was_picked() {
     for pick in ["<Home>^M", "ru^M", "go<Home>^M", "rust^M"] {
         let mut h = typing();
-        h.keys(&format!("<C-A-z>m[<C-A-f>l{pick}a<C-A-z>m]"));
+        h.keys(&format!("<C-A-z>m[<C-A-b>l{pick}a<C-A-z>m]"));
         assert_eq!(h.message(), "Keyboard macro defined.", "{pick}");
-        h.keys("<C-A-f>lgo^M");
+        h.keys("<C-A-b>lgo^M");
         assert_eq!(h.message(), "Language is now Go.");
         h.keys("<F4>");
         assert_eq!(h.text(), "aaone\ntwo\nthree\n", "{pick}");
-        h.keys("<C-A-f>l");
+        h.keys("<C-A-b>l");
         assert_eq!(h.rows()[23], "Language [Rust]?", "{pick}");
     }
     // Closed, it was never asked.
     let mut h = typing();
-    h.keys("<C-A-z>m[a<C-A-f>lru^[b<C-A-z>m]<F4>");
+    h.keys("<C-A-z>m[a<C-A-b>lru^[b<C-A-z>m]<F4>");
     assert_eq!(h.text(), "ababone\ntwo\nthree\n");
 
     let new = md_bindings::built_in("default").unwrap();
-    let mine = "\n%mode control insert\n| {{macro <F9> = <C-A-f>lgo<Enter>}} | Go. |\n\
-                | {{macro <F10> = <C-A-f>l}} | Ask. |\n";
+    let mine = "\n%mode control insert\n| {{macro <F9> = <C-A-b>lgo<Enter>}} | Go. |\n\
+                | {{macro <F10> = <C-A-b>l}} | Ask. |\n";
     let mut h = typing();
     h.editor
         .load_markdown_bindings("mine.md", &format!("{new}{mine}"));
@@ -1130,7 +1130,7 @@ fn tab_completes_answers_too() {
     assert!(prompt(&h).ends_with("a^I"), "{}", prompt(&h));
     h.keys("<Esc>");
     let mut h = typing();
-    h.keys("<C-A-f>lru<Tab>");
+    h.keys("<C-A-b>lru<Tab>");
     assert!(prompt(&h).ends_with("? Rust"), "{}", prompt(&h));
     h.keys("<Enter>");
     assert_eq!(h.message(), "Language is now Rust.");
@@ -1809,7 +1809,7 @@ fn the_next_name_starts_in_the_same_folder() {
     assert!(!h.screen().contains("─ Tab "), "{}", h.screen());
     assert_eq!(names(&h).len(), 3);
     // Where only one file will do, a space is only a character.
-    h.keys("fi^Usrc/x y,");
+    h.keys("bi^Usrc/x y,");
     assert_eq!(prompt(&h), "Insert file: src/x y,");
     h.keys("<Esc>");
 }
@@ -1903,7 +1903,7 @@ fn quotes_keep_a_comma_in_a_name() {
     h.keys("wc^U[id].tsx<Enter>");
     assert_eq!(names(&h), ["[id].tsx"]);
     // Where only one file will do, a comma is only a character.
-    h.keys("fi^Ux,no<Tab>");
+    h.keys("bi^Ux,no<Tab>");
     assert_eq!(prompt(&h), "Insert file: x,no");
     h.keys("<Esc>");
 }
@@ -2040,7 +2040,7 @@ fn ctrl_click_names_several() {
     h.keys("<Esc>");
 
     // Where only one will do, it's a click.
-    h.keys("fi");
+    h.keys("bi");
     ctrl_click(&mut h, "notes.txt");
     assert!(h.text().starts_with("notes\n"), "{}", h.text());
 }
@@ -2091,7 +2091,7 @@ fn the_split_buttons_have_menus() {
     press_button(&mut h, 0, '—');
     assert_eq!(
         popped_up(&h),
-        Some(("This window (Ctrl+Alt+W)".into(), "hvbcxnp+-f=#".into()))
+        Some(("This window (Ctrl+Alt+W)".into(), "hvbcxnpesf=#".into()))
     );
     h.keys("vb.txt^M");
     assert_eq!((h.text(), windows(&h)), ("bee\n".into(), 2));
@@ -2099,13 +2099,13 @@ fn the_split_buttons_have_menus() {
     press_button(&mut h, 1, '│');
     assert_eq!(
         popped_up(&h),
-        Some(("This pane (Ctrl+Alt+P)".into(), "hvbcxnp+-f=#".into()))
+        Some(("This pane (Ctrl+Alt+P)".into(), "hvbcxnpesf=#".into()))
     );
     h.keys("vc.txt^M");
     let second = h.mode_line_rows()[0] + 1;
     assert!(h.rows()[second].contains("bee") && h.rows()[second].contains("see"));
     press_button(&mut h, 0, '│');
-    assert_eq!(popped_up(&h).unwrap().1, "hvbcxnp+-f=#");
+    assert_eq!(popped_up(&h).unwrap().1, "hvbcxnpesf=#");
     h.keys("<Esc>");
     // A second click on the button splits, however much later.
     let mut h = new_set("b.txt");
@@ -2134,7 +2134,7 @@ fn a_click_on_the_name_opens_its_menu() {
     h.click(bar(&h), 9);
     assert_eq!(
         popped_up(&h),
-        Some(("This file (Ctrl+Alt+F)".into(), "saplwmoi^rv".into()))
+        Some(("This file (Ctrl+Alt+B)".into(), "saplwmoi^rv".into()))
     );
     h.keys("<Esc><C-A-w>cb.txt^M");
     // Room for its menu clear of the mode lines.
@@ -2246,7 +2246,7 @@ fn button_menus_are_for_the_current_pane() {
 #[test]
 fn which_names_have_menus() {
     let mut h = new_set("a.md");
-    h.keys("<C-A-f>p");
+    h.keys("<C-A-b>p");
     let name = |h: &Harness, name: &str| {
         let row = *h.mode_line_rows().last().unwrap();
         let line = h.rows()[row].clone();
@@ -2257,7 +2257,7 @@ fn which_names_have_menus() {
     h.click(row, col);
     assert_eq!(
         popped_up(&h),
-        Some(("This preview (Ctrl+Alt+F)".into(), "pm".into()))
+        Some(("This preview (Ctrl+Alt+B)".into(), "pm".into()))
     );
     h.keys("<Esc><C-A-p>cb.txt^M");
     assert!(!h.screen().contains("Preview"), "{}", h.screen());
@@ -2316,7 +2316,7 @@ fn the_star_saves() {
     assert_eq!(popped_up(&h), None);
     assert_eq!(h.files["a.md"], b"# A\n");
     assert!(!h.files.contains_key("b.txt") || h.files["b.txt"] == b"bee\n");
-    h.keys("<C-A-f>");
+    h.keys("<C-A-b>");
     for entry in ["Save this file", "Save this file as…"] {
         assert!(h.screen().contains(entry), "{}", h.screen());
     }
@@ -2330,9 +2330,9 @@ fn the_star_saves() {
 #[test]
 fn the_name_of_a_buffer_with_no_file() {
     let mut h = new_set("a.md");
-    h.keys("<C-A-w>bnotes^Mz<C-A-f>");
+    h.keys("<C-A-w>bnotes^Mz<C-A-b>");
     let (title, keys) = popped_up(&h).unwrap();
-    assert_eq!(title, "This buffer (Ctrl+Alt+F)");
+    assert_eq!(title, "This buffer (Ctrl+Alt+B)");
     assert!(keys.starts_with("slwm"), "{keys}");
     assert!(h.screen().contains("Save this buffer"), "{}", h.screen());
     assert!(!h.screen().contains("Save this file"));
@@ -2390,7 +2390,7 @@ fn keys_open_the_buttons_menus() {
         ("<C-A-z>", "Zilch (Ctrl+Alt+Z)"),
         ("<C-A-w>", "This window (Ctrl+Alt+W)"),
         ("<C-A-p>", "This pane (Ctrl+Alt+P)"),
-        ("<C-A-f>", "This file (Ctrl+Alt+F)"),
+        ("<C-A-b>", "This file (Ctrl+Alt+B)"),
     ] {
         h.keys(key);
         assert_eq!(title(&h).as_deref(), Some(name));
@@ -2402,11 +2402,11 @@ fn keys_open_the_buttons_menus() {
     let line = h.screen().lines().nth(row).unwrap().to_string();
     let name = line[..line.find("a.md").unwrap()].chars().count();
     h.click(row as u16, name as u16);
-    assert_eq!(title(&h).as_deref(), Some("This file (Ctrl+Alt+F)"));
+    assert_eq!(title(&h).as_deref(), Some("This file (Ctrl+Alt+B)"));
     h.keys("<Esc>");
     // By the button: the name is near the left, the ≡ near the right.
     let left = |h: &Harness| h.rows().iter().find_map(|r| r.find('┌'));
-    h.keys("<C-A-f>");
+    h.keys("<C-A-b>");
     let file = left(&h).unwrap();
     h.keys("<Esc><C-A-z>");
     assert!(left(&h).unwrap() > file + 20);
@@ -2416,11 +2416,11 @@ fn keys_open_the_buttons_menus() {
     h.keys("<Esc>");
     // Saving from the name's menu. Twice: splits the pane; and the name's
     // menu just closes.
-    h.keys("x<C-A-f>s");
+    h.keys("x<C-A-b>s");
     assert_eq!(h.files["a.md"], b"x# A\n");
     h.keys("<C-A-p><C-A-p>");
     assert_eq!(h.rows()[0].matches("x# A").count(), 2);
-    h.keys("<C-A-f><C-A-f>");
+    h.keys("<C-A-b><C-A-b>");
     assert_eq!(title(&h), None);
     assert_eq!(h.text(), "x# A\n");
     // In a macro, as typed.
@@ -2440,21 +2440,21 @@ fn the_split_menus_close_too() {
     let keys = |h: &Harness| popped_up(h).map(|(_, k)| k);
     // The only window on the only page, with one pane: neither.
     h.keys("<C-A-w>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnp+-f=#"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#"));
     h.keys("<Esc><C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnp+-f=#"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#"));
     // Two panes: this one closes.
     h.keys("<Esc><C-A-p><C-A-p>");
     assert_eq!(h.rows()[0].matches("# A").count(), 2);
     h.keys("<C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnp+-f=#od"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#od"));
     h.keys("d");
     assert_eq!(h.rows()[0].matches("# A").count(), 1);
     // Two windows, one with two panes: the window closes, panes and all.
     h.keys("<C-A-p><C-A-p><C-A-w>vb.txt^M<A-P>");
     assert_eq!((windows(&h), h.text()), (2, "# A\n".into()));
     h.keys("<C-A-w>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnp+-f=#od"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#od"));
     h.keys("d");
     assert_eq!((windows(&h), h.text()), (1, "bee\n".into()));
     assert!(!h.screen().contains("# A"), "{}", h.screen());
@@ -2468,7 +2468,7 @@ fn revert_reads_the_file_again() {
     let mut h = new_set("b.txt");
     h.files
         .insert("b.txt".into(), b"one\ntwo\nthree\nfour\n".to_vec());
-    h.keys("<C-A-f>v");
+    h.keys("<C-A-b>v");
     assert_eq!(h.text(), "one\ntwo\nthree\nfour\n");
     let modified = |h: &Harness| {
         let row = h.mode_line_rows()[0];
@@ -2485,7 +2485,7 @@ fn revert_reads_the_file_again() {
     assert!(modified(&h));
     assert_eq!(h.cursor().1, 2);
     // Its menu ends with it.
-    h.keys("<C-A-f>");
+    h.keys("<C-A-b>");
     assert!(popped_up(&h).unwrap().1.ends_with('v'));
     h.keys("v");
     assert_eq!(h.text(), "one\ntwo\nthree\nfour\n");
@@ -2505,13 +2505,13 @@ fn revert_reads_the_file_again() {
     assert!(!modified(&h));
     h.keys("^Z");
     // In readonly mode, from a file changed outside Zilch.
-    h.keys("<C-A-f>v<C-A-f>r");
+    h.keys("<C-A-b>v<C-A-b>r");
     h.files.insert("b.txt".into(), b"new\n".to_vec());
-    h.keys("<C-A-f>v");
+    h.keys("<C-A-b>v");
     assert_eq!(h.text(), "new\n");
     assert!(!modified(&h));
     // A buffer with no file has none.
-    h.keys("<C-A-f>r<C-A-w>bnotes^M<C-A-f>");
+    h.keys("<C-A-b>r<C-A-w>bnotes^M<C-A-b>");
     assert!(!popped_up(&h).unwrap().1.contains('v'));
     h.keys("<Esc>");
 }
@@ -2523,18 +2523,18 @@ fn the_window_and_pane_menus() {
     let mut h = new_set("b.txt");
     h.files
         .insert("b.txt".into(), harness::numbered_lines(40).into_bytes());
-    h.keys("<C-A-f>v");
+    h.keys("<C-A-b>v");
     let keys = |h: &Harness| popped_up(h).map(|(_, k)| k);
     h.keys("<C-A-w>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnp+-f=#"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#"));
     h.keys("<Esc><C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnp+-f=#"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#"));
     // Three panes, the middle one left.
     h.keys("<Esc><C-A-p><C-A-p><C-A-p><C-A-p>");
     let dividers = |h: &Harness| h.rows()[0].matches('│').count();
     assert_eq!(dividers(&h), 2);
     h.keys("<A-P><C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnp+-f=#od"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#od"));
     h.keys("o");
     assert_eq!(dividers(&h), 0);
     // Other windows.
@@ -2552,24 +2552,24 @@ fn the_marks_menu() {
     let mut h = new_set("b.txt");
     h.files
         .insert("b.txt".into(), b"one\ntwo\nthree\n".to_vec());
-    h.keys("<C-A-f>v<C-A-z>");
+    h.keys("<C-A-b>v<C-A-z>");
     assert!(popped_up(&h).unwrap().1.starts_with("ljn"));
     assert!(popped_up(&h).unwrap().1.contains("mecr?!a"));
-    h.keys("<Esc><C-A-f>m");
+    h.keys("<Esc><C-A-b>m");
     assert_eq!(
         popped_up(&h),
-        Some(("Marks (Ctrl+Alt+F m)".into(), "rbs12mw^".into()))
+        Some(("Marks (Ctrl+Alt+B m)".into(), "rbs12mw^".into()))
     );
-    h.keys("r<Down><Down><C-A-f>mb");
+    h.keys("r<Down><Down><C-A-b>mb");
     assert_eq!(h.cursor(), (0, 0));
-    h.keys("<Down><C-A-f>ms");
+    h.keys("<Down><C-A-b>ms");
     assert_eq!(h.cursor(), (0, 0));
-    h.keys("<C-A-f>mb");
+    h.keys("<C-A-b>mb");
     assert_eq!(h.cursor(), (0, 1));
     // Marks, then the text between them selected, for ^X.
-    h.keys("<C-A-f>mm");
+    h.keys("<C-A-b>mm");
     assert_eq!(h.message(), "Both marks must be set!");
-    h.keys("<Right><C-A-f>m1<Down><C-A-f>m2<C-A-f>mm^X");
+    h.keys("<Right><C-A-b>m1<Down><C-A-b>m2<C-A-b>mm^X");
     assert_eq!(h.message(), "Cut 4 characters.");
     assert_eq!(h.text(), "one\nthree\n");
 }
@@ -2581,7 +2581,7 @@ fn the_macros_menu() {
     let mut h = new_set("b.txt");
     h.files
         .insert("b.txt".into(), b"one\ntwo\nthree\n".to_vec());
-    h.keys("<C-A-f>v<C-A-z>");
+    h.keys("<C-A-b>v<C-A-z>");
     let keys = popped_up(&h).unwrap().1;
     assert!(keys.contains("#mecr?!") && !keys.contains('['), "{keys}");
     h.keys("m");
@@ -2607,11 +2607,11 @@ fn the_macros_menu() {
 #[test]
 fn the_file_menu_switches_readonly() {
     let mut h = new_set("b.txt");
-    h.keys("<C-A-f>");
+    h.keys("<C-A-b>");
     assert!(h.screen().contains("Make this file readonly"));
-    h.keys("r<C-A-f>");
+    h.keys("r<C-A-b>");
     assert!(h.screen().contains("Make this file writable"));
-    h.keys("r<C-A-f>");
+    h.keys("r<C-A-b>");
     assert!(h.screen().contains("Make this file readonly"));
 }
 
@@ -2629,7 +2629,7 @@ fn button_menus_show_keys() {
     h.keys("<C-A-z>m");
     assert_eq!(entry(&h, "Run the remembered keys"), "F4");
     assert_eq!(entry(&h, "Start remembering keys"), "keys");
-    h.keys("<Esc><C-A-f>");
+    h.keys("<Esc><C-A-b>");
     assert_eq!(entry(&h, "Save this file"), "^S");
     h.keys("<Esc><C-A-w>");
     assert_eq!(entry(&h, "Visit a file in a new window"), "^O");
@@ -2723,7 +2723,7 @@ fn the_editing_menu() {
     assert_eq!(h.text(), "two\nthree\n");
     h.keys("<C-A-e>u");
     assert_eq!(h.text(), "one\ntwo\nthree\n");
-    h.keys("<C-A-f>r<C-A-e>");
+    h.keys("<C-A-b>r<C-A-e>");
     assert_eq!(popped_up(&h).unwrap().1, "cmsf");
 }
 
@@ -2830,7 +2830,7 @@ fn tab_selects_a_file() {
 
     // Where only one can be named, it completes.
     let mut h = with_files();
-    h.keys("fo");
+    h.keys("bo");
     assert!(h.screen().contains(" Tab completes "), "{}", h.screen());
     h.keys("no<Tab>");
     assert!(prompt(&h).ends_with(" notes.txt"), "{}", prompt(&h));
@@ -2926,7 +2926,7 @@ fn a_menu_key_cancels_a_question() {
         ("^G", "<C-A-w>", "┌─ This window (Ctrl+Alt+W)"),
         // The list of files goes, for the menu.
         ("^O", "<C-A-w>", "┌─ This window (Ctrl+Alt+W)"),
-        ("^O", "<C-A-f>", "┌─ This file (Ctrl+Alt+F)"),
+        ("^O", "<C-A-b>", "┌─ This file (Ctrl+Alt+B)"),
     ] {
         let mut h = Harness::empty(80, 12);
         let source = zilch_core::md_bindings::built_in("default").expect("default");

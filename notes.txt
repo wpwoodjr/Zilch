@@ -20,31 +20,12 @@
 - udk_0 - udk_9 - these are specified individually in the bindings file, could use a shortcut
 - don't keep switching modes within a binding section so that help reads well
 
-### Merging the binding sets (big, undecided)
+### Merging the binding sets
 
-- incorporating ogz:
-  - add control mode in to new.md, esc takes you in and out
-  - control mode is mainly a convenience for not having to type c-a-w etc, while remaing true to ogz
-  - in control mode and RO modes ctrl-alt-w... -> w...
-  - similarly for other top level menus
-  - Also, ctrl-alt-z m... -> m... b/c macros do need to be easier to define and use
-  - cannot enter insert mode from RO mode
-  - a file or buffer starts in control mode
-  - Now R in status line is a mode switch from R->C.  C->R.  In insert mode it says I and clicking takes you to C.  You can't get to I by clicking there.
-  - done (2026-12-26, merge-bindings branch, stages 1 and 2): all of the above; also Space, Enter, Backspace and Delete in control mode go to insert mode doing what they do, and other characters say "Control mode: Esc to type."; i goes to insert mode too, as in Vim; 0-9 are repeat counts in control mode, as well as Alt+0-9; Esc in insert mode ends a selection first; insert mode is map 1 now (was map 7, edit)
-- remove and purge og-zilch and default, rename new to default
-  - done (2026-12-26, merge-bindings branch, stage 3): og-zilch.md and default.md removed, new.md is default.md, Zilch's one built-in set; the original's is at the git tag og-zilch-last; the ~600 tests moved to its keys (commands it has no key for get one in the test, h.bind); review of the 62 commands only og-zilch bound is plan backlog 41
-- should we and ws be mapped too for + and -; any other missing ones from ogz?
-- can windows have their own mode, control or insert?  or is that confusing?  buffer determines mode?
-- why is macros menu at lower right after m in control mode?
-- maybe q should do alt-q in Control mode
-- bind 0-9 in control mode
-  - done (2026-12-26): and a count before a menu letter is for what's picked from the menu (10mj)
-- move f menu to b (for buffer) menu
-- bind some other ogz keys like [ and x maybe?
-- R->C->I->C
-- need binding to enter RO mode from Control and from Insert
- 
+- bind some other ogz keys like [, +, -, #, and x maybe?  issue is how to rationalize with menus since many are on z or zm menus
+- (some) menus that open from kbd next to the cursor? (m's Macros menu opens at the lower right because it's the Zilch menu's, by its ≡ button at the right of the mode line)
+- other keys missing from ogz: compare og's keys (git tag og-zilch-last) with default's; plan backlog 41 reviews the 62 commands only og-zilch bound
+
 ### Help and documentation
 
 - Check help wording
@@ -83,6 +64,17 @@
 - the parse after a pause in typing still takes 1.4 s in a 100 MB Markdown file, and the first key after it waits: parse only the blocks around an edit (plan backlog 36)
 
 ## To-done
+
+### Merging the binding sets (merge-bindings branch, 2026-12-26)
+
+- control mode, from ogz (stages 1 and 2): files and buffers start in it; letters open the menus as Ctrl+Alt with them does (w p b e z, and m the Macros menu), in readonly mode too; Esc, i (as in Vim), ` and Insert go to insert mode, and Space, Enter, Backspace and Delete too, doing what they do; other characters say "Control mode: Esc to type."; 0-9 are repeat counts, as well as Alt+0-9, and a count before a menu letter is for what's picked from it (10mj); q and Q exit, as ^Q does
+- Esc in insert mode ends a selection first, then goes to control mode; insert mode is map 1 (was map 7, edit); insert mode can't be entered from readonly mode, where Esc stays
+- the mode's letter is a button: C to R, R to C, I to C (left as is: no click goes to I)
+- entering readonly mode: left as is, br in control mode, Ctrl+Alt+B r in insert mode, or a click on the C
+- the buffer, not the window, determines the mode
+- og-zilch and the old default removed, new renamed default, Zilch's one built-in set (stage 3); the original's keys are at the git tag og-zilch-last; the ~600 tests moved to default's keys (h.bind gives a command it has no key for one)
+- the file's menu is on b and Ctrl+Alt+B (b for buffer); f and Ctrl+Alt+F are free
+- we and ws enlarge and shrink the window, as in ogz, and pe and ps the pane (they were + and -)
 
 ### Prompts
 

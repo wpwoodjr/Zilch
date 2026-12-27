@@ -177,7 +177,7 @@ fn save_as_onto_a_file_open_in_another_buffer() {
         h
     };
     let mut h = start();
-    h.keys("fab.txt\r");
+    h.keys("bab.txt\r");
     assert!(
         h.screen()
             .contains("b.txt is open in another buffer: write over it [y/N]?"),
@@ -197,13 +197,13 @@ fn save_as_onto_a_file_open_in_another_buffer() {
 
     // No leaves both as they were.
     let mut h = start();
-    h.keys("fab.txt\rn\r");
+    h.keys("bab.txt\rn\r");
     assert_eq!(h.message(), "Not written.");
     assert_eq!(h.files["b.txt"], b"bbb\n");
 
     // The other with changes isn't written over.
     let mut h = start();
-    h.keys("<A-N>`x<Esc><A-N>fab.txt\r");
+    h.keys("<A-N>`x<Esc><A-N>bab.txt\r");
     assert_eq!(
         h.message(),
         "b.txt has unsaved changes in another buffer: save or revert it first."
@@ -231,14 +231,14 @@ fn save_as_onto_a_file_open_in_another_buffer() {
     // its own source.
     let mut h = Harness::new(80, 16, "# New heading\n");
     h.files.insert("b.md".into(), b"# Old heading\n".to_vec());
-    h.keys("^Ob.md\rfp");
+    h.keys("^Ob.md\rbp");
     h.tick(1000);
-    h.keys("fab.md\r");
+    h.keys("bab.md\r");
     assert_eq!(
         h.message(),
         "b.md is what this is a preview of: it can't be saved over it."
     );
-    h.keys("<A-N>fab.md\ry\r");
+    h.keys("<A-N>bab.md\ry\r");
     h.tick(2000);
     let screen = h.screen();
     assert!(
@@ -253,7 +253,7 @@ fn save_as_onto_a_file_open_in_another_buffer() {
 fn a_preview_saved_is_a_file() {
     let mut h = Harness::new(80, 16, "one\n");
     h.files.insert("b.md".into(), b"# Heading\n".to_vec());
-    h.keys("^Ob.md\rfp");
+    h.keys("^Ob.md\rbp");
     h.tick(1000);
     assert!(h.screen().contains("R   Preview"), "{}", h.screen());
     h.keys("^S");
@@ -284,14 +284,14 @@ fn a_preview_saved_is_a_file() {
     let mut h = Harness::new(80, 16, "one\n");
     h.editor.set_readonly_files(true);
     h.files.insert("b.md".into(), b"# Heading\n".to_vec());
-    h.keys("^Ob.md\rfr");
-    h.keys("fp");
+    h.keys("^Ob.md\rbr");
+    h.keys("bp");
     h.tick(1000);
     h.keys("^Sb.txt\r");
     assert_eq!(h.message(), "Wrote b.txt");
     h.keys("`x<Esc>");
     assert_eq!(h.text(), "Heading\n═══════\n");
-    h.keys("fr`x<Esc>");
+    h.keys("br`x<Esc>");
     assert_eq!(h.text(), "xHeading\n═══════\n");
 
     // Help, saved, is written and stays help.

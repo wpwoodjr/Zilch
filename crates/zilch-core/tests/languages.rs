@@ -113,7 +113,7 @@ fn q_keeps_the_held_back_parts_for_later() {
 fn templates_follow_the_buffer_s_case() {
     // MAPPINGS.RAT:116-120: upper case, except after \ in the file.
     let mut h = editing("m.rs", "");
-    h.keys("f\\^`<F5>v");
+    h.keys("b\\^`<F5>v");
     assert_eq!(h.text(), "LET ");
 }
 
@@ -217,7 +217,7 @@ fn wm_changes_the_language() {
     h.files.insert("notes.txt".into(), Vec::new());
     h.open("notes.txt");
     templates(&mut h);
-    h.keys("fl");
+    h.keys("bl");
     // The languages are a list to pick from.
     let screen = h.screen();
     assert!(screen.contains("Language [Text]?"), "{screen}");
@@ -227,9 +227,9 @@ fn wm_changes_the_language() {
     // Enter alone keeps the one it has.
     h.keys("^M");
     assert_eq!(h.message(), "Language is still Text.");
-    h.keys("flgo^M");
+    h.keys("blgo^M");
     assert_eq!(h.message(), "Language is now Go.");
-    h.keys("`<F5>ix^[^[^[flcobol^M");
+    h.keys("`<F5>ix^[^[^[blcobol^M");
     assert_eq!(h.message(), "Unknown language: cobol");
     assert_eq!(h.text(), "if x {\n\t\n}");
 }
@@ -258,13 +258,13 @@ fn a_long_question_shows_the_answer() {
 #[test]
 fn the_language_changes_in_readonly_mode() {
     let mut h = editing("a.md", "# One\n");
-    h.keys("frflrust^M");
+    h.keys("brblrust^M");
     assert_eq!(h.message(), "Language is now Rust.");
     assert!(h.rows().join("\n").contains("<R> a.md"), "{}", h.screen());
     assert_eq!(h.text(), "# One\n");
     // A preview, the buffer list and help have no key for it.
     for (view, says) in [
-        ("fp", "The language of a.md preview can't be changed."),
+        ("bp", "The language of a.md preview can't be changed."),
         (
             "^P",
             "Can't be changed; Enter goes to that buffer; q or Esc closes the list.",
@@ -272,7 +272,7 @@ fn the_language_changes_in_readonly_mode() {
         ("<F1>", "Can't be changed; q, Esc or Enter closes help."),
     ] {
         let mut h = editing("a.md", "# One\n");
-        h.keys(&format!("{view}<C-A-f>l"));
+        h.keys(&format!("{view}<C-A-b>l"));
         assert_eq!(h.message(), says, "{view}");
     }
 }
@@ -298,7 +298,7 @@ fn languages_come_from_extensions() {
 #[test]
 fn a_session_keeps_the_language() {
     let mut h = editing("notes.txt", "");
-    h.keys("flpython^M");
+    h.keys("blpython^M");
     let s = h.editor.session().unwrap();
     assert_eq!(s.buffers[0].language.as_deref(), Some("Python"));
     let mut h2 = Harness::empty(60, 16);

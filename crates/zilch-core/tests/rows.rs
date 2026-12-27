@@ -100,7 +100,7 @@ fn code_doesnt_wrap_and_wu_turns_it_on() {
     );
     h.open("m.rs");
     assert_eq!(rows(&h)[0], "fn main() { let x =$");
-    h.keys("fw");
+    h.keys("bw");
     assert_eq!(h.message(), "Long lines wrap.");
     assert_eq!(rows(&h)[..2], ["fn main() { let x", "= 1; let y = 2; }"]);
 }
@@ -148,7 +148,7 @@ fn previews_have_no_numbers_and_dont_wrap() {
     let mut h = Harness::empty(40, 12);
     h.files.insert("a.md".into(), b"# A\n\nText.\n".to_vec());
     h.open("a.md");
-    h.keys("znfp");
+    h.keys("znbp");
     let r = rows(&h);
     assert!(r[0].starts_with("  1 # A"), "{r:?}");
     assert!(r.iter().any(|row| row == "A"), "{r:?}");
@@ -157,7 +157,7 @@ fn previews_have_no_numbers_and_dont_wrap() {
 #[test]
 fn a_session_keeps_wrapping_and_line_numbers() {
     let mut h = Harness::new(20, 6, "one two three four five six seven\n");
-    h.keys("fwzn");
+    h.keys("bwzn");
     let s = h.editor.session().unwrap();
     let mut h2 = Harness::empty(20, 6);
     h2.files.insert(
@@ -215,7 +215,7 @@ fn going_from_a_slid_line_shows_the_next_whole() {
         &long(6)[..59]
     );
     let mut h = Harness::with_bytes(60, 12, text.as_bytes());
-    h.keys("fw<End>");
+    h.keys("bw<End>");
     assert!(h.rows()[0].starts_with('$'));
     let at = h.cursor();
     h.keys("<Down>");

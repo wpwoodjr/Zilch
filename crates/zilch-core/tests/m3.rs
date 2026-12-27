@@ -154,6 +154,11 @@ fn enlarge_shrink_and_equalize() {
     assert_eq!(mode_lines(&h), [(3, "a.txt".into()), (10, "a.txt".into())]);
     h.keys("<A-S>");
     assert_eq!(mode_lines(&h), [(4, "a.txt".into()), (10, "a.txt".into())]);
+    // And from the window menu, as the original's we and ws.
+    h.keys("we");
+    assert_eq!(mode_lines(&h), [(3, "a.txt".into()), (10, "a.txt".into())]);
+    h.keys("ws");
+    assert_eq!(mode_lines(&h), [(4, "a.txt".into()), (10, "a.txt".into())]);
     // WINDOW.RAT:283-297: spare lines go to the top windows.
     h.keys("whw=");
     assert_eq!(
@@ -273,15 +278,15 @@ fn help_keeps_its_place() {
 fn write_to_a_new_name() {
     // FILEIO.RAT:121-150: the buffer takes the new file's name.
     let mut h = two_files();
-    h.keys("`x<Esc>fac.txt^M");
+    h.keys("`x<Esc>bac.txt^M");
     assert_eq!(h.files["c.txt"], b"xapple\nalpha\n");
     assert_eq!(h.files["a.txt"], b"apple\nalpha\n");
     assert_eq!(mode_lines(&h)[0].1, "c.txt");
     h.keys("`y<Esc>^S");
     assert_eq!(h.files["c.txt"], b"xyapple\nalpha\n");
-    h.keys("fa^M");
+    h.keys("ba^M");
     assert_eq!(h.message(), "Aborted.");
-    h.keys("`z<Esc>fa^U^M");
+    h.keys("`z<Esc>ba^U^M");
     assert_eq!(h.message(), "Aborted.");
 }
 
@@ -290,7 +295,7 @@ fn read_and_insert_files() {
     let mut h = two_files();
     h.bind(&["delete_text <F5>"]);
     // Reading a file replaces the text; the buffer is modified, and undo brings it back.
-    h.keys("fob.txt^M");
+    h.keys("bob.txt^M");
     assert_eq!(h.text(), "banana\nbeta\n");
     assert!(
         h.rows()[10].starts_with("<C> a.txt *"),
@@ -300,12 +305,12 @@ fn read_and_insert_files() {
     h.keys("^Z");
     assert_eq!(h.text(), "apple\nalpha\n");
     // Inserting a file puts it at the cursor between the marks (FILEIO.RAT:78-96).
-    h.keys("mjfib.txt^M");
+    h.keys("mjbib.txt^M");
     assert_eq!(h.text(), "apple\nbanana\nbeta\nalpha\n");
     assert_eq!(h.cursor(), (0, 1));
     h.keys("<F5>");
     assert_eq!(h.text(), "apple\nalpha\n");
-    h.keys("fonone.txt^M");
+    h.keys("bonone.txt^M");
     assert_eq!(h.message(), "Can't read none.txt");
 }
 
@@ -453,9 +458,9 @@ fn a_folder_is_not_a_file() {
     assert_eq!(mode_lines(&h), [(10, "a.txt".into())]);
     h.keys("^P");
     assert!(!h.screen().contains("dir"));
-    h.keys("qfodir^M");
+    h.keys("qbodir^M");
     assert_eq!(h.message(), "dir is a folder, not a file.");
-    h.keys("fidir^M");
+    h.keys("bidir^M");
     assert_eq!(h.message(), "dir is a folder, not a file.");
     assert_eq!(h.text(), "apple\nalpha\n");
 }
@@ -504,9 +509,9 @@ fn names_differing_in_case_are_two_buffers() {
     h.keys("wxabc^M");
     assert_eq!(h.text(), "1\n");
     // Saved under a name that differs only in case, it takes it.
-    h.keys("fa^Uone/Abc^M");
+    h.keys("ba^Uone/Abc^M");
     assert_eq!(names(&h), ["Abc", "ABC"]);
-    h.keys("fa^Uone/ABC^M");
+    h.keys("ba^Uone/ABC^M");
     assert_eq!(names(&h), ["ABC<2>", "ABC"]);
 
     let mut h = start("C:\\me");

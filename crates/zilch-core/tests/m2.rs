@@ -84,7 +84,7 @@ fn with(h: &mut Harness, more: &str) {
 fn s_copies_the_region_to_save_and_the_clipboard() {
     // MARK.RAT save_text; the clipboard is new.
     let mut h = ten_rows("hello world\n");
-    h.keys("fm1<C-Right>fm2<F7>");
+    h.keys("bm1<C-Right>bm2<F7>");
     assert_eq!(h.message(), "Saved 5 characters.");
     assert_eq!(h.editor.buffer_text("Save").as_deref(), Some("hello"));
     assert_eq!(h.clipboard.as_deref(), Some("hello"));
@@ -94,7 +94,7 @@ fn s_copies_the_region_to_save_and_the_clipboard() {
 #[test]
 fn marks_can_be_set_in_either_order() {
     let mut h = ten_rows("hello world\n");
-    h.keys("<C-Right>fm2<C-Home>fm1<F7>");
+    h.keys("<C-Right>bm2<C-Home>bm1<F7>");
     assert_eq!(h.message(), "Saved 5 characters.");
     assert_eq!(h.editor.buffer_text("Save").as_deref(), Some("hello"));
 }
@@ -102,7 +102,7 @@ fn marks_can_be_set_in_either_order() {
 #[test]
 fn region_commands_need_both_marks() {
     let mut h = ten_rows("abc\n");
-    h.keys("fm1<F7>");
+    h.keys("bm1<F7>");
     assert_eq!(h.message(), "Both marks must be set!");
     assert_eq!(h.bells, 1);
 }
@@ -111,7 +111,7 @@ fn region_commands_need_both_marks() {
 fn extracting_cuts_and_adding_puts_it_back() {
     // MARK.RAT extract_text, add_text_after_cursor.
     let mut h = ten_rows("one two three\n");
-    h.keys("<C-Right>fm1<C-Right>fm2<F8>");
+    h.keys("<C-Right>bm1<C-Right>bm2<F8>");
     assert_eq!(h.text(), "one three\n");
     assert_eq!(h.message(), "Extracted 4 characters.");
     assert_eq!(h.clipboard.as_deref(), Some(" two"));
@@ -131,7 +131,7 @@ fn extracting_cuts_and_adding_puts_it_back() {
 #[test]
 fn insert_mode_control_a_inserts_before_the_cursor() {
     let mut h = ten_rows("ab\n");
-    h.keys("fm1<Right>fm2<F7>`<F10><F10><Esc>");
+    h.keys("bm1<Right>bm2<F7>`<F10><F10><Esc>");
     assert_eq!(h.text(), "aaab\n");
     assert_eq!(h.cursor(), (3, 0));
 }
@@ -169,7 +169,7 @@ fn control_r_with_nothing_killed() {
 #[test]
 fn marks_move_with_edits() {
     let mut h = ten_rows("abc def\n");
-    h.keys("<C-Right>fm1<C-Right>fm2<C-Home>`XY<Esc><F7>");
+    h.keys("<C-Right>bm1<C-Right>bm2<C-Home>`XY<Esc><F7>");
     assert_eq!(h.editor.buffer_text("Save").as_deref(), Some(" def"));
 }
 
@@ -213,11 +213,11 @@ fn case_commands() {
 | {{exit_overstrike_mode <Esc>}} | |
 ",
     );
-    h.keys(r"fm1<End>fm2fm\^");
+    h.keys(r"bm1<End>bm2bm\^");
     assert_eq!(h.text(), "hello world\n");
-    h.keys(r"f\^");
+    h.keys(r"b\^");
     assert_eq!(h.message(), "Buffer is now in upper case mode.");
-    h.keys(r"fm\^");
+    h.keys(r"bm\^");
     assert_eq!(h.text(), "HELLO WORLD\n");
     // The marks still bound the region.
     h.keys("<F7>");
@@ -225,7 +225,7 @@ fn case_commands() {
     // Typing is upper case too.
     h.keys("<C-Home>`ab<Esc><S-F12>cd");
     assert_eq!(h.text(), "ABCDLLO WORLD\n");
-    h.keys(r"<Esc>f\^");
+    h.keys(r"<Esc>b\^");
     assert_eq!(h.message(), "Buffer is now in lower/upper case mode.");
 }
 
@@ -233,7 +233,7 @@ fn case_commands() {
 fn control_p_writes_the_region_to_a_file() {
     // MARK.RAT write_text.
     let mut h = ten_rows("one two\n");
-    h.keys("fm1<C-Right>fm2fmwout.txt^M");
+    h.keys("bm1<C-Right>bm2bmwout.txt^M");
     assert_eq!(h.files["out.txt"], b"one");
     assert_eq!(h.message(), "Wrote out.txt");
 }
@@ -242,7 +242,7 @@ fn control_p_writes_the_region_to_a_file() {
 fn prompt_control_a_inserts_save() {
     // PROMPT.BND pr_add_text_before_cursor.
     let mut h = ten_rows("out.txt\n");
-    h.keys("fm1<End>fm2<F7>fmw<F10>^M");
+    h.keys("bm1<End>bm2<F7>bmw<F10>^M");
     assert_eq!(h.files["out.txt"], b"out.txt");
 }
 
@@ -483,7 +483,7 @@ fn searches_of_several_lines() {
     // Esc leaves the match selected, so from the top.
     h.keys("<Esc><C-Home><S-Down><S-Right>^C^F<Backspace>^V");
     assert!(top(&h).contains("ine>t "), "{}", top(&h));
-    h.keys("<Esc><C-A-f>l");
+    h.keys("<Esc><C-A-b>l");
     h.paste("x\ny");
     assert!(bottom(&h).ends_with(" xy"), "{}", bottom(&h));
 }
@@ -573,7 +573,7 @@ fn undoing_a_replacement_selects_it() {
         on.map(|s| &*s.text).collect()
     };
     let mut h = ten_rows("a cat\nb Cat\nc cat\nd cat\n");
-    h.keys("fm1<F6>cat^Mox^Mynyq");
+    h.keys("bm1<F6>cat^Mox^Mynyq");
     assert_eq!(h.text(), "a ox\nb Cat\nc ox\nd cat\n");
     assert_eq!(h.cursor(), (0, 0));
     h.keys("^Z");
@@ -584,7 +584,7 @@ fn undoing_a_replacement_selects_it() {
     h.keys("^Y^Y");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("ox", (4, 2)));
     // Mark 1 is still at the start, so the region is from there.
-    h.keys("<Right>fm2<F7><F5><F10>");
+    h.keys("<Right>bm2<F7><F5><F10>");
     assert!(
         h.rows()
             .last()
@@ -986,7 +986,7 @@ fn a_macro_says_it_stopped() {
     let mut h = ten_rows("one\ntwo\nthree\n");
     h.keys("<Esc><C-A-z>m[y<Down><C-A-z>m]");
     assert_eq!(h.text(), "yone\ntwo\nthree\n");
-    h.keys("<C-A-f>r<F4>");
+    h.keys("<C-A-b>r<F4>");
     assert!(
         h.message().starts_with("The macro stopped: ") && h.message().contains("readonly"),
         "{}",

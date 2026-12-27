@@ -305,7 +305,7 @@ fn copy_cut_and_paste_a_selection() {
     assert_eq!(h.text(), "one two threeone\n");
     // The original's Save is the same.
     h.bind(&["save_text <F6>"]);
-    h.keys("<End><C-A-f>m2<C-Left><C-A-f>m1<F6><End>^V");
+    h.keys("<End><C-A-b>m2<C-Left><C-A-b>m1<F6><End>^V");
     assert_eq!(h.text(), "one two threeonethreeone\n");
 }
 
@@ -552,11 +552,11 @@ fn a_search_selects_the_match() {
         "search_reverse <S-F5>",
         "save_text <F6>",
     ]);
-    h.keys("<C-A-f>m1<F5>two^M");
+    h.keys("<C-A-b>m1<F5>two^M");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (7, 0)));
     // The marks are where they were: mark 1, then the search, then mark 2
     // from the start.
-    h.keys("<C-A-f>m2<F6>");
+    h.keys("<C-A-b>m2<F6>");
     assert_eq!(h.message(), "Saved 7 characters.");
     // Searching again moves the selection on; backwards too.
     h.keys("<F5>^M");
@@ -616,8 +616,8 @@ fn tab_and_shift_tab_indent_the_selected_lines() {
 fn change_case_acts_on_the_selection_and_keeps_it() {
     let mut h = Harness::new(40, 10, "One Two three\n");
     h.bind(&["search_forward <F5>", "save_text <F6>"]);
-    h.keys("<C-A-f>^");
-    h.keys("<F5>two^M<C-A-f>m^");
+    h.keys("<C-A-b>^");
+    h.keys("<F5>two^M<C-A-b>m^");
     assert_eq!(h.text(), "One TWO three\n");
     assert_eq!(selected(&h), "TWO");
     h.keys("<F6>");

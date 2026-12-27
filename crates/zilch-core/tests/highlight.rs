@@ -338,9 +338,9 @@ fn a_markdown_file_is_highlighted() {
     assert_eq!(styled(&h, 2, Kind::Heading), "Some  text.");
     assert_eq!(styled(&h, 2, Kind::Strong), "bold");
     // A language without a highlighter: plain.
-    h.keys("<C-A-f>ltext^M");
+    h.keys("<C-A-b>ltext^M");
     assert_eq!(styled(&h, 0, Kind::Heading), "");
-    h.keys("<C-A-f>lmarkdown^M");
+    h.keys("<C-A-b>lmarkdown^M");
     assert_eq!(styled(&h, 0, Kind::Heading), "Title");
 }
 
@@ -483,7 +483,7 @@ fn code_blocks_in_a_preview_are_highlighted_in_their_language() {
         "r.md",
         "Text.\n\n```markdown\n# Inside\n```\n\n```\nplain\n```\n",
     );
-    h.keys("<C-A-f>p");
+    h.keys("<C-A-b>p");
     // The preview is in a pane beside the source, which shows the same
     // lines.
     let rows = h.columns(32, 60);
@@ -504,7 +504,7 @@ fn code_blocks_in_a_preview_are_highlighted_in_their_language() {
 fn a_session_keeps_the_highlighting_of_a_language_set_by_hand() {
     let mut h = editing("notes.txt", "# Notes\n");
     assert_eq!(styled(&h, 0, Kind::Heading), "");
-    h.keys("<C-A-f>lmarkdown^M");
+    h.keys("<C-A-b>lmarkdown^M");
     assert_eq!(styled(&h, 0, Kind::Heading), "Notes");
     let s = h.editor.session().unwrap();
     let mut h2 = Harness::empty(60, 20);

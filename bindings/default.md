@@ -27,14 +27,14 @@
 %click <C-A-z> <MenuClick>
 %click <C-A-w> <SplitClick>
 %click <C-A-p> <SplitPaneClick>
-%click <C-A-f> <NameClick>
+%click <C-A-b> <NameClick>
 %mode control insert
 
 # Zilch keys
 
 Type `q`, Esc or Enter to leave this help. Move around it with the usual keys; `^F` searches it.
 
-A file starts in control mode, `C` at the start of its mode line, where letters open menus; Esc goes to insert mode, `I`, where what you type goes into the text, and back (below). Commands are on Ctrl, Alt and the other keys, and in menus that `Ctrl+Alt` keys open, or in control mode letters: `Ctrl+Alt+E` the Editing menu, of what's done to the text and in it, and the menus of the buttons on a mode line, `Ctrl+Alt+F` this file's, `Ctrl+Alt+W` this window's, `Ctrl+Alt+P` this pane's and `Ctrl+Alt+Z` Zilch's. Each entry has its own key beside it. Pick from a menu with its letters, the arrow keys and `Enter`, or the mouse; `Page Up` and `Page Down` go to its top and end, or by a page if it scrolls; Right goes into a menu that an entry leads to, Left back from it, another menu's key switches to it, and Esc, or Left from the first, closes it. With `zilch --no-popup-menu`, a menu opens only when its button is clicked, and its keys work as ever without it: `Ctrl+Alt+E` `u` undoes. These are Zilch's keys, the `default` bindings; the original Zilch's are in its source, `KEY1.BND`, and in the `og-zilch` bindings up to the git tag `og-zilch-last`. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+A file starts in control mode, `C` at the start of its mode line, where letters open menus; Esc goes to insert mode, `I`, where what you type goes into the text, and back (below). Commands are on Ctrl, Alt and the other keys, and in menus that `Ctrl+Alt` keys open, or in control mode letters: `Ctrl+Alt+E` the Editing menu, of what's done to the text and in it, and the menus of the buttons on a mode line, `Ctrl+Alt+B` this file's, `Ctrl+Alt+W` this window's, `Ctrl+Alt+P` this pane's and `Ctrl+Alt+Z` Zilch's. Each entry has its own key beside it. Pick from a menu with its letters, the arrow keys and `Enter`, or the mouse; `Page Up` and `Page Down` go to its top and end, or by a page if it scrolls; Right goes into a menu that an entry leads to, Left back from it, another menu's key switches to it, and Esc, or Left from the first, closes it. With `zilch --no-popup-menu`, a menu opens only when its button is clicked, and its keys work as ever without it: `Ctrl+Alt+E` `u` undoes. These are Zilch's keys, the `default` bindings; the original Zilch's are in its source, `KEY1.BND`, and in the `og-zilch` bindings up to the git tag `og-zilch-last`. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## On a Mac
 
@@ -65,7 +65,7 @@ Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboa
 
 ## Control mode
 
-Files and buffers start in control mode, `C` on the mode line. Its keys move, select, delete and the rest as in insert mode, `I`, but don't type: instead the letters open the menus, as the `Ctrl+Alt` keys do, `w` this window's, `p` this pane's, `f` this file's, `e` Editing and `z` Zilch's, and `m` its Macros menu; digits are a repeat count, as `Alt` with a digit is everywhere. Esc, `i` (as in Vim), `` ` `` or Insert goes to insert mode, to type; so do Space, Enter, Backspace and Delete, typing a space or a line break, or deleting. Esc in insert mode comes back, once nothing is selected. Readonly mode has the menus' letters too.
+Files and buffers start in control mode, `C` on the mode line. Its keys move, select, delete and the rest as in insert mode, `I`, but don't type: instead the letters open the menus, as the `Ctrl+Alt` keys do, `w` this window's, `p` this pane's, `b` this file's (for buffer), `e` Editing and `z` Zilch's, and `m` its Macros menu; digits are a repeat count, as `Alt` with a digit is everywhere, and `q` exits, as `^Q` does. Esc, `i` (as in Vim), `` ` `` or Insert goes to insert mode, to type; so do Space, Enter, Backspace and Delete, typing a space or a line break, or deleting. Esc in insert mode comes back, once nothing is selected. Readonly mode has the menus' letters too.
 
 %mode control
 
@@ -77,11 +77,12 @@ Files and buffers start in control mode, `C` on the mode line. Its keys move, se
 | {{delete_and_enter_insert_mode <Backspace> <S-Backspace>}} | |
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
 | {{repeat_count 0-9}} | A repeat count for the next command, as `Alt` with a digit is everywhere. |
-| {{say_control_mode \41-/ :-D G-H J-L N-O Q-V X-Y [-_ a-d g-h j-l n-o q-v x-y {-~ <NonASCII> <Tab>\|Typing}} | |
+| {{exit q}} | Exit Zilch, as `^Q` does. |
+| {{say_control_mode \41-/ :-A C-D F-H J-L N-O R-V X-Y [-_ a c-d f-h j-l n-o r-v x-y {-~ <NonASCII> <Tab>\|Typing}} | |
 %mode control readonly view
 | {{macro w = <C-A-w>}} | This window's menu. |
 | {{macro p = <C-A-p>}} | This pane's menu. |
-| {{macro f = <C-A-f>}} | This file's menu. |
+| {{macro b = <C-A-b>}} | This file's menu (`b` for buffer). |
 | {{macro e = <C-A-e>}} | The Editing menu. |
 | {{macro z = <C-A-z>}} | Zilch's menu. |
 | {{macro m = <C-A-z>m}} | The Macros menu. |
@@ -185,7 +186,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{end_selection_or_exit_insert_mode <Esc>}} | |
 %mode control insert readonly view
 
-`^C` copies the selection, or with nothing selected the line, to the system clipboard as well as for `^V`; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste. Writing the selection to a file and changing its case are in the name's Marks menu, `Ctrl+Alt+F` `m`.
+`^C` copies the selection, or with nothing selected the line, to the system clipboard as well as for `^V`; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste. Writing the selection to a file and changing its case are in the name's Marks menu, `Ctrl+Alt+B` `m`.
 
 | | |
 |---|---|
@@ -256,7 +257,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 
 ## Files, windows and buffers
 
-A buffer holds a file, or other text. Most of what's done with them is in the menus of the mode line's buttons: `Ctrl+Alt+F` this file, `Ctrl+Alt+W` this window, `Ctrl+Alt+P` this pane and `Ctrl+Alt+Z` Zilch.
+A buffer holds a file, or other text. Most of what's done with them is in the menus of the mode line's buttons: `Ctrl+Alt+B` this file, `Ctrl+Alt+W` this window, `Ctrl+Alt+P` this pane and `Ctrl+Alt+Z` Zilch.
 
 %mode control insert readonly view
 
@@ -288,14 +289,14 @@ A buffer holds a file, or other text. Most of what's done with them is in the me
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Enter` closes them, except that in a preview `Enter` goes to that place in the file, and in the buffer list `Enter`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode. In a file, the name's menu (`Ctrl+Alt+F`) has `r` to make it readonly or writable, as a click on the mode's letter does: on `C` it makes it readonly, and on the `R` writable again, in control mode. Esc doesn't leave readonly mode. The letters open the menus here as in control mode.
+For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Enter` closes them, except that in a preview `Enter` goes to that place in the file, and in the buffer list `Enter`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode. In a file, the name's menu (`Ctrl+Alt+B`) has `r` to make it readonly or writable, as a click on the mode's letter does: on `C` it makes it readonly, and on the `R` writable again, in control mode. Esc doesn't leave readonly mode. The letters open the menus here as in control mode.
 
 %mode control insert
 
 | | |
 |---|---|
 %mode readonly view
-| {{say_readonly \41-D G-L N-O R-V X-Y [-d g-l n-o r-v x-y {-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^K ^U ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+| {{say_readonly \41-A C-D F-L N-O R-V X-Y [-a c-d f-l n-o r-v x-y {-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^D <C-S-k> ^K ^U ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
 %mode readonly
 %mode readonly view
 | {{close_view_or_exit q}} | |
@@ -317,7 +318,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## The mouse
 
-A click on the mode's letter, first on a mode line, makes the file readonly from control mode (`C`), writable from readonly mode (`R`), and goes to control mode from insert mode (`I`). The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, and `Ctrl+Alt+F` the name. Pressed again, it does what a second click does, the menu's first entry, selected when it opens, or closes the menu: `Ctrl+Alt+P` twice splits the pane, and `Ctrl+Alt+Z` twice lists the buffers. A click on the `*` saves.
+A click on the mode's letter, first on a mode line, makes the file readonly from control mode (`C`), writable from readonly mode (`R`), and goes to control mode from insert mode (`I`). The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, and `Ctrl+Alt+B` the name. Pressed again, it does what a second click does, the menu's first entry, selected when it opens, or closes the menu: `Ctrl+Alt+P` twice splits the pane, and `Ctrl+Alt+Z` twice lists the buffers. A click on the `*` saves.
 
 %mode control insert readonly view
 
@@ -372,8 +373,8 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 %mode control insert readonly view
 | {{next_window <SplitClick>n}} | Go to the next window. |
 | {{previous_window <SplitClick>p}} | Go to the previous window. |
-| {{enlarge_window <SplitClick>+}} | Enlarge the window by one line. |
-| {{shrink_window <SplitClick>\-}} | Shrink the window by one line. |
+| {{enlarge_window <SplitClick>e}} | Enlarge the window by one line. |
+| {{shrink_window <SplitClick>s}} | Shrink the window by one line. |
 | {{fill_window <SplitClick>f}} | Fit the window to the file. |
 | {{equalize_windows <SplitClick>=}} | Make all windows the same size. |
 | {{set_minimum_pushed_size_of_window <SplitClick>\#}} | Keep this window's size when others push. |
@@ -388,8 +389,8 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 %mode control insert readonly view
 | {{next_pane <SplitPaneClick>n}} | Go to the next pane. |
 | {{previous_pane <SplitPaneClick>p}} | Go to the previous pane. |
-| {{enlarge_pane <SplitPaneClick>+}} | Enlarge the pane by one column. |
-| {{shrink_pane <SplitPaneClick>\-}} | Shrink the pane by one column. |
+| {{enlarge_pane <SplitPaneClick>e}} | Enlarge the pane by one column. |
+| {{shrink_pane <SplitPaneClick>s}} | Shrink the pane by one column. |
 | {{fill_pane <SplitPaneClick>f}} | Fit the pane to the file's widest line. |
 | {{equalize_panes <SplitPaneClick>=}} | Make the panes all the same width. |
 | {{set_minimum_pushed_size_of_pane <SplitPaneClick>\#}} | Keep this pane's width when others push. |
@@ -460,7 +461,7 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 
 ## Prompts
 
-What's typed at a question is edited with the text's keys, as a line of a file is: the arrows, Home and End, the word keys, `Backspace` and `Delete`, `^D` (all of it), `^K` and `^U`; with Shift they select, and `^A` selects it all; typing or a paste replaces what's selected. `^C` copies what's selected, or with nothing selected cancels the question, as Esc does; `^X` cuts what's selected, or all of it. `Up` and `Down` bring back earlier answers. What to search for or replace can be of several lines: `\n` types a line break, shown as `<newline>`, and `\t` a tab. A key that isn't bound here rings the bell; `\` before a key types it as it is, and `\` with octal digits a character by its code (`\177`, shown as typed until another key ends it). A click in the answer puts the cursor there, and a drag selects; a click in the text cancels the question, and does what it does, and so does a key that opens a menu (`Ctrl+Alt+Z`, `Ctrl+Alt+F` and the rest): the question is cancelled, or the find box closed, and the menu opens.
+What's typed at a question is edited with the text's keys, as a line of a file is: the arrows, Home and End, the word keys, `Backspace` and `Delete`, `^D` (all of it), `^K` and `^U`; with Shift they select, and `^A` selects it all; typing or a paste replaces what's selected. `^C` copies what's selected, or with nothing selected cancels the question, as Esc does; `^X` cuts what's selected, or all of it. `Up` and `Down` bring back earlier answers. What to search for or replace can be of several lines: `\n` types a line break, shown as `<newline>`, and `\t` a tab. A key that isn't bound here rings the bell; `\` before a key types it as it is, and `\` with octal digits a character by its code (`\177`, shown as typed until another key ends it). A click in the answer puts the cursor there, and a drag selects; a click in the text cancels the question, and does what it does, and so does a key that opens a menu (`Ctrl+Alt+Z`, `Ctrl+Alt+B` and the rest): the question is cancelled, or the find box closed, and the menu opens.
 
 %mode prompt
 

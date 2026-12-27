@@ -125,7 +125,7 @@ fn long_lines_are_truncated_with_a_dollar() {
     // off).
     let mut h = Harness::new(10, 5, "0123456789abcdefghij\nshort\n");
     h.bind(&["ends_of_line <F5>"]);
-    h.keys("fw");
+    h.keys("bw");
     assert_eq!(h.message(), "Long lines don't wrap.");
     assert_eq!(h.rows()[0], "012345678$");
     // New: the cursor's line slides half a row at a time to keep the
@@ -150,7 +150,7 @@ fn control_characters_and_tabs() {
 #[test]
 fn unbound_key_rings_the_bell_and_cancels_the_count() {
     let mut h = ten_rows(&numbered_lines(20));
-    h.keys("5Q");
+    h.keys("5Y");
     assert_eq!(h.bells, 1);
     h.keys("mj");
     assert_eq!(h.cursor(), (0, 1));
@@ -497,15 +497,15 @@ fn a_paste_does_what_its_mode_binds() {
          {{exit_overstrike_mode <Esc>}}\n\
          %mode control readonly view\n{{search_forward <F6>}}\n",
     );
-    h.keys("fr");
+    h.keys("br");
     h.paste("12");
     assert_eq!((h.text().as_str(), h.bells), ("abcdef\nxyz\n", 1));
     assert_eq!(
         h.message(),
-        "test.txt is in readonly mode; Ctrl+Alt+F r leaves it."
+        "test.txt is in readonly mode; Ctrl+Alt+B r leaves it."
     );
     // Control mode: put in, not run as commands, as one undo step.
-    h.keys("fr");
+    h.keys("br");
     h.paste("wd\nq");
     assert_eq!(h.text(), "wd\nqabcdef\nxyz\n");
     h.keys("^Z");

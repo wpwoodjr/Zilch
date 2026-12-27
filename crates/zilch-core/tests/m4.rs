@@ -178,7 +178,7 @@ fn round_trip(h: &Harness, width: u16, height: u16) -> Harness {
 #[test]
 fn a_session_restores_pages_windows_and_places() {
     let mut h = two_files();
-    h.keys("mjfm1<Right><Right>fm2wvb.txt^Mmj<Right><Right><A-=>");
+    h.keys("mjbm1<Right><Right>bm2wvb.txt^Mmj<Right><Right><A-=>");
     h.keys("<A-#>1^Mwo");
     let mut n = round_trip(&h, 40, 12);
     og_keys(&mut n);
@@ -712,7 +712,7 @@ fn the_log_is_readonly_until_the_user_says_otherwise() {
     finished(&mut h, Some(0));
     assert_eq!(&log_text(&h)[..2], ["$ ls", "two"]);
     // Out of readonly mode, to control mode.
-    h.keys("<A-N><C-A-f>r");
+    h.keys("<A-N><C-A-b>r");
     let bar_now = bar(&h);
     let name = bar_now.trim_start_matches("<C> ");
     assert!(name.starts_with("Session log"), "{}", bar(&h));
@@ -1255,24 +1255,24 @@ fn an_empty_command_logs_a_shell() {
 #[test]
 fn readonly_files_are_listed_and_restored() {
     let mut h = two_files();
-    h.keys("`y<Esc>frwvb.txt^M");
+    h.keys("`y<Esc>brwvb.txt^M");
     h.keys("^P");
     let rows = h.rows();
     assert!(rows.iter().any(|r| r.starts_with("MR │ a.txt")), "{rows:?}");
     assert!(rows.iter().any(|r| r.starts_with("   │ b.txt")), "{rows:?}");
     assert!(h.screen().contains("R: in readonly mode."));
     // M always first and R second: alone, R stays in the second place.
-    h.keys("qwpfr^P");
+    h.keys("qwpbr^P");
     let rows = h.rows();
     assert!(rows.iter().any(|r| r.starts_with("M  │ a.txt")), "{rows:?}");
-    h.keys("qwnfr^P");
+    h.keys("qwnbr^P");
     let rows = h.rows();
     assert!(
         rows.iter().any(|r| r.starts_with("\u{a0}R │ b.txt")),
         "{rows:?}"
     );
     // a.txt back in readonly mode, b.txt out of it, for the session.
-    h.keys("qfrwpfrwn");
+    h.keys("qbrwpbrwn");
     let mut n = round_trip(&h, 40, 12);
     n.keys("wp");
     assert!(
@@ -1283,10 +1283,10 @@ fn readonly_files_are_listed_and_restored() {
     n.keys("`");
     assert_eq!(
         n.message(),
-        "a.txt is in readonly mode; Ctrl+Alt+F r leaves it."
+        "a.txt is in readonly mode; Ctrl+Alt+B r leaves it."
     );
     // Leaving readonly goes back to control mode.
-    n.keys("fr`z<Esc>");
+    n.keys("br`z<Esc>");
     assert_eq!(n.text(), "azpple\nalpha\n");
 }
 
@@ -1311,10 +1311,10 @@ fn readonly_files_start_so_when_asked() {
     h.keys("`");
     assert_eq!(
         h.message(),
-        "a.txt is in readonly mode; Ctrl+Alt+F r leaves it."
+        "a.txt is in readonly mode; Ctrl+Alt+B r leaves it."
     );
     // b.txt taken out of readonly mode, for the session.
-    h.keys("wnfr`z<Esc>");
+    h.keys("wnbr`z<Esc>");
     assert_eq!(h.text(), "zbanana\nbeta\n");
     // Visited: an existing file starts readonly; a new one doesn't.
     h.keys("wpwvc.txt^M");
@@ -1378,7 +1378,7 @@ fn unvisited_files_are_undecided() {
     let mut h = start(true);
     assert_eq!(marks(&mut h), ["", ""]);
     assert!(!h.screen().contains("R: in readonly"));
-    h.keys("fr");
+    h.keys("br");
     assert_eq!(marks(&mut h), ["W", ""]);
     h.keys("`x<Esc>");
     assert_eq!(marks(&mut h), ["MW", ""]);
@@ -1429,7 +1429,7 @@ fn space_pages_down_in_readonly_mode() {
     let text = harness::numbered_lines(100);
     let by = |keys: &str| {
         let mut h = Harness::new(40, 12, &text);
-        h.keys("<C-A-f>r");
+        h.keys("<C-A-b>r");
         h.keys(keys);
         assert_eq!(h.text(), text);
         assert_eq!(h.message(), "");
@@ -1474,7 +1474,7 @@ fn shift_space_types_a_space() {
 #[test]
 fn a_restored_readonly_file_shows_it_and_goes_back_where_it_came_from() {
     let mut h = two_files();
-    h.keys("fr");
+    h.keys("br");
     let session = h.editor.session().unwrap();
     assert_eq!(session.buffers[0].previous_map.as_deref(), Some("control"));
     let mut n = round_trip(&h, 40, 12);
@@ -1483,7 +1483,7 @@ fn a_restored_readonly_file_shows_it_and_goes_back_where_it_came_from() {
         "{:?}",
         n.rows()
     );
-    n.keys("fr`z<Esc>");
+    n.keys("br`z<Esc>");
     assert_eq!(n.text(), "zapple\nalpha\n");
 }
 
@@ -1492,7 +1492,7 @@ fn a_restored_readonly_file_shows_it_and_goes_back_where_it_came_from() {
 #[test]
 fn every_window_shows_its_buffer_s_map() {
     let mut h = two_files();
-    h.keys("frwvb.txt^M");
+    h.keys("brwvb.txt^M");
     let rows = h.rows();
     assert_eq!(
         (without_buttons(&rows[5]), without_buttons(&rows[10])),
