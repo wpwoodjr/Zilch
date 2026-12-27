@@ -11,6 +11,8 @@ fn open(text: &str) -> Harness {
     h.open("a.txt");
     let source = zilch_core::md_bindings::built_in("new").expect("new");
     h.editor.load_markdown_bindings("new", source);
+    // Files start in control mode: these tests type.
+    h.keys("<Esc>");
     h
 }
 
@@ -696,6 +698,7 @@ fn a_macro_asks_what_to_find() {
     h.files
         .insert("a.txt".into(), b"foo one\nfoo two\nfoo three\n".to_vec());
     h.open("a.txt");
+    h.keys("<Esc>");
     h.keys(r"<C-A-z>m[^F\\@two");
     assert!(h.rows()[0].contains(" two "), "{}", h.rows()[0]);
     h.keys("<Enter><Esc>X<C-A-z>m]");

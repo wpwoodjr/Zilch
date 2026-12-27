@@ -1,4 +1,4 @@
-//! The editing map (map 7) and the `new` bindings, which are to be the next
+//! Insert mode (map 1) and the `new` bindings, which are to be the next
 //! default: typing goes in the text, commands are on Ctrl, Alt and the rest.
 
 mod harness;
@@ -13,6 +13,8 @@ fn open(path: &str, text: &str) -> Harness {
     assert_eq!(h.editor.binding_warnings(), [] as [&str; 0]);
     h.files.insert(path.into(), text.as_bytes().to_vec());
     h.open(path);
+    // Files start in control mode: these tests type.
+    h.keys("<Esc>");
     h
 }
 
@@ -26,13 +28,13 @@ fn selected(h: &Harness) -> String {
 }
 
 #[test]
-fn typing_goes_in_the_text_from_the_start() {
+fn insert_mode_types_everything() {
     let mut h = open("a.txt", "one\ntwo\n");
     assert_eq!(h.editor.cursor_shape(), CursorShape::BlinkingBar);
     h.keys("wv 5\\\\/`~é^M");
     assert_eq!(h.text(), "wv 5\\/`~é\none\ntwo\n");
-    // No indicator, and the rest of the line stays where it is.
-    assert!(!h.screen().contains("<I>"), "{}", h.screen());
+    // Its letter is I, and the rest of the line stays where it is.
+    assert_eq!(letter(&h), " I ");
     h.keys("X");
     assert_eq!(h.rows()[1].trim_end(), "Xone");
     // A run of typing, from the Return that began it, is one undo step.
@@ -40,6 +42,119 @@ fn typing_goes_in_the_text_from_the_start() {
     assert_eq!(h.text(), "one\ntwo\n");
     h.keys("^Y");
     assert_eq!(h.text(), "wv 5\\/`~éone\ntwo\n");
+}
+
+/// The mode's letter, first on the mode line.
+fn letter(h: &Harness) -> String {
+    let row = h.mode_line_rows()[0];
+    h.editor.render().rows[row].spans[0].text.clone()
+}
+
+/// New (the user's, 2026-12-26): files and buffers start in control mode,
+/// `C`, where the keys are insert mode's but don't type: letters open the
+/// menus, or say how to type.
+#[test]
+fn files_start_in_control_mode() {
+    let start = || {
+        let mut h = Harness::empty(60, 12);
+        let source = zilch_core::md_bindings::built_in("new").expect("new");
+        h.editor.load_markdown_bindings("new", source);
+        h.files.insert("a.txt".into(), b"one two\n".to_vec());
+        h.open("a.txt");
+        h
+    };
+    let mut h = start();
+    assert_eq!(letter(&h), " C ");
+    assert_eq!(h.editor.cursor_shape(), CursorShape::Default);
+    for key in ["y", "Y", "q", "1", "}", "<Tab>"] {
+        h.keys(key);
+        assert_eq!(h.message(), "Control mode: Esc to type.", "{key}");
+        assert_eq!(h.text(), "one two\n", "{key}");
+    }
+    // Moving and deleting as in insert mode.
+    h.keys("<End><C-Backspace>");
+    assert_eq!((h.text(), letter(&h)), ("one \n".into(), " C ".into()));
+    h.keys("^Z");
+    // Esc, i, ` and Insert go to insert mode, and Esc comes back.
+    for key in ["<Esc>", "i", "I", "`", "<Insert>"] {
+        h.keys(key);
+        assert_eq!(letter(&h), " I ", "{key}");
+        assert_eq!(h.editor.cursor_shape(), CursorShape::BlinkingBar);
+        h.keys("<Esc>");
+        assert_eq!(letter(&h), " C ", "{key}");
+    }
+    // Space, Enter, Backspace and Delete do what they do, into insert mode.
+    for (key, text) in [
+        ("<Space>", "one  two\n"),
+        ("<Enter>", "one\n two\n"),
+        ("<Backspace>", "on two\n"),
+        ("<Delete>", "onetwo\n"),
+    ] {
+        let mut h = start();
+        h.keys("<Right><Right><Right>");
+        h.keys(key);
+        assert_eq!((h.text(), letter(&h)), (text.into(), " I ".into()), "{key}");
+    }
+    // Esc in insert mode ends a selection first.
+    let mut h = start();
+    h.keys("<Esc><S-Right><Esc>");
+    assert_eq!((selected(&h), letter(&h)), ("".into(), " I ".into()));
+    h.keys("<Esc>");
+    assert_eq!(letter(&h), " C ");
+}
+
+/// New: the menus on letters, in control and readonly modes, as on the
+/// `Ctrl+Alt` keys; `m` the Macros menu.
+#[test]
+fn letters_open_the_menus() {
+    let mut h = Harness::empty(80, 24);
+    let source = zilch_core::md_bindings::built_in("new").expect("new");
+    h.editor.load_markdown_bindings("new", source);
+    h.files.insert("a.txt".into(), b"one\n".to_vec());
+    h.open("a.txt");
+    for readonly in [false, true] {
+        for (key, title) in [
+            ("w", "This window (Ctrl+Alt+W)"),
+            ("p", "This pane (Ctrl+Alt+P)"),
+            ("f", "This file (Ctrl+Alt+F)"),
+            ("e", "Editing (Ctrl+Alt+E)"),
+            ("z", "Zilch (Ctrl+Alt+Z)"),
+            ("m", "Macros"),
+        ] {
+            h.keys(key);
+            assert!(
+                h.screen().contains(title),
+                "{key} {readonly}\n{}",
+                h.screen()
+            );
+            h.keys("<Esc>");
+            assert!(!h.screen().contains(title), "{key} {readonly}");
+        }
+        h.keys("<C-A-f>r");
+    }
+    // Esc in readonly mode stays there.
+    h.keys("<C-A-f>r<Esc>");
+    assert_eq!(letter(&h), " R ");
+    // In insert mode they type.
+    h.keys("<C-A-f>r<Esc>wpfezm");
+    assert_eq!(h.text(), "wpfezmone\n");
+}
+
+/// New: a click on the mode's letter: `C` to readonly mode, `R` back to
+/// control mode, `I` to control mode.
+#[test]
+fn the_mode_s_letter_is_a_button() {
+    let mut h = Harness::empty(60, 12);
+    let source = zilch_core::md_bindings::built_in("new").expect("new");
+    h.editor.load_markdown_bindings("new", source);
+    h.files.insert("a.txt".into(), b"one\n".to_vec());
+    h.open("a.txt");
+    let row = h.mode_line_rows()[0] as u16;
+    for (keys, after) in [("", " R "), ("", " C "), ("<Esc>", " C ")] {
+        h.keys(keys);
+        h.click(row, 1);
+        assert_eq!(letter(&h), after, "{keys}");
+    }
 }
 
 #[test]
@@ -220,8 +335,8 @@ fn readonly_and_help() {
     // editing keys say which it is.
     for key in [
         "<Enter>",
-        "z",
-        "Z",
+        "y",
+        "Y",
         "é",
         "<Tab>",
         "<Backspace>",
@@ -244,13 +359,16 @@ fn readonly_and_help() {
         h.message(),
         "a.txt is in readonly mode; Ctrl+Alt+F r leaves it."
     );
-    h.keys("<C-A-f>rq");
+    // Out of it, to control mode.
+    h.keys("<C-A-f>r");
+    assert!(h.rows().join("\n").contains("<C>"), "{}", h.screen());
+    h.keys("<Esc>q");
     assert_eq!(h.text(), "qone\ntwo\n");
     for key in ["<F1>", "<A-?>"] {
         h.keys(key);
         assert!(h.screen().contains("Zilch keys"), "{key}: {}", h.screen());
         // Typing there doesn't close it.
-        h.keys("z");
+        h.keys("y");
         assert_eq!(
             h.message(),
             "Can't be changed; q, Esc or Enter closes help."
@@ -320,14 +438,14 @@ fn esc_closes_help_lists_and_previews() {
         assert!(h.screen().contains("# one"), "{key}: {}", h.screen());
         assert_eq!(selected(&h), "#", "the file's selection is kept");
     }
-    h.keys("^Pz");
+    h.keys("^Py");
     assert_eq!(
         h.message(),
         "Can't be changed; Enter goes to that buffer; q or Esc closes the list."
     );
     h.keys("<Esc>");
     let rows = h.rows();
-    h.keys("<C-A-f>pz");
+    h.keys("<C-A-f>py");
     assert_eq!(
         h.message(),
         "Enter goes to this place in the file; q or Esc closes the preview."
@@ -335,7 +453,7 @@ fn esc_closes_help_lists_and_previews() {
     h.keys("<Esc>");
     assert_eq!(h.rows()[..10], rows[..10]);
     // A file stays in readonly mode.
-    h.keys("<Esc><C-A-f>r<Esc>z");
+    h.keys("<Esc><C-A-f>r<Esc>y");
     assert_eq!(
         h.message(),
         "a.md is in readonly mode; Ctrl+Alt+F r leaves it."
@@ -366,7 +484,7 @@ fn exit_exits_from_help_lists_and_previews() {
     }
     // Text with no file yet is asked about from its preview too.
     let mut h = open("a.md", "# one\n");
-    h.keys("<C-A-w>bnotes<Enter>");
+    h.keys("<C-A-w>bnotes<Enter><Esc>");
     h.keys("two");
     h.keys("<C-A-f>lmarkdown<Enter><C-A-f>p^Q");
     assert!(!h.exited);
@@ -380,7 +498,7 @@ fn alt_q_writes_everything_and_exits() {
     for key in ["", "<F1>", "^P", "<C-A-f>r"] {
         let mut h = open("a.md", "one\n");
         h.files.insert("b.md".into(), b"two\n".to_vec());
-        h.keys("x^Ob.md<Enter>y");
+        h.keys("x^Ob.md<Enter><Esc>y");
         h.keys(key);
         h.keys("<A-q>");
         assert!(h.exited, "{key}: {}", h.screen());
@@ -396,7 +514,7 @@ fn writing_everything_asks_about_text_with_no_file() {
     for key in ["", "<F1>"] {
         let start = || {
             let mut h = open("a.md", "one\n");
-            h.keys("x<C-A-w>bnotes<Enter>two");
+            h.keys("x<C-A-w>bnotes<Enter><Esc>two");
             h.keys(key);
             h.keys("<A-q>");
             assert!(!h.exited, "{key}");
@@ -435,7 +553,8 @@ fn the_help_keys_are_all_named() {
 #[test]
 fn leaving_readonly_after_changing_bindings() {
     for (saved, opened, enter, typed) in [
-        ("default", "new", "xv", "<C-A-f>rq"),
+        // Out of readonly mode, new is in control mode.
+        ("default", "new", "xv", "<C-A-f>r<Esc>q"),
         ("new", "default", "<C-A-f>r", "xv`q`"),
     ] {
         let mut h = Harness::empty(60, 12);
@@ -540,6 +659,7 @@ fn home_and_end_go_by_rows_in_a_wrapped_line() {
     let mut h = Harness::new(20, 10, "  aaaa bbbb cccc dddd eeee ffff gggg hhhh\nnext\n");
     h.editor
         .load_markdown_bindings("new", zilch_core::md_bindings::built_in("new").unwrap());
+    h.keys("<Esc>");
     let at = |h: &mut Harness, keys: &str| {
         h.keys(keys);
         h.editor.cursor_position()
@@ -1235,7 +1355,8 @@ fn a_character_by_its_code_shows_its_digits_as_typed() {
 #[test]
 fn backslash_at_has_you_type_the_answer() {
     let new = zilch_core::md_bindings::built_in("new").expect("new");
-    let written = format!("{new}\n%mode edit\n| {{{{macro <F9> = ^G\\\\@<Enter>}}}} | Go. |\n");
+    let written =
+        format!("{new}\n%mode control insert\n| {{{{macro <F9> = ^G\\\\@<Enter>}}}} | Go. |\n");
     let mut h = open("a.txt", "one\ntwo\nthree\n");
     h.editor.load_markdown_bindings("written", &written);
     assert_eq!(h.editor.binding_warnings(), [] as [&str; 0]);

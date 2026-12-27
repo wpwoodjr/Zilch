@@ -25,12 +25,13 @@
 - incorporating ogz:
   - add control mode in to new.md, esc takes you in and out
   - control mode is mainly a convenience for not having to type c-a-w etc, while remaing true to ogz
-  - in control mode ctrl-alt-w... -> w...
+  - in control mode and RO modes ctrl-alt-w... -> w...
   - similarly for other top level menus
   - Also, ctrl-alt-z m... -> m... b/c macros do need to be easier to define and use
-  - cannot enter control mode from RO mode
+  - cannot enter insert mode from RO mode
   - a file or buffer starts in control mode
   - Now R in status line is a mode switch from R->C.  C->R.  In insert mode it says I and clicking takes you to C.  You can't get to I by clicking there.
+  - done (2026-12-26, merge-bindings branch, stages 1 and 2): all of the above; also Space, Enter, Backspace and Delete in control mode go to insert mode doing what they do, and other characters say "Control mode: Esc to type."; i goes to insert mode too, as in Vim; Esc in insert mode ends a selection first; insert mode is map 1 now (was map 7, edit)
 - remove and purge og-zilch and default, rename new to default
 
 ### Help and documentation

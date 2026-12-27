@@ -1762,7 +1762,9 @@ fn mode_lines_have_buttons() {
     let (top, middle) = (start[0] as u16, start[1] as u16);
     let bar = &h.rows()[top as usize];
     assert!(
-        bar.starts_with("test.txt") && bar.ends_with("≡   │   —   +   ×") && !bar.contains("UTF"),
+        bar.starts_with("<C> test.txt")
+            && bar.ends_with("≡   │   —   +   ×")
+            && !bar.contains("UTF"),
         "{bar}"
     );
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
@@ -1813,9 +1815,10 @@ fn mode_lines_have_buttons() {
     let all = [" ≡ ", " │ ", " — ", " + ", " × "];
     // The names too.
     let named = |row, style| {
+        // After the mode's letter, a button too.
         let blocks = blocks(row, style);
-        assert_eq!(blocks[0], " test.txt ");
-        assert_eq!(blocks[1..], all);
+        assert_eq!(blocks[..2], [" C ", " test.txt "]);
+        assert_eq!(blocks[2..], all);
     };
     named(start[0], Style::ModeLineButton);
     named(start[1], Style::OtherModeLineButton);
@@ -1906,7 +1909,7 @@ fn readonly_and_the_star_are_buttons() {
     for (set, help, typed) in [
         ("og-zilch", "?", "`x`"),
         ("default", "?", "`x`"),
-        ("new", "<F1>", "x"),
+        ("new", "<F1>", "<Esc>x<Esc>"),
     ] {
         let mut h = Harness::empty(60, 23);
         h.editor
@@ -1917,17 +1920,28 @@ fn readonly_and_the_star_are_buttons() {
         let group = ["a.txt", "b.txt"].map(String::from).to_vec();
         h.editor.open_file_groups(&[group], false);
         h.service();
-        // As it is on the screen, and whether the `R` is bright.
+        // As it is on the screen, and whether it's readonly: the `R`
+        // bright, or in new, the mode's letter `R` rather than `C`.
         let bar = |h: &Harness, i: usize| {
             let row = h.mode_line_rows()[i];
             let first = h.editor.render().rows[row].spans[0].clone();
-            assert_eq!(first.text, " R ", "{set}");
             let bright = matches!(
                 first.style,
                 Style::ModeLineButton | Style::OtherModeLineButton
             );
+            let readonly = match set {
+                "new" => {
+                    assert!(bright, "{set}");
+                    assert!([" C ", " R "].contains(&first.text.as_str()), "{set}");
+                    first.text == " R "
+                }
+                _ => {
+                    assert_eq!(first.text, " R ", "{set}");
+                    bright
+                }
+            };
             let line = h.screen().lines().nth(row).unwrap().to_string();
-            (row as u16, line, bright)
+            (row as u16, line, readonly)
         };
         // The other window's, each column of it: that window becomes
         // current, in its own map.
@@ -1955,7 +1969,7 @@ fn readonly_and_the_star_are_buttons() {
         };
         h.click(0, 0);
         let (row, line, _) = bar(&h, 0);
-        let name = line.strip_prefix(" R   *  ").unwrap_or_default();
+        let name = line.get(8..).unwrap_or_default();
         assert!(name.trim_start().starts_with("a.txt  "), "{set} {line}");
         assert!(!star(&h, row as usize), "{set}");
         h.keys(typed);
@@ -2038,15 +2052,15 @@ fn a_narrow_mode_line_keeps_its_buttons() {
         h.editor.load_markdown_bindings("new", new);
         h.files.insert("long-name.txt".into(), b"x\n".to_vec());
         h.open("long-name.txt");
-        h.keys("y");
+        h.keys("<Esc>y<Esc>");
         h.screen().lines().nth(8).unwrap().to_string()
     };
-    assert_eq!(line(44), " R   *   long-name.txt    ≡   │   —   +   ×");
-    assert_eq!(line(43), " R   *   long-name.txt       ≡   —   +   ×");
-    assert_eq!(line(40), " R   *   long-name.txt    ≡   —   +   ×");
-    assert_eq!(line(39), " R   *   long-name.txt       ≡   +   ×");
-    assert_eq!(line(34), " R   *   long-name.tx   ≡   +   ×");
-    assert_eq!(line(31), " R   *   long-name   ≡   +   ×");
+    assert_eq!(line(44), " C   *   long-name.txt    ≡   │   —   +   ×");
+    assert_eq!(line(43), " C   *   long-name.txt       ≡   —   +   ×");
+    assert_eq!(line(40), " C   *   long-name.txt    ≡   —   +   ×");
+    assert_eq!(line(39), " C   *   long-name.txt       ≡   +   ×");
+    assert_eq!(line(34), " C   *   long-name.tx   ≡   +   ×");
+    assert_eq!(line(31), " C   *   long-name   ≡   +   ×");
     assert_eq!(line(30), " long-name.txt *    ≡   +   ×");
     assert_eq!(line(20), " long *   ≡   +   ×");
 }

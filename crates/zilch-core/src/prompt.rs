@@ -909,7 +909,7 @@ mod tests {
         let source = crate::md_bindings::built_in("new").expect("new");
         e.load_markdown_bindings("new", source);
         let b = &e.bindings;
-        let edit = b.mode_named("edit").expect("edit");
+        let edit = crate::bindings::Mode::Insert;
         let mut checked = 0;
         for name in ANSWER_COMMANDS
             .iter()

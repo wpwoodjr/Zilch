@@ -754,6 +754,16 @@ impl Editor {
         Err(self.readonly_message())
     }
 
+    /// New: typing in control mode says which keys go to insert mode.
+    pub(crate) fn say_control_mode(&mut self) -> CommandResult {
+        Err(CommandError::msg(
+            match self.key_text(self.mode, "enter_insert_mode") {
+                Some(key) => format!("Control mode: {key} to type."),
+                None => "Control mode.".to_string(),
+            },
+        ))
+    }
+
     fn not_a_view(&self) -> CommandError {
         if self.in_nowrite_map(self.buffer_id()) {
             self.readonly_message()
@@ -4071,7 +4081,9 @@ impl Editor {
             parts.push(button('*', Area::Modified));
             text = " ".into();
         }
-        if !mark.is_empty() && !(r && short.is_some()) {
+        // Too narrow for the buttons, a short mark goes with them, for the
+        // name (new's `C` and `I`).
+        if !mark.is_empty() && !(r && short.is_some()) && (buttons || short.is_none()) {
             // Where there's no button, a short mark is where it would be.
             let gap = if r || star || short.is_none() {
                 ""

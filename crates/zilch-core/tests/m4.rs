@@ -22,7 +22,9 @@ fn two_files() -> Harness {
 fn mode_lines(h: &Harness) -> Vec<(usize, String)> {
     let rows = h.rows();
     let name = |i: usize| {
-        let mut words = rows[i].split_whitespace().filter(|w| *w != "<R>");
+        // Past a mode's indicator, `<R>` or `<C>`.
+        let indicator = |w: &str| w.len() == 3 && w.starts_with('<') && w.ends_with('>');
+        let mut words = rows[i].split_whitespace().filter(|w| !indicator(w));
         words.next().unwrap_or("").to_string()
     };
     h.mode_line_rows()
@@ -696,7 +698,10 @@ fn the_log_is_readonly_until_the_user_says_otherwise() {
         finished(&mut h, Some(0));
         assert_eq!(&log_text(&h)[..2], ["$ ls", "two"], "{set}");
         h.keys(edit);
-        assert!(bar(&h).starts_with("Session log"), "{set}: {}", bar(&h));
+        // In new, to control mode.
+        let bar_now = bar(&h);
+        let name = bar_now.trim_start_matches("<C> ");
+        assert!(name.starts_with("Session log"), "{set}: {}", bar(&h));
         h.keys("<Delete>");
         assert!(!log_text(&h).contains(&"$ ls".into()), "{set}");
         h.keys(&format!("{again}ls^M"));
@@ -936,7 +941,7 @@ fn the_log_closes_when_its_shell_ends() {
     assert_eq!(mode_lines(&h), [(10, "a.txt".into())]);
     assert_eq!(h.cursor(), (0, 0));
     // It's in the buffer it went back to that keys go to.
-    h.keys("z");
+    h.keys("<Esc>z");
     assert!(h.rows()[0].starts_with('z'));
     h.keys("^P");
     let rows = h.rows();
@@ -1103,9 +1108,14 @@ fn closing_the_log_goes_to_its_neighbour() {
     shell_ended(&mut h);
     let left: Vec<_> = mode_lines(&h).into_iter().map(|(_, n)| n).collect();
     assert_eq!((bars.len(), left.len()), (3, 2), "{left:?}");
-    h.keys("z");
+    h.keys("<Esc>z");
     let rows = h.rows();
-    let b = rows.iter().position(|r| r.starts_with("b.txt *")).unwrap();
+    let bar = |r: &String| {
+        r.trim_start_matches("<C> ")
+            .trim_start_matches("<I> ")
+            .starts_with("b.txt *")
+    };
+    let b = rows.iter().position(bar).unwrap();
     assert!(rows[..b].iter().any(|r| r.starts_with('z')), "{rows:?}");
 
     let mut h = with_shell("new");
@@ -1136,7 +1146,7 @@ fn ctrl_j_goes_to_the_log_and_back() {
     // Back to the window it was gone to from, not the log's neighbour.
     h.keys("^J^Ob.txt^M^J");
     assert_eq!(names(&h), ["a.txt", "b.txt", "Session"]);
-    h.keys("^J<A-P>^J^Jz");
+    h.keys("^J<A-P>^J^J<Esc>z");
     assert_eq!(names(&h), ["a.txt", "b.txt"]);
     assert!(h.rows()[0].starts_with('z'), "{}", h.screen());
     // Alone on its page it stays, and the page with it.
@@ -1441,7 +1451,7 @@ fn shift_space_types_a_space() {
     for (set, keys) in [
         ("og-zilch", "`A<S-Space>B`<S-Space>C`~<S-Space>"),
         ("default", "`A<S-Space>B`<S-Space>C`~<S-Space>"),
-        ("new", "A<S-Space>B<Home>"),
+        ("new", "<Esc>A<S-Space>B<Home>"),
     ] {
         let source = zilch_core::md_bindings::built_in(set).unwrap();
         let mut h = Harness::new(40, 12, "xy\n");
@@ -1575,7 +1585,10 @@ fn the_close_button_closes_the_buffer_list() {
             let col = h.rows()[row].chars().position(|c| c == '×').unwrap();
             h.click(row as u16, col as u16);
         };
-        let alone = |h: &Harness| h.rows()[14].starts_with("a.txt") && h.text() == "apple\nalpha\n";
+        let alone = |h: &Harness| {
+            let bar = h.rows()[14].clone();
+            bar.trim_start_matches("<C> ").starts_with("a.txt") && h.text() == "apple\nalpha\n"
+        };
         let mut h = start();
         close(&mut h, 0);
         assert!(alone(&h), "{set} {}", h.screen());

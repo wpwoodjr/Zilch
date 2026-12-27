@@ -570,11 +570,18 @@ impl Editor {
     /// nothing selected it closes help, the buffer list or a preview; a
     /// file stays in readonly mode.
     pub(crate) fn end_selection_or_close(&mut self) -> CommandResult {
-        if self.selection(self.current).is_some_and(|(a, b)| a < b) {
-            return self.end_selection_command();
-        }
-        self.close_shown()?;
+        self.ends_selection()?;
         Ok(())
+    }
+
+    /// Ends the selection, if there is one, or else closes help, the buffer
+    /// list or a preview: whether either was done.
+    pub(crate) fn ends_selection(&mut self) -> Result<bool, CommandError> {
+        if self.selection(self.current).is_some_and(|(a, b)| a < b) {
+            self.end_selection_command()?;
+            return Ok(true);
+        }
+        self.close_shown()
     }
 }
 

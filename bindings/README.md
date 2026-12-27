@@ -7,7 +7,8 @@ written in placeholders that help replaces with the keys themselves.
 Zilch has two built in: [`default.md`](default.md), its own keys, and
 [`og-zilch.md`](og-zilch.md), the original Zilch's. For now `default` is
 `og-zilch` with a few keys changed. [`new.md`](new.md) is the next `default`,
-still being written: no modes to type in, and keys like other editors'
+still being written: keys like other editors', with a control mode where
+letters open the menus and an insert mode to type in
 (`zilch --bindings new`). Zilch uses, in order:
 
 1. `zilch --bindings NAME`: the built-in set `NAME` (`default`, `og-zilch`

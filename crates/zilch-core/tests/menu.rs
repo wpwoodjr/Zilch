@@ -15,6 +15,10 @@ fn with(set: &str) -> Harness {
     h.editor
         .load_markdown_bindings(set, md_bindings::built_in(set).expect(set));
     assert!(h.editor.binding_warnings().is_empty());
+    // new starts in control mode: these tests type.
+    if set == "new" {
+        h.keys("<Esc>");
+    }
     h
 }
 
@@ -171,7 +175,11 @@ fn a_click_opens_it() {
     assert_eq!(windows(&h), 3);
     h.keys("x");
     let bar = bars(&h)[0];
-    assert!(h.rows()[bar as usize].starts_with("test.txt"));
+    assert!(
+        h.rows()[bar as usize].contains(" test.txt "),
+        "{}",
+        h.screen()
+    );
     let mark = menu_mark(&h, bar);
     // Beside it, a click is as it was.
     press(&mut h, Button::Left, bar, 3);
@@ -351,7 +359,7 @@ fn macros_answer_with_what_was_picked() {
     assert_eq!(h.text(), "ababone\ntwo\nthree\n");
 
     let new = md_bindings::built_in("new").unwrap();
-    let mine = "\n%mode edit\n| {{macro <F9> = <C-A-f>lgo<Enter>}} | Go. |\n\
+    let mine = "\n%mode control insert\n| {{macro <F9> = <C-A-f>lgo<Enter>}} | Go. |\n\
                 | {{macro <F10> = <C-A-f>l}} | Ask. |\n";
     let mut h = with("new");
     h.editor
@@ -543,7 +551,7 @@ fn a_menu_key_switches_menus() {
 /// A menu of 24 commands, on F12, for how menus are laid out.
 fn many() -> String {
     let rows = "| {{beginning_of_window <F12>t}} | |\n| {{write_all_modified_files <F12>a}} | |\n| {{write_named_file <F12>w}} | |\n| {{visit_file <F12>v}} | |\n| {{change_file <F12>c}} | |\n| {{change_buffer <F12>x}} | |\n| {{visit_buffer <F12>b}} | |\n| {{list_buffers <F12>l}} | |\n| {{split_window <F12>h}} | |\n| {{delete_window <F12>d}} | |\n| {{delete_other_windows <F12>o}} | |\n| {{previous_window <F12>p}} | |\n| {{next_window <F12>n}} | |\n| {{enlarge_window <F12>e}} | |\n| {{shrink_window <F12>s}} | |\n| {{fill_window <F12>f}} | |\n| {{equalize_windows <F12>q}} | |\n| {{set_minimum_pushed_size_of_window <F12>\\#}} | |\n| {{toggle_wrap <F12>u}} | |\n| {{toggle_line_numbers <F12>k}} | |\n| {{change_mappings <F12>m}} | |\n| {{read_named_file <F12>r}} | |\n| {{insert_named_file <F12>i}} | |\n| {{toggle_buffer_case <F12>\\^}} | |\n";
-    format!("\n## Many\n\n%menu <F12> Many\n%mode edit\n\n| | |\n|---|---|\n{rows}")
+    format!("\n## Many\n\n%menu <F12> Many\n%mode control insert\n\n| | |\n|---|---|\n{rows}")
 }
 
 /// It floats next to where you are: just below the bar clicked, or the
@@ -632,14 +640,15 @@ fn descriptions_are_whole_where_they_fit() {
 #[test]
 fn macros_can_leave_it_open() {
     let new = md_bindings::built_in("new").unwrap();
-    let mine = "\n%mode edit\n| {{macro <F9> = ab<C-A-w>}} | Type, then a menu. |\n\
+    let mine = "\n%mode control insert\n| {{macro <F9> = ab<C-A-w>}} | Type, then a menu. |\n\
                 | {{macro <F10> = <C-A-z>m}} | A menu. |\n\
                 | {{macro <RightClick> = <C-A-w>h}} | Split it. |\n";
     let mut h = Harness::new(80, 24, "one\ntwo\nthree\n");
     h.editor
         .load_markdown_bindings("mine.md", &format!("{new}{mine}"));
     assert_eq!(h.editor.binding_warnings(), &[] as &[String]);
-    h.keys("<F9>");
+    // F9 types: in insert mode.
+    h.keys("<Esc><F9>");
     assert!(
         h.screen().contains("─ This window (Ctrl+Alt+W) ─"),
         "{}",
@@ -2047,6 +2056,8 @@ fn new_set(name: &str) -> Harness {
     let source = zilch_core::md_bindings::built_in("new").unwrap();
     h.editor.load_markdown_bindings("new", source);
     assert!(h.editor.binding_warnings().is_empty());
+    // It starts in control mode: these tests type.
+    h.keys("<Esc>");
     h
 }
 
@@ -2302,7 +2313,7 @@ fn a_click_goes_from_menu_to_menu() {
 #[test]
 fn the_star_saves() {
     let mut h = new_set("a.md");
-    h.keys("^Ob.txt^Mz");
+    h.keys("^Ob.txt^M<Esc>z");
     h.files.insert("a.md".into(), Vec::new());
     let row = h.mode_line_rows()[0] as u16;
     h.click(row, 5);

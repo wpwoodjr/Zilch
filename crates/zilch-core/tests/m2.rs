@@ -910,8 +910,8 @@ fn a_macro_says_it_stopped() {
     let mut h = ten_rows("one\ntwo\nthree\n");
     let source = zilch_core::md_bindings::built_in("new").unwrap();
     h.editor.load_markdown_bindings("new", source);
-    h.keys("<C-A-z>m[z<Down><C-A-z>m]");
-    assert_eq!(h.text(), "zone\ntwo\nthree\n");
+    h.keys("<Esc><C-A-z>m[y<Down><C-A-z>m]");
+    assert_eq!(h.text(), "yone\ntwo\nthree\n");
     h.keys("<C-A-f>r<F4>");
     assert!(
         h.message().starts_with("The macro stopped: ") && h.message().contains("readonly"),

@@ -202,15 +202,7 @@ commands! {
     "type_closing_bracket", Repeat, crate::indent::type_closing_bracket;
     // Esc: the next held-back part of a template, else control mode
     // (INSERT.RAT:79-87).
-    "exit_insert_mode", Ignore, |e| {
-        if e.has_held_parts() {
-            e.next_part();
-            Ok(())
-        } else {
-            e.forget_cancel();
-            leave_mode(e, Mode::Insert)
-        }
-    };
+    "exit_insert_mode", Ignore, exit_insert_mode;
     "exit_insert_mode_without_popping_mappings", Ignore, |e| leave_mode(e, Mode::Insert);
     "get_mapping", Ignore, |e| {
         e.read_literal();
@@ -289,6 +281,13 @@ commands! {
     // New: selection (selection.rs).
     "end_selection", Ignore, Editor::end_selection_command;
     "end_selection_or_close", Ignore, Editor::end_selection_or_close;
+    // New: Esc in `new`'s insert mode.
+    "end_selection_or_exit_insert_mode", Ignore, |e| {
+        if e.ends_selection()? {
+            return Ok(());
+        }
+        exit_insert_mode(e)
+    };
     "select_to_pointer", Ignore, |e| e.select_to_pointer();
     "select_word", Ignore, |e| e.select_at_pointer(false);
     "select_line", Ignore, |e| e.select_at_pointer(true);
@@ -305,6 +304,7 @@ commands! {
     "leave_view", Ignore, Editor::leave_view;
     "leave_view_or_exit", Ignore, Editor::leave_view_or_exit;
     "say_readonly", Ignore, Editor::say_readonly;
+    "say_control_mode", Ignore, Editor::say_control_mode;
 
     // Marks, regions, kill and Save (MARK.RAT, REGION.RAT).
     "set_mark1", Repeat, |e| region::set_mark(e, 0);
@@ -903,6 +903,18 @@ fn delete_and_enter_insert_mode(e: &mut Editor) -> CommandResult {
 fn enter_insert_mode(e: &mut Editor) -> CommandResult {
     e.set_mode(Mode::Insert);
     Ok(())
+}
+
+/// Esc: the next held-back part of a template, else control mode
+/// (`INSERT.RAT:79-87`).
+fn exit_insert_mode(e: &mut Editor) -> CommandResult {
+    if e.has_held_parts() {
+        e.next_part();
+        Ok(())
+    } else {
+        e.forget_cancel();
+        leave_mode(e, Mode::Insert)
+    }
 }
 
 /// Leaves `mode`, if in it (the original's `q_bi_in_mode` checks), for

@@ -111,6 +111,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 | `select_all` | Select the whole file, the cursor staying where it is. |
 | `select_to_matching_bracket` | Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between. Again, select the whole lines they're on, with a signature or `else` that goes with them. |
 | `end_selection` | End the selection, leaving the cursor where it is. |
+| `end_selection_or_exit_insert_mode` | End the selection; with nothing selected, leave insert mode, or go to a template's next part. |
 | `end_selection_or_close` | End the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
 | `copy` | Copy the selection, or with nothing selected the cursor's line (with a count, that many lines), to `Save` and the system clipboard. |
 | `cut` | Cut the selection, or the line (with a count, that many lines): copy it, then delete it. Lines cut one straight after another are collected, to put back together. |
@@ -165,6 +166,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `close_view_or_exit` | Close help, the buffer list or a preview; in a file, exit Zilch, asking about changed files, as `q` does in `less`. |
 | `leave_view` | Close help, go from a preview to the same place in its file, or from the buffer list to the buffer on its line (in the window showing it, or a new one). A file stays in readonly mode. |
 | `leave_view_or_exit` | Close help, go from a preview to the same place in its file, or from the buffer list to the buffer on its line (in the window showing it, or a new one); in a file, exit Zilch, as `exit` does. |
+| `say_control_mode` | Say which key goes to insert mode, to type. |
 | `say_readonly` | Say which key takes the file out of readonly mode; in help, the buffer list or a preview, which keys leave it. |
 | `mode_0` | Key map 0. |
 | `mode_1` | Key map 1, insert mode. |

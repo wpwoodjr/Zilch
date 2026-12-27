@@ -18,7 +18,13 @@ fn two_files() -> Harness {
 /// The rows holding mode lines.
 fn mode_lines(h: &Harness) -> Vec<(usize, String)> {
     let rows = h.rows();
-    let name = |i: usize| rows[i].split_whitespace().next().unwrap_or("").to_string();
+    // Past a mode's indicator, `<C>`.
+    let name = |i: usize| {
+        let mut words = rows[i]
+            .split_whitespace()
+            .skip_while(|w| w.starts_with('<'));
+        words.next().unwrap_or("").to_string()
+    };
     h.mode_line_rows()
         .into_iter()
         .map(|i| (i, name(i)))
