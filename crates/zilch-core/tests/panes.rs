@@ -678,13 +678,13 @@ fn panes_are_sized_from_the_keyboard() {
     assert_eq!(dividers(&h, 0), [at - 1]);
     h.keys("<C-A-p>s<C-A-p>s");
     assert_eq!(dividers(&h, 0), [at + 1]);
-    h.keys("<C-A-p>=");
+    h.keys("<C-A-p>q");
     assert_eq!(dividers(&h, 0), [at]);
     // Fitted: the 40 columns, the blank one before them, and one for the
     // cursor after the line.
     h.keys("<C-A-p>f");
     assert_eq!(dividers(&h, 0), [60 - 42 - 1]);
-    h.keys("<C-A-p>=");
+    h.keys("<C-A-p>q");
     // Kept: the left pane, at its width, isn't pushed narrower.
     h.keys("<C-A-p>p<C-A-p>#");
     assert!(

@@ -2095,13 +2095,13 @@ fn the_split_buttons_have_menus() {
     press_button(&mut h, 1, '│');
     assert_eq!(
         popped_up(&h),
-        Some(("This pane (Ctrl+Alt+P)".into(), "hvbcxnpesf=#".into()))
+        Some(("This pane (Ctrl+Alt+P)".into(), "hvbcxnpesfq#".into()))
     );
     h.keys("vc.txt^M");
     let second = h.mode_line_rows()[0] + 1;
     assert!(h.rows()[second].contains("bee") && h.rows()[second].contains("see"));
     press_button(&mut h, 0, '│');
-    assert_eq!(popped_up(&h).unwrap().1, "hvbcxnpesf=#");
+    assert_eq!(popped_up(&h).unwrap().1, "hvbcxnpesfq#");
     h.keys("<Esc>");
     // A second click on the button splits, however much later.
     let mut h = new_set("b.txt");
@@ -2448,12 +2448,12 @@ fn the_split_menus_close_too() {
     h.keys("<C-A-w>");
     assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesftq#"));
     h.keys("<Esc><C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesfq#"));
     // Two panes: this one closes.
     h.keys("<Esc><C-A-p><C-A-p>");
     assert_eq!(h.rows()[0].matches("# A").count(), 2);
     h.keys("<C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#od"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesfq#od"));
     h.keys("d");
     assert_eq!(h.rows()[0].matches("# A").count(), 1);
     // Two windows, one with two panes: the window closes, panes and all.
@@ -2534,13 +2534,13 @@ fn the_window_and_pane_menus() {
     h.keys("<C-A-w>");
     assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesftq#"));
     h.keys("<Esc><C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesfq#"));
     // Three panes, the middle one left.
     h.keys("<Esc><C-A-p><C-A-p><C-A-p><C-A-p>");
     let dividers = |h: &Harness| h.rows()[0].matches('│').count();
     assert_eq!(dividers(&h), 2);
     h.keys("<A-P><C-A-p>");
-    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesf=#od"));
+    assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesfq#od"));
     h.keys("o");
     assert_eq!(dividers(&h), 0);
     // Other windows.

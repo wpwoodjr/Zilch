@@ -208,12 +208,12 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `shrink_window` | Shrink the window by one line, giving it back where it came from. |
 | `fill_window` | Fit the window to the file's end, squashing the others to their mode lines if it must. |
 | `toggle_fill_window` | Fit the window to the end of the file, or put the sizes back, if no window has been resized since. |
-| `equalize_windows` | Make all windows the same size. |
+| `equalize_windows` | Make all windows equal in size. |
 | `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
 | `enlarge_pane` | Widen the pane by one column, as dragging its divider would, squashing others if it must. |
 | `shrink_pane` | Narrow the pane by one column, giving it back where it came from. |
 | `fill_pane` | Fit the pane to the file's widest line, taking columns from the other panes, or giving them back. |
-| `equalize_panes` | Make the window's panes all the same width. |
+| `equalize_panes` | Make the window's panes equal in width. |
 | `set_minimum_pushed_size_of_pane` | Don't let other panes push this one below its current width. |
 | `list_buffers` | List the buffers, to go to one. |
 | `change_mappings` | Change the buffer's language (from its file name or a `#!` first line: Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, or text). |

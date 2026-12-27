@@ -381,7 +381,7 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{shrink_window <SplitClick>s}} | Shrink the window by one line. |
 | {{fill_window <SplitClick>f}} | Fit the window to the file. |
 | {{beginning_of_window <SplitClick>t}} | Cursor to the window's top line. |
-| {{equalize_windows <SplitClick>q}} | Make all windows the same size. |
+| {{equalize_windows <SplitClick>q}} | Make all windows equal in size. |
 | {{set_minimum_pushed_size_of_window <SplitClick>\#}} | Keep this window's size when others push. |
 | {{delete_other_windows <SplitClick>o}} | Close the other windows. |
 | {{delete_whole_window <SplitClick>d}} | Close this window. |
@@ -397,7 +397,7 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{enlarge_pane <SplitPaneClick>e}} | Enlarge the pane by one column. |
 | {{shrink_pane <SplitPaneClick>s}} | Shrink the pane by one column. |
 | {{fill_pane <SplitPaneClick>f}} | Fit the pane to the file's widest line. |
-| {{equalize_panes <SplitPaneClick>=}} | Make the panes all the same width. |
+| {{equalize_panes <SplitPaneClick>q}} | Make the panes equal in width. |
 | {{set_minimum_pushed_size_of_pane <SplitPaneClick>\#}} | Keep this pane's width when others push. |
 | {{delete_other_panes <SplitPaneClick>o}} | Close the other panes. |
 | {{delete_window <SplitPaneClick>d}} | Close this pane. |

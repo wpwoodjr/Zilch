@@ -76,7 +76,7 @@
 - og-zilch and the old default removed, new renamed default, Zilch's one built-in set (stage 3); the original's keys are at the git tag og-zilch-last; the ~600 tests moved to default's keys (h.bind gives a command it has no key for one)
 - the file's menu is on b and Ctrl+Alt+B (b for buffer); f and Ctrl+Alt+F are free
 - we and ws enlarge and shrink the window, as in ogz, and pe and ps the pane (they were + and -)
-- the menus nearer ogz's w keys: wq equalizes (was w=), wt to the window's top (was zmt); the file's menu: bl lists the buffers, first (was zl; the name clicked twice or Ctrl+Alt+B twice too, no longer the ≡), be saves every modified file (was za), b! checkpoints (was z!), bm the buffer's mapping (was bl), bk the Marks menu (was bm)
+- the menus nearer ogz's w keys: wq equalizes the windows (was w=), pq the panes (was p=), wt to the window's top (was zmt); the file's menu: bl lists the buffers, first (was zl; the name clicked twice or Ctrl+Alt+B twice too, no longer the ≡), be saves every modified file (was za), b! checkpoints (was z!), bm the buffer's mapping (was bl), bk the Marks menu (was bm)
 - a preview's menu has bs, Save, which asks for a name, as for a buffer with no file, with ^S beside it (it had no Save)
 - be and b! last in the file's menu, after v, as they're not about this buffer
 
