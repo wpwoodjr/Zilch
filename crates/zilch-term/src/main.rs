@@ -69,6 +69,14 @@ Options:
 
         DEFAULT_READONLY
 
+  --initial-edit-mode MODE
+        The mode files and buffers start in, one of the bindings' (control
+        or insert in default), and that leaving readonly mode goes to for a
+        file that started readonly; others go back to the mode they came
+        from. readonly leaves no way out of it.
+
+        DEFAULT_INITIAL_EDIT_MODE
+
   --window-lines N
         Give each window at least N lines when several files share a page,
         here or opened together in Zilch; those that don't fit go on new
@@ -151,15 +159,34 @@ struct Options {
     test_keys: Option<std::path::PathBuf>,
     /// Files that exist start in readonly mode (`--readonly`).
     readonly: bool,
+    /// The mode buffers start in (`--initial-edit-mode`), by name.
+    initial_edit_mode: Option<String>,
     /// The fewest lines a window gets when several files share a page.
     window_lines: usize,
     /// The options given that `--defaults` can save, each with its value.
     saveable: Vec<(String, Option<String>)>,
 }
 
+/// `--option=value` as `--option value`, before any `--`.
+fn split_equals(words: Vec<String>) -> Vec<String> {
+    let mut files = false;
+    let mut out = Vec::new();
+    for w in words {
+        files |= w == "--";
+        match w.split_once('=') {
+            Some((name, value)) if !files && name.starts_with("--") => {
+                out.extend([name.to_string(), value.to_string()]);
+            }
+            _ => out.push(w),
+        }
+    }
+    out
+}
+
 /// The options and files in `words`: the saved defaults, then the command
 /// line's, so those given override those saved.
 fn parse_args(words: Vec<String>) -> Result<Options, String> {
+    let words = split_equals(words);
     let mut files = Vec::new();
     let mut bindings = None;
     let mut cross_lines = true;
@@ -171,6 +198,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
     let mut mouse = true;
     let mut menus = true;
     let mut readonly = false;
+    let mut initial_edit_mode = None;
     let mut window_lines = zilch_core::windows::WINDOW_LINES;
     let mut help = false;
     let mut saveable = Vec::new();
@@ -231,6 +259,11 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
                 readonly = a == "--readonly";
                 Some(None)
             }
+            "--initial-edit-mode" => {
+                let mode = value("a mode")?;
+                initial_edit_mode = Some(mode.clone());
+                Some(Some(mode))
+            }
             "--window-lines" => {
                 let n = args.next();
                 window_lines = lines(n.clone())?;
@@ -271,6 +304,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
         mouse,
         menus,
         readonly,
+        initial_edit_mode,
         window_lines,
         saveable,
     })
@@ -377,7 +411,7 @@ fn tilde(path: &Path) -> String {
 }
 
 /// The settings the help gives defaults for, by their place in it.
-fn settings(o: &Options) -> [(&'static str, String); 9] {
+fn settings(o: &Options) -> [(&'static str, String); 10] {
     let flag = |on: bool, yes: &str, no: &str| if on { yes } else { no }.to_string();
     let file = |f: Option<String>| f.unwrap_or_else(|| "none".into());
     let bindings = match (&o.bindings, config_dir()) {
@@ -402,6 +436,12 @@ fn settings(o: &Options) -> [(&'static str, String); 9] {
         (
             "DEFAULT_READONLY",
             flag(o.readonly, "--readonly", "--no-readonly"),
+        ),
+        (
+            "DEFAULT_INITIAL_EDIT_MODE",
+            o.initial_edit_mode
+                .clone()
+                .unwrap_or_else(|| "the bindings' first mode".into()),
         ),
         ("DEFAULT_WINDOW_LINES", o.window_lines.to_string()),
         ("DEFAULT_MOUSE", flag(o.mouse, "--mouse", "--no-mouse")),
@@ -545,6 +585,12 @@ fn main() {
                 }
             },
         }
+    }
+    if let Some(mode) = &options.initial_edit_mode
+        && let Err(e) = editor.set_initial_edit_mode(mode)
+    {
+        eprintln!("zilch: --initial-edit-mode: {e}");
+        std::process::exit(2);
     }
     if options.help {
         // The keys of the set chosen.
@@ -1258,6 +1304,16 @@ mod tests {
             )
         );
         // Not saved: files, and what's only for one run.
+        // --initial-edit-mode, with = or without, saved as given.
+        for given in ["--initial-edit-mode=insert", "--initial-edit-mode insert"] {
+            let options = super::parse_args(words(given)).unwrap();
+            assert_eq!(options.initial_edit_mode.as_deref(), Some("insert"));
+            let text = super::write_defaults(&options.saveable);
+            assert_eq!(text, "--initial-edit-mode insert\n");
+        }
+        // After --, a file's name with = in it is a file.
+        let options = super::parse_args(words("-- --a=b")).unwrap();
+        assert_eq!(options.files, ["--a=b"]);
         let options = super::parse_args(words("--recover a.txt --readonly")).unwrap();
         assert_eq!(options.saveable, [("--readonly".to_string(), None)]);
         assert_eq!(options.files, ["a.txt"]);

@@ -354,6 +354,10 @@ pub struct Editor {
     cross_lines: bool,
     /// New: files start in readonly mode when read (`--readonly`).
     pub(crate) readonly_files: bool,
+    /// New: the map buffers start in, and leaving readonly mode goes to for
+    /// one that began there (`--initial-edit-mode`); else the bindings'
+    /// first.
+    initial_edit_mode: Option<Mode>,
     /// New: the fewest lines each window gets when several files are opened
     /// at once (`--window-lines`).
     pub(crate) window_lines: usize,
@@ -478,6 +482,7 @@ impl Editor {
             height,
             cross_lines: true,
             readonly_files: false,
+            initial_edit_mode: None,
             window_lines: crate::windows::WINDOW_LINES,
             min_pane_columns: crate::panes::PANE_COLUMNS,
             exiting: false,
@@ -595,7 +600,16 @@ impl Editor {
             _ if buffer.read_only => self.bindings.nowrite_start(),
             _ => None,
         };
-        buffer.mode.or(start).unwrap_or(self.bindings.start)
+        buffer.mode.or(start).unwrap_or(self.edit_start())
+    }
+
+    /// The map buffers start in (`--initial-edit-mode`, else the bindings'
+    /// first), which leaving a map with `exit=previous` goes to from one a
+    /// buffer began in.
+    pub(crate) fn edit_start(&self) -> Mode {
+        self.initial_edit_mode
+            .filter(|&m| self.bindings.has_mode(m))
+            .unwrap_or(self.bindings.start)
     }
 
     /// New: each buffer has its own mode. After the current window, or the
@@ -920,15 +934,19 @@ impl Editor {
     }
 
     /// Leaves `from`, if in it, for where its `exit=` says: a map, or the
-    /// one the buffer came from. A buffer that began in it stays; so does a
-    /// buffer Zilch made (help, a preview), in a map that can't change it.
+    /// one the buffer came from; for a buffer that began in it, the one
+    /// buffers start in, unless that's this one. A buffer Zilch made (help,
+    /// a preview) stays in a map that can't change it.
     pub(crate) fn exit_map(&mut self, from: Mode) -> CommandResult {
         if self.mode != from {
             return Ok(());
         }
         let to = match self.bindings.settings(from).exit {
             Exit::To(m) => Some(m),
-            Exit::Previous => self.previous_mode,
+            Exit::Previous => self.previous_mode.or_else(|| {
+                let start = self.edit_start();
+                (start != from).then_some(start)
+            }),
         };
         let b = self.buffer_id();
         // Help and previews can't leave a map that can't change them for
@@ -1304,6 +1322,24 @@ impl Editor {
     /// it was left in.
     pub fn set_readonly_files(&mut self, on: bool) {
         self.readonly_files = on;
+    }
+
+    /// New: the map buffers start in, by the name `%mode` knows it by, and
+    /// that leaving readonly mode goes to for a buffer that began there
+    /// (`--initial-edit-mode`). It must be one of the bindings' maps a
+    /// buffer can be in; `readonly` leaves no way out of it.
+    pub fn set_initial_edit_mode(&mut self, name: &str) -> Result<(), String> {
+        let modes = self.bindings.buffer_modes();
+        match self.bindings.mode_named(name) {
+            Some(m) if !m.is_fixed() && self.bindings.has_mode(m) => {
+                self.initial_edit_mode = Some(m);
+                Ok(())
+            }
+            _ => Err(format!(
+                "the bindings have no mode {name}: they have {}",
+                modes.join(", ")
+            )),
+        }
     }
 
     /// New: the fewest columns each half of a split pane gets, and the other

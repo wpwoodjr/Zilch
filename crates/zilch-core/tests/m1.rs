@@ -207,14 +207,19 @@ fn typing_unicode() {
     assert_eq!(h.rows()[0], "caf\u{e9} \u{4E2D}\u{6587}");
 }
 
+/// New: a click on the mode's letter in insert mode makes the file
+/// readonly, and another goes back to insert mode (the user's, 2026-12-27;
+/// it went to control mode, as the original's ^Q in insert mode did).
 #[test]
-fn the_mode_letter_leaves_insert_mode() {
-    // the original's ^Q in insert mode, exit_insert_mode_without_popping_mappings,
-    // is a click on the mode's letter in `default` (where ^Q exits).
+fn the_mode_letter_in_insert_mode_toggles_readonly() {
     let mut h = ten_rows("\n");
     h.keys("`ab");
     h.click(8, 1);
-    assert!(mode_line(&h).starts_with("<C> test.txt"));
+    assert!(mode_line(&h).starts_with("<R> test.txt"), "{}", h.screen());
+    h.click(8, 1);
+    assert!(mode_line(&h).starts_with("<I> test.txt"), "{}", h.screen());
+    h.keys("c");
+    assert_eq!(h.text(), "abc\n");
     assert!(!h.exited);
 }
 

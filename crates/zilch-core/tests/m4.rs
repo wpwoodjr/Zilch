@@ -175,6 +175,31 @@ fn round_trip(h: &Harness, width: u16, height: u16) -> Harness {
     n
 }
 
+/// New (the user's, 2026-12-27): a session's files come back in the mode
+/// they were left in, control or insert, whatever files start in.
+#[test]
+fn a_session_keeps_each_file_s_mode() {
+    let mut h = two_files();
+    h.keys("wvb.txt^M<A-P>i");
+    let mut n = round_trip(&h, 40, 12);
+    n.editor.set_initial_edit_mode("insert").unwrap();
+    let letters = |n: &Harness| {
+        n.editor
+            .render()
+            .rows
+            .iter()
+            .filter_map(|r| {
+                let first = r.spans.first()?;
+                matches!(first.text.as_str(), " C " | " I " | " R ").then(|| first.text.clone())
+            })
+            .collect::<Vec<_>>()
+    };
+    // a.txt's window first, then b.txt's.
+    assert_eq!(letters(&n), [" I ", " C "], "{}", n.screen());
+    n.keys("x");
+    assert_eq!(n.text(), "xapple\nalpha\n");
+}
+
 #[test]
 fn a_session_restores_pages_windows_and_places() {
     let mut h = two_files();

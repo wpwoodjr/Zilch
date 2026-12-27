@@ -6,7 +6,7 @@
 %define 1 insert write indicator=I insert=nosplit exit=control cursor=blinking-bar menu
 %define 3 prompt cursor=blinking-bar
 %define 4 change
-%define 5 readonly nowrite indicator=R insert=nosplit exit=control cursor=default menu
+%define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default menu
 %define 6 calc
 %define 8 view views indicator=R insert=nosplit exit=previous cursor=default menu
 %define 10 running
@@ -65,7 +65,7 @@ Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboa
 
 ## Control mode
 
-Files and buffers start in control mode, `C` on the mode line. Its keys move, select, delete and the rest as in insert mode, `I`, but don't type: instead the letters open the menus, as the `Ctrl+Alt` keys do, `w` this window's, `p` this pane's, `b` this file's (for buffer), `e` Editing and `z` Zilch's, and `m` its Macros menu; digits are a repeat count, as `Alt` with a digit is everywhere, and `q` exits, as `^Q` does. Esc, `i` (as in Vim), `` ` `` or Insert goes to insert mode, to type; so do Space, Enter, Backspace and Delete, typing a space or a line break, or deleting. Esc in insert mode comes back, once nothing is selected. Readonly mode has the menus' letters too.
+Files and buffers start in control mode, `C` on the mode line (`zilch --initial-edit-mode insert` starts them in insert mode). Its keys move, select, delete and the rest as in insert mode, `I`, but don't type: instead the letters open the menus, as the `Ctrl+Alt` keys do, `w` this window's, `p` this pane's, `b` this file's (for buffer), `e` Editing and `z` Zilch's, and `m` its Macros menu; digits are a repeat count, as `Alt` with a digit is everywhere, and `q` exits, as `^Q` does. Esc, `i` (as in Vim), `` ` `` or Insert goes to insert mode, to type; so do Space, Enter, Backspace and Delete, typing a space or a line break, or deleting. Esc in insert mode comes back, once nothing is selected. Readonly mode has the menus' letters too.
 
 %mode control
 
@@ -289,7 +289,7 @@ A buffer holds a file, or other text. Most of what's done with them is in the me
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Enter` closes them, except that in a preview `Enter` goes to that place in the file, and in the buffer list `Enter`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode. In a file, the name's menu (`Ctrl+Alt+B`) has `r` to make it readonly or writable, as a click on the mode's letter does: on `C` it makes it readonly, and on the `R` writable again, in control mode. Esc doesn't leave readonly mode. The letters open the menus here as in control mode.
+For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Enter` closes them, except that in a preview `Enter` goes to that place in the file, and in the buffer list `Enter`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode. In a file, the name's menu (`Ctrl+Alt+B`) has `r` to make it readonly or writable, as a click on the mode's letter does: on `C` or `I` it makes it readonly, and on the `R` writable again, back in the mode it came from. A file that started readonly goes to the mode files start in. Esc doesn't leave readonly mode. The letters open the menus here as in control mode.
 
 %mode control insert
 
@@ -318,7 +318,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 
 ## The mouse
 
-A click on the mode's letter, first on a mode line, makes the file readonly from control mode (`C`), writable from readonly mode (`R`), and goes to control mode from insert mode (`I`). The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, and `Ctrl+Alt+B` the name. Pressed again, it does what a second click does, the menu's first entry, selected when it opens, or closes the menu: `Ctrl+Alt+P` twice splits the pane, and `Ctrl+Alt+B` twice, or two clicks on the name, lists the buffers. A click on the `*` saves.
+A click on the mode's letter, first on a mode line, makes the file readonly from control or insert mode (`C`, `I`), and writable again from readonly mode (`R`), back in the mode it came from (or for a file that started readonly, the mode files start in: `zilch --initial-edit-mode`). The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, and `Ctrl+Alt+B` the name. Pressed again, it does what a second click does, the menu's first entry, selected when it opens, or closes the menu: `Ctrl+Alt+P` twice splits the pane, and `Ctrl+Alt+B` twice, or two clicks on the name, lists the buffers. A click on the `*` saves.
 
 %mode control insert readonly view
 
@@ -330,12 +330,10 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
-// The mode's letter, first on a mode line: C to readonly, R to control
-// mode, I to control mode.
-%mode control
+// The mode's letter, first on a mode line: C and I to readonly, R back to
+// the mode it came from.
+%mode control insert
 | {{enter_readonly_mode <ReadonlyClick>}} | |
-%mode insert
-| {{exit_insert_mode_without_popping_mappings <ReadonlyClick>}} | |
 %mode readonly view
 | {{exit_readonly_mode <ReadonlyClick>}} | |
 %mode control insert readonly

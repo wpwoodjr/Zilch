@@ -308,6 +308,20 @@ impl Bindings {
             .or_else(|| Mode::from_name(name))
     }
 
+    /// The names of the maps a buffer can be in (not prompts, query
+    /// replace, the calculator or `running`) that have keys: those a
+    /// buffer can start in.
+    pub fn buffer_modes(&self) -> Vec<String> {
+        let mut names: Vec<(Mode, String)> = self
+            .modes
+            .keys()
+            .filter(|m| !m.is_fixed())
+            .map(|&m| (m, self.settings(m).name))
+            .collect();
+        names.sort_by_key(|&(m, _)| (0..=10).position(|n| Mode::number(n) == Some(m)));
+        names.into_iter().map(|(_, n)| n).collect()
+    }
+
     /// The map readonly files and previews start in: the first `nowrite`
     /// map with keys, those defined first, that isn't for the buffer list
     /// and help.

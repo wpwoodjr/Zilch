@@ -79,6 +79,7 @@
 - the menus nearer ogz's w keys: wq equalizes the windows (was w=), pq the panes (was p=), wt to the window's top (was zmt); the file's menu: bl lists the buffers, first (was zl; the name clicked twice or Ctrl+Alt+B twice too, no longer the ≡), be saves every modified file (was za), b! checkpoints (was z!), bm the buffer's mapping (was bl), bk the Marks menu (was bm)
 - a preview's menu has bs, Save, which asks for a name, as for a buffer with no file, with ^S beside it (it had no Save)
 - be and b! last in the file's menu, after v, as they're not about this buffer
+- mode switching (2026-12-27): the R toggle (the mode's letter) and br go between R and the mode the file was in, C->R->C, I->R->I (clicking I went to C); a file that started readonly goes to the initial edit mode, from --initial-edit-mode MODE (or --initial-edit-mode=MODE), one of the bindings' modes, else their first (control); readonly leaves no way out; files and new buffers start in it; a session's files reopen in the mode they were left in
 
 ### Prompts
 

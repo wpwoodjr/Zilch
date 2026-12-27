@@ -171,11 +171,63 @@ fn the_mode_s_letter_is_a_button() {
     h.files.insert("a.txt".into(), b"one\n".to_vec());
     h.open("a.txt");
     let row = h.mode_line_rows()[0] as u16;
-    for (keys, after) in [("", " R "), ("", " C "), ("<Esc>", " C ")] {
+    // C to readonly and back; I to readonly and back.
+    for (keys, after) in [("", " R "), ("", " C "), ("<Esc>", " R "), ("", " I ")] {
         h.keys(keys);
         h.click(row, 1);
         assert_eq!(letter(&h), after, "{keys}");
     }
+}
+
+/// New (the user's, 2026-12-27): leaving readonly mode goes back to the
+/// mode the file came from, control or insert; a file that started
+/// readonly goes to the mode files start in, the bindings' first unless
+/// `--initial-edit-mode` says another, which new files start in too.
+#[test]
+fn readonly_goes_back_where_it_came_from() {
+    let start = |initial: Option<&str>, readonly: bool| {
+        let mut h = Harness::empty(60, 12);
+        h.editor.set_readonly_files(readonly);
+        if let Some(mode) = initial {
+            h.editor.set_initial_edit_mode(mode).unwrap();
+        }
+        h.files.insert("a.txt".into(), b"one\n".to_vec());
+        h.open("a.txt");
+        h
+    };
+    let mut h = start(None, false);
+    for (keys, after) in [
+        ("br", " R "),
+        ("br", " C "),
+        ("i<C-A-b>r", " R "),
+        ("br", " I "),
+    ] {
+        h.keys(keys);
+        assert_eq!(letter(&h), after, "{keys}");
+    }
+    // Started readonly: to the first mode, or the one asked for.
+    for (initial, after) in [(None, " C "), (Some("insert"), " I ")] {
+        let mut h = start(initial, true);
+        assert_eq!(letter(&h), " R ", "{initial:?}");
+        h.keys("br");
+        assert_eq!(letter(&h), after, "{initial:?}");
+    }
+    // Files and new buffers start in it.
+    let mut h = start(Some("insert"), false);
+    assert_eq!(letter(&h), " I ");
+    h.keys("x<C-A-w>bnotes^M");
+    assert_eq!((letter(&h), h.text()), (" I ".into(), String::new()));
+    // Only one of the bindings' maps a buffer can be in.
+    for name in ["typing", "prompt", "overstrike"] {
+        let said = h.editor.set_initial_edit_mode(name).unwrap_err();
+        let they = "they have control, insert, readonly, view";
+        assert_eq!(said, format!("the bindings have no mode {name}: {they}"));
+    }
+    // readonly leaves no way out.
+    let mut h = start(Some("readonly"), false);
+    assert_eq!(letter(&h), " R ");
+    h.keys("br");
+    assert_eq!(letter(&h), " R ");
 }
 
 #[test]
@@ -380,10 +432,10 @@ fn readonly_and_help() {
         h.message(),
         "a.txt is in readonly mode; Ctrl+Alt+B r leaves it."
     );
-    // Out of it, to control mode.
+    // Out of it, back to insert mode, where it came from.
     h.keys("<C-A-b>r");
-    assert!(h.rows().join("\n").contains("<C>"), "{}", h.screen());
-    h.keys("<Esc>q");
+    assert!(h.rows().join("\n").contains("<I>"), "{}", h.screen());
+    h.keys("q");
     assert_eq!(h.text(), "qone\ntwo\n");
     for key in ["<F1>", "<A-?>"] {
         h.keys(key);

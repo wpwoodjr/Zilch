@@ -1997,10 +1997,14 @@ fn the_readonly_button_shows_the_mode() {
         (first.text, first.style == Style::ModeLineButton)
     };
     assert_eq!(shown(&h), (" C ".into(), true));
-    for (key, mark) in [("`", " I "), ("<F9>", " O ")] {
+    // Insert mode to readonly and back; overstrike, binding it as the
+    // original's ^Q, to control mode, then readonly and back.
+    let insert = [" R ", " I ", " R ", " I "];
+    let overstrike = [" C ", " R ", " C "];
+    for (key, mark, clicks) in [("`", " I ", &insert[..]), ("<Esc><F9>", " O ", &overstrike)] {
         h.keys(key);
         assert_eq!(shown(&h), (mark.into(), true));
-        for mark in [" C ", " R ", " C "] {
+        for &mark in clicks {
             h.click(8, 1);
             assert_eq!(shown(&h), (mark.into(), true));
         }
