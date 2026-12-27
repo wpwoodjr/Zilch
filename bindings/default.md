@@ -344,8 +344,6 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{list_buffers <NameClick><NameClick> <NameClick>l}} | List the buffers, to go to one. |
 | {{write_current_buffer <ModifiedClick> <NameClick>s}} | Save this {file}. |
 | {{write_named_file <NameClick>a}} | Save this file as… |
-| {{write_all_modified_files <NameClick>e}} | Save every modified file. |
-| {{checkpoint_modified_files <NameClick>!}} | Write checkpoints of the changed files now. |
 | {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Enter` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. Not of a file over 15 MB, and one open closes if its file grows past that. |
 | {{change_mappings <NameClick>m}} | Change the {file}'s mapping: its language. |
 | {{toggle_wrap <NameClick>w}} | Wrap long lines, or not. |
@@ -366,6 +364,9 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{exit_readonly_mode <NameClick>r}} | Make this {file} writable. |
 %mode control insert readonly
 | {{revert_buffer <NameClick>v}} | Revert to the saved file. |
+// Last: what's about every file, not this one.
+| {{write_all_modified_files <NameClick>e}} | Save every modified file. |
+| {{checkpoint_modified_files <NameClick>!}} | Write checkpoints of the changed files now. |
 %mode control insert readonly view
 | {{split_window <SplitClick><SplitClick> <SplitClick>h}} | Split the window in half, one below the other. |
 | {{visit_file <SplitClick>v}} | Visit a file in a new window. |

@@ -376,11 +376,12 @@ impl Editor {
                 continue;
             }
             // In the menu a click opens: not the click again, nor a preview
-            // of what has none, nor Save as for a buffer with no file, nor the
-            // language of a preview.
+            // of what has none, nor Save as for a buffer with no file or a
+            // preview, whose Save asks for a name, nor the language of a
+            // preview.
             let left_out = match action.name().as_str() {
                 "preview" => !self.can_preview(),
-                "change_mappings" | "toggle_wrap" | "write_current_buffer" => self.in_preview(),
+                "change_mappings" | "toggle_wrap" => self.in_preview(),
                 // Closing a pane, from a window with others; or a window, where
                 // its `×` could.
                 "delete_window" | "delete_other_panes" => self.panes_of(self.current).len() < 2,

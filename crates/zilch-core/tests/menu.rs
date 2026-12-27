@@ -2130,7 +2130,7 @@ fn a_click_on_the_name_opens_its_menu() {
     h.click(bar(&h), 9);
     assert_eq!(
         popped_up(&h),
-        Some(("This file (Ctrl+Alt+B)".into(), "lsae!pmwkoi^rv".into()))
+        Some(("This file (Ctrl+Alt+B)".into(), "lsapmwkoi^rve!".into()))
     );
     h.keys("<Esc><C-A-w>cb.txt^M");
     // Room for its menu clear of the mode lines.
@@ -2262,7 +2262,7 @@ fn which_names_have_menus() {
     h.click(row, col);
     assert_eq!(
         popped_up(&h),
-        Some(("This preview (Ctrl+Alt+B)".into(), "le!pk".into()))
+        Some(("This preview (Ctrl+Alt+B)".into(), "lspke!".into()))
     );
     h.keys("<Esc><C-A-p>cb.txt^M");
     assert!(!h.screen().contains("Preview"), "{}", h.screen());
@@ -2337,7 +2337,7 @@ fn the_name_of_a_buffer_with_no_file() {
     h.keys("<C-A-w>bnotes^Mz<C-A-b>");
     let (title, keys) = popped_up(&h).unwrap();
     assert_eq!(title, "This buffer (Ctrl+Alt+B)");
-    assert!(keys.starts_with("lse!mw"), "{keys}");
+    assert!(keys.starts_with("lsmw"), "{keys}");
     assert!(h.screen().contains("Save this buffer"), "{}", h.screen());
     assert!(!h.screen().contains("Save this file"));
 }
@@ -2490,9 +2490,9 @@ fn revert_reads_the_file_again() {
     h.keys("<Down><Down>xy");
     assert!(modified(&h));
     assert_eq!(h.cursor().1, 2);
-    // Its menu ends with it.
+    // Its menu ends with it, then what's about every file.
     h.keys("<C-A-b>");
-    assert!(popped_up(&h).unwrap().1.ends_with('v'));
+    assert!(popped_up(&h).unwrap().1.ends_with("ve!"));
     h.keys("v");
     assert_eq!(h.text(), "one\ntwo\nthree\nfour\n");
     assert_eq!(h.cursor(), (0, 2));

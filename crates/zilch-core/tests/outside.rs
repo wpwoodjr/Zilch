@@ -256,7 +256,15 @@ fn a_preview_saved_is_a_file() {
     h.keys("^Ob.md\rbp");
     h.tick(1000);
     assert!(h.screen().contains("R   Preview"), "{}", h.screen());
-    h.keys("^S");
+    // Its menu's Save asks for a name, as ^S does, as for a buffer with no
+    // file.
+    h.keys("bs");
+    assert!(
+        h.screen().contains("Write buffer b.md preview to file:"),
+        "{}",
+        h.screen()
+    );
+    h.keys("<Esc>^S");
     assert!(
         h.screen().contains("Write buffer b.md preview to file:"),
         "{}",
