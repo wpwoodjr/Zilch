@@ -220,7 +220,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 |---|---|
 | {{find ^F}} | |
 | {{find_previous ^R}} | Open the find box, looking back from the cursor. |
-| {{search_again <F3>}} | Search again, forward or backward as the last search went. |
+| {{search_again <F3>}} | Search again, forward or backward as the last search went; with lines selected, only in them, from their start. |
 
 ## The Editing menu
 

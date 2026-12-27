@@ -175,17 +175,23 @@ impl Editor {
         }
     }
 
-    /// Asks for what to search for or replace, starting with the text
-    /// selected (new), if it isn't too long. A selection of more than one
-    /// line is where to look instead (`Scope`), but not a search's match.
-    fn ask_for_search(&mut self, label: &str, purpose: Purpose) {
+    /// A selection of more than one line, not a search's match: where a
+    /// search looks.
+    pub(crate) fn several_lines_selected(&self) -> Option<(usize, usize)> {
         let w = self.current;
-        let several = self.selection(w).filter(|&(start, end)| {
+        self.selection(w).filter(|&(start, end)| {
             let t = self.text();
             !self.windows[w].selection_is_match
                 && start < end
                 && t.line_of(start) != t.line_of(end - 1)
-        });
+        })
+    }
+
+    /// Asks for what to search for or replace, starting with the text
+    /// selected (new), if it isn't too long. A selection of more than one
+    /// line is where to look instead (`Scope`), but not a search's match.
+    fn ask_for_search(&mut self, label: &str, purpose: Purpose) {
+        let several = self.several_lines_selected();
         self.scope_asked = several;
         // Saying where it looks.
         let label = match several.is_some() || self.scope_range().is_some() {
@@ -701,7 +707,9 @@ pub fn search_reverse(e: &mut Editor) -> CommandResult {
 }
 
 /// New: the last string again, the way the last search went (`F3`), the
-/// match selected.
+/// match selected. In lines selected, there, from their top (or bottom),
+/// as a new search would (the user's, 2026-12-27: it looked in the whole
+/// file, from the cursor).
 pub fn search_again(e: &mut Editor) -> CommandResult {
     // In the find box, its next match, the way it last went.
     if let Some(r) = e.find_again() {
@@ -709,9 +717,22 @@ pub fn search_again(e: &mut Editor) -> CommandResult {
     }
     let count = e.count_arg();
     e.set_search("")?;
-    let (start, end) = e.search_repeatedly(e.search_forward, count)?;
-    e.select_match(start, end);
-    Ok(())
+    let forward = e.search_forward;
+    let was = e.dot();
+    if let Some(lines) = e.several_lines_selected() {
+        e.scope_asked = Some(lines);
+        e.begin_scope(forward);
+    }
+    match e.search_repeatedly(forward, count) {
+        Ok((start, end)) => {
+            e.select_match(start, end);
+            Ok(())
+        }
+        Err(err) => {
+            e.set_dot(was);
+            Err(err)
+        }
+    }
 }
 
 /// `c`: query replace. With a count above 1, replaces that many without

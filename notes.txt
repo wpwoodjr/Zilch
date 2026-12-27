@@ -227,6 +227,7 @@
 - matching bracket: ^] in new, and the Editing menu (m] goes, s] selects); inside brackets, to the one that closes them; strings and comments passed over; Alt+] selects, again the whole lines (a whole fn, signature and else too), cursor at the start
 - ^] with a selection keeps it, taking in both brackets: after Alt+], it goes to the other end and back
 - macro ^Fthe^Mesc in a selection now goes to the next "the" each run (2026-12-27): ^F starts from a selection (the match left selected), else the cursor, as outside a scope, not the scope's start (only for lines just selected); lines selected before ^F stay the find scope after the box closes, by Esc or a click, found or not, until the cursor leaves them (where the box took rows above the text, a click that closed it landed lines lower)
+- F3 with lines selected searches only in them, from their start, as ^F does, so the macro x[<F3>x] finds the first, then the next each run, in a selection or not (2026-12-27; ^F reopening on the match you left was kept)
 
 ### Indenting
 

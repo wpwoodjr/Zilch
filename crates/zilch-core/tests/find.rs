@@ -786,3 +786,32 @@ fn in_the_scope_it_searches_from_the_cursor() {
     h.keys("^Fthe<Esc>");
     assert_eq!(h.editor.cursor_position(), 21);
 }
+
+/// `F3` in lines just selected looks there, from their top, as `^F` does:
+/// so a macro of `F3` finds the first, then the next each run, in them or
+/// not (until 2026-12-27 it looked in the whole file, from the cursor).
+#[test]
+fn f3_looks_in_the_lines_selected() {
+    let text = "the x the\nthe a\nthe b\nthe c\nthe d\nthe\n";
+    let runs = |setup: &str| {
+        let mut h = Harness::new(120, 12, text);
+        h.keys("^Fthe<Esc><C-Home>");
+        h.keys(setup);
+        h.keys("x[<F3>x]");
+        let mut seen = vec![h.editor.cursor_position()];
+        for _ in 0..4 {
+            h.keys("<F4>");
+            seen.push(h.editor.cursor_position());
+        }
+        (seen, h.message())
+    };
+    // The cursor at the matches' ends; at the lines' end, no further.
+    assert_eq!(
+        runs("xj<S-Down><S-Down><S-Down><S-Down>"),
+        (
+            vec![13, 19, 25, 31, 31],
+            "Can't find it in the selection.".to_string()
+        )
+    );
+    assert_eq!(runs("").0, [3, 9, 13, 19, 25]);
+}

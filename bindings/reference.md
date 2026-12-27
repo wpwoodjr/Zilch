@@ -49,7 +49,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 |---|---|
 | `search_forward` | Search forward, selecting the match. The question starts with any text selected; an empty answer searches for the last string. |
 | `search_reverse` | Search backward, selecting the match. |
-| `search_again` | Search again for the last string, forward or backward as the last search went, selecting the match. |
+| `search_again` | Search again for the last string, forward or backward as the last search went, selecting the match; with lines selected, only in them, from their start (or end). |
 | `query_replace_string` | Query replace one string with another, starting with any text selected. |
 | `find` | Open the find box at the top of the window, searching forward as you type; in it, the next match, and the way is forward. |
 | `find_previous` | In the find box, the match before, and the way is back; outside it, open it, looking back. |
