@@ -111,12 +111,6 @@ pub struct FindBox {
     /// The selection of several lines it opened with, or the scope there
     /// was, for `Sel` to look in again.
     scope_was: Option<(usize, usize)>,
-    /// The selection of several lines it opened with, as it was selected
-    /// (anchor, head), to have back if it closes with no match.
-    lines: Option<(usize, usize)>,
-    /// Something was typed, or Return or another key went to a match: Esc
-    /// then leaves the match, not the lines it opened with.
-    moved: bool,
     /// The cursor's in the replace field: the find field is `other`.
     in_replace: bool,
     /// The field the cursor isn't in.
@@ -351,17 +345,16 @@ impl Editor {
             Some((s, e)) if s < e && e - s <= crate::search::MOST_SELECTED => t.slice_string(s..e),
             _ => self.search.clone(),
         };
-        let lines = several.and_then(|_| {
-            let (anchor, head) = self.windows[w].selection?;
-            let b = self.current_buffer();
-            Some((b.pos(anchor), b.pos(head)))
-        });
         if several.is_some() {
             self.scope_asked = several;
             self.take_scope_asked();
         }
         let scope = self.scope_range();
-        let from = match scope.or(selection) {
+        // From the lines just selected; else a selection (the last match
+        // found, say, so that a macro run again in them goes on to the next
+        // match each time); else the cursor, in the scope too (the user's,
+        // 2026-12-27: in one, it was always its start).
+        let from = match several.and(scope).or(selection) {
             Some((s, e)) => match back {
                 true => e,
                 false => s,
@@ -390,8 +383,6 @@ impl Editor {
             count: None,
             error: false,
             scope_was: scope,
-            lines,
-            moved: false,
             in_replace: false,
             replace_seen: self.replacement.clone(),
             other: Some(replace),
@@ -507,7 +498,6 @@ impl Editor {
         };
         f.done += n;
         f.steps = (f.steps.0 + 1, 0);
-        f.moved = true;
         f.left = true;
         let done = f.done;
         let room = MOST_COUNTED.saturating_sub(f.replaced.len());
@@ -649,7 +639,6 @@ impl Editor {
         if let Some(f) = &mut self.find {
             f.count = Some(count);
             f.from = found.map_or(at, |m| m.0);
-            f.moved = true;
             f.left = true;
             // What's typed next is a step of its own for `pr_undo`.
             if let Some(p) = &mut self.prompt {
@@ -743,12 +732,9 @@ impl Editor {
             ..self.find_options
         };
         let now = (p.answer(), options, self.scope_range());
-        // What it started with has been typed over or edited.
-        let edited = !p.fresh;
         let Some(f) = &mut self.find else {
             return;
         };
-        f.moved |= edited;
         // Typed in a field: ^Z and ^Y are the field's again.
         if f.replace_seen != replace {
             f.replace_seen = replace;
@@ -758,7 +744,6 @@ impl Editor {
             return;
         }
         let typed = f.searched.as_ref().is_some_and(|s| s.0 != now.0);
-        f.moved |= typed;
         f.left &= !typed;
         f.searched = Some(now.clone());
         self.find_as_typed(&now.0, now.1);
@@ -866,7 +851,6 @@ impl Editor {
             f.forward = forward;
             f.back_first = false;
             f.count = Some(count);
-            f.moved = true;
             f.left = true;
             // What's typed next is a step of its own for `pr_undo`.
             if let Some(p) = &mut self.prompt {
@@ -941,21 +925,12 @@ impl Editor {
             self.search_recall.add(&answer);
             self.search_forward = f.forward;
         }
-        // Nothing found, or nothing done but the first search: the lines it
-        // opened with are selected again, as the question's Esc leaves them.
-        let w = self.current;
-        let matched = self.selection(w).is_some() && self.windows[w].selection_is_match;
-        if let (false, Some((anchor, head))) = (matched && f.moved, f.lines) {
-            self.end_scope();
-            let len = self.text().len();
-            self.set_selection(anchor.min(len), head.min(len));
-            // Selected, not found: the marks go on it.
-            self.windows[w].selection_is_match = false;
-            self.mark_entered_selection();
-        }
+        // Lines selected when it opened stay the scope, however it closes
+        // and whatever it found, until the cursor leaves them (the user's,
+        // 2026-12-27; until then Esc, and a click, could give them back
+        // selected).
         if let (true, Some((dot, top))) = (come_back, back) {
-            self.end_selection(w);
-            self.end_scope();
+            self.end_selection(self.current);
             self.set_dot(dot);
             self.set_top(top);
         }

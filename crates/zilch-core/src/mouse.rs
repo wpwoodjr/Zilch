@@ -196,6 +196,19 @@ impl Editor {
     }
 
     pub fn handle_mouse(&mut self, mut m: Mouse) {
+        // The rest of a press that closed the find box: where the text was.
+        // A new press, if its release was lost, isn't.
+        if m.kind == MouseKind::Press {
+            self.mouse_shift = None;
+        }
+        if let Some((from, by)) = self.mouse_shift {
+            if m.row >= from {
+                m.row -= by;
+            }
+            if m.kind == MouseKind::Release {
+                self.mouse_shift = None;
+            }
+        }
         if self.answer_mouse(m) {
             self.track_prompt();
             return;
@@ -231,7 +244,15 @@ impl Editor {
                 self.track_prompt();
                 return;
             }
+            // Where the box took rows above the text, the text moves up as
+            // it closes: the click is on the line it was over.
+            let pushed = self.segments(w).iter().take_while(|s| s.is_none()).count();
+            let height = self.windows[w].height;
             self.close_find(false);
+            if pushed > 0 && row >= top + pushed && row < top + height {
+                m.row -= pushed as u16;
+                self.mouse_shift = Some(((top + pushed) as u16, pushed as u16));
+            }
         }
         // New (the user's, 2026-12-26): a press in the text, or anywhere
         // but the question's row, cancels a question, as Esc does, and

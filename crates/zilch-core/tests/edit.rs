@@ -1280,11 +1280,12 @@ fn a_selection_of_several_lines_is_where_searches_look() {
     assert_eq!(h.cursor(), (1, 2));
     h.keys("<F3>");
     assert_eq!(h.message(), "Can't find it in the selection.");
-    // Still in it, the box is too, starting with the match, from its top.
+    // Still in it, the box is too, starting from the match selected (from
+    // its top until 2026-12-27, when a macro run again found the same one).
     h.keys("^F");
-    assert!(top(&h).contains(" x ") && top(&h).contains("1 of 2"));
+    assert!(top(&h).contains(" x ") && top(&h).contains("2 of 2"));
     h.keys("<Esc>");
-    assert_eq!(h.cursor(), (1, 1));
+    assert_eq!(h.cursor(), (1, 2));
     // Backward, from its bottom.
     h.keys("<C-Home><Down><S-Down><S-Down>^Rx<Esc>");
     assert_eq!(h.cursor(), (1, 2));
@@ -1304,10 +1305,11 @@ fn a_selection_of_several_lines_is_where_searches_look() {
     assert_eq!(h.cursor(), (4, 2));
     h.keys("^Fx<Tab>y<A-Enter>");
     assert_eq!(h.text(), "x1 a\ny2 b\ny3 c\nx4 d\n");
-    // Closed finding nothing, it's selected again.
+    // Closed finding nothing, it's still where it looks (selected again
+    // until 2026-12-27).
     let mut h = start();
     h.keys("<Down><S-Down><S-Down>^F<Esc>");
-    assert!(selected(&h) && !scoped(&h, 1));
+    assert!(!selected(&h) && scoped(&h, 1));
     // One line selected is what to look for, as before.
     let mut h = start();
     h.keys("<Down><Right><S-Right><S-Right>^F");

@@ -288,13 +288,15 @@ fn an_empty_match_shows_where_it_is() {
     assert!(find_box(&h, 0).starts_with(" \\ "), "{}", find_box(&h, 0));
 }
 
+/// Esc leaves the match selected, the lines it looks in staying the scope,
+/// even at once (until 2026-12-27 it gave them back selected).
 #[test]
-fn esc_gives_back_the_lines_unless_it_went_somewhere() {
+fn esc_leaves_the_match_selected_in_the_lines() {
     let mut h = open("foo\nfoo a\nfoo b\nfoo\n");
     h.keys("^Ffoo<Esc><C-Home>");
-    // The last search finds one in them; Esc at once gives them back.
+    // The last search finds one in them; Esc at once leaves it.
     h.keys("<Down><S-Down><S-Down>^F<Esc>");
-    assert_eq!(marks(&h, 4), ["", "SSSSS", "SSSSS", ""]);
+    assert_eq!(marks(&h, 4), ["", "SSS", "", ""]);
     // Gone to one, it's that.
     h.keys("^F<Enter><Esc>");
     assert_eq!(marks(&h, 4), ["", "", "SSS", ""]);
@@ -707,4 +709,80 @@ fn a_macro_asks_what_to_find() {
     assert!(h.rows()[0].contains(" Find "), "{}", h.rows()[0]);
     h.keys("thr<Enter>");
     assert_eq!(h.text(), "foo one\nfoo X\nfoo Xee\n");
+}
+
+/// A macro of `^F`, a word, Return and Esc, run again and again in a
+/// selection of several lines, goes on to the next match each time: `^F`
+/// starts from the match left selected, not the scope's start (which found
+/// the same match every time).
+#[test]
+fn a_find_macro_goes_on_in_a_selection() {
+    let mut h = Harness::new(60, 10, "x the\nthe a\nthe b\nthe c\nthe d\nthe\n");
+    h.keys("xj<S-Down><S-Down><S-Down><S-Down>");
+    h.keys("x[^Fthe^M<Esc>x]");
+    let mut seen = vec![h.editor.cursor_position()];
+    for _ in 0..3 {
+        h.keys("<F4>");
+        seen.push(h.editor.cursor_position());
+    }
+    // Round the selection's matches, and back to its first: never outside.
+    assert_eq!(seen, [15, 21, 27, 9]);
+}
+
+/// Lines selected when the box opens stay the scope after it closes, by
+/// Esc or a click inside them, whatever it found (the user's, 2026-12-27),
+/// until the cursor leaves them. A click that closes it, where it took rows
+/// above the text, is on the line it was over, though the text moves up.
+#[test]
+fn the_scope_stays_however_the_box_closes() {
+    let text = "x the\nthe a\nthe b\nthe c\nthe d\nthe\n";
+    let scope = |h: &Harness| -> Vec<usize> {
+        let rows = h.editor.render().rows;
+        (0..6)
+            .filter(|&r| {
+                rows[r]
+                    .spans
+                    .iter()
+                    .any(|s| matches!(s.style, Style::SearchScope(_)))
+            })
+            .collect()
+    };
+    for width in [60, 120] {
+        // "" opens with what was looked for last, found at once.
+        for typed in ["", "the", "zzz", "the^M", "<Backspace>"] {
+            for click in [false, true] {
+                let mut h = Harness::new(width, 12, text);
+                h.keys("^Fthe<Esc><C-Home>xj<S-Down><S-Down><S-Down><S-Down>");
+                h.keys(&format!("^F{typed}"));
+                if click {
+                    let row = h.screen().lines().position(|l| l.starts_with("the c"));
+                    h.click(row.unwrap() as u16, 2);
+                    assert_eq!(h.editor.cursor_position(), 20, "{width} {typed}");
+                } else {
+                    h.keys("<Esc>");
+                }
+                assert_eq!(scope(&h), [1, 2, 3, 4], "{width} {typed} {click}");
+                // Out of it, by a click or a key: gone.
+                match click {
+                    true => h.click(0, 1),
+                    false => h.keys("<C-Home>"),
+                }
+                assert_eq!(scope(&h), [] as [usize; 0], "{width} {typed} {click}");
+            }
+        }
+    }
+}
+
+/// In the lines it looks in, `^F` searches from the cursor, once they're
+/// no longer just selected: a click in them, and the next match after it.
+#[test]
+fn in_the_scope_it_searches_from_the_cursor() {
+    let mut h = Harness::new(120, 12, "x the\nthe a\nthe b\nthe c\nthe d\nthe\n");
+    h.keys("xj<S-Down><S-Down><S-Down><S-Down>^Fthe<Esc>");
+    // The first, from their start.
+    assert_eq!(h.editor.cursor_position(), 9);
+    // A click after "the b", then the next: "the c", in them.
+    h.click(2, 4);
+    h.keys("^Fthe<Esc>");
+    assert_eq!(h.editor.cursor_position(), 21);
 }

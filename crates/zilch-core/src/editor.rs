@@ -315,6 +315,10 @@ pub struct Editor {
     pub(crate) finder: Option<regex_automata::meta::Regex>,
     /// New: the find box, while it's open (find.rs), and how it searches.
     pub(crate) find: Option<crate::find::FindBox>,
+    /// After a press that closed the find box where it took rows above the
+    /// text: from which screen row, and by how many rows, the rest of that
+    /// press, to its release, is moved up, as the text was.
+    pub(crate) mouse_shift: Option<(u16, u16)>,
     pub(crate) find_options: crate::find::FindOptions,
     /// What the find box's replace field had last.
     pub(crate) replacement: String,
@@ -462,6 +466,7 @@ impl Editor {
             search: String::new(),
             finder: None,
             find: None,
+            mouse_shift: None,
             find_options: Default::default(),
             replacement: String::new(),
             search_forward: true,
