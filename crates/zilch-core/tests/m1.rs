@@ -118,7 +118,7 @@ fn return_and_rubout_in_insert_mode() {
 fn rubout_without_cross_lines_stops_at_the_line_start() {
     let mut h = ten_rows("ab\ncd\n");
     h.editor.set_cross_lines(false);
-    h.keys("mj<Esc>\\177");
+    h.keys("xj<Esc>\\177");
     assert_eq!(h.text(), "ab\ncd\n");
     h.keys("<Esc><Backspace>");
     assert_eq!(h.text(), "ab\ncd\n");
@@ -192,7 +192,7 @@ fn tab_inserts_a_tab() {
 fn movement_in_insert_mode_stays_in_insert_mode() {
     // KEY1.BND in_previous_character etc.; WOOD/VT.BND arrows.
     let mut h = ten_rows("one two\nthree\n");
-    h.keys("<Esc><C-Right><C-Right>x<C-Left><C-Left>y<C-A-z>mj<Right>z<Right><Down><Up><Left>");
+    h.keys("<Esc><C-Right><C-Right>x<C-Left><C-Left>y<C-A-x>j<Right>z<Right><Down><Up><Left>");
     assert_eq!(h.text(), "yone twox\ntzhree\n");
     assert!(mode_line(&h).starts_with("<I>"));
     h.keys("<End>!<PageDown>");
@@ -331,7 +331,7 @@ fn words_stop_at_line_ends_without_cross_lines() {
     h.editor.set_cross_lines(false);
     h.keys("<C-Right><C-Right>");
     assert_eq!(h.cursor(), (4, 0));
-    h.keys("mj<C-Left>");
+    h.keys("xj<C-Left>");
     assert_eq!(h.cursor(), (0, 1));
     h.editor.set_cross_lines(true);
     h.keys("<C-Right>");
@@ -408,7 +408,7 @@ fn redo_puts_the_cursor_where_the_editing_ended() {
     // Moving after typing, still in insert mode, doesn't change where a
     // redo puts the cursor: after what it put back.
     let mut h = ten_rows("a\nb\nc\nd\n");
-    h.keys("mjmjmj`X^MYZ<Up><Up><Up><Esc>");
+    h.keys("xjxjxj`X^MYZ<Up><Up><Up><Esc>");
     assert_eq!(h.text(), "a\nb\nc\nX\nYZd\n");
     assert_eq!(h.cursor(), (1, 1));
     h.keys("^Z^Z");
@@ -585,7 +585,7 @@ fn repeat_count_is_shown() {
     let mut h = ten_rows(&numbered_lines(20));
     h.keys("12");
     assert_eq!(h.message(), "Repeat count: 12");
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.message(), "");
     assert_eq!(h.rows()[7], "line 13");
 }

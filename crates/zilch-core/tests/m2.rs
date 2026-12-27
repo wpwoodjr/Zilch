@@ -179,7 +179,7 @@ fn saved_location() {
     // exchange_dot_and_save_location.
     let text: String = (1..=40).map(|i| format!("line {i}\n")).collect();
     let mut h = ten_rows(&text);
-    h.keys("mjmjmj<Right><Right><A-=>");
+    h.keys("xjxjxj<Right><Right><A-=>");
     assert_eq!(h.message(), "Current location saved.");
     h.keys("<S-F6><S-F6><S-F6><A-^>");
     assert_eq!(h.cursor(), (2, 3));
@@ -469,7 +469,7 @@ fn searches_of_several_lines() {
     assert_eq!(h.text(), "on-\non-\none\n");
     // One selected in a macro being made.
     let mut h = ten_rows("a\nb\na\nb\na\nb\n");
-    h.keys("<S-Right>m[<F5>^Mm]");
+    h.keys("<S-Right>x[<F5>^Mx]");
     assert_eq!(h.cursor(), (1, 2));
     h.keys("<F4>");
     assert_eq!(h.cursor(), (1, 4));
@@ -493,16 +493,16 @@ fn searches_of_several_lines() {
 #[test]
 fn macros_keep_the_text_selected() {
     let mut h = ten_rows("cat dog cat dog cat\n");
-    h.keys("<S-Right><S-Right><S-Right>m[<F6>emu^Mox^M!m]");
+    h.keys("<S-Right><S-Right><S-Right>x[<F6>emu^Mox^M!x]");
     assert_eq!(h.text(), "cat dog cat dog cat\n");
     let mut h = ten_rows("cat dog cat dog cat\n");
-    h.keys("<S-Right><S-Right><S-Right>m[<F5>^Mm]");
+    h.keys("<S-Right><S-Right><S-Right>x[<F5>^Mx]");
     assert_eq!(h.cursor(), (11, 0));
     // `dog` is selected now.
     h.keys("<Right><S-Right><S-Right><S-Right><F4>");
     assert_eq!(h.cursor(), (19, 0));
     // Replaced by what's typed, it's not in the macro.
-    h.keys("<Home>m[<F5>dog^Mm]<Home><S-Right><F4>");
+    h.keys("<Home>x[<F5>dog^Mx]<Home><S-Right><F4>");
     assert_eq!(h.cursor(), (7, 0));
     // Searching again searches for the same thing.
     h.keys("<S-Right><F3>");
@@ -612,10 +612,10 @@ fn undoing_a_replacement_selects_it() {
     assert_eq!((selected(&h).as_str(), h.cursor()), ("", (2, 0)));
     // In a macro, the step is the macro's.
     let mut h = ten_rows("a cat\nb cat\n");
-    h.keys("m[`x<Esc><F6>cat^Mox^M.m]^Z");
+    h.keys("x[`x<Esc><F6>cat^Mox^M.x]^Z");
     assert_eq!(h.text(), "xa cat\nb cat\n");
     let mut h = ten_rows("a cat\nb cat\nc cat\n");
-    h.keys("m[`x<Esc><F6>cat^Mox^M.mjm]^Z^Z");
+    h.keys("x[`x<Esc><F6>cat^Mox^M.xjx]^Z^Z");
     h.keys("<F4>");
     assert_eq!(h.text().matches("ox").count(), 1);
     h.keys("^Z");
@@ -755,7 +755,7 @@ fn query_replace_undo_keeps_where_to_return() {
 #[test]
 fn query_replace_does_not_undo_a_whole_macro() {
     let mut h = ten_rows("a a a a\na a a a\n");
-    h.keys("m[<F6>a^Mb^Myy^Zqmjm]");
+    h.keys("x[<F6>a^Mb^Myy^Zqxjx]");
     assert_eq!(h.text(), "b a a a\na a a a\n");
     h.keys("<F4>");
     assert_eq!(h.text(), "b a a a\nb b a a\n");
@@ -772,7 +772,7 @@ fn query_replace_does_not_undo_a_whole_macro() {
 #[test]
 fn query_replace_in_a_macro_is_in_its_step() {
     let mut h = ten_rows("a a a\na a a\n");
-    h.keys("m[<F6>a^Mb^M  qmjm]");
+    h.keys("x[<F6>a^Mb^M  qxjx]");
     assert_eq!(h.text(), "b b a\na a a\n");
     h.keys("<F4>");
     assert_eq!(h.text(), "b b a\nb b a\n");
@@ -785,7 +785,7 @@ fn query_replace_in_a_macro_is_in_its_step() {
 fn a_macro_with_a_count_undoes_in_one_step() {
     let start = "a a\n".repeat(150);
     let mut h = ten_rows(&start);
-    h.keys("m[<F6>a^Mb^M qmjm]");
+    h.keys("x[<F6>a^Mb^M qxjx]");
     h.keys("100<F4>");
     let changed = format!("{}{}", "b a\n".repeat(101), "a a\n".repeat(49));
     assert_eq!(h.text(), changed);
@@ -812,7 +812,7 @@ fn query_replace_some_then_the_rest() {
     h.keys("^Z^Z");
     assert_eq!(h.text(), "cat Cat\ncat CAT cat\nend cat\n");
     // From the middle, nothing before the cursor changes.
-    h.keys("<C-Home>mj<F6>cat^Mx^M!");
+    h.keys("<C-Home>xj<F6>cat^Mx^M!");
     assert_eq!(h.text(), "cat Cat\nx X x\nend x\n");
     assert_eq!(h.cursor(), (0, 1));
 }
@@ -839,7 +839,7 @@ fn control_b_and_control_v_indent_lines() {
 fn tab_in_control_mode_sets_the_indent_for_insert_mode_tab() {
     // KEY1.BND get_current_indent, tab_to_indent.
     let mut h = ten_rows("\t  x\ny\n");
-    h.keys("<S-F8>mj`<S-F8>");
+    h.keys("<S-F8>xj`<S-F8>");
     assert_eq!(h.text(), "\t  x\n\t  y\n");
     // Past the indent, it's a tab.
     h.keys("<S-F8>");
@@ -884,9 +884,9 @@ fn ctrl_delete_and_backspace_delete_words() {
 fn keyboard_macro_records_and_replays() {
     // MACRO.RAT ma_begin, ma_end, ma_invoke.
     let mut h = ten_rows("a\nb\nc\nd\n");
-    h.keys("m[");
+    h.keys("x[");
     assert_eq!(h.message(), "Remembering...");
-    h.keys("`-<Esc>mjm]");
+    h.keys("`-<Esc>xjx]");
     assert_eq!(h.message(), "Keyboard macro defined.");
     h.keys("<F4>2<F4>");
     assert_eq!(h.text(), "-a\n-b\n-c\n-d\n");
@@ -895,8 +895,8 @@ fn keyboard_macro_records_and_replays() {
 #[test]
 fn keyboard_macros_can_be_renamed() {
     let mut h = ten_rows("abcdef\n");
-    h.keys("m[<Right>m]mr3m[<Right><Right>m]");
-    h.keys("m3");
+    h.keys("x[<Right>x]xr3x[<Right><Right>x]");
+    h.keys("x3");
     assert_eq!(h.cursor(), (4, 0));
     h.keys("<F4>");
     assert_eq!(h.cursor(), (6, 0));
@@ -905,14 +905,14 @@ fn keyboard_macros_can_be_renamed() {
 #[test]
 fn control_bracket_ends_a_macro_in_insert_mode() {
     let mut h = ten_rows("\n");
-    h.keys("m[`ab<C-A-z>m]<Esc><F4>");
+    h.keys("x[`ab<C-A-x>]<Esc><F4>");
     assert_eq!(h.text(), "abab\n");
 }
 
 #[test]
 fn calling_macro_0_while_defining_it() {
     let mut h = ten_rows("x\n");
-    h.keys("m[<F4>");
+    h.keys("x[<F4>");
     assert_eq!(
         h.message(),
         "You can't call a keyboard macro while defining it!"
@@ -926,11 +926,11 @@ fn control_at_lets_the_user_answer_a_prompt_in_a_macro() {
     // New: remembering it, the user types a sample, which the search goes
     // on with but the macro leaves out.
     let mut h = ten_rows("aa bb aa bb\n");
-    h.keys(r"<F5>b^M<C-Home>m[<F5>\\@aa^M");
+    h.keys(r"<F5>b^M<C-Home>x[<F5>\\@aa^M");
     assert_eq!(h.rows().last().unwrap(), "Search for: aa");
     h.keys("^M");
     assert_eq!(h.cursor(), (2, 0));
-    h.keys("m]");
+    h.keys("x]");
     assert_eq!(h.message(), "Keyboard macro defined.");
     h.keys("<C-Home>");
     h.keys("<F4>bb^M");
@@ -950,7 +950,7 @@ fn control_at_is_remembered_as_it_is_written() {
 |---|---|
 | {{macro <S-F12> = <C-Home><F5>x\\@abc<Enter>}} | Find. |
 ";
-    for (remember, play) in [("", "<S-F12>"), (r"m[<C-Home><F5>x\\@foo^Mabc^Mm]", "<F4>")] {
+    for (remember, play) in [("", "<S-F12>"), (r"x[<C-Home><F5>x\\@foo^Mabc^Mx]", "<F4>")] {
         let mut h = ten_rows("xabc foo fooabc xfooabc\n");
         with(&mut h, written);
         if remember.is_empty() {
@@ -973,7 +973,7 @@ fn control_at_is_remembered_as_it_is_written() {
 fn an_error_stops_a_macro() {
     let mut h = ten_rows("a x\nb\n");
     // Right ends the selected match, so "!" goes in after it.
-    h.keys("m[<F5>x^M<Right>`!<Esc>m]<C-Home>99<F4>");
+    h.keys("x[<F5>x^M<Right>`!<Esc>x]<C-Home>99<F4>");
     // The first run adds a second "!"; the second can't find an "x" after
     // the cursor, which stops the other 97, and says so.
     assert_eq!(h.text(), "a x!!\nb\n");
@@ -984,7 +984,7 @@ fn an_error_stops_a_macro() {
 #[test]
 fn a_macro_says_it_stopped() {
     let mut h = ten_rows("one\ntwo\nthree\n");
-    h.keys("<Esc><C-A-z>m[y<Down><C-A-z>m]");
+    h.keys("<Esc><C-A-x>[y<Down><C-A-x>]");
     assert_eq!(h.text(), "yone\ntwo\nthree\n");
     h.keys("<C-A-b>r<F4>");
     assert!(
@@ -1001,11 +1001,11 @@ fn a_macro_says_it_stopped() {
 fn long_repeats_run_in_slices_and_control_c_interrupts() {
     let text: String = (1..=10_000).map(|i| format!("line {i}\n")).collect();
     let mut h = ten_rows(&text);
-    h.keys("5000mj");
+    h.keys("5000xj");
     assert!(h.slices > 0);
     assert_eq!(h.editor.cursor_position(), text.find("line 5001").unwrap());
     h.keys("<C-Home>");
-    h.key_now("9000mj");
+    h.key_now("9000xj");
     assert!(h.editor.is_busy());
     h.key_now("^C");
     assert!(!h.editor.is_busy());
@@ -1022,7 +1022,7 @@ fn the_interrupt_key_is_bound_in_the_running_map() {
     let mine = harness::SET.replace("{{interrupt ^C}}", "{{interrupt ^G}}");
     h.editor.load_markdown_bindings("mine", &mine);
     assert!(h.editor.binding_warnings().is_empty());
-    h.key_now("9000mj");
+    h.key_now("9000xj");
     h.key_now("^C");
     assert!(h.editor.is_busy(), "^C waits its turn");
     h.key_now("^G");
@@ -1133,7 +1133,7 @@ fn windows_stay_put_until_a_macro_ends() {
             &format!("%mode control\n\n| | |\n|---|---|\n{row}\n"),
         );
         // The window's bottom row, some way down the file, is marked.
-        h.keys("20mj`x<Esc>");
+        h.keys("20xj`x<Esc>");
         assert!(h.rows()[7].contains("xline 21"), "{}", h.screen());
         h
     };
@@ -1173,7 +1173,7 @@ fn windows_stay_put_between_keys_typed_ahead() {
     let text: String = (1..=200).map(|i| format!("line {i}\n")).collect();
     let start = || {
         let mut h = ten_rows(&text);
-        h.keys("20mj`x<Esc>");
+        h.keys("20xj`x<Esc>");
         assert!(h.rows()[7].contains("xline 21"), "{}", h.screen());
         h
     };
@@ -1192,7 +1192,7 @@ fn windows_stay_put_between_keys_typed_ahead() {
     assert!(h.rows().iter().any(|r| r == "line 150"), "{}", h.screen());
 
     h.files.insert("b.txt".into(), b"one\ntwo\n".to_vec());
-    h.keys_ahead("^Ob.txt^Mmj`x<Esc>");
+    h.keys_ahead("^Ob.txt^Mxj`x<Esc>");
     assert_eq!(h.text(), "one\nxtwo\n");
 }
 
@@ -1201,9 +1201,9 @@ fn windows_stay_put_between_keys_typed_ahead() {
 #[test]
 fn a_macro_that_moves_lines_undoes_in_one_step() {
     let mut h = ten_rows("a\nb\nc\nd\n");
-    h.keys("mjmjm[`X<Esc><A-Up>m]");
+    h.keys("xjxjx[`X<Esc><A-Up>x]");
     assert_eq!(h.text(), "a\nXc\nb\nd\n");
-    h.keys("mjmj<F4>");
+    h.keys("xjxj<F4>");
     assert_eq!(h.text(), "a\nXc\nXd\nb\n");
     h.keys("^Z");
     assert_eq!(h.text(), "a\nXc\nb\nd\n");
@@ -1211,14 +1211,14 @@ fn a_macro_that_moves_lines_undoes_in_one_step() {
     assert_eq!(h.text(), "a\nXc\nXd\nb\n");
     // A count, typed or in the macro: the line goes up twice.
     let mut h = ten_rows("a\nb\nc\nd\n");
-    h.keys("mjmjmj2<A-Up>");
+    h.keys("xjxjxj2<A-Up>");
     assert_eq!(h.text(), "a\nd\nb\nc\n");
     h.keys("^Z");
     assert_eq!(h.text(), "a\nb\nc\nd\n");
     let mut h = ten_rows("a\nb\nc\nd\n");
-    h.keys("mjmjmjm[`Y<Esc>2<A-Up>m]");
+    h.keys("xjxjxjx[`Y<Esc>2<A-Up>x]");
     assert_eq!(h.text(), "a\nYd\nb\nc\n");
-    h.keys("mjmj<F4>");
+    h.keys("xjxj<F4>");
     assert_eq!(h.text(), "a\nYc\nYd\nb\n");
     h.keys("^Z");
     assert_eq!(h.text(), "a\nYd\nb\nc\n");

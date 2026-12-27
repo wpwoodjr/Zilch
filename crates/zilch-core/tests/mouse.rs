@@ -35,7 +35,7 @@ fn a_click_chooses_the_window() {
     h.click(2, 1);
     assert_eq!(h.cursor(), (1, 2));
     // The top window is current: j moves its cursor.
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.cursor(), (0, 3));
 }
 
@@ -87,7 +87,7 @@ fn dragging_selects_and_sets_marks_1_and_2() {
     h.keys("<F6>");
     assert_eq!(h.message(), "Saved 12 characters.");
     // Moving ends the selection; the marks stay.
-    h.keys("mj");
+    h.keys("xj");
     assert!(
         h.editor.render().rows[0]
             .spans
@@ -230,7 +230,7 @@ fn a_click_cancels_a_prompt() {
     assert_eq!(h.rows()[9].trim_end(), "Search for: x");
     h.click(1, 1);
     assert_eq!(h.cursor(), (1, 1));
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.cursor(), (0, 2));
 }
 
@@ -244,13 +244,13 @@ fn a_click_in_another_window_leaves_insert_mode() {
     h.keys("wh`");
     assert!(h.rows()[10].starts_with("<I> "), "{:?}", h.rows()[10]);
     h.click(2, 0);
-    h.keys("mj");
+    h.keys("xj");
     // Control mode: mj moved down rather than being typed.
     assert_eq!(h.cursor(), (0, 3));
     assert_eq!(h.text(), numbered_lines(20));
     // Back in the window left, control mode too.
     h.click(7, 0);
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.text(), numbered_lines(20));
 }
 
@@ -269,7 +269,7 @@ fn each_buffer_keeps_its_mode() {
     // To the other buffer: control mode there, and <EnterWindow> set mark 1.
     h.click(7, 0);
     assert!(h.message().contains("Mark 1"), "{}", h.message());
-    h.keys("mj");
+    h.keys("xj");
     // Back: still in insert mode, so j is typed.
     h.click(0, 1);
     h.keys("j<Esc>");
@@ -578,7 +578,7 @@ fn scrolled(second: &str, cursor: usize) -> Harness {
     for _ in 0..3 {
         h.mouse(ScrollDown, 0, 0);
     }
-    h.keys(&"mj".repeat(cursor - 10));
+    h.keys(&"xj".repeat(cursor - 10));
     assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
     assert_eq!(h.cursor(), (0, cursor as u16 - 10));
     h
@@ -660,7 +660,7 @@ fn a_window_scrolled_since_it_shrank_stays_there() {
     // The cursor moved, but nothing scrolled: the old view.
     let mut h = scrolled("b.txt", 19);
     drag_bar(&mut h, 10, 4);
-    h.keys("mk");
+    h.keys("xk");
     drag_bar(&mut h, 4, 10);
     assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
     assert_eq!(h.cursor(), (0, 8));
@@ -668,7 +668,7 @@ fn a_window_scrolled_since_it_shrank_stays_there() {
     // A cursor that went out of view by itself leaves nothing to go back
     // to: growing the window shows more below.
     let mut h = scrolled("b.txt", 19);
-    h.keys("9mj");
+    h.keys("9xj");
     let (top, _) = top_and_bar(&h);
     assert_ne!(top, "line 10");
     drag_bar(&mut h, 10, 12);
@@ -792,7 +792,7 @@ fn a_double_click_after_scrolling_puts_the_sizes_back() {
     // Moving the cursor without scrolling isn't scrolling.
     let mut h = start(15);
     double(&mut h, 1000);
-    h.keys("mjmjmj");
+    h.keys("xjxjmj");
     double(&mut h, 2000);
     assert_eq!(top_and_bar(&h).1, 10);
 
@@ -802,7 +802,7 @@ fn a_double_click_after_scrolling_puts_the_sizes_back() {
     for _ in 0..3 {
         h.mouse(ScrollDown, 0, 0);
     }
-    h.keys(&"mj".repeat(9));
+    h.keys(&"xj".repeat(9));
     h.tick(1000);
     h.click(21, 19);
     h.click(21, 19);
@@ -841,7 +841,7 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     h.tick(1000);
     drag_bar(&mut h, 19, 12);
     assert_eq!(h.mode_line_rows(), [12, 18, 21, 22]);
-    h.keys("x");
+    h.keys("y");
     drag_bar(&mut h, 12, 5);
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     drag_bar(&mut h, 5, 3);
@@ -1047,7 +1047,7 @@ fn a_squashed_window_opens_when_its_gone_into() {
 
     // Its cursor and the first line it shows are as they were.
     let mut h = Harness::new(40, 24, &numbered_lines(60));
-    h.keys("wbb^M<A-P>20mj<A-N>");
+    h.keys("wbb^M<A-P>20xj<A-N>");
     h.service();
     let shown = h.rows()[..10].to_vec();
     h.keys("whwq<A-P>");
@@ -1292,7 +1292,7 @@ fn fitting_squashes_the_others() {
         }
         h.editor.open_file_groups(&[names.to_vec()], false);
         h.service();
-        h.keys("25mj<A-N><A-N>");
+        h.keys("25xj<A-N><A-N>");
         h
     };
     let mut h = start();
@@ -1345,7 +1345,7 @@ fn fitting_again_goes_back_to_the_same_top() {
         };
         assert_eq!(current_bar(&h), "b");
         toggle(&mut h);
-        h.keys(&"mj".repeat(13));
+        h.keys(&"xj".repeat(13));
         let fitted = (h.screen(), h.cursor());
         toggle(&mut h);
         let small = (h.screen(), h.cursor());
@@ -1359,7 +1359,7 @@ fn fitting_again_goes_back_to_the_same_top() {
             assert_eq!((h.screen(), h.cursor()), small);
         }
         // Scrolled: from there.
-        h.keys("mkmkmkmkmkmk");
+        h.keys("xkxkxkxkxkxk");
         let before = h.rows()[h.mode_line_rows()[0] + 1].clone();
         assert_ne!(before, top);
         toggle(&mut h);
@@ -1488,7 +1488,7 @@ fn a_smaller_screen_squashes_windows() {
 #[test]
 fn a_windows_top_survives_every_size() {
     let mut h = Harness::new(60, 24, &numbered_lines(60));
-    h.keys("wbb^M<A-P>29mj<A-N>");
+    h.keys("wbb^M<A-P>29xj<A-N>");
     let tops = |h: &Harness| h.rows()[0].clone();
     h.keys("<A-P>");
     let (top, rows) = (tops(&h), h.mode_line_rows());
@@ -1961,13 +1961,13 @@ fn readonly_and_the_star_are_buttons() {
         drag_bar(&mut h, fitted, row);
         assert_eq!(bar(&h, 0).0, row);
 
-        // Help is always readonly: a click on its `R` says so.
+        // Help is always readonly: its `R` is dim, and a click on it says so.
         h.keys(help);
         let row = h.mode_line_rows()[0];
         let line = h.screen().lines().nth(row).unwrap().to_string();
         assert!(line.starts_with(" R  "), "{line}");
         let first = &h.editor.render().rows[row].spans[0];
-        assert_eq!(first.style, Style::ModeLineButton);
+        assert_eq!(first.style, Style::ModeLineButtonOff);
         h.click(row as u16, 1);
         let said = h.message();
         assert!(said.starts_with("Help can't be made writable"), "{said}");
@@ -2035,8 +2035,9 @@ fn a_narrow_mode_line_keeps_its_buttons() {
 /// New: a mode line's button that would do nothing is dim: `+` and `×` on
 /// the only window (but the `×` of the buffer list and help closes them,
 /// and with other pages, the window's page), and `—` on one too low to
-/// split. The `*` is dim where nothing's changed; the mode's letter never
-/// is, as a click on it always changes the mode.
+/// split. The `*` is dim where nothing's changed; the mode's letter only
+/// on what can't be made writable (help, the buffer list, a preview), as
+/// elsewhere a click on it always changes the mode.
 #[test]
 fn buttons_with_nothing_to_do_are_dim() {
     let dim = |h: &Harness| {
@@ -2058,7 +2059,7 @@ fn buttons_with_nothing_to_do_are_dim() {
     assert_eq!(dim(&h), ["*+×"]);
     for show in ["^P", "<F1>"] {
         h.keys(show);
-        assert_eq!(dim(&h), ["+"], "{show}");
+        assert_eq!(dim(&h), ["R+"], "{show}");
         h.keys("q");
     }
     h.keys("wh");
@@ -2189,8 +2190,7 @@ fn drags_undone_put_the_sizes_back() {
     }
 }
 
-/// Names are buttons, as a click has a menu, but not the buffer
-/// list's.
+/// Names are buttons, as a click has a menu, the buffer list's too.
 #[test]
 fn names_are_buttons() {
     let mut h = Harness::empty(80, 24);
@@ -2213,7 +2213,7 @@ fn names_are_buttons() {
     assert_eq!(style(&h, "b.txt"), (Style::ModeLineButton, true, 8));
     assert_eq!(style(&h, "a.txt"), (Style::OtherModeLineButton, true, 8));
     h.keys("^P");
-    assert_eq!(style(&h, "Buffer list").0, Style::ModeLine);
+    assert_eq!(style(&h, "Buffer list").0, Style::ModeLineButton);
 }
 
 /// Alt+click and Alt+drag extend the selection, as Shift+click and

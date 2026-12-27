@@ -29,7 +29,7 @@ fn modified(h: &Harness) -> bool {
 #[test]
 fn an_unmodified_buffer_is_read_again() {
     let mut h = watching("one\ntwo\nthree\n");
-    h.keys("mjmj");
+    h.keys("xjxj");
     assert_eq!(h.cursor(), (0, 2));
     changed(&mut h, "test.txt", "zero\none\ntwo\nthree\n");
     h.tick(4000);
@@ -54,7 +54,7 @@ fn an_unmodified_buffer_is_read_again() {
 fn the_end_follows_the_end() {
     let mut h = watching("a\nb\n");
     // The empty line after the last line break.
-    h.keys("mjmj");
+    h.keys("xjxj");
     let end = h.cursor();
     assert_eq!(end.1, 2);
     changed(&mut h, "test.txt", "a\nb\nc\nd\n");
@@ -110,7 +110,7 @@ fn a_file_gone_is_said_once() {
     h.files.remove("test.txt");
     h.tick(5001);
     assert_eq!(h.message(), "test.txt's file is gone from disk.");
-    h.keys("mj");
+    h.keys("xj");
     h.tick(10002);
     assert_eq!(h.message(), "");
     assert_eq!(h.text(), "one\n");

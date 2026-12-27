@@ -49,6 +49,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "enter_insert_mode",
     "exit_insert_mode",
     "exit_insert_mode_without_popping_mappings",
+    "enter_control_mode",
     "enter_overstrike_mode",
     "exit_overstrike_mode",
     "enter_readonly_mode",
@@ -58,8 +59,9 @@ const KEEPS_SELECTION: &[&str] = &[
     "leave_view",
     "leave_view_or_exit",
     "say_readonly",
-    // It ends it itself, or closes what's shown over it.
+    // They end it themselves, or close what's shown over it.
     "end_selection_or_close",
+    "end_selection_or_enter_insert_mode",
     "split_window",
     "delete_window",
     "delete_other_windows",

@@ -22,7 +22,7 @@ fn copied(h: &mut Harness) -> String {
 fn select_all_takes_the_whole_file_without_moving() {
     let text = numbered_lines(50);
     let mut h = open("a.txt", &text);
-    h.keys("mjmj");
+    h.keys("xjxj");
     let (cursor, screen) = (h.cursor(), h.screen());
     h.keys("^A");
     assert_eq!((h.cursor(), h.screen()), (cursor, screen));
@@ -51,7 +51,7 @@ fn goto_line_counts_from_one_and_stops_at_the_last() {
     assert_eq!(at(&h), (0, line(1)));
     h.keys("^G999^M");
     assert_eq!(at(&h).1, "");
-    h.keys("mk");
+    h.keys("xk");
     assert_eq!(at(&h), (0, line(50)));
     for (answer, message) in [
         ("", "Aborted."),
@@ -103,7 +103,7 @@ fn lines_move_with_the_cursor_and_undo_puts_them_back() {
 #[test]
 fn lines_move_past_a_last_line_with_no_line_break() {
     let mut h = open("a.txt", "one\ntwo\nthree");
-    h.keys("mj<Right><A-Down>");
+    h.keys("xj<Right><A-Down>");
     assert_eq!((h.text(), h.cursor()), ("one\nthree\ntwo".into(), (1, 2)));
     h.keys("<A-Up><A-Up>");
     assert_eq!((h.text(), h.cursor()), ("two\none\nthree".into(), (1, 0)));
@@ -113,7 +113,7 @@ fn lines_move_past_a_last_line_with_no_line_break() {
 fn selected_lines_move_together_and_stay_selected() {
     let mut h = open("a.txt", "a\nbb\ncc\nd\n");
     // From inside "bb" to inside "cc".
-    h.keys("mj<Right><S-Down>");
+    h.keys("xj<Right><S-Down>");
     assert_eq!(copied(&mut h), "b\nc");
     h.keys("<A-Down>");
     assert_eq!(h.text(), "a\nd\nbb\ncc\n");
@@ -136,7 +136,7 @@ fn selected_lines_move_together_and_stay_selected() {
 #[test]
 fn redo_selects_what_the_command_kept_selected() {
     let text = "a\nBb\ncc\nd\n";
-    for key in ["<A-Down>", "<A-Up>", "<Esc>^I", "<A-/>", "<C-A-b>k\\^"] {
+    for key in ["<A-Down>", "<A-Up>", "i^I", "<A-/>", "<C-A-b>k\\^"] {
         let mut h = open("a.rs", text);
         h.keys("<C-Home><Down><S-Down><S-Right>");
         assert_eq!(copied(&mut h), "Bb\nc");
@@ -166,7 +166,7 @@ fn redo_selects_what_the_command_kept_selected() {
 fn toggle_comment_lines_up_with_the_least_indented() {
     let text = "fn f() {\n    if x {\n\n        y();\n    }\n}\n";
     let mut h = open("a.rs", text);
-    h.keys("mj<S-Down><S-Down><S-Down><S-Down><A-/>");
+    h.keys("xj<S-Down><S-Down><S-Down><S-Down><A-/>");
     let commented = "fn f() {\n    // if x {\n\n    //     y();\n    // }\n}\n";
     assert_eq!(h.text(), commented);
     h.keys("<A-/>");
@@ -176,7 +176,7 @@ fn toggle_comment_lines_up_with_the_least_indented() {
     h.keys("^Z");
     assert_eq!(h.text(), text);
     // One line with nothing selected: the cursor stays with its text.
-    h.keys("<C-Home>mj");
+    h.keys("<C-Home>xj");
     h.keys("<Home><Right><A-/>");
     assert_eq!(h.text().lines().nth(1), Some("    // if x {"));
     assert_eq!(h.cursor(), (8, 1));
@@ -196,11 +196,11 @@ fn toggle_comment_with_a_closing_a_blank_line_and_none() {
     h.keys("<A-/>");
     assert_eq!(h.text(), "- some text\n\nlast");
     // A blank line, on its own: ready for typing in.
-    h.keys("mj<A-/>`x<Esc>");
+    h.keys("xj<A-/>`x<Esc>");
     assert_eq!(h.text(), "- some text\n<!-- x -->\nlast");
     h.keys("^Z<A-/>");
     assert_eq!(h.text(), "- some text\n\nlast");
-    h.keys("mj<A-/><A-/>");
+    h.keys("xj<A-/><A-/>");
     assert_eq!(h.text(), "- some text\n\nlast");
     let mut h = open("a.txt", "a\n");
     h.keys("<A-/>");

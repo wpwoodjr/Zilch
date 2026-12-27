@@ -93,7 +93,8 @@ fn xp_opens_a_preview_beside() {
     );
     assert_eq!(&right[..5], ["Title", "═════", "", "Some bold text.", ""]);
     // One mode line, each pane's part with its own `R` and name: the
-    // file's, and `Preview`, whose `R` is bright (and which has no `*`).
+    // file's, and `Preview`, whose `R` is dim, as it can't be made writable
+    // (and which has no `*`).
     let bar = h.screen().lines().nth(18).unwrap().to_string();
     assert!(bar.starts_with(" C   *   r.md "), "{bar}");
     assert_eq!(bar.chars().nth(30), Some('┴'), "{bar}");
@@ -105,7 +106,7 @@ fn xp_opens_a_preview_beside() {
         .cloned();
     assert_eq!(
         r.map(|s| (s.text, s.style)),
-        Some((" R ".into(), Style::ModeLineButton))
+        Some((" R ".into(), Style::ModeLineButtonOff))
     );
     assert_eq!(styled_from(&h, 31, 0, Kind::Heading), "Title");
     assert_eq!(styled_from(&h, 31, 3, Kind::Strong), "bold");
@@ -131,7 +132,7 @@ fn a_preview_opens_at_the_cursor() {
     let (col, row) = h.cursor();
     assert!(col > 30, "{col}");
     assert!(h.columns(32, 60)[row as usize].starts_with("Paragraph 20."));
-    h.keys("mjmjbp");
+    h.keys("xjxjbp");
     assert_eq!(h.editor.cursor_position(), dot);
 }
 
@@ -139,7 +140,7 @@ fn a_preview_opens_at_the_cursor() {
 #[test]
 fn the_preview_changes_when_typing_pauses() {
     let mut h = editing("r.md", DOC);
-    h.keys("bpppmjmj`");
+    h.keys("bpppxjxj`");
     let shown = |h: &Harness| h.columns(32, 60)[3].clone();
     h.tick(1000);
     h.keys("Ver");
@@ -164,7 +165,7 @@ fn the_preview_changes_when_typing_pauses() {
 #[test]
 fn a_preview_is_up_to_date_when_you_go_into_it() {
     let mut h = editing("r.md", DOC);
-    h.keys("bpppmjmj`Very <Esc>");
+    h.keys("bpppxjxj`Very <Esc>");
     let source = h.editor.cursor_position();
     assert_eq!(h.columns(32, 60)[3], "Some bold text.");
     h.keys("pn");
@@ -198,7 +199,7 @@ fn return_in_the_preview_goes_to_the_source() {
 #[test]
 fn a_preview_can_t_be_changed() {
     let mut h = editing("r.md", DOC);
-    h.keys("bp`x");
+    h.keys("bp`y");
     assert_eq!(
         h.message(),
         "Enter goes to this place in the file; q or Esc closes the preview."
@@ -361,7 +362,7 @@ fn the_preview_scrolls_with_its_source() {
     let mut h = editing("r.md", &uneven(80));
     h.keys("bp");
     for _ in 0..12 {
-        h.keys("pp7mj3<Right>");
+        h.keys("pp7xj3<Right>");
         let (at, row) = (h.editor.cursor_position(), h.cursor().1);
         h.keys("pn");
         assert!(h.cursor().0 > 30);
@@ -380,7 +381,7 @@ fn the_preview_scrolls_with_its_source() {
     assert_ne!(scrolled, right);
     h.tick(1000);
     assert_eq!(h.columns(32, 60), scrolled);
-    h.keys("mj");
+    h.keys("xj");
     let row = h.cursor().1;
     h.keys("pn");
     assert!(h.cursor().1.abs_diff(row) <= 2);
@@ -398,7 +399,7 @@ fn what_is_typed_shows_in_the_preview() {
     h.tick(3000);
     assert_eq!(h.columns(32, 60)[0], "First");
     // On the last row of the window, a new paragraph.
-    h.keys("<Esc>17mj<End>`^M^MLast");
+    h.keys("<Esc>17xj<End>`^M^MLast");
     h.tick(4000);
     h.tick(5000);
     let row = h.cursor().1 as usize;
@@ -424,14 +425,14 @@ fn a_preview_follows_its_own_window_only() {
     let mut h = Harness::empty(60, 30);
     h.files.insert("r.md".into(), uneven(80).into_bytes());
     h.open("r.md");
-    h.keys("bppp40mj");
+    h.keys("bppp40xj");
     // The same file in a second window, with one pane, at the same place.
     h.keys("wbr.md^M");
     let bar = h.mode_line_rows()[0];
     let above = |h: &Harness| h.rows()[..bar].to_vec();
     let before = above(&h);
     assert!(before[0].contains('│'), "{before:?}");
-    h.keys("60mj");
+    h.keys("60xj");
     assert_eq!(above(&h), before);
     // It has its own preview, though the first is still open, and that
     // follows it.
@@ -440,7 +441,7 @@ fn a_preview_follows_its_own_window_only() {
     let row = h.cursor().1;
     h.keys("pp");
     assert!(h.cursor().1.abs_diff(row) <= 2);
-    h.keys("20mk");
+    h.keys("20xk");
     let row = h.cursor().1;
     assert_eq!(above(&h), before);
     h.keys("pn");
@@ -451,7 +452,7 @@ fn a_preview_follows_its_own_window_only() {
     let below = h.rows()[bar + 1..28].to_vec();
     h.keys("<A-N>pn^M");
     assert!((h.cursor().1 as usize) < bar);
-    h.keys("10mk");
+    h.keys("10xk");
     assert_eq!(h.rows()[bar + 1..28].to_vec(), below);
     // Closing one leaves the other.
     h.keys("bp");
@@ -464,11 +465,11 @@ fn a_preview_keeps_its_place_as_another_window_types() {
     let mut h = Harness::empty(60, 30);
     h.files.insert("r.md".into(), uneven(80).into_bytes());
     h.open("r.md");
-    h.keys("bppp60mj");
+    h.keys("bppp60xj");
     h.keys("wbr.md^M");
     let bar = h.mode_line_rows()[0];
     let before = h.columns(32, 60)[..bar].to_vec();
-    h.keys("90mk`");
+    h.keys("90xk`");
     for i in 1..=12 {
         h.keys("Some more words, and a whole paragraph of them.^M^M");
         h.tick(i * 1000);
@@ -491,7 +492,7 @@ fn xp_leaves_other_windows_previews_alone() {
     assert!(h.cursor().1 < bar as u16);
     let before = h.rows()[..bar].to_vec();
     assert!(!before[0].contains('│'), "{before:?}");
-    h.keys("<A-N>40mj");
+    h.keys("<A-N>40xj");
     assert_eq!(h.rows()[..bar], before);
     h.keys("bp");
     assert_eq!(h.rows()[..bar], before);
@@ -510,10 +511,10 @@ fn a_preview_in_a_window_of_its_own_goes_with_its_source() {
     h.open("r.md");
     h.keys("bp");
     assert_eq!(h.mode_line_rows().len(), 2);
-    h.keys("<A-P>40mj");
+    h.keys("<A-P>40xj");
     let part = h.rows()[h.cursor().1 as usize].clone();
     // A window opened between them changes nothing.
-    h.keys("wbother^M<A-P>mjmk");
+    h.keys("wbother^M<A-P>xjxk");
     let last = h.mode_line_rows()[1];
     assert!(!part.is_empty());
     let words = part.trim_start_matches("# ").to_string();
@@ -661,7 +662,7 @@ fn a_restored_preview_keeps_its_place_at_another_width() {
         .map(|n| format!("Start{n} {}\n\n", long.repeat(3)))
         .collect();
     let mut h = editing("r.md", &text);
-    h.keys("bp<C-End>150mk");
+    h.keys("bp<C-End>150xk");
     // The last paragraph that starts on the screen.
     let last = |h: &Harness| -> usize {
         let right = |r: &String| r.split_once('│').map(|(_, r)| r.to_string());

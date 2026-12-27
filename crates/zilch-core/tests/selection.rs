@@ -79,8 +79,9 @@ fn scrolling_and_modes_keep_it_and_editing_ends_it() {
     assert_eq!(selected(&h), "line 1");
     h.keys("<S-Down>");
     assert_eq!(selected(&h), "line 1|line 2");
-    // Insert mode keeps it; typing replaces it.
-    h.keys("<Esc>");
+    // Insert mode keeps it (Esc in control mode ends it first); typing
+    // replaces it.
+    h.keys("i");
     assert_eq!(selected(&h), "line 1|line 2");
     h.keys("Z");
     assert_eq!(selected(&h), "");
@@ -480,7 +481,7 @@ fn typing_replaces_a_selection_and_undo_brings_it_back() {
     let mut h = with_default("one two three\n");
     h.keys("<Right><Right><Right><Right><S-C-Right>");
     assert_eq!(selected(&h), "two");
-    h.keys("<Esc>XY");
+    h.keys("iXY");
     assert_eq!(h.text(), "one XY three\n");
     // One step: the typing and the selection it replaced.
     h.keys("^Z");
@@ -581,7 +582,7 @@ fn tab_and_shift_tab_indent_the_selected_lines() {
     let mut h = with_default("a\n  b\n\nc\nd\n");
     h.keys("<Right><S-Down><S-Down><S-Down>");
     assert_eq!(selected(&h), "  b|c");
-    h.keys("<Esc>^I");
+    h.keys("i^I");
     assert_eq!(h.text(), "  a\n    b\n\n  c\nd\n");
     assert_eq!(selected(&h), "    b|  c");
     h.keys("<BackTab>");
@@ -605,7 +606,7 @@ fn tab_and_shift_tab_indent_the_selected_lines() {
     assert_eq!((g.text(), g.cursor()), ("foo bar\n".into(), (0, 0)));
     // Ending at a line's start leaves that line alone.
     let mut h = with_default("a\nb\nc\n");
-    h.keys("<S-Down><S-Down><Esc>^I");
+    h.keys("<S-Down><S-Down>i^I");
     assert_eq!(h.text(), "  a\n  b\nc\n");
     assert_eq!(selected(&h), "  a|  b");
 }

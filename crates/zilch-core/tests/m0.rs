@@ -25,22 +25,22 @@ fn shows_the_file_with_a_mode_line() {
 fn next_line_scrolls_one_line_at_the_bottom() {
     // EDFUNC.RAT scroll_next_line: move down; if off screen, scroll one line.
     let mut h = ten_rows(&numbered_lines(20));
-    h.keys("mjmjmjmjmjmjmj");
+    h.keys("xjxjxjxjxjxjxj");
     assert_eq!(h.cursor(), (0, 7));
     assert_eq!(h.rows()[0], "line 1");
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.rows()[0], "line 2");
     assert_eq!(h.cursor(), (0, 7));
-    h.keys("mk");
+    h.keys("xk");
     assert_eq!(h.cursor(), (0, 6));
 }
 
 #[test]
 fn repeat_count_repeats_the_command() {
     let mut h = ten_rows(&numbered_lines(20));
-    h.keys("3mj");
+    h.keys("3xj");
     assert_eq!(h.cursor(), (0, 3));
-    h.keys("12mj");
+    h.keys("12xj");
     assert_eq!(h.rows()[7], "line 16");
 }
 
@@ -49,7 +49,7 @@ fn next_screen_first_brings_the_cursor_line_to_the_top() {
     // EDFUNC.RAT next_screen.
     let mut h = ten_rows(&numbered_lines(40));
     h.bind(&["next_screen <F5>", "previous_screen <F6>"]);
-    h.keys("mjmj");
+    h.keys("xjxj");
     h.keys("<F5>");
     assert_eq!(h.rows()[0], "line 3");
     assert_eq!(h.cursor(), (0, 0));
@@ -137,7 +137,7 @@ fn long_lines_are_truncated_with_a_dollar() {
     h.keys("<F5><F5>");
     assert_eq!((h.rows()[0].as_str(), h.cursor()), ("$defghij", (8, 0)));
     // Only the cursor's line slides.
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.rows()[0], "012345678$");
 }
 
@@ -152,7 +152,7 @@ fn unbound_key_rings_the_bell_and_cancels_the_count() {
     let mut h = ten_rows(&numbered_lines(20));
     h.keys("5Y");
     assert_eq!(h.bells, 1);
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.cursor(), (0, 1));
 }
 
@@ -224,7 +224,7 @@ fn keys_wait_while_a_file_is_being_read() {
         .insert("slow.txt".into(), numbered_lines(20).into_bytes());
     h.answer_immediately = false;
     h.open("slow.txt");
-    h.keys("mjmjmj");
+    h.keys("xjxjxj");
     assert_eq!(h.cursor(), (0, 0));
     h.answer();
     assert_eq!(h.cursor(), (0, 3));
@@ -288,7 +288,7 @@ fn mode_n_switches_key_maps_and_mode_0_is_control() {
     assert_eq!((h.cursor(), h.bells), ((0, 2), 1));
     h.keys("<F5>");
     assert_eq!(h.message(), "Mode 0");
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.cursor(), (0, 3));
     // Map 1 is insert mode.
     h.keys("<F7>ab");
@@ -330,7 +330,7 @@ fn the_bindings_readmes_example_works() {
     assert_eq!(h.cursor(), (4, 1));
     h.keys("j");
     assert_eq!(h.bells, 1);
-    h.keys("<F5>mj");
+    h.keys("<F5>xj");
     assert_eq!(h.cursor(), (0, 2));
     // Help shows the new section.
     let help = h.editor.help_markdown();
@@ -351,11 +351,11 @@ fn arrow_keys_move_like_h_l_i_u() {
     h.keys("<Left><Up>");
     assert_eq!(h.cursor(), (2, 1));
     // previous_line still goes to the start of the previous line.
-    h.keys("mk");
+    h.keys("xk");
     assert_eq!(h.cursor(), (0, 0));
     // In insert mode too.
     let text = numbered_lines(20);
-    h.keys("mj`<Right><Right><Down>");
+    h.keys("xj`<Right><Right><Down>");
     assert_eq!(h.editor.cursor_position(), text.find("line 3").unwrap() + 2);
     h.keys("<Esc>");
 }
@@ -366,7 +366,7 @@ fn up_and_down_at_the_first_and_last_line_go_to_its_start_or_end() {
     // file's start or end, keeping the column for coming back; already
     // there, the column is forgotten.
     let mut h = ten_rows("alpha\nbravo charlie\ndelta");
-    h.keys("mj<Right><Right><Right><Up>");
+    h.keys("xj<Right><Right><Right><Up>");
     assert_eq!(h.cursor(), (3, 0));
     h.keys("<Up>");
     assert_eq!(h.cursor(), (0, 0));
@@ -407,7 +407,7 @@ fn home_and_end() {
 fn page_down_and_up_always_move_a_whole_screen() {
     // WOOD/VT.BND: Next Screen is WTN, Prev Screen is WTY.
     let mut h = ten_rows(&numbered_lines(40));
-    h.keys("mjmj<PageDown>");
+    h.keys("xjxj<PageDown>");
     // Unlike next_screen, which would first bring line 3 to the top.
     assert_eq!(h.rows()[0], "line 8");
     assert_eq!(h.cursor(), (0, 0));
@@ -424,7 +424,7 @@ fn page_down_and_up_always_move_a_whole_screen() {
 #[test]
 fn beginning_of_window() {
     let mut h = ten_rows(&numbered_lines(40));
-    h.keys("mjmjmjmj<Right>wt");
+    h.keys("xjxjmjmj<Right>wt");
     assert_eq!(h.cursor(), (0, 0));
 }
 

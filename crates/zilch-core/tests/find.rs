@@ -534,7 +534,7 @@ fn it_takes_as_few_rows_as_leave_no_text_under_it() {
 #[test]
 fn a_macro_that_replaces_in_the_box_undoes_in_one_step() {
     let mut h = open("a a\na a\n");
-    h.keys("<C-A-z>m[!^Fa<Tab>b<A-Enter><Esc><C-A-z>m]");
+    h.keys("<C-A-x>[!^Fa<Tab>b<A-Enter><Esc><C-A-x>]");
     assert_eq!(h.text(), "!b b\nb b\n");
     h.keys("^Z^Z");
     assert_eq!(h.text(), "a a\na a\n");
@@ -699,9 +699,9 @@ fn a_macro_asks_what_to_find() {
         .insert("a.txt".into(), b"foo one\nfoo two\nfoo three\n".to_vec());
     h.open("a.txt");
     h.keys("<Esc>");
-    h.keys(r"<C-A-z>m[^F\\@two");
+    h.keys(r"<C-A-x>[^F\\@two");
     assert!(h.rows()[0].contains(" two "), "{}", h.rows()[0]);
-    h.keys("<Enter><Esc>X<C-A-z>m]");
+    h.keys("<Enter><Esc>X<C-A-x>]");
     assert_eq!(h.text(), "foo one\nfoo X\nfoo three\n");
     h.keys("<F4>");
     assert!(h.rows()[0].contains(" Find "), "{}", h.rows()[0]);

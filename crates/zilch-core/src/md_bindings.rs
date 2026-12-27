@@ -846,7 +846,7 @@ mod tests {
     fn empty_descriptions_are_filled_in() {
         assert_eq!(
             fill_description("| `j` |  |", &["next_line"]).as_deref(),
-            Some("| `j` | Down a line, to its start (in a buffer that wraps, a row). |")
+            Some("| `j` | Down a line, to its start, past the rows a wrapped line goes on over. |")
         );
         assert_eq!(fill_description("| `j` | Mine. |", &["next_line"]), None);
         assert_eq!(fill_description("Not a row", &["next_line"]), None);

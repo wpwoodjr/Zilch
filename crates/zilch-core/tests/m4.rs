@@ -68,7 +68,7 @@ fn a_new_page_copies_the_current_one() {
     h.keys("<A-#>3^M");
     assert_eq!(h.message(), "Page 3");
     assert_eq!(mode_lines(&h), [(5, "a.txt".into()), (10, "b.txt".into())]);
-    h.keys("mjwo");
+    h.keys("xjwo");
     assert_eq!(mode_lines(&h), [(10, "b.txt".into())]);
     h.keys("<A-->");
     assert_eq!(h.message(), "Page 0");
@@ -153,7 +153,7 @@ fn window_status() {
         h.message(),
         "Mod: N  Size: 12  Line: 1/3  Pos: 1 (0%)  Col: 1  Page: 0  UTF-8"
     );
-    h.keys("mj<Right><Right>`x<Esc><F5>");
+    h.keys("xj<Right><Right>`x<Esc><F5>");
     assert_eq!(
         h.message(),
         "Mod: Y  Size: 13  Line: 2/3  Pos: 10 (69%)  Col: 4  Page: 0  UTF-8"
@@ -203,7 +203,7 @@ fn a_session_keeps_each_file_s_mode() {
 #[test]
 fn a_session_restores_pages_windows_and_places() {
     let mut h = two_files();
-    h.keys("mjbk1<Right><Right>bk2wvb.txt^Mmj<Right><Right><A-=>");
+    h.keys("xjbk1<Right><Right>bk2wvb.txt^Mxj<Right><Right><A-=>");
     h.keys("<A-#>1^Mwo");
     let mut n = round_trip(&h, 40, 12);
     og_keys(&mut n);
@@ -290,8 +290,8 @@ fn a_session_keeps_a_fit() {
     h.editor.open_file_groups(&[group], false);
     h.service();
     // The cursors low in their windows, so that c.txt's scrolls as it shrinks.
-    h.keys("mjmjmjmjmjmj");
-    h.keys("wnwnmjmjmjmjmj");
+    h.keys("xjxjxjxjxjxj");
+    h.keys("wnwnxjxjxjxjxj");
     h.keys("wp");
     let before = h.screen();
     let windows_before = h.rows()[..23].to_vec();
@@ -357,12 +357,12 @@ fn a_session_keeps_a_fit() {
 fn a_session_keeps_the_search_string_and_macros() {
     let mut h = two_files();
     og_keys(&mut h);
-    h.keys("<F9>ph^Mm[`-<Esc>mjm]mr1wvb.txt^Mm[<Right><Right>m]");
+    h.keys("<F9>ph^Mx[`-<Esc>xjx]xr1wvb.txt^Mx[<Right><Right>x]");
     let mut n = round_trip(&h, 40, 12);
     og_keys(&mut n);
     n.keys("wp<C-Home><F9>^M");
     assert_eq!(n.cursor(), (4, 1));
-    n.keys("<C-Home>m1");
+    n.keys("<C-Home>x1");
     assert_eq!(n.text(), "-apple\nalpha\n");
     n.keys("<C-Home><F4>");
     assert_eq!(n.cursor(), (2, 0));
@@ -371,7 +371,7 @@ fn a_session_keeps_the_search_string_and_macros() {
 #[test]
 fn macros_with_special_characters_survive() {
     let mut h = two_files();
-    h.keys("m[`#\\^<x><Esc>m]");
+    h.keys("x[`#\\^<x><Esc>x]");
     let mut n = round_trip(&h, 40, 12);
     n.keys("<C-Home><F4>");
     assert_eq!(n.text(), "#^<x>apple\nalpha\n");
@@ -381,7 +381,7 @@ fn macros_with_special_characters_survive() {
 fn unread_pages_keep_their_places() {
     // A page never shown after restoring is saved as it was restored.
     let mut h = two_files();
-    h.keys("<A-#>1^Mwcb.txt^Mmj<Right><A-->");
+    h.keys("<A-#>1^Mwcb.txt^Mxj<Right><A-->");
     let n = round_trip(&h, 40, 12);
     let again = n.editor.session().unwrap();
     assert_eq!(again, h.editor.session().unwrap());
@@ -502,13 +502,13 @@ fn a_session_with_a_missing_file_says_so() {
 fn write_and_get_macro_files() {
     // KEY1.BND:257-286: a file named becomes the default.
     let mut h = two_files();
-    h.keys("m[<Right>m]mwm.json^M");
+    h.keys("x[<Right>x]xwm.json^M");
     assert_eq!(h.message(), "Wrote macros to m.json");
     let json = String::from_utf8(h.files["m.json"].clone()).unwrap();
     assert!(json.contains("\"keys\": \"<Right>\""));
-    h.keys("m[<Right><Right>m]<C-Home><F4>");
+    h.keys("x[<Right><Right>x]<C-Home><F4>");
     assert_eq!(h.cursor(), (2, 0));
-    h.keys("mg^M");
+    h.keys("xg^M");
     assert_eq!(h.message(), "Read macros from m.json");
     h.keys("<C-Home><F4>");
     assert_eq!(h.cursor(), (1, 0));
@@ -517,14 +517,14 @@ fn write_and_get_macro_files() {
 #[test]
 fn macro_file_errors() {
     let mut h = two_files();
-    h.keys("mw^M");
+    h.keys("xw^M");
     assert_eq!(h.message(), "No macro file.");
-    h.keys("mgnone.json^M");
+    h.keys("xgnone.json^M");
     assert_eq!(h.message(), "Can't read none.json");
-    h.keys("m[mgnone.json^M");
+    h.keys("x[xgnone.json^M");
     assert_eq!(h.message(), "You can't read macros while defining a macro!");
     h.files.insert("bad.json".into(), b"{".to_vec());
-    h.keys("mgbad.json^M");
+    h.keys("xgbad.json^M");
     assert!(h.message().starts_with("Can't read bad.json: "));
 }
 
@@ -537,7 +537,7 @@ fn the_macro_file_is_read_at_start_up() {
     assert_eq!(h.message(), "");
     h.files.insert(
         "macros.json".into(),
-        br#"{"version": 1, "macros": {"0": [{"keys": "mj<Right>"}]}}"#.to_vec(),
+        br#"{"version": 1, "macros": {"0": [{"keys": "xj<Right>"}]}}"#.to_vec(),
     );
     h.editor.read_macro_file();
     h.service();
@@ -550,7 +550,7 @@ fn start_up_keys() {
     // EDIT.RAT:371-388, written in bindings-file notation.
     let mut h = two_files();
     // As in bindings files, a space is written \40; others separate keys.
-    h.editor.run_keys("m j  # down a line\n` h i \\40 ^[\n");
+    h.editor.run_keys("x j  # down a line\n` h i \\40 ^[\n");
     h.service();
     assert_eq!(h.text(), "apple\nhi alpha\n");
 }
@@ -606,7 +606,7 @@ fn calculator_errors_and_exit() {
     // The registers are kept until Zilch exits; text is untouched.
     h.keys("42^Q");
     assert_eq!(h.text(), "apple\nalpha\n");
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.cursor(), (0, 1));
     h.keys("zc");
     assert_eq!(calc_line(&h), "Calc>  42");
@@ -656,7 +656,7 @@ fn a_command_s_output_goes_to_the_session_log() {
     // cursor goes back to where it was while the command runs.
     let mut h = two_files();
     og_keys(&mut h);
-    h.keys("mj<F7>ls -1^M");
+    h.keys("xj<F7>ls -1^M");
     assert_eq!(h.commands.last().unwrap().1, "ls -1");
     assert!(mode_lines(&h).iter().any(|(_, l)| l == "Session"));
     assert_eq!(h.cursor(), (0, 1));
@@ -702,7 +702,7 @@ fn a_window_at_the_end_of_the_log_follows_the_output() {
     h.keys("<F7>yes^M");
     output(&mut h, "y\n");
     // Into the log window, to its end.
-    h.keys("wnmjmj");
+    h.keys("wnxjxj");
     output(&mut h, "y\ny\n");
     h.keys("<F5>");
     assert!(h.message().contains("Line: 5/5"), "{}", h.message());
@@ -1271,7 +1271,7 @@ fn an_empty_command_logs_a_shell() {
     assert_eq!(&log_text(&h)[..3], ["$", "$ hello", "$"]);
     h.keys("<F5>");
     assert!(h.message().contains("Line: 1/4"), "{}", h.message());
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.rows()[h.cursor().1 as usize].trim_end(), "$ hello");
 }
 
@@ -1614,15 +1614,19 @@ fn the_buffer_list_has_its_own_menu() {
         h.tick(5000);
         h.screen()
     };
-    // The file's menu, which lists them, has no place there; the Zilch
-    // menu's entries all have.
+    // Its own menu has what's about every file, but not listing them,
+    // which it does; the Zilch menu's entries all have a place.
     let (file, list) = (menu("", "<C-A-b>"), menu("^P", "<C-A-b>"));
-    for text in ["List the buffers", "Save every modified file"] {
+    assert!(list.contains("This buffer list"), "{list}");
+    for text in ["Save every modified file", "Wrap long lines"] {
+        assert!(file.contains(text) && list.contains(text), "{text} {list}");
+    }
+    for text in ["List the buffers", "Revert", "Make this file"] {
         assert!(file.contains(text), "{text} {file}");
         assert!(!list.contains(text), "{text} {list}");
     }
     let (file, list) = (menu("", "<C-A-z>"), menu("^P", "<C-A-z>"));
-    for text in ["calculator", "Macros"] {
+    for text in ["calculator", "Redraw"] {
         assert!(file.contains(text) && list.contains(text), "{text} {list}");
     }
 }

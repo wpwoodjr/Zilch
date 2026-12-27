@@ -48,7 +48,7 @@ fn a_template_and_its_held_back_parts() {
     h.keys("^[");
     assert_eq!(h.text(), "if x > 1 {\n    y();\n}");
     // Nothing is held back now: Esc leaves insert mode, so a key moves.
-    h.keys("^[mj");
+    h.keys("^[xj");
     assert_eq!(h.text(), "if x > 1 {\n    y();\n}");
 }
 
@@ -91,7 +91,7 @@ fn cancel_takes_out_a_template() {
     assert_eq!(h.text(), "ab");
     // Its held-back parts are gone: Esc leaves insert mode.
     h.keys("^[");
-    h.keys("mj");
+    h.keys("xj");
     assert_eq!(h.text(), "ab");
     let mut h = editing("m.rs", "");
     h.keys("`<F5>ix^M<F5>\\177");

@@ -50,6 +50,109 @@ fn letter(h: &Harness) -> String {
     h.editor.render().rows[row].spans[0].text.clone()
 }
 
+/// Esc in control mode ends a selection first, as in insert mode, then goes
+/// to insert mode (the user's, 2026-12-27); Space still types over one.
+#[test]
+fn esc_in_control_mode_ends_the_selection_first() {
+    let mut h = open("a.txt", "abc\n");
+    h.keys("<Esc><S-Right><S-Right><Esc>");
+    assert_eq!(letter(&h), " C ");
+    h.keys("^X");
+    assert_eq!(h.text(), "", "nothing selected: ^X cuts the line");
+    h.keys("^Z<Esc>");
+    assert_eq!(letter(&h), " I ");
+    h.keys("<Esc><C-Home><S-Right><S-Right><Space>");
+    assert_eq!((letter(&h).as_str(), h.text().as_str()), (" I ", " c\n"));
+    h.keys("<Esc>y");
+    assert_eq!(h.message(), "Control mode: Esc to type.");
+    // The Macros menu's c goes to control mode keeping it.
+    h.keys("i<S-Left><C-A-x>c");
+    assert_eq!((letter(&h).as_str(), h.text().as_str()), (" C ", " c\n"));
+    h.keys("^X");
+    assert_eq!(h.text(), "c\n");
+    // From control mode it stays there: a macro's way there from anywhere.
+    h.keys("<S-Right><C-A-x>c");
+    assert_eq!(letter(&h), " C ");
+    assert_eq!(h.message(), "");
+    h.keys("^X");
+    assert_eq!(h.text(), "\n");
+    // From readonly mode, whichever mode it came from, keeping it too.
+    for from in ["", "i"] {
+        h.keys(&format!("`ab<Esc><C-Home>{from}<S-Right><C-A-b>r"));
+        assert_eq!(letter(&h), " R ", "{from}");
+        h.keys("<C-A-x>c");
+        assert_eq!(letter(&h), " C ", "{from}");
+        h.keys("^X");
+        assert_eq!(h.text().trim_end(), "b", "{from}");
+        h.keys("^X");
+        h.keys("<C-A-x>c<C-A-x>c");
+        assert_eq!(letter(&h), " C ", "{from}");
+    }
+}
+
+/// The original's single keys for what has no menu letter, in control mode
+/// and readonly mode: pages, the remembered place, ends of line (and Alt+M
+/// in insert mode), help, checkpoints; w% says where the cursor is.
+#[test]
+fn the_original_s_single_keys() {
+    let mut h = open("a.txt", "one two\nthree\n");
+    let page = |h: &mut Harness| {
+        h.keys("w%");
+        let m = h.message();
+        m[m.find("Page: ").unwrap() + 6..]
+            .split(' ')
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    h.keys("<Esc>");
+    for readonly in ["", "br"] {
+        h.keys(&format!("<C-Home>{readonly}m"));
+        assert_eq!(h.cursor(), (7, 0), "{readonly}");
+        h.keys("m");
+        assert_eq!(h.cursor(), (0, 0), "{readonly}");
+        // Remember here, go elsewhere, swap, and back.
+        h.keys("=<Down>*");
+        assert_eq!(h.cursor(), (0, 0), "{readonly}");
+        h.keys("^");
+        assert_eq!(h.cursor(), (0, 1), "{readonly}");
+        h.keys("w%");
+        assert!(h.message().starts_with("Mod: N"), "{}", h.message());
+        h.keys("!");
+        h.keys("#1^M");
+        assert_eq!(page(&mut h), "1", "{readonly}");
+        h.keys("-");
+        assert_eq!(page(&mut h), "0", "{readonly}");
+        h.keys("+");
+        assert_eq!(page(&mut h), "1", "{readonly}");
+        h.keys("-?");
+        assert!(h.screen().contains("Help"), "{readonly}");
+        h.keys("q");
+        if !readonly.is_empty() {
+            h.keys("br");
+        }
+    }
+    h.keys("i<C-Home><A-m>");
+    assert_eq!(h.cursor(), (7, 0));
+    h.keys("x");
+    assert_eq!(h.text(), "one twox\nthree\n");
+}
+
+/// The original's ^F, deleting the spaces and tabs around the cursor
+/// (`KEY1.BND:351`): ^\, and the Delete menu's w; from
+/// control mode, into insert mode, as there; readonly mode says no.
+#[test]
+fn white_space_is_deleted_around_the_cursor() {
+    let mut h = open("a.txt", "a  \t b\n");
+    h.keys("<Right><Right>^\\");
+    assert_eq!((h.text().as_str(), letter(&h).as_str()), ("ab\n", " I "));
+    h.keys("^Z<Esc><Right><Right>edw");
+    assert_eq!((h.text().as_str(), letter(&h).as_str()), ("ab\n", " I "));
+    h.keys("^Z<Esc>br^\\");
+    assert_eq!(h.text(), "a  \t b\n");
+    assert!(h.message().contains("readonly"), "{}", h.message());
+}
+
 /// New (the user's, 2026-12-26): files and buffers start in control mode,
 /// `C`, where the keys are insert mode's but don't type: letters open the
 /// menus, or say how to type.
@@ -129,7 +232,7 @@ fn letters_open_the_menus() {
             ("b", "This file (Ctrl+Alt+B)"),
             ("e", "Editing (Ctrl+Alt+E)"),
             ("z", "Zilch (Ctrl+Alt+Z)"),
-            ("m", "Macros"),
+            ("x", "Macros (Ctrl+Alt+X)"),
         ] {
             h.keys(key);
             assert!(
@@ -155,9 +258,9 @@ fn letters_open_the_menus() {
 #[test]
 fn a_count_before_a_menu_letter_is_for_its_pick() {
     let mut h = Harness::new(60, 20, &harness::numbered_lines(20));
-    h.keys("10mj");
+    h.keys("10xj");
     assert_eq!(h.cursor(), (0, 10));
-    h.keys("3<C-A-z>mk");
+    h.keys("3<C-A-x>k");
     assert_eq!(h.cursor(), (0, 7));
 }
 
@@ -387,12 +490,12 @@ fn counts_are_digits_with_alt() {
 fn macros_are_remembered_with_either_prefix() {
     for menu in [false, true] {
         let mut h = open("a.txt", "");
-        h.keys("<C-A-z>m[ab<C-A-z>");
+        h.keys("<C-A-x>[ab<C-A-x>");
         // Or with its menu up, moving in it first.
         if menu {
             h.keys("<Down>");
         }
-        h.keys("m]");
+        h.keys("]");
         assert_eq!(h.message(), "Keyboard macro defined.");
         h.keys("<A-2><F4>");
         assert_eq!(h.text(), "ababab", "{menu}");
@@ -765,7 +868,7 @@ fn undoing_a_macro_selects_what_was_selected_before_it() {
     let mut h = open("a.txt", "aa X1 bb\ncc X2 dd\nee X3 ff\n");
     let source = zilch_core::md_bindings::built_in("default").unwrap();
     h.editor.load_markdown_bindings("default", source);
-    h.keys("<C-A-z>m[^FX<Esc><S-Right><Backspace><C-A-z>m]");
+    h.keys("<C-A-x>[^FX<Esc><S-Right><Backspace><C-A-x>]");
     assert_eq!(h.text(), "aa  bb\ncc X2 dd\nee X3 ff\n");
     h.keys("<A-2><F4>");
     assert_eq!(h.text(), "aa  bb\ncc  dd\nee  ff\n");
@@ -773,7 +876,7 @@ fn undoing_a_macro_selects_what_was_selected_before_it() {
     assert_eq!(h.text(), "aa  bb\ncc X2 dd\nee X3 ff\n");
     assert_eq!(selected(&h), "");
     // One that deletes the selection it started with selects it again.
-    h.keys("<C-Home><S-Right><C-A-z>m[<Backspace><C-A-z>m]");
+    h.keys("<C-Home><S-Right><C-A-x>[<Backspace><C-A-x>]");
     assert_eq!(h.text(), "a  bb\ncc X2 dd\nee X3 ff\n");
     h.keys("^Z<C-Home><S-Right><S-Right><F4>");
     assert_eq!(h.text(), "  bb\ncc X2 dd\nee X3 ff\n");

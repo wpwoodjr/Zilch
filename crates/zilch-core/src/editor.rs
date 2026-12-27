@@ -771,7 +771,10 @@ impl Editor {
     /// New: typing in control mode says which keys go to insert mode.
     pub(crate) fn say_control_mode(&mut self) -> CommandResult {
         Err(CommandError::msg(
-            match self.key_text(self.mode, "enter_insert_mode") {
+            match self
+                .key_text(self.mode, "end_selection_or_enter_insert_mode")
+                .or_else(|| self.key_text(self.mode, "enter_insert_mode"))
+            {
                 Some(key) => format!("Control mode: {key} to type."),
                 None => "Control mode.".to_string(),
             },
@@ -3918,10 +3921,12 @@ impl Editor {
             Area::SplitPane => self.pane_splits(pane),
             Area::Equalize | Area::Maximise => several,
             // A pane's own.
+            // Not on help, the buffer list or a preview, which can't be
+            // made writable.
             Area::Readonly => {
                 let b = self.windows[pane].buffer;
                 let map = self.bindings.settings(self.map_of(b));
-                map.nowrite || !map.indicator.is_empty()
+                (map.nowrite || !map.indicator.is_empty()) && self.buffers[b].preview.is_none()
             }
             Area::Modified => self.buffers[self.windows[pane].buffer].is_modified(),
             Area::Close => self.panes_of(w).len() > 1 || self.window_closes(w),

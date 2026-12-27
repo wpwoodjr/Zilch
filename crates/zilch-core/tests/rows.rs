@@ -19,15 +19,31 @@ fn text_wraps_after_a_space() {
     assert_eq!(rows(&h)[..3], ["one two three four", "five six seven", "x"]);
 }
 
+/// End stops at a row's end first; the Macros menu's e goes to the line's
+/// end, from anywhere in it, as its h to the start.
+#[test]
+fn the_macros_menu_goes_to_the_whole_line_s_ends() {
+    let mut h = Harness::new(20, 6, "one two three four five six seven\nx\n");
+    h.keys("<End>");
+    assert_eq!(h.cursor().1, 0);
+    for start in ["<C-Home>", "<C-Home><A-3><Right>", "<C-Home><Down><Right>"] {
+        h.keys(&format!("{start}xe"));
+        assert_eq!(h.cursor(), (14, 1), "{start}");
+        h.keys("xh");
+        assert_eq!(h.cursor(), (0, 0), "{start}");
+    }
+}
+
 #[test]
 fn up_and_down_go_by_rows() {
     let mut h = Harness::new(20, 6, "one two three four five six seven\nx\n");
-    h.keys("mj");
-    assert_eq!(h.cursor(), (0, 1));
-    h.keys("mj");
+    // The Macros menu's j and k go by lines, to their start.
+    h.keys("<Right>xj");
     assert_eq!(h.cursor(), (0, 2));
-    // i and u keep to the column, row by row.
-    h.keys("mk<A-6><Right>");
+    h.keys("xk");
+    assert_eq!(h.cursor(), (0, 0));
+    // Down and Up keep to the column, row by row.
+    h.keys("<Down><A-6><Right>");
     assert_eq!(h.cursor(), (6, 1));
     h.keys("<Down>");
     assert_eq!(h.cursor(), (1, 2));
@@ -59,7 +75,7 @@ fn a_line_taller_than_the_window_scrolls_by_rows() {
     let mut h = Harness::new(12, 4, &format!("{long}\nend\n"));
     h.bind(&["goto_last_lines_of_file <F5>"]);
     assert_eq!(rows(&h), ["w0 w1 w2", "w3 w4 w5"]);
-    h.keys("mjmjmjmjmj");
+    h.keys("<Down><Down><Down><Down><Down>");
     assert_eq!(
         (rows(&h), h.cursor()),
         (vec!["w12 w13".into(), "w14 w15".into()], (0, 1))
@@ -108,7 +124,7 @@ fn code_doesnt_wrap_and_wu_turns_it_on() {
 #[test]
 fn line_numbers_on_a_lines_first_row() {
     let mut h = Harness::new(20, 6, "one two three four five six seven\nx\n");
-    h.keys("mj<A-6><Right>");
+    h.keys("<Down><A-6><Right>");
     h.keys("zn");
     assert_eq!(h.message(), "Line numbers on.");
     assert_eq!(
@@ -196,7 +212,7 @@ fn a_slid_line_moves_only_when_the_cursor_leaves_it() {
 fn insert_mode_at_a_lines_start_numbers_it_once() {
     let mut h = Harness::new(20, 6, "first line\nsecond line\n");
     split_insert(&mut h);
-    h.keys("znmj`");
+    h.keys("znxj`");
     assert_eq!(
         rows(&h),
         ["  1 first line", "  2", "    second line", "  3"]

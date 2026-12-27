@@ -790,13 +790,15 @@ impl Editor {
     }
 
     /// What the current buffer is called in a menu: `file`, or `preview`,
-    /// or `buffer` if it has no file.
+    /// `help` or `buffer list`, or `buffer` if it has no file.
     fn file_or_buffer(&self) -> &'static str {
         let buffer = &self.buffers[self.buffer_id()];
-        match buffer.path {
-            _ if buffer.preview.is_some() => "preview",
-            Some(_) => "file",
-            None => "buffer",
+        match (&buffer.path, &buffer.preview) {
+            (_, Some(p)) if p.source_buffer().is_some() => "preview",
+            (_, Some(_)) if buffer.name == crate::windows::BUFFER_LIST => "buffer list",
+            (_, Some(_)) => "help",
+            (Some(_), _) => "file",
+            (None, _) => "buffer",
         }
     }
 

@@ -53,7 +53,7 @@ fn drag(h: &mut Harness, row: u16, from: u16, to: u16) {
 #[test]
 fn the_pane_button_splits_side_by_side() {
     let mut h = editing(&harness::numbered_lines(40));
-    h.keys("10mj");
+    h.keys("10xj");
     let split = button(&h, 18, '│');
     h.click(18, split);
     h.keys("h");
@@ -65,7 +65,7 @@ fn the_pane_button_splits_side_by_side() {
     // One mode line, marked where the divider meets it.
     assert_eq!(h.rows()[18].chars().nth(30), Some('┴'));
     // Each has its own cursor.
-    h.keys("mk");
+    h.keys("xk");
     assert_eq!(h.cursor(), (32, 9));
     h.keys("pn");
     assert_eq!(h.cursor(), (0, 10));
@@ -279,11 +279,11 @@ fn a_session_keeps_panes() {
         .insert("a.txt".into(), harness::numbered_lines(40).into_bytes());
     h.open("a.txt");
     let split = button(&h, 18, '│');
-    h.keys("20mj");
+    h.keys("20xj");
     h.click(18, split);
     h.keys("h");
     drag(&mut h, 5, 30, 20);
-    h.keys("mkmk");
+    h.keys("xkxk");
     let (rows, cursor) = (h.rows(), h.cursor());
     let s = h.editor.session().unwrap();
     let json = serde_json::to_string(&s).unwrap();
@@ -422,7 +422,7 @@ fn the_current_pane_can_be_squashed_too() {
     h.keys("h");
     // In the left pane, its divider dragged to the screen's edge: it's
     // squashed, and the right one, which has its columns, is current.
-    h.keys("pp5mj");
+    h.keys("pp5xj");
     drag(&mut h, 5, 30, 0);
     assert_eq!(dividers(&h, 0), [0]);
     assert_eq!(h.cursor(), (2, 0));
@@ -440,7 +440,7 @@ fn clicking_a_divider_goes_to_its_window_s_last_pane() {
     h.keys("h");
     // Two windows, each with two panes; in the top one the left pane was
     // last used, and the lower one is current.
-    h.keys("pp3mjwh");
+    h.keys("pp3xjwh");
     let bars = h.mode_line_rows();
     assert!(h.cursor().1 as usize > bars[0]);
     h.keys("<Right><Right>");
@@ -544,7 +544,7 @@ fn return_in_a_preview_goes_to_the_pane_it_follows() {
     h.click(18, split);
     h.keys("h");
     // The right pane, a few lines down, previewed: left | right | preview.
-    h.keys("6mj");
+    h.keys("6xj");
     h.keys("bp");
     assert_eq!(dividers(&h, 0), [40, 60]);
     h.keys("^M");

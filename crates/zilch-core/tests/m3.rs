@@ -36,7 +36,7 @@ fn split_window() {
     // WINDOW.RAT:8-31: the old window keeps s/2 lines, the copy below gets
     // (s-1)/2 and becomes current.
     let mut h = two_files();
-    h.keys("mj");
+    h.keys("xj");
     h.keys("wh");
     assert_eq!(mode_lines(&h), [(5, "a.txt".into()), (10, "a.txt".into())]);
     assert_eq!(h.cursor(), (0, 7));
@@ -96,7 +96,7 @@ fn visit_and_change_files() {
     assert_eq!(mode_lines(&h), [(5, "a.txt".into()), (10, "b.txt".into())]);
     assert_eq!(h.text(), "banana\nbeta\n");
     // wc: the current window shows another file; the old buffer stays.
-    h.keys("mjwcnew.txt^M");
+    h.keys("xjwcnew.txt^M");
     assert_eq!(h.message(), "New file: new.txt");
     assert_eq!(mode_lines(&h)[1].1, "new.txt");
     // wx returns to b.txt where its cursor was (BUFFER.RAT:18-29).
@@ -227,7 +227,7 @@ fn buffer_list() {
         "Enter goes to that buffer; q or Esc closes the list; ^F searches it."
     );
     assert!(
-        h.rows()[10].starts_with("<R> Buffer list"),
+        h.rows()[10].starts_with("Buffer list"),
         "{:?}",
         h.rows()[10]
     );
@@ -305,7 +305,7 @@ fn read_and_insert_files() {
     h.keys("^Z");
     assert_eq!(h.text(), "apple\nalpha\n");
     // Inserting a file puts it at the cursor between the marks (FILEIO.RAT:78-96).
-    h.keys("mjbib.txt^M");
+    h.keys("xjbib.txt^M");
     assert_eq!(h.text(), "apple\nbanana\nbeta\nalpha\n");
     assert_eq!(h.cursor(), (0, 1));
     h.keys("<F5>");
@@ -332,7 +332,7 @@ fn start_up_layout() {
     assert_eq!(h.text(), "a\n");
     assert_eq!(
         h.message(),
-        "Opened 3 files on 2 pages; Alt++ and Alt+- (or Alt+Page Down and Alt+Page Up) go through them."
+        "Opened 3 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Down and Alt+Page Up) go through them."
     );
     h.keys("<A-+>");
     assert_eq!(h.message(), "Page 1");
@@ -353,7 +353,7 @@ fn the_start_up_message_names_the_page_keys() {
     h.service();
     assert_eq!(
         h.message(),
-        "Opened 2 files on 2 pages; Alt++ and Alt+- (or Alt+Page Down and Alt+Page Up) go through them."
+        "Opened 2 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Down and Alt+Page Up) go through them."
     );
 }
 
@@ -371,7 +371,7 @@ fn start_up_windows_get_four_lines() {
     assert_eq!(mode_lines(&h), [(4, "a.txt".into()), (9, "b.txt".into())]);
     assert_eq!(
         h.message(),
-        "Opened 4 files on 2 pages; Alt++ and Alt+- (or Alt+Page Down and Alt+Page Up) go through them."
+        "Opened 4 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Down and Alt+Page Up) go through them."
     );
     // Windows that don't fit go on the next page (BUFFER.RAT:43-63).
     h.keys("<A-+>");

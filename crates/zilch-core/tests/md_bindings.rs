@@ -360,7 +360,7 @@ fn readonly_mode() {
     // Its message names the key, the first bound.
     h.keys("<F9>`");
     assert_eq!(h.message(), "test.txt is in readonly mode; F9 leaves it.");
-    h.keys("mj<F9>`b<Esc>");
+    h.keys("xj<F9>`b<Esc>");
     assert_eq!(h.text(), "aone\nbtwo\n");
     assert!(!h.screen().contains("Save file"));
 }

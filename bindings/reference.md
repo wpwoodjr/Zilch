@@ -12,8 +12,8 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 |---|---|
 | `previous_character` | Back one character. |
 | `next_character` | Forward one character. |
-| `previous_line` | Up a line, to its start (in a buffer that wraps, a row). |
-| `next_line` | Down a line, to its start (in a buffer that wraps, a row). |
+| `previous_line` | Up a line, to its start, past the rows a wrapped line goes on over. |
+| `next_line` | Down a line, to its start, past the rows a wrapped line goes on over. |
 | `previous_line_and_hug_column` | Up a line, staying in the same column; on the first line, to its start. |
 | `next_line_and_hug_column` | Down a line, staying in the same column; on the last line, to its end. |
 | `previous_word` | Back a word. |
@@ -24,6 +24,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `beginning_of_line` | Start of the line. |
 | `beginning_of_text_or_line` | The line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first. |
 | `end_of_line` | End of the line; in a line that wraps, the end of the cursor's row first (on its last character). |
+| `end_of_whole_line` | End of the line, past the rows it wraps onto, wherever the cursor is in it. |
 | `goto_beginning_of_file` | Top of the file. |
 | `goto_last_lines_of_file` | The last screenful of the file, the cursor on its top line. |
 | `goto_end_of_file` | The very end of the file. |
@@ -111,6 +112,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 | `select_all` | Select the whole file, the cursor staying where it is. |
 | `select_to_matching_bracket` | Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between. Again, select the whole lines they're on, with a signature or `else` that goes with them. |
 | `end_selection` | End the selection, leaving the cursor where it is. |
+| `end_selection_or_enter_insert_mode` | End the selection; with nothing selected, go to insert mode. |
 | `end_selection_or_exit_insert_mode` | End the selection; with nothing selected, leave insert mode, or go to a template's next part. |
 | `end_selection_or_close` | End the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
 | `copy` | Copy the selection, or with nothing selected the cursor's line (with a count, that many lines), to `Save` and the system clipboard. |
@@ -156,7 +158,8 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `delete_and_enter_insert_mode` | Delete the previous character and enter insert mode. |
 | `delete_next_character_and_enter_insert_mode` | Delete the next character and enter insert mode. |
 | `delete_white_space` | Delete spaces and tabs around the cursor and enter insert mode. |
-| `exit_insert_mode` | Leave insert mode, for where its `exit=` says: map 0 in both built-in sets (or on to a template's next part). |
+| `exit_insert_mode` | Leave insert mode, for where its `exit=` says: map 0, control mode, in `default` (or on to a template's next part). |
+| `enter_control_mode` | Control mode, keeping the selection, from insert mode or readonly mode (making the file writable), for a macro to get there wherever it starts. |
 | `exit_insert_mode_without_popping_mappings` | Leave insert mode, keeping a template's next parts for later. |
 | `enter_overstrike_mode` | Overstrike mode. |
 | `exit_overstrike_mode` | Leave overstrike mode, for where its `exit=` says: map 0 in both built-in sets. |

@@ -124,6 +124,7 @@ commands! {
     // Named in the original but left unbound there (KEY1.BND:492-497).
     "beginning_of_line", Ignore, beginning_of_line_command;
     "end_of_line", Ignore, end_of_line_command;
+    "end_of_whole_line", Ignore, end_of_whole_line;
     "beginning_of_text_or_line", Ignore, beginning_of_text_or_line;
     "goto_end_of_file", Ignore, goto_end_of_file;
     "goto_matching_bracket", Ignore, crate::brackets::goto_matching_bracket;
@@ -204,6 +205,15 @@ commands! {
     // (INSERT.RAT:79-87).
     "exit_insert_mode", Ignore, exit_insert_mode;
     "exit_insert_mode_without_popping_mappings", Ignore, |e| leave_mode(e, Mode::Insert);
+    // New (the user's, 2026-12-27): for a macro, control mode from wherever
+    // it starts, keeping the selection: out of readonly mode (making the
+    // file writable), then out of insert mode, where their `exit=` say.
+    "enter_control_mode", Ignore, |e| {
+        if e.mode == Mode::ReadOnly {
+            e.exit_readonly()?;
+        }
+        leave_mode(e, Mode::Insert)
+    };
     "get_mapping", Ignore, |e| {
         e.read_literal();
         Ok(())
@@ -287,6 +297,13 @@ commands! {
             return Ok(());
         }
         exit_insert_mode(e)
+    };
+    // New: Esc in `default`'s control mode (the user's, 2026-12-27).
+    "end_selection_or_enter_insert_mode", Ignore, |e| {
+        if e.selection(e.current).is_some_and(|(a, b)| a < b) {
+            return e.end_selection_command();
+        }
+        enter_insert_mode(e)
     };
     "select_to_pointer", Ignore, |e| e.select_to_pointer();
     "select_word", Ignore, |e| e.select_at_pointer(false);
@@ -679,14 +696,35 @@ fn line_to_top_of_window(e: &mut Editor) {
     e.set_top(p);
 }
 
+/// The next line's start, past the rows a wrapped line goes on over, as
+/// in the original, which didn't wrap (the user's, 2026-12-27): so a macro
+/// does the same wherever the cursor is in the line. The arrows go by rows.
 fn scroll_next_line(e: &mut Editor) -> CommandResult {
-    next_line(e);
+    let t = e.text();
+    let p = (t.eol(e.dot()) + 1).min(t.len());
+    e.set_dot(p);
     e.scroll_to_dot(true);
     Ok(())
 }
 
-fn scroll_previous_line(e: &mut Editor) -> CommandResult {
+/// The next row's start, for the arrows.
+fn scroll_next_row(e: &mut Editor) {
+    next_line(e);
+    e.scroll_to_dot(true);
+}
+
+/// The previous row's start, for the arrows.
+fn scroll_previous_row(e: &mut Editor) {
     previous_line(e);
+    e.scroll_to_dot(false);
+}
+
+/// The previous line's start, as `next_line`.
+fn scroll_previous_line(e: &mut Editor) -> CommandResult {
+    let t = e.text();
+    let bol = t.bol(e.dot());
+    let p = if bol == 0 { 0 } else { t.bol(bol - 1) };
+    e.set_dot(p);
     e.scroll_to_dot(false);
     Ok(())
 }
@@ -838,6 +876,13 @@ fn end_of_line_command(e: &mut Editor) -> CommandResult {
     } else {
         end_of_line(e);
     }
+    Ok(())
+}
+
+/// New: the line's end, past the rows it wraps onto, wherever the cursor
+/// is in it, for a macro (`end_of_line`, End, stops at a row's end first).
+fn end_of_whole_line(e: &mut Editor) -> CommandResult {
+    end_of_line(e);
     Ok(())
 }
 
@@ -1121,9 +1166,9 @@ fn hug_move(e: &mut Editor, down: bool) -> CommandResult {
         return Ok(());
     }
     if down {
-        scroll_next_line(e)?;
+        scroll_next_row(e);
     } else {
-        scroll_previous_line(e)?;
+        scroll_previous_row(e);
     }
     let p = if wrap {
         e.pos_in_row(e.view(e.current), e.dot(), col)
