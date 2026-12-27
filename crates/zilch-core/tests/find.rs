@@ -390,7 +390,9 @@ fn return_in_the_replace_field_replaces_one_and_goes_on() {
     // Gone on from the fields: ^Z and ^Y are the text's.
     h.keys("^Z");
     assert_eq!(h.text(), "dog Dog\nno dog\nCAT\n");
-    assert_eq!(marks(&h, 3), ["", "", "SSS"]);
+    // The others still green (until 2026-12-27 undo forgot them all).
+    assert_eq!(marks(&h, 3), ["GGG.GGG", "...GGG", "SSS"]);
+    assert_eq!(h.message(), "Replaced 3 of 4.");
     h.keys("^Y");
     assert_eq!(h.text(), "dog Dog\nno dog\nDOG\n");
     // Typed in a field, they're the field's again.
@@ -643,12 +645,13 @@ fn undo_is_the_text_s_until_a_field_is_edited() {
     assert_eq!(h.text(), "bar foo\n");
     h.keys("^Z");
     assert_eq!(h.text(), "foo foo\n");
+    // Enter replaces the one brought back again.
     h.keys("<Enter><Backspace>");
-    assert_eq!(h.text(), "foo bar\n");
+    assert_eq!(h.text(), "bar foo\n");
     assert_eq!(field(&h, 1), "ba");
     h.keys("^Z");
     assert_eq!(field(&h, 1), "bar");
-    assert_eq!(h.text(), "foo bar\n");
+    assert_eq!(h.text(), "bar foo\n");
 }
 
 /// A drag in a field selects in it.
@@ -814,4 +817,70 @@ fn f3_looks_in_the_lines_selected() {
         )
     );
     assert_eq!(runs("").0, [3, 9, 13, 19, 25]);
+}
+
+/// `^Z` in the box goes back to the match it brings back, selected to
+/// replace again, and `^Y` on to the next, as replacing it did; going back
+/// too (until 2026-12-27 both went on from the cursor). The count and the
+/// green follow them (they forgot every replacement, and kept counting).
+#[test]
+fn undo_in_the_box_goes_back_to_the_match() {
+    let text: String = (1..=8).map(|i| format!("foo {i}\n")).collect();
+    let state = |h: &Harness| {
+        let lines: Vec<String> = h.text().lines().take(4).map(|l| l.to_string()).collect();
+        (h.editor.cursor_position(), lines.join(","))
+    };
+    let green = |h: &Harness| -> Vec<usize> {
+        let m = marks(h, 8);
+        (0..8).filter(|&r| m[r].starts_with('G')).collect()
+    };
+    let mut h = Harness::new(100, 20, &text);
+    h.keys("^Ffoo<Tab>bar<Enter><Enter><Enter>");
+    assert_eq!(
+        (h.message(), green(&h)),
+        ("Replaced 3 of 8.".into(), vec![0, 1, 2])
+    );
+    // foo 3 again, selected: the cursor at its end.
+    h.keys("^Z");
+    assert_eq!(state(&h), (15, "bar 1,bar 2,foo 3,foo 4".into()));
+    assert_eq!(
+        (h.message(), green(&h)),
+        ("Replaced 2 of 8.".into(), vec![0, 1])
+    );
+    h.keys("^Z");
+    assert_eq!(state(&h).0, 9);
+    h.keys("^Y");
+    assert_eq!(state(&h).0, 15);
+    assert_eq!(
+        (h.message(), green(&h)),
+        ("Replaced 2 of 8.".into(), vec![0, 1])
+    );
+    h.keys("<Enter>");
+    assert_eq!(state(&h), (21, "bar 1,bar 2,bar 3,foo 4".into()));
+    assert_eq!(
+        (h.message(), green(&h)),
+        ("Replaced 3 of 8.".into(), vec![0, 1, 2])
+    );
+    // All, undone at once, and redone.
+    h.keys("<A-Enter>^Z");
+    assert_eq!(
+        (h.message(), green(&h)),
+        (
+            "Undid 5 replacements; this is the first. Replaced 3 of 8.".into(),
+            vec![0, 1, 2]
+        )
+    );
+    h.keys("^Y");
+    assert_eq!(
+        (h.message(), green(&h).len()),
+        ("Replaced 8 of 8.".into(), 8)
+    );
+    // Back from the end: foo 8 and foo 7 replaced, at foo 6.
+    let mut h = Harness::new(100, 20, &text);
+    h.keys("<C-End>^Rfoo<Tab>bar<Enter><Enter>");
+    assert_eq!(state(&h).0, 33);
+    h.keys("^Z");
+    assert_eq!(state(&h).0, 39);
+    h.keys("^Y");
+    assert_eq!(state(&h).0, 33);
 }

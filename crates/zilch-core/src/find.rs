@@ -120,19 +120,36 @@ pub struct FindBox {
     left: bool,
     /// What replaces, when last looked at, to see it change.
     replace_seen: String,
-    /// How many have been replaced since it opened.
+    /// How many have been replaced since it opened, less those undone.
     done: usize,
-    /// Where they are, the first `MOST_COUNTED`, shown in green until the
-    /// box closes or they're undone.
-    replaced: Vec<(PosId, PosId)>,
-    /// Its replacements not undone, and those undone that `^Y` can redo:
-    /// `^Z` in it undoes only what it's replaced, not what was done before
-    /// it opened (the user's). Counted rather than marked in the undo
-    /// list, as a macro's changes are one step there.
-    steps: (usize, usize),
+    /// Its replacements not undone, a step for each change, and those
+    /// undone that `^Y` can redo: `^Z` in it undoes only what it's
+    /// replaced, not what was done before it opened (the user's). Kept
+    /// here rather than marked in the undo list, as a macro's changes are
+    /// one step there.
+    steps: Vec<Step>,
+    undone: Vec<Undone>,
     /// Where `^\\` was pressed, the place and the window's top: Esc comes
     /// back there, as the original's `=` in query replace did (the user's).
     back: Option<(PosId, PosId)>,
+}
+
+/// A change the box made: how many it replaced, and where the first
+/// `MOST_COUNTED` of all its replacements are, shown in green until the box
+/// closes or they're undone.
+#[derive(Debug)]
+struct Step {
+    n: usize,
+    places: Vec<(PosId, PosId)>,
+}
+
+/// A step undone, for `^Y`: where its replacements were, which they are
+/// again once it's redone, as nothing else changes the text while the box
+/// is open.
+#[derive(Debug)]
+struct Undone {
+    n: usize,
+    places: Vec<(usize, usize)>,
 }
 
 /// What was searched for, how, and where.
@@ -388,8 +405,8 @@ impl Editor {
             other: Some(replace),
             left: false,
             done: 0,
-            replaced: Vec::new(),
-            steps: (0, 0),
+            steps: Vec::new(),
+            undone: Vec::new(),
             back: None,
         });
         Ok(())
@@ -497,19 +514,26 @@ impl Editor {
             return;
         };
         f.done += n;
-        f.steps = (f.steps.0 + 1, 0);
         f.left = true;
-        let done = f.done;
-        let room = MOST_COUNTED.saturating_sub(f.replaced.len());
+        let room = MOST_COUNTED.saturating_sub(f.steps.iter().map(|s| s.places.len()).sum());
         let b = self.windows[f.window].buffer;
         let buffer = &mut self.buffers[b];
-        let ids: Vec<_> = now
+        let places = now
             .into_iter()
             .take(room)
             .map(|(s, e)| (buffer.new_position(s), buffer.new_position(e)))
             .collect();
-        f.replaced.extend(ids);
-        // Of those replaced and those left (the user's).
+        f.steps.push(Step { n, places });
+        f.undone.clear();
+        self.say_replaced("");
+    }
+
+    /// Says how many have been replaced, of those replaced and those left
+    /// (the user's), after `first`.
+    fn say_replaced(&mut self, first: &str) {
+        let Some(done) = self.find.as_ref().map(|f| f.done) else {
+            return;
+        };
         let left = match self.find_finder() {
             Some(re) => {
                 let (low, high) = self.scope_range().unwrap_or((0, self.text().len()));
@@ -519,8 +543,8 @@ impl Editor {
             None => 0,
         };
         let msg = match left > MOST_COUNTED {
-            true => format!("Replaced {done} of {}+.", done + MOST_COUNTED),
-            false => format!("Replaced {done} of {}.", done + left),
+            true => format!("{first}Replaced {done} of {}+.", done + MOST_COUNTED),
+            false => format!("{first}Replaced {done} of {}.", done + left),
         };
         self.set_message(&msg);
     }
@@ -532,10 +556,11 @@ impl Editor {
             return;
         };
         let b = self.windows[f.window].buffer;
-        for (s, e) in f.replaced.drain(..) {
+        for (s, e) in f.steps.drain(..).flat_map(|s| s.places) {
             self.buffers[b].remove_position(s);
             self.buffers[b].remove_position(e);
         }
+        f.undone.clear();
     }
 
     /// Return in the replace field, and the Once button: replaces the match
@@ -665,31 +690,77 @@ impl Editor {
             return None;
         }
         // Not what was done before it opened.
-        let (ours, undone) = f.steps;
-        if back && ours == 0 {
+        if back && f.steps.is_empty() {
             return Some(Err(CommandError::msg("No replacements left to undo.")));
         }
-        if !back && undone == 0 {
+        if !back && f.undone.is_empty() {
             return Some(Err(CommandError::msg("No replacements to redo.")));
         }
+        let b = self.windows[f.window].buffer;
+        // Where the step's replacements are, before it's undone.
+        let places: Vec<(usize, usize)> = match back {
+            true => f.steps.last().map_or(Vec::new(), |s| {
+                let buffer = &self.buffers[b];
+                s.places
+                    .iter()
+                    .map(|&(s, e)| (buffer.pos(s), buffer.pos(e)))
+                    .collect()
+            }),
+            false => Vec::new(),
+        };
         let done = match back {
             true => self.undo(),
             false => self.redo(),
         };
+        let mut first = String::new();
         if done.is_ok()
             && let Some(f) = &mut self.find
         {
-            f.steps = match back {
-                true => (ours - 1, undone + 1),
-                false => (ours + 1, undone - 1),
-            };
+            if back {
+                let step = f.steps.pop().expect("a step to undo");
+                for (s, e) in step.places {
+                    self.buffers[b].remove_position(s);
+                    self.buffers[b].remove_position(e);
+                }
+                f.done -= step.n;
+                f.undone.push(Undone { n: step.n, places });
+                if step.n > 1 {
+                    first = format!("Undid {} replacements; this is the first. ", step.n);
+                }
+            } else {
+                let step = f.undone.pop().expect("a step to redo");
+                let buffer = &mut self.buffers[b];
+                let places = step
+                    .places
+                    .into_iter()
+                    .map(|(s, e)| (buffer.new_position(s), buffer.new_position(e)))
+                    .collect();
+                f.done += step.n;
+                f.steps.push(Step { n: step.n, places });
+            }
         }
-        self.forget_replaced();
+        // Counted before it searches again, while what it looks for is known.
+        if done.is_ok() {
+            self.say_replaced(&first);
+        }
+        // Undone, the match it brings back is selected again, to replace
+        // again; redone, the next the way it's going, as when it was
+        // replaced (the user's, 2026-12-27: both went on from the cursor,
+        // after the match undone).
+        let forward = self.find.as_ref().is_none_or(|f| f.forward);
         let dot = self.dot();
+        let (from, back_first) = match self.selection(self.current) {
+            Some((s, _)) if back => (s, false),
+            Some((s, e)) => match forward {
+                true => (e, false),
+                false => (s, true),
+            },
+            None => (dot, false),
+        };
         if let Some(f) = &mut self.find {
             f.searched = None;
-            f.from = dot;
-            f.back_first = false;
+            f.from = from;
+            f.back_first = back_first;
         }
         if let Some(p) = &mut self.prompt {
             p.typing = false;
@@ -710,8 +781,9 @@ impl Editor {
         };
         let b = &self.buffers[self.windows[w].buffer];
         let mut all: Vec<_> = f
-            .replaced
+            .steps
             .iter()
+            .flat_map(|s| &s.places)
             .map(|&(s, e)| (b.pos(s), b.pos(e)))
             .filter(|&(s, e)| s < e && e > from && s < until)
             .collect();
