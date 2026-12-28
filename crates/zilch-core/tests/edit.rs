@@ -1551,3 +1551,20 @@ fn backslash_n_and_t_at_a_question() {
     h.keys("^J");
     assert_eq!(h.bells, bells + 1);
 }
+
+/// Alt+H and Alt+E go to the top and the very end of the file, as Ctrl+Home
+/// and Ctrl+End do, where those don't arrive (macOS's Terminal): in control,
+/// insert and readonly modes.
+#[test]
+fn alt_h_and_alt_e_go_to_the_file_s_ends() {
+    let text = "one\ntwo\nthree\n";
+    for mode in ["", "i", "br"] {
+        let mut h = Harness::new(40, 10, text);
+        h.keys(mode);
+        h.keys("<Down><Right><A-e>");
+        assert_eq!(h.editor.cursor_position(), text.len(), "{mode}");
+        h.keys("<A-h>");
+        assert_eq!(h.editor.cursor_position(), 0, "{mode}");
+        assert_eq!(h.text(), text, "{mode}");
+    }
+}

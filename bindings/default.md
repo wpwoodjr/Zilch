@@ -150,8 +150,10 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 | {{ends_of_line <A-m>}} | |
 | {{page_up <PageUp>}} | |
 | {{page_down <PageDown>}} | |
-| {{goto_beginning_of_file <C-Home>}} | |
-| {{goto_end_of_file <C-End>}} | |
+// Alt+H and Alt+E too, where Ctrl+Home and Ctrl+End don't arrive, as in
+// macOS's Terminal, or take Fn as well (the user's, 2026-12-27).
+| {{goto_beginning_of_file <C-Home> <A-h>}} | |
+| {{goto_end_of_file <C-End> <A-e>}} | |
 | {{goto_line ^G}} | |
 | {{goto_matching_bracket ^]}} | |
 | {{scroll_one_line_down <C-Up>}} | |
