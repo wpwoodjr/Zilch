@@ -51,10 +51,11 @@ cargo build -p zilch-core --target wasm32-unknown-unknown
 cargo check --target x86_64-pc-windows-gnu   # type-checks only: no .exe
 ```
 
-A push runs CI on Linux (lint, tests, wasm). The real Windows (and macOS)
-test is `gh workflow run ci.yml --ref main`, which runs everything on all
-three; nothing builds release binaries yet (backlog 18). Keep tests quick:
-one that makes many editors can usually reuse a few.
+A push runs CI on Linux (lint, tests, wasm), and builds a `zilch.exe` on
+Windows to download (the `zilch-windows-x86_64` artifact); there are no
+releases yet (backlog 18). The real Windows (and macOS) test is
+`gh workflow run ci.yml --ref main`, which runs everything on all three.
+Keep tests quick: one that makes many editors can usually reuse a few.
 
 ## Tests
 

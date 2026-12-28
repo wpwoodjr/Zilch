@@ -7,9 +7,6 @@
 - should release include a build
 - new README.md with brief history, highlighted features list, and main differences from original, how to get it running
 
-### Key audit and the bindings files
-
-
 ### Merging the binding sets
 
 - No need to leave control mode on ^V, ^X, ^D, move line?  Others?

@@ -19,6 +19,8 @@ Milestones M1 to M3 so far: move around a file, type, undo and redo, select, cop
 
 The keys are like other editors' (`bindings/default.md`, which `F1` shows): a file starts in control mode, `C` on its mode line, where `w`, `p`, `b`, `e` and `z` open the window, pane, file (buffer), Editing and Zilch menus, which `Ctrl+Alt` with those letters open everywhere; Esc goes to insert mode, `I`, to type, and back. `^O` opens a file, `^S` saves, `^Z` and `^Y` undo and redo, `^F` finds, `^Q` exits (and `q` in control mode). The original Zilch's keys were a set of their own, `og-zilch`, up to the git tag `og-zilch-last`.
 
+On Windows, each CI run on GitHub builds `zilch.exe`: open a run of CI in the repository's Actions tab, and download `zilch-windows-x86_64` under Artifacts (a zip, kept 30 days; GitHub asks you to sign in), or with the GitHub CLI, `gh run download --name zilch-windows-x86_64`. Run it in Windows Terminal, PowerShell or Command Prompt.
+
 `testfiles/` holds sample files for trying the editor by hand, such as one with Unicode in its name and text.
 
 If you use tmux, set `set -sg escape-time 10` so Esc isn't delayed.

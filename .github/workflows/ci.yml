@@ -44,6 +44,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --all-targets --no-fail-fast
 
+  # A zilch.exe to download, on every run: the run's page, under Artifacts,
+  # or `gh run download --name zilch-windows-x86_64` (backlog 18).
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release -p zilch-term
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zilch-windows-x86_64
+          path: target/release/zilch.exe
+          if-no-files-found: error
+          retention-days: 30
+
   # The core must run unchanged in a browser (architecture-plan.md 3.1, 6):
   # build it for the browser target, and run its tests as WebAssembly.
   wasm:
