@@ -326,21 +326,18 @@ fn a_markdown_file_is_highlighted() {
     assert_eq!(styled(&h, 0, Kind::Heading), "Title");
     assert_eq!(styled(&h, 0, Kind::Markup), "# ");
     assert_eq!(styled(&h, 2, Kind::Strong), "bold");
-    // Edits change it: the second line becomes a heading too, once typing
-    // pauses; until then the kinds are as they were, moved along.
-    h.keys("jj`## ^[");
-    assert_eq!(styled(&h, 2, Kind::Heading), "");
-    assert_eq!(styled(&h, 2, Kind::Strong), "bold");
-    h.tick(149);
-    assert_eq!(styled(&h, 2, Kind::Heading), "");
-    h.tick(150);
+    // Edits change it: the second line becomes a heading too, at once in a
+    // file this small (until 2026-12-27 once typing paused, as it still is
+    // in one of a million characters or more, the kinds until then moved
+    // along).
+    h.keys("<Down><Down>`## <Esc>");
     // Bold inside a heading is still bold: the innermost kind wins.
     assert_eq!(styled(&h, 2, Kind::Heading), "Some  text.");
     assert_eq!(styled(&h, 2, Kind::Strong), "bold");
     // A language without a highlighter: plain.
-    h.keys("wmtext^M");
+    h.keys("<C-A-b>mtext^M");
     assert_eq!(styled(&h, 0, Kind::Heading), "");
-    h.keys("wmmarkdown^M");
+    h.keys("<C-A-b>mmarkdown^M");
     assert_eq!(styled(&h, 0, Kind::Heading), "Title");
 }
 
@@ -360,11 +357,11 @@ fn a_comment_opened_and_closed_changes_the_lines_after_it() {
     let mut h = editing("m.rs", "fn a() {}\nfn b() {}\nfn c() {}\n");
     assert_eq!(styled(&h, 2, Kind::Keyword), "fn");
     // Open a comment on the first line: the lines below are in it.
-    h.keys("`/* ^[");
+    h.keys("`/* <Esc>");
     assert_eq!(styled(&h, 2, Kind::Comment), "fn c() {}");
     assert_eq!(styled(&h, 2, Kind::Keyword), "");
     // Close it on the second.
-    h.keys("jm`*/^[");
+    h.keys("<Down><End>`*/<Esc>");
     assert_eq!(styled(&h, 1, Kind::Comment), "fn b() {}*/");
     assert_eq!(styled(&h, 2, Kind::Keyword), "fn");
     assert_eq!(styled(&h, 2, Kind::Function), "c");
@@ -483,7 +480,7 @@ fn code_blocks_in_a_preview_are_highlighted_in_their_language() {
         "r.md",
         "Text.\n\n```markdown\n# Inside\n```\n\n```\nplain\n```\n",
     );
-    h.keys("xp");
+    h.keys("<C-A-b>p");
     // The preview is in a pane beside the source, which shows the same
     // lines.
     let rows = h.columns(32, 60);
@@ -501,10 +498,10 @@ fn code_blocks_in_a_preview_are_highlighted_in_their_language() {
 }
 
 #[test]
-fn a_session_keeps_the_highlighting_of_a_language_set_with_wm() {
+fn a_session_keeps_the_highlighting_of_a_language_set_by_hand() {
     let mut h = editing("notes.txt", "# Notes\n");
     assert_eq!(styled(&h, 0, Kind::Heading), "");
-    h.keys("wmmarkdown^M");
+    h.keys("<C-A-b>mmarkdown^M");
     assert_eq!(styled(&h, 0, Kind::Heading), "Notes");
     let s = h.editor.session().unwrap();
     let mut h2 = Harness::empty(60, 20);

@@ -12,8 +12,8 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 |---|---|
 | `previous_character` | Back one character. |
 | `next_character` | Forward one character. |
-| `previous_line` | Up a line, to its start (in a buffer that wraps, a row). |
-| `next_line` | Down a line, to its start (in a buffer that wraps, a row). |
+| `previous_line` | Up a line, to its start, past the rows a wrapped line goes on over. |
+| `next_line` | Down a line, to its start, past the rows a wrapped line goes on over. |
 | `previous_line_and_hug_column` | Up a line, staying in the same column; on the first line, to its start. |
 | `next_line_and_hug_column` | Down a line, staying in the same column; on the last line, to its end. |
 | `previous_word` | Back a word. |
@@ -24,6 +24,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `beginning_of_line` | Start of the line. |
 | `beginning_of_text_or_line` | The line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first. |
 | `end_of_line` | End of the line; in a line that wraps, the end of the cursor's row first (on its last character). |
+| `end_of_whole_line` | End of the line, past the rows it wraps onto, wherever the cursor is in it. |
 | `goto_beginning_of_file` | Top of the file. |
 | `goto_last_lines_of_file` | The last screenful of the file, the cursor on its top line. |
 | `goto_end_of_file` | The very end of the file. |
@@ -46,10 +47,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 
 | Command | Description |
 |---|---|
-| `search_forward` | Search forward, selecting the match. The question starts with any text selected; an empty answer searches for the last string. |
-| `search_reverse` | Search backward, selecting the match. |
-| `search_again` | Search again for the last string, forward or backward as the last search went, selecting the match. |
-| `query_replace_string` | Query replace one string with another, starting with any text selected. |
+| `search_again` | Search again for the last string, forward or backward as the last search went, selecting the match; with lines selected, only in them, from their start (or end). |
 | `find` | Open the find box at the top of the window, searching forward as you type; in it, the next match, and the way is forward. |
 | `find_previous` | In the find box, the match before, and the way is back; outside it, open it, looking back. |
 | `find_match_case` | In the find box, whether capitals count. |
@@ -68,11 +66,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 |---|---|
 | `in_self_insert` | Type the key as it is. |
 | `paste` | Put in text pasted from the system, as one undo step. |
-| `overstrike` | Type the key over the character at the cursor. |
-| `paste_over` | Type text pasted from the system over the text at the cursor; a line break in it ends the line and starts a new one. |
-| `newline` | End the line and start a new one. |
 | `newline_and_indent` | End the line and start a new one with the same indentation, a step more after an opening bracket or the like (the language's `%indent_after`). Between a pair, the closing one goes on a line of its own. |
-| `overstrike_tab` | Replace the text up to the next tab stop with a tab. |
 | `tab_to_indent` | To the indent if before it, else the next tab stop. With a selection, indent its lines. |
 | `tab_to_expected_indent` | Before the line's text, to where the lines above say it should start; else the next tab stop. With a selection, indent its lines. |
 | `type_closing_bracket` | Type the character; a closing bracket that's first on its line goes under the line that opened it. |
@@ -87,13 +81,8 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `delete_previous_word` | Delete the previous word. |
 | `delete_next_word` | Delete the next word. |
 | `in_delete_white_space` | Delete spaces and tabs around the cursor. |
-| `kill_to_beginning_of_line` | Delete back to the start of the line. |
-| `kill_through_end_of_line` | Delete through the end of the line, line break included. |
-| `kill_to_end_of_line` | Delete to the end of the line, leaving the line break. |
 | `delete_to_beginning_of_line` | Delete back to the start of the line, without keeping it to put back. |
 | `delete_to_end_of_line` | Delete to the end of the line, leaving the line break, without keeping it to put back. |
-| `add_kill_after_cursor` | Put back what was deleted to a line's end, after the cursor. |
-| `add_kill_before_cursor` | Put back what was deleted to a line's end, before the cursor. |
 | `delete_line` | Delete the line (with a count, that many lines), or the selection's lines, leaving what was copied alone. |
 | `move_lines_up` | Move the line, or the selection's lines, above the line before. |
 | `move_lines_down` | Move the line, or the selection's lines, below the line after. |
@@ -111,6 +100,8 @@ A selection runs from where it began to where it was last extended, highlighted.
 | `select_all` | Select the whole file, the cursor staying where it is. |
 | `select_to_matching_bracket` | Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between. Again, select the whole lines they're on, with a signature or `else` that goes with them. |
 | `end_selection` | End the selection, leaving the cursor where it is. |
+| `end_selection_or_enter_insert_mode` | End the selection; with nothing selected, go to insert mode. |
+| `end_selection_or_exit_insert_mode` | End the selection; with nothing selected, leave insert mode, or go to a template's next part. |
 | `end_selection_or_close` | End the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
 | `copy` | Copy the selection, or with nothing selected the cursor's line (with a count, that many lines), to `Save` and the system clipboard. |
 | `cut` | Cut the selection, or the line (with a count, that many lines): copy it, then delete it. Lines cut one straight after another are collected, to put back together. |
@@ -124,11 +115,6 @@ A selection runs from where it began to where it was last extended, highlighted.
 | `set_mark1` | Set mark 1 (the start of a region). |
 | `set_mark2` | Set mark 2 (the end of a region). |
 | `select_between_marks` | Select from mark 1 to mark 2, the cursor at mark 2, for the everyday keys to act on. |
-| `save_text` | Save the region (and copy it to the clipboard). |
-| `extract_text` | Extract the region: save it, then delete it. |
-| `delete_text` | Delete the region. |
-| `add_text_after_cursor` | Put the saved text in at the cursor. |
-| `add_text_before_cursor` | Put the saved text in before the cursor. |
 | `write_text` | Write the region to a file. |
 | `change_case` | Change the region to the buffer's case. |
 | `toggle_buffer_case` | Type in upper case in this buffer, or not: what's typed, and a template's letters (the text already there stays as it is). `change_case` goes by it. |
@@ -147,7 +133,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 
 ## Key maps
 
-Each buffer has its own key map. A new one starts in the map a bindings file names first (`%mode`); help, previews and the buffer list start in the first map that can't change text (`nowrite`), map 5, readonly, in both built-in sets. A file's `%define` lines say what each map is like: what the mode line shows (`I`, `O`, `R`), whether it can change text, where leaving it goes, and the cursor's shape. Maps 1 and 2 are insert and overstrike mode, map 5 is for looking without changing, and 7 to 9 are for your own use. `<LeaveWindow>` and `<EnterWindow>` are keys Zilch sends on moving to another window, or another buffer in the same window: the first in the mode being left, the second in the one arrived in.
+Each buffer has its own key map. A new one starts in the map a bindings file names first (`%mode`); help, previews and the buffer list start in the first map that can't change text (`nowrite`), map 5, readonly, in both built-in sets. A file's `%define` lines say what each map is like: what the mode line shows (`I`, `R`), whether it can change text, where leaving it goes, and the cursor's shape. Map 1 is insert mode, map 5 is for looking without changing, and 2, 4 and 7 to 9 are for your own use. `<LeaveWindow>` and `<EnterWindow>` are keys Zilch sends on moving to another window, or another buffer in the same window: the first in the mode being left, the second in the one arrived in.
 
 | Command | Description |
 |---|---|
@@ -155,25 +141,24 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `delete_and_enter_insert_mode` | Delete the previous character and enter insert mode. |
 | `delete_next_character_and_enter_insert_mode` | Delete the next character and enter insert mode. |
 | `delete_white_space` | Delete spaces and tabs around the cursor and enter insert mode. |
-| `exit_insert_mode` | Leave insert mode, for where its `exit=` says: map 0 in both built-in sets (or on to a template's next part). |
+| `enter_control_mode` | Control mode, keeping the selection, from insert mode or readonly mode (making the file writable), for a macro to get there wherever it starts. |
 | `exit_insert_mode_without_popping_mappings` | Leave insert mode, keeping a template's next parts for later. |
-| `enter_overstrike_mode` | Overstrike mode. |
-| `exit_overstrike_mode` | Leave overstrike mode, for where its `exit=` says: map 0 in both built-in sets. |
 | `enter_readonly_mode` | Readonly mode, for looking without changing. |
 | `exit_readonly_mode` | Leave readonly mode, to change the file again. |
 | `close_view` | Close help, the buffer list or a preview. A file stays in readonly mode. |
 | `close_view_or_exit` | Close help, the buffer list or a preview; in a file, exit Zilch, asking about changed files, as `q` does in `less`. |
 | `leave_view` | Close help, go from a preview to the same place in its file, or from the buffer list to the buffer on its line (in the window showing it, or a new one). A file stays in readonly mode. |
-| `leave_view_or_exit` | Close help, go from a preview to the same place in its file, or from the buffer list to the buffer on its line (in the window showing it, or a new one); in a file, exit Zilch, as `exit` does. |
+| `say_control_mode` | Say which key goes to insert mode, to type. |
 | `say_readonly` | Say which key takes the file out of readonly mode; in help, the buffer list or a preview, which keys leave it. |
 | `mode_0` | Key map 0. |
 | `mode_1` | Key map 1, insert mode. |
-| `mode_2` | Key map 2, overstrike mode. |
+| `mode_2` | Key map 2. |
+| `mode_4` | Key map 4. |
 | `mode_5` | Key map 5, readonly. |
 | `mode_7` | Key map 7. |
 | `mode_8` | Key map 8. |
 | `mode_9` | Key map 9. |
-| `mode_3` `mode_4` `mode_6` | Nothing: prompts, query replace and the calculator start only from their own commands. |
+| `mode_3` `mode_6` | Nothing: prompts and the calculator start only from their own commands. |
 | `mode_10` | Nothing: the `running` map's keys act alongside the current map while something runs; it isn't one to be in. |
 
 ## Files, windows and buffers
@@ -206,12 +191,12 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `shrink_window` | Shrink the window by one line, giving it back where it came from. |
 | `fill_window` | Fit the window to the file's end, squashing the others to their mode lines if it must. |
 | `toggle_fill_window` | Fit the window to the end of the file, or put the sizes back, if no window has been resized since. |
-| `equalize_windows` | Make all windows the same size. |
+| `equalize_windows` | Make all windows equal in size. |
 | `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
 | `enlarge_pane` | Widen the pane by one column, as dragging its divider would, squashing others if it must. |
 | `shrink_pane` | Narrow the pane by one column, giving it back where it came from. |
 | `fill_pane` | Fit the pane to the file's widest line, taking columns from the other panes, or giving them back. |
-| `equalize_panes` | Make the window's panes all the same width. |
+| `equalize_panes` | Make the window's panes equal in width. |
 | `set_minimum_pushed_size_of_pane` | Don't let other panes push this one below its current width. |
 | `list_buffers` | List the buffers, to go to one. |
 | `change_mappings` | Change the buffer's language (from its file name or a `#!` first line: Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, or text). |
@@ -225,7 +210,6 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `checkpoint_modified_files` | Write checkpoints (`.~FILE`) of changed files now; after a number *n*, write them *n* seconds after a change (normally 30). `zilch --recover FILE` reads one. |
 | `exit` | Exit Zilch, asking whether to save the file if it's changed; or if others are, whether to save them all. |
 | `write_all_modified_files_and_exit` | Save all modified files and exit, asking first about the text here if it's changed and has no file. |
-| `leave_view_or_write_all_and_exit` | Close help or the buffer list; elsewhere, write all changed files and exit. |
 
 ## Keyboard macros
 
@@ -267,10 +251,8 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 
 | Command | Description |
 |---|---|
-| `execute_dcl_command` | Run a shell command; its output goes to the Session log window as it arrives. `^C` stops it. An empty answer: a shell whose output also goes to the Session log when you exit it. |
 | `session_shell` | Go to the Session log window, where your shell is running, to type commands (as visiting that buffer does): `Enter` runs what's typed, or on an earlier command copies it to the end to run again; Up and Down at the prompt go back through the commands typed, those that start with what's there. `^C` there, with nothing selected, stops what's running; `exit` ends the shell and closes the window. Programs that take over the whole screen, such as `vim`, don't work in it. (On Windows, for now, it asks for a command instead.) |
 | `toggle_session_shell` | Go to the Session log window, where your shell is running, or from there close it and go back; the shell keeps running. In it, `Enter` runs what's typed, or on an earlier command copies it to the end to run again; Up and Down at the prompt go back through the commands typed, those that start with what's there. `^C` there, with nothing selected, stops what's running; `exit` ends the shell and closes the window. Programs that take over the whole screen, such as `vim`, don't work in it. (On Windows, for now, it asks for a command instead.) |
-| `enter_dcl` | A shell, until you type `exit`. |
 | `enter_calc_mode` | The calculator (RPN), with X on the message line. |
 | `repeat_count` | A repeat count for the next command. |
 | `interrupt` | Stop a repeat count, keyboard macro or keys typed ahead, or else a shell command, or in the Session log what its shell is running (for `%mode running`, whose keys act while something runs). |
@@ -287,43 +269,14 @@ Zilch uses key map 3 while it asks a question; these commands work only there.
 | `pr_paste` | Type text pasted from the system into the answer, without its line breaks unless it's to search for or replace. |
 | `exit_prompt_mode` | Give the answer. |
 | `pr_abort` | Abort. |
-| `pr_previous_character` | Back one character. |
-| `pr_next_character` | Forward one character. |
-| `pr_previous_word` | Back one word. |
-| `pr_next_word` | Forward one word. |
-| `pr_beginning_of_line` | Start of the answer. |
-| `pr_end_of_line` | End of the answer. |
 | `pr_previous_line` | Recall an earlier answer. |
 | `pr_next_line` | Recall a later answer. |
-| `pr_delete_previous_character` | Delete the previous character. |
-| `pr_delete_next_character` | Delete the next character. |
-| `pr_delete_previous_word` | Delete the previous word. |
-| `pr_delete_next_word` | Delete the next word. |
 | `pr_copy_or_abort` | Copy what's selected in the answer, or with nothing selected cancel the question. |
-| `pr_kill_to_beginning_of_line` | Delete back to the start. |
-| `pr_add_text_before_cursor` | Put in the saved text. |
 | `pr_paste_copied` | Put in the saved text, without its line breaks unless it's to search for or replace. |
 | `pr_special_character` | Type the next key as it is. |
 | `pr_complete` | Complete the answer: with the file or answer selected in the list, or else the first that begins what's typed, a folder then being listed. Where several can be named, select the file instead, or unselect it, as Ctrl+click does, the next name starting after it. Without a list, type a tab. |
 | `pr_undo` | Take back the last change to the answer: characters typed in a row are one. |
 | `pr_redo` | Put back the change last taken back. |
-| `pr_read_from_user` | In a keyboard macro: you type the answer. |
-
-## In query replace
-
-Zilch uses key map 4 during a query replace; these commands work only there. Any key not bound stops it.
-
-| Command | Description |
-|---|---|
-| `sr_replace` | Replace this one and go on. |
-| `sr_no_replace` | Leave this one and go on. |
-| `sr_replace_all` | Replace this one and all the rest. |
-| `sr_replace_and_stop` | Replace this one and stop. |
-| `sr_return_here` | Come back here at the end. |
-| `sr_undo` | Undo the last one replaced, and ask about it again. |
-| `sr_redo` | Replace again the last one undone, and go on. |
-| `sr_scroll_one_line_down` | Scroll the text down one line. |
-| `sr_scroll_one_line_up` | Scroll the text up one line. |
 
 ## In the calculator
 

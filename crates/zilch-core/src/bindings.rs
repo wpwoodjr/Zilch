@@ -9,8 +9,9 @@
 //! * `a-z` binds a range of keys, one binding per key.
 //! * Key maps are numbered as in the original (`BIND.SYM`): 0 control, 1
 //!   insert, 2 overstrike, 3 prompt, 4 change, 6 calc, and 7-9 free. New: 5
-//!   (the original's sequence editor) is readonly. `mode_N` switches to
-//!   map N.
+//!   (the original's sequence editor) is readonly, and 2 and 4 are free, as
+//!   overstrike and query replace went with `og-zilch` (2026-12-27).
+//!   `mode_N` switches to map N.
 //!
 //! New: named keys in angle brackets, such as `<Up>`, `<F1>` and `<C-S-z>`.
 //! `<A-x>` matches either case, as a letter does; `<A-X>` only the capital.
@@ -24,14 +25,12 @@ pub const NUM_MACROS: u8 = 100;
 pub enum Mode {
     Control,
     Insert,
-    Overstrike,
     Prompt,
-    Change,
     Calc,
     /// New: map 5, for looking without changing (the original's was the
     /// sequence editor, never written).
     ReadOnly,
-    /// The key maps with no name: `%mode 7` to `%mode 9`.
+    /// The key maps with no name: `%mode 7` to `%mode 9`, and 2 and 4.
     User(u8),
     /// New: keys that act the moment they arrive while something is running
     /// (a repeat, a macro, type-ahead, a shell command), ahead of the keys
@@ -44,9 +43,7 @@ impl Mode {
         Some(match name.to_ascii_lowercase().as_str() {
             "control" => Mode::Control,
             "insert" => Mode::Insert,
-            "overstrike" => Mode::Overstrike,
             "prompt" => Mode::Prompt,
-            "change" => Mode::Change,
             "calc" => Mode::Calc,
             "readonly" => Mode::ReadOnly,
             "running" => Mode::Running,
@@ -59,9 +56,7 @@ impl Mode {
         match self {
             Mode::Control => "control".into(),
             Mode::Insert => "insert".into(),
-            Mode::Overstrike => "overstrike".into(),
             Mode::Prompt => "prompt".into(),
-            Mode::Change => "change".into(),
             Mode::Calc => "calc".into(),
             Mode::ReadOnly => "readonly".into(),
             Mode::Running => "running".into(),
@@ -71,17 +66,16 @@ impl Mode {
 
     /// Key map N, numbered as in the original (`BIND.SYM:3-9`): the named
     /// modes are 0 to 6 (5, readonly, is new: the original's was the
-    /// sequence editor); 7 to 9 have no name; 10, running, is new.
+    /// sequence editor); 7 to 9 have no name, nor now 2 and 4, overstrike
+    /// and query replace; 10, running, is new.
     pub fn number(n: u8) -> Option<Mode> {
         Some(match n {
             0 => Mode::Control,
             1 => Mode::Insert,
-            2 => Mode::Overstrike,
             3 => Mode::Prompt,
-            4 => Mode::Change,
             5 => Mode::ReadOnly,
             6 => Mode::Calc,
-            7..=9 => Mode::User(n),
+            2 | 4 | 7..=9 => Mode::User(n),
             10 => Mode::Running,
             _ => return None,
         })
@@ -92,10 +86,7 @@ impl Mode {
     /// Prompts, query replace, the calculator and `running`: Zilch enters
     /// them by itself, and their roles are fixed.
     pub fn is_fixed(self) -> bool {
-        matches!(
-            self,
-            Mode::Prompt | Mode::Change | Mode::Calc | Mode::Running
-        )
+        matches!(self, Mode::Prompt | Mode::Calc | Mode::Running)
     }
 }
 
@@ -166,11 +157,6 @@ impl MapSettings {
             Mode::Insert => MapSettings {
                 indicator: "I".into(),
                 split: true,
-                exit: Exit::To(Mode::Control),
-                ..plain
-            },
-            Mode::Overstrike => MapSettings {
-                indicator: "O".into(),
                 exit: Exit::To(Mode::Control),
                 ..plain
             },
@@ -306,6 +292,20 @@ impl Bindings {
             .find(|(_, s)| s.name.eq_ignore_ascii_case(name))
             .map(|(m, _)| *m)
             .or_else(|| Mode::from_name(name))
+    }
+
+    /// The names of the maps a buffer can be in (not prompts, query
+    /// replace, the calculator or `running`) that have keys: those a
+    /// buffer can start in.
+    pub fn buffer_modes(&self) -> Vec<String> {
+        let mut names: Vec<(Mode, String)> = self
+            .modes
+            .keys()
+            .filter(|m| !m.is_fixed())
+            .map(|&m| (m, self.settings(m).name))
+            .collect();
+        names.sort_by_key(|&(m, _)| (0..=10).position(|n| Mode::number(n) == Some(m)));
+        names.into_iter().map(|(_, n)| n).collect()
     }
 
     /// The map readonly files and previews start in: the first `nowrite`
@@ -703,9 +703,9 @@ mod tests {
         let n = |s| Mode::from_name(s);
         assert_eq!(n("0"), Some(Mode::Control));
         assert_eq!(n("1"), Some(Mode::Insert));
-        assert_eq!(n("2"), Some(Mode::Overstrike));
+        assert_eq!(n("2"), Some(Mode::User(2)));
         assert_eq!(n("3"), Some(Mode::Prompt));
-        assert_eq!(n("4"), Some(Mode::Change));
+        assert_eq!(n("4"), Some(Mode::User(4)));
         assert_eq!(n("5"), Some(Mode::ReadOnly));
         assert_eq!(n("readonly"), Some(Mode::ReadOnly));
         assert_eq!(n("6"), Some(Mode::Calc));

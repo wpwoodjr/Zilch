@@ -18,7 +18,13 @@ fn two_files() -> Harness {
 /// The rows holding mode lines.
 fn mode_lines(h: &Harness) -> Vec<(usize, String)> {
     let rows = h.rows();
-    let name = |i: usize| rows[i].split_whitespace().next().unwrap_or("").to_string();
+    // Past a mode's indicator, `<C>`.
+    let name = |i: usize| {
+        let mut words = rows[i]
+            .split_whitespace()
+            .skip_while(|w| w.starts_with('<'));
+        words.next().unwrap_or("").to_string()
+    };
     h.mode_line_rows()
         .into_iter()
         .map(|i| (i, name(i)))
@@ -30,12 +36,12 @@ fn split_window() {
     // WINDOW.RAT:8-31: the old window keeps s/2 lines, the copy below gets
     // (s-1)/2 and becomes current.
     let mut h = two_files();
-    h.keys("j");
+    h.keys("xj");
     h.keys("wh");
     assert_eq!(mode_lines(&h), [(5, "a.txt".into()), (10, "a.txt".into())]);
     assert_eq!(h.cursor(), (0, 7));
     // Typing in one shows in both.
-    h.keys("`X`");
+    h.keys("`X<Esc>");
     assert_eq!(h.rows()[1], "Xalpha");
     assert_eq!(h.rows()[7], "Xalpha");
 }
@@ -53,10 +59,10 @@ fn a_low_window_splits_with_lines_from_the_others() {
                         .insert(name.into(), harness::numbered_lines(40).into_bytes());
                 }
                 h.open("a.txt");
-                h.keys("wvb.txt^Mwvc.txt^Mw=");
+                h.keys("wvb.txt^Mwvc.txt^Mwq");
                 h.keys(above);
                 while current_height(&h) > lines {
-                    h.keys("ws");
+                    h.keys("<A-S>");
                 }
                 let before = h.mode_line_rows();
                 h.keys("wh");
@@ -64,7 +70,7 @@ fn a_low_window_splits_with_lines_from_the_others() {
                 assert_eq!(h.mode_line_rows().len(), 4);
                 assert_eq!(current_height(&h), 1);
                 h.keys(other);
-                h.keys("wd");
+                h.keys("pd");
                 assert_eq!(h.mode_line_rows(), before, "{lines} {above} {other}");
             }
         }
@@ -86,11 +92,11 @@ fn current_height(h: &Harness) -> usize {
 #[test]
 fn visit_and_change_files() {
     let mut h = two_files();
-    h.keys("wvb.txt^M");
+    h.keys("^Ob.txt^M");
     assert_eq!(mode_lines(&h), [(5, "a.txt".into()), (10, "b.txt".into())]);
     assert_eq!(h.text(), "banana\nbeta\n");
     // wc: the current window shows another file; the old buffer stays.
-    h.keys("jwcnew.txt^M");
+    h.keys("xjwcnew.txt^M");
     assert_eq!(h.message(), "New file: new.txt");
     assert_eq!(mode_lines(&h)[1].1, "new.txt");
     // wx returns to b.txt where its cursor was (BUFFER.RAT:18-29).
@@ -98,7 +104,7 @@ fn visit_and_change_files() {
     assert_eq!(mode_lines(&h)[1].1, "b.txt");
     assert_eq!(h.cursor(), (0, 7));
     // A file already in a buffer isn't read again.
-    h.keys("`!`wpwca.txt^M");
+    h.keys("`!<Esc><A-P>wca.txt^M");
     assert_eq!(h.text(), "apple\nalpha\n");
 }
 
@@ -107,7 +113,7 @@ fn visit_buffer_makes_an_empty_one() {
     let mut h = two_files();
     h.keys("wbnotes^M");
     assert_eq!(mode_lines(&h)[1].1, "notes");
-    h.keys("`hi`wp");
+    h.keys("`hi<Esc><A-P>");
     h.keys("wxnotes^M");
     assert_eq!(h.text(), "hi");
 }
@@ -115,21 +121,21 @@ fn visit_buffer_makes_an_empty_one() {
 #[test]
 fn next_previous_and_delete_windows() {
     let mut h = two_files();
-    h.keys("wvb.txt^M");
-    h.keys("wn");
+    h.keys("^Ob.txt^M");
+    h.keys("<A-N>");
     assert_eq!(h.text(), "apple\nalpha\n");
-    h.keys("wn");
+    h.keys("<A-N>");
     assert_eq!(h.text(), "banana\nbeta\n");
-    h.keys("wp");
+    h.keys("<A-P>");
     assert_eq!(h.text(), "apple\nalpha\n");
     // WINDOW.RAT:203-228: deleting the top window makes the next current,
     // with the lines.
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(mode_lines(&h), [(10, "b.txt".into())]);
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(h.message(), "Can't delete window!");
     // wo leaves only the current window.
-    h.keys("wvb.txtj^Mwh");
+    h.keys("^Ob.txtj^Mwh");
     h.keys("wo");
     assert_eq!(mode_lines(&h).len(), 1);
 }
@@ -137,14 +143,19 @@ fn next_previous_and_delete_windows() {
 #[test]
 fn enlarge_shrink_and_equalize() {
     let mut h = two_files();
-    h.keys("we");
+    h.keys("<A-E>");
     assert_eq!(h.message(), "Can't enlarge window!");
     assert_eq!(h.bells, 0);
-    h.keys("ws");
+    h.keys("<A-S>");
     assert_eq!(h.message(), "Can't shrink window!");
     h.keys("wh");
     // WINDOW.RAT:117-181: from the window below, else above.
-    h.keys("2we");
+    h.keys("2<A-E>");
+    assert_eq!(mode_lines(&h), [(3, "a.txt".into()), (10, "a.txt".into())]);
+    h.keys("<A-S>");
+    assert_eq!(mode_lines(&h), [(4, "a.txt".into()), (10, "a.txt".into())]);
+    // And from the window menu, as the original's we and ws.
+    h.keys("we");
     assert_eq!(mode_lines(&h), [(3, "a.txt".into()), (10, "a.txt".into())]);
     h.keys("ws");
     assert_eq!(mode_lines(&h), [(4, "a.txt".into()), (10, "a.txt".into())]);
@@ -161,14 +172,14 @@ fn minimum_size_is_kept_when_others_grow() {
     let mut h = two_files();
     h.keys("whw#");
     assert_eq!(h.message(), "Window size will not be pushed below 4 lines.");
-    h.keys("wpwe");
+    h.keys("wp<A-E>");
     assert_eq!(h.message(), "Can't enlarge window!");
 }
 
 #[test]
 fn fill_window_fits_the_end_of_the_file() {
     let mut h = two_files();
-    h.keys("whwpwf");
+    h.keys("wh<A-P>wf");
     // Three lines: the two and the empty one after the last newline.
     assert_eq!(mode_lines(&h), [(3, "a.txt".into()), (10, "a.txt".into())]);
 }
@@ -181,8 +192,8 @@ fn buffer_list() {
     h.files.insert("a.txt".into(), b"apple\nalpha\n".to_vec());
     h.files.insert("b.txt".into(), b"banana\nbeta\n".to_vec());
     h.open("a.txt");
-    h.keys("wvb.txt^M`x`wbnotes^M");
-    h.keys("wl");
+    h.keys("^Ob.txt^M`x<Esc>wbnotes^M");
+    h.keys("^P");
     let rows = h.rows();
     // A table now (Markdown, laid out), with the original's M and * (and R,
     // new, for readonly mode); the
@@ -213,10 +224,15 @@ fn buffer_list() {
     assert_eq!(bold, "notes");
     assert_eq!(
         h.message(),
-        "Enter goes to that buffer; q closes the list; / searches it."
+        "Enter goes to that buffer; q or Esc closes the list; ^F searches it."
     );
-    assert!(h.rows()[10].starts_with("<R> Buffer list"));
-    h.keys("wl");
+    assert!(
+        h.rows()[10].starts_with("Buffer list"),
+        "{:?}",
+        h.rows()[10]
+    );
+    // Not again from itself, as help from help (from help, it switches).
+    h.keys("^P");
     assert_eq!(h.message(), "Can't enter Buffer list!");
     // q goes back to the windows as they were (Enter, in the original).
     h.keys("q");
@@ -229,22 +245,20 @@ fn buffer_list() {
 #[test]
 fn help_keeps_its_place() {
     let mut h = two_files();
-    h.keys("?");
+    // F5 saves all and exits from a file; from help it goes back.
+    h.bind_markdown(
+        "%mode control\n\n| | |\n|---|---|\n\
+         | {{write_all_modified_files_and_exit <F5>}} | |\n",
+    );
+    h.keys("<F1>");
     assert!(h.rows()[0].contains("Zilch keys"));
-    assert_eq!(h.message(), "q or Enter closes help; / searches it.");
-    h.keys("/Keyboard macros^M^M");
+    assert_eq!(h.message(), "q, Esc or Enter closes help; ^F searches it.");
+    h.keys("^FKeyboard macros<Esc>^M");
     assert_eq!(h.text(), "apple\nalpha\n");
-    h.keys("?");
+    h.keys("<F1>");
     assert!(h.screen().contains("Keyboard macros"));
     assert!(!h.screen().contains("Zilch keys"));
-    // ^Q goes back too, without writing or exiting.
-    h.keys("^Q");
-    assert!(!h.exited);
-    assert_eq!(h.text(), "apple\nalpha\n");
-    // And from a file beside the buffer list.
-    h.keys("wlwca.txt^M^Q");
-    assert!(!h.exited);
-    h.keys("^Q");
+    h.keys("q<F5>");
     assert!(h.exited);
 }
 
@@ -252,34 +266,38 @@ fn help_keeps_its_place() {
 fn write_to_a_new_name() {
     // FILEIO.RAT:121-150: the buffer takes the new file's name.
     let mut h = two_files();
-    h.keys("`x`wwc.txt^M");
+    h.keys("`x<Esc>bac.txt^M");
     assert_eq!(h.files["c.txt"], b"xapple\nalpha\n");
     assert_eq!(h.files["a.txt"], b"apple\nalpha\n");
     assert_eq!(mode_lines(&h)[0].1, "c.txt");
-    h.keys("`y`^T");
+    h.keys("`y<Esc>^S");
     assert_eq!(h.files["c.txt"], b"xyapple\nalpha\n");
-    h.keys("ww^M");
+    h.keys("ba^M");
     assert_eq!(h.message(), "Aborted.");
-    h.keys("`z`ww^U^M");
+    h.keys("`z<Esc>ba^U^M");
     assert_eq!(h.message(), "Aborted.");
 }
 
 #[test]
 fn read_and_insert_files() {
     let mut h = two_files();
-    // wr replaces the text; the buffer is modified, and undo brings it back.
-    h.keys("wrb.txt^M");
+    // Reading a file replaces the text; the buffer is modified, and undo brings it back.
+    h.keys("bob.txt^M");
     assert_eq!(h.text(), "banana\nbeta\n");
-    assert!(h.rows()[10].starts_with("a.txt *"));
+    assert!(
+        h.rows()[10].starts_with("<C> a.txt *"),
+        "{:?}",
+        h.rows()[10]
+    );
     h.keys("^Z");
     assert_eq!(h.text(), "apple\nalpha\n");
-    // wi inserts at the cursor between the marks (FILEIO.RAT:78-96).
-    h.keys("jwib.txt^M");
+    // Inserting a file puts it at the cursor between the marks (FILEIO.RAT:78-96).
+    h.keys("xjbib.txt^M");
     assert_eq!(h.text(), "apple\nbanana\nbeta\nalpha\n");
     assert_eq!(h.cursor(), (0, 1));
-    h.keys("^D");
+    h.keys("bkm^X");
     assert_eq!(h.text(), "apple\nalpha\n");
-    h.keys("wrnone.txt^M");
+    h.keys("bonone.txt^M");
     assert_eq!(h.message(), "Can't read none.txt");
 }
 
@@ -301,9 +319,9 @@ fn start_up_layout() {
     assert_eq!(h.text(), "a\n");
     assert_eq!(
         h.message(),
-        "Opened 3 files on 2 pages; + and - go through them."
+        "Opened 3 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Down and Alt+Page Up) go through them."
     );
-    h.keys("+");
+    h.keys("<A-+>");
     assert_eq!(h.message(), "Page 1");
     assert_eq!(mode_lines(&h), [(10, "c.txt".into())]);
     assert_eq!(h.text(), "c\n");
@@ -312,23 +330,18 @@ fn start_up_layout() {
 /// The start-up message names the page keys of the set in use.
 #[test]
 fn the_start_up_message_names_the_page_keys() {
-    let new = "Alt++ and Alt+- (or Alt+Page Down and Alt+Page Up)";
-    for (set, keys) in [("new", new), ("default", "+ and -")] {
-        let mut h = Harness::empty(40, 12);
-        let source = zilch_core::md_bindings::built_in(set).unwrap();
-        h.editor.load_markdown_bindings(set, source);
-        for f in ["a", "b", "c"] {
-            h.files
-                .insert(format!("{f}.txt"), format!("{f}\n").into_bytes());
-        }
-        h.editor
-            .open_file_groups(&[vec!["a.txt".into()], vec!["c.txt".into()]], false);
-        h.service();
-        assert_eq!(
-            h.message(),
-            format!("Opened 2 files on 2 pages; {keys} go through them.")
-        );
+    let mut h = Harness::empty(40, 12);
+    for f in ["a", "b", "c"] {
+        h.files
+            .insert(format!("{f}.txt"), format!("{f}\n").into_bytes());
     }
+    h.editor
+        .open_file_groups(&[vec!["a.txt".into()], vec!["c.txt".into()]], false);
+    h.service();
+    assert_eq!(
+        h.message(),
+        "Opened 2 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Down and Alt+Page Up) go through them."
+    );
 }
 
 #[test]
@@ -345,15 +358,16 @@ fn start_up_windows_get_four_lines() {
     assert_eq!(mode_lines(&h), [(4, "a.txt".into()), (9, "b.txt".into())]);
     assert_eq!(
         h.message(),
-        "Opened 4 files on 2 pages; + and - go through them."
+        "Opened 4 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Down and Alt+Page Up) go through them."
     );
     // Windows that don't fit go on the next page (BUFFER.RAT:43-63).
-    h.keys("+");
+    h.keys("<A-+>");
     assert_eq!(mode_lines(&h), [(4, "c.txt".into()), (9, "d.txt".into())]);
 }
 
-/// `--window-lines`: how many files share a page, at start-up and at `wv`,
-/// where the windows beside the current one keep their lines.
+/// `--window-lines`: how many files share a page, at start-up and when
+/// visiting a file, where the windows beside the current one keep their
+/// lines.
 #[test]
 fn window_lines_say_how_many_files_share_a_page() {
     let names: Vec<String> = (b'a'..=b'n').map(|c| (c as char).to_string()).collect();
@@ -368,7 +382,7 @@ fn window_lines_say_how_many_files_share_a_page() {
             (per_page, 22),
             "{lines}"
         );
-        h.keys("+");
+        h.keys("<A-+>");
         assert_eq!(
             h.mode_line_rows().len(),
             per_page.min(14 - per_page),
@@ -379,7 +393,7 @@ fn window_lines_say_how_many_files_share_a_page() {
     for (lines, new) in [(1, 5), (2, 3), (3, 2), (5, 1), (10, 1)] {
         let mut h = Harness::empty(80, 24);
         h.editor.set_window_lines(lines);
-        h.keys("whwpwv^U");
+        h.keys("wh<A-P>^O^U");
         h.paste(&names.join(","));
         h.keys("<Enter>");
         let bars = h.mode_line_rows();
@@ -392,7 +406,7 @@ fn window_lines_say_how_many_files_share_a_page() {
         // One alone halves the window.
         let mut h = Harness::empty(80, 24);
         h.editor.set_window_lines(lines);
-        h.keys("wv^Ua^M");
+        h.keys("^O^Ua^M");
         assert_eq!(h.mode_line_rows(), [11, 22]);
     }
 }
@@ -408,14 +422,14 @@ fn files_without_windows_are_read_when_shown() {
     h.service();
     // Changed on disk before its page is shown: the new text is what"s read.
     h.files.insert("b.txt".into(), b"newer\n".to_vec());
-    h.keys("wl");
+    h.keys("^P");
     // Not read yet: no size.
     assert!(
         h.rows()[3].starts_with("   │ b.txt │ Text     │      │ 1"),
         "{:?}",
         h.rows()
     );
-    h.keys("q+");
+    h.keys("q<A-+>");
     assert_eq!(h.text(), "newer\n");
 }
 
@@ -423,17 +437,17 @@ fn files_without_windows_are_read_when_shown() {
 fn a_folder_is_not_a_file() {
     let mut h = two_files();
     h.folders.push("dir".into());
-    h.keys("wvdir^M");
+    h.keys("^Odir^M");
     assert_eq!(h.message(), "dir is a folder, not a file.");
     assert_eq!(mode_lines(&h), [(10, "a.txt".into())]);
     h.keys("wcdir^M");
     assert_eq!(h.message(), "dir is a folder, not a file.");
     assert_eq!(mode_lines(&h), [(10, "a.txt".into())]);
-    h.keys("wl");
+    h.keys("^P");
     assert!(!h.screen().contains("dir"));
-    h.keys("qwrdir^M");
+    h.keys("qbodir^M");
     assert_eq!(h.message(), "dir is a folder, not a file.");
-    h.keys("widir^M");
+    h.keys("bidir^M");
     assert_eq!(h.message(), "dir is a folder, not a file.");
     assert_eq!(h.text(), "apple\nalpha\n");
 }
@@ -482,9 +496,9 @@ fn names_differing_in_case_are_two_buffers() {
     h.keys("wxabc^M");
     assert_eq!(h.text(), "1\n");
     // Saved under a name that differs only in case, it takes it.
-    h.keys("ww^Uone/Abc^M");
+    h.keys("ba^Uone/Abc^M");
     assert_eq!(names(&h), ["Abc", "ABC"]);
-    h.keys("ww^Uone/ABC^M");
+    h.keys("ba^Uone/ABC^M");
     assert_eq!(names(&h), ["ABC<2>", "ABC"]);
 
     let mut h = start("C:\\me");
@@ -514,7 +528,7 @@ fn a_smaller_screen_drops_windows_that_dont_fit() {
 fn exit_asks_about_all_the_modified_files() {
     let both = || {
         let mut h = two_files();
-        h.keys("`x`wvb.txt^M`y`^M");
+        h.keys("`x<Esc>^Ob.txt^M`y<Esc>^Q");
         assert_eq!(h.rows()[11], "Save 2 files before exiting [y/n]?");
         h
     };
@@ -524,10 +538,10 @@ fn exit_asks_about_all_the_modified_files() {
     assert_eq!(h.rows()[11], "Save 2 files before exiting [y/n]?");
     h.keys("what^M");
     assert_eq!(h.rows()[11], "Save 2 files before exiting [y/n]?");
-    h.keys("y^G");
+    h.keys("y<Esc>");
     assert!(!h.exited);
     assert_eq!(h.files["a.txt"], b"apple\nalpha\n");
-    h.keys("^My^M");
+    h.keys("^Qy^M");
     assert!(h.exited);
     assert_eq!(h.files["a.txt"], b"xapple\nalpha\n");
     assert_eq!(h.files["b.txt"], b"ybanana\nbeta\n");
@@ -543,7 +557,7 @@ fn exit_asks_about_all_the_modified_files() {
 #[test]
 fn exit_asks_about_another_modified_file() {
     let mut h = two_files();
-    h.keys("`x`wvb.txt^M^M");
+    h.keys("`x<Esc>^Ob.txt^M^Q");
     assert_eq!(h.rows()[11], "Save a.txt before exiting [y/n]?");
     h.keys("y^M");
     assert!(h.exited);
@@ -555,13 +569,13 @@ fn exit_asks_about_another_modified_file() {
 #[test]
 fn exit_saves_a_buffer_with_no_file_too() {
     let mut h = two_files();
-    h.keys("`x`wbnotes^M`z`^M");
+    h.keys("`x<Esc>wbnotes^M`z<Esc>^Q");
     assert_eq!(h.rows()[11], "Save 2 files before exiting [y/n]?");
     h.keys("y^M");
     assert_eq!(h.rows()[11], "Write buffer notes to file: ./");
-    h.keys("^G");
+    h.keys("<Esc>");
     assert!(!h.exited);
-    h.keys("^My^Mn.txt^M");
+    h.keys("^Qy^Mn.txt^M");
     assert!(h.exited);
     assert_eq!(h.files["n.txt"], b"z");
     assert_eq!(h.files["a.txt"], b"xapple\nalpha\n");
@@ -570,8 +584,8 @@ fn exit_saves_a_buffer_with_no_file_too() {
 #[test]
 fn the_buffer_list_shows_every_page() {
     let mut h = two_files();
-    h.keys("#3^Mwvb.txt^M#2^M");
-    h.keys("wl");
+    h.keys("<A-#>3^M^Ob.txt^M<A-#>2^M");
+    h.keys("^P");
     let rows = h.rows();
     assert!(
         rows[2].starts_with("   │ a.txt │ Text     │   12 │ 0, 2, 3"),
@@ -590,45 +604,33 @@ fn the_buffer_list_shows_every_page() {
 /// closed the list). The cursor starts on the buffer edited before this one.
 #[test]
 fn return_in_the_buffer_list_opens_a_buffer() {
-    let keys = [
-        ("og-zilch", "wl", "wc", "wo"),
-        ("default", "wl", "wc", "wo"),
-    ];
-    let new = [
-        ("new", "^P", "<C-A-w>c", "<C-A-w>o"),
-        ("new", "^P", "<C-A-w>c", "<C-A-w>o"),
-    ];
-    for (set, list, change, only) in keys.into_iter().chain(new) {
-        let mut h = Harness::empty(80, 14);
-        let b = zilch_core::md_bindings::built_in(set).expect(set);
-        h.editor.load_markdown_bindings(set, b);
-        for (name, text) in [("a.txt", "apple\n"), ("b.txt", "banana\n"), ("c.txt", "")] {
-            h.files.insert(name.into(), text.as_bytes().to_vec());
-        }
-        h.open("a.txt");
-        h.keys(&format!("{change}b.txt^M{change}c.txt^M{list}"));
-        assert_eq!(h.cursor().1, 3, "{set}: on b.txt, the one before");
-        h.keys("^M");
-        assert!(!h.exited);
-        let names: Vec<_> = mode_lines(&h).into_iter().map(|m| m.1).collect();
-        assert_eq!(names, ["c.txt", "b.txt"], "{set}: below, and current");
-        assert_eq!(h.text(), "banana\n");
-        // Showing already: to its window, and back, with no new one.
-        for text in ["", "banana\n"] {
-            h.keys(&format!("{list}^M"));
-            assert_eq!(h.text(), text, "{set}");
-            assert_eq!(mode_lines(&h).len(), 2, "{set}");
-        }
-        // Another line: a.txt isn't showing.
-        h.keys(&format!("{list}<Up><Up>^M"));
-        assert_eq!(h.text(), "apple\n", "{set}");
-        assert_eq!(mode_lines(&h).len(), 3, "{set}");
-        // Off the buffers, it says so; q changes nothing.
-        h.keys(&format!("{only}{list}<Up><Up><Up>^M"));
-        assert_eq!(h.message(), "There's no buffer on this line.", "{set}");
-        h.keys("q");
-        assert_eq!(mode_lines(&h).len(), 1);
+    let mut h = Harness::empty(80, 14);
+    for (name, text) in [("a.txt", "apple\n"), ("b.txt", "banana\n"), ("c.txt", "")] {
+        h.files.insert(name.into(), text.as_bytes().to_vec());
     }
+    h.open("a.txt");
+    h.keys("wcb.txt^Mwcc.txt^M^P");
+    assert_eq!(h.cursor().1, 3, "on b.txt, the one before");
+    h.keys("^M");
+    assert!(!h.exited);
+    let names: Vec<_> = mode_lines(&h).into_iter().map(|m| m.1).collect();
+    assert_eq!(names, ["c.txt", "b.txt"], "below, and current");
+    assert_eq!(h.text(), "banana\n");
+    // Showing already: to its window, and back, with no new one.
+    for text in ["", "banana\n"] {
+        h.keys("^P^M");
+        assert_eq!(h.text(), text);
+        assert_eq!(mode_lines(&h).len(), 2);
+    }
+    // Another line: a.txt isn't showing.
+    h.keys("^P<Up><Up>^M");
+    assert_eq!(h.text(), "apple\n");
+    assert_eq!(mode_lines(&h).len(), 3);
+    // Off the buffers, it says so; q changes nothing.
+    h.keys("wo^P<Up><Up><Up>^M");
+    assert_eq!(h.message(), "There's no buffer on this line.");
+    h.keys("q");
+    assert_eq!(mode_lines(&h).len(), 1);
 }
 
 /// A buffer showing on another page: Return in the list goes to that page
@@ -636,19 +638,20 @@ fn return_in_the_buffer_list_opens_a_buffer() {
 #[test]
 fn the_buffer_list_goes_to_a_buffer_s_page() {
     let mut h = two_files();
+    h.bind(&["display_window_status <F5>"]);
     h.files.insert("c.txt".into(), b"cherry\n".to_vec());
     // Page 2 has b.txt and c.txt, c.txt current; page 0 only a.txt.
-    h.keys("#2^Mwcb.txt^Mwvc.txt^M#0^M");
+    h.keys("<A-#>2^Mwcb.txt^M^Oc.txt^M<A-#>0^M");
     assert_eq!(mode_lines(&h).len(), 1);
-    h.keys("wl<Up>^M");
+    h.keys("^P<Up>^M");
     assert_eq!(h.message(), "Page 2");
     assert_eq!(h.text(), "banana\nbeta\n");
     let names: Vec<_> = mode_lines(&h).into_iter().map(|m| m.1).collect();
     assert_eq!(names, ["b.txt", "c.txt"], "no new window");
     // On page 0 too now: the window here, with the page as it was.
-    h.keys("#0^Mwvb.txt^Mwpwl^M");
+    h.keys("<A-#>0^M^Ob.txt^M<A-P>^P^M");
     assert_eq!(h.text(), "banana\nbeta\n");
-    h.keys("%");
+    h.keys("<F5>");
     assert!(h.message().contains("Page: 0  "), "{}", h.message());
     assert_eq!(mode_lines(&h).len(), 2);
 }
@@ -662,8 +665,8 @@ fn the_buffer_list_opens_odd_names() {
         h.files.insert(name.into(), name.as_bytes().to_vec());
     }
     h.open("a|b*.txt");
-    h.keys("wc\"│ - x.txt\"^Mwl^M");
+    h.keys("wc\"│ - x.txt\"^M^P^M");
     assert_eq!(h.text(), "a|b*.txt");
-    h.keys("wowl^M");
+    h.keys("wo^P^M");
     assert_eq!(h.text(), "│ - x.txt");
 }

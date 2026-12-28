@@ -1,19 +1,38 @@
-%define 0 control write indicator= insert=nosplit exit=previous cursor=default
-%define 1 insert write indicator=I insert=split exit=control cursor=default
-%define 2 overstrike write indicator=O insert=nosplit exit=control cursor=default
-%define 3 prompt
-%define 4 change
-%define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default
+// Lines that start with // are comments: why a key is what it is, say. Zilch
+// doesn't read them, and help leaves them out. Which keys reach Zilch on which
+// terminal is in the keys-*.md files, made by `zilch --test-keys`.
+
+%define 0 control write indicator=C insert=nosplit exit=previous cursor=default menu
+%define 1 insert write indicator=I insert=nosplit exit=control cursor=blinking-bar menu
+%define 3 prompt cursor=blinking-bar
+%define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default menu
 %define 6 calc
-%define 8 view views indicator=R insert=nosplit exit=previous cursor=default
+%define 8 view views indicator=R insert=nosplit exit=previous cursor=default menu
 %define 10 running
-%mode control
+%menu <SplitClick> This window
+%menu <SplitPaneClick> This pane
+%menu <NameClick> This {file}
+%menu <MenuClick> Zilch
+%menu <NameClick>k Marks
+%menu <C-A-x> Macros
+%menu <C-A-e> Editing
+%menu <C-A-e>d Delete
+%menu <C-A-e>l Lines
+%menu <C-A-e>m Move
+%menu <C-A-e>s Select
+%menu <C-A-e>f Find
+// The menus of the mode line's buttons, from the keyboard.
+%click <C-A-z> <MenuClick>
+%click <C-A-w> <SplitClick>
+%click <C-A-p> <SplitPaneClick>
+%click <C-A-b> <NameClick>
+%mode control insert
 
 # Zilch keys
 
-Type `q` or Enter to leave this help. Move around it with the usual keys; `/` searches it.
+Type `q`, Esc or Enter to leave this help. Move around it with the usual keys; `^F` searches it.
 
-Control mode moves the cursor and runs commands; insert mode types text. A number typed first repeats a command that many times; `^C` stops a long repeat or keyboard macro. These are Zilch's default keys (the `default` bindings): for now the original Zilch's (`og-zilch`), but with `^V` to paste, `^H` to delete a word and `Esc` to abort a prompt. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
+A file starts in control mode, `C` at the start of its mode line, where letters open menus; Esc goes to insert mode, `I`, where what you type goes into the text, and back (below). Commands are on Ctrl, Alt and the other keys, and in menus that `Ctrl+Alt` keys open, or in control mode letters: `Ctrl+Alt+E` the Editing menu, of what's done to the text and in it, `Ctrl+Alt+X` the Macros menu, and the menus of the buttons on a mode line, `Ctrl+Alt+B` this file's, `Ctrl+Alt+W` this window's, `Ctrl+Alt+P` this pane's and `Ctrl+Alt+Z` Zilch's. Each entry has its own key beside it. Pick from a menu with its letters, the arrow keys and `Enter`, or the mouse; `Page Up` and `Page Down` go to its top and end, or by a page if it scrolls; Right goes into a menu that an entry leads to, Left back from it, another menu's key switches to it, and Esc, or Left from the first, closes it. With `zilch --no-popup-menu`, a menu opens only when its button is clicked, and its keys work as ever without it: `Ctrl+Alt+E` `u` undoes. These are Zilch's keys, the `default` bindings; the original Zilch's are in its source, `KEY1.BND`, and in the `og-zilch` bindings up to the git tag `og-zilch-last`. Commands with no key are listed at the end, by the name a bindings file of your own would use for them.
 
 ## On a Mac
 
@@ -38,211 +57,121 @@ Alt is the Option key. The Mac's own Terminal needs some settings before all the
 
 macOS keeps Ctrl with the arrow keys for Mission Control. Option+Left and Option+Right move by words without them, and with Shift select; for Ctrl+Up and Ctrl+Down to scroll, turn off Mission Control's shortcuts in System Settings > Keyboard > Keyboard Shortcuts. `zilch --test-keys FILE` shows which keys arrive.
 
-## Moving the cursor
+## On Windows
 
-%mode control readonly view
+Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboards that type characters with AltGr: on a Polish one, `Ctrl+Alt+Z` types `ż`, and on a German one `Ctrl+Alt+Q` types `@`. Those keys then can't open the menus. In Windows Terminal, turn this off for your profile in Settings > Open JSON file, by adding `"altGrAliasing": false` to it; AltGr goes on typing those characters. In the older console window it can't be turned off, but the buttons on a mode line open the same menus, and what's in the Editing menu has keys of its own.
 
-| | |
-|---|---|
-| {{previous_character h <Left>}} | |
-| {{next_character l <Right>}} | |
-| {{previous_line k}} | |
-| {{next_line j}} | |
-| {{previous_line_and_hug_column i <Up>}} | |
-| {{next_line_and_hug_column u <Down>}} | |
-// The Mac's Terminal sends Option+Left and Option+Right as Alt+B and Alt+F, and
-// nothing for Ctrl+Left and Ctrl+Right.
-| {{previous_word o <C-Left> <A-Left> <A-b>}} | |
-| {{next_word p <C-Right> <A-Right> <A-f>}} | |
-| {{previous_section f}} | |
-| {{next_section v}} | |
-| {{ends_of_line m}} | |
-| {{beginning_of_text_or_line <Home>}} | |
-| {{end_of_line <End>}} | |
-| {{goto_beginning_of_file t <C-Home>}} | |
-| {{goto_last_lines_of_file e}} | |
-| {{goto_end_of_file <C-End>}} | |
-| {{previous_screen y}} | |
-| {{next_screen n}} | |
-| {{page_up <PageUp>}} | |
-| {{page_down <PageDown>}} | |
-| {{previous_half_screen g}} | |
-| {{next_half_screen b}} | |
-| {{scroll_one_line_down ^K <C-Up>}} | |
-| {{scroll_one_line_up ^J <C-Down>}} | |
-| {{goto_line <A-g>}} | |
-| {{beginning_of_window wt}} | |
-| {{search_forward /}} | |
-| {{search_reverse \\}} | |
-| {{macro <F2> = /<Enter>}} | Search forward again. |
-| {{macro <F1> = \\<Enter>}} | Search backward again. |
-| {{save_location =}} | |
-| {{goto_save_location \^}} | |
-| {{exchange_dot_and_save_location *}} | |
+## Control mode
 
+Files and buffers start in control mode, `C` on the mode line (`zilch --initial-edit-mode insert` starts them in insert mode). Its keys move, select, delete and the rest as in insert mode, `I`, but don't type: instead the letters open the menus, as the `Ctrl+Alt` keys do, `w` this window's, `p` this pane's, `b` this file's (for buffer), `e` Editing and `z` Zilch's, and `x` the Macros menu; digits are a repeat count, as `Alt` with a digit is everywhere, and `q` exits, as `^Q` does. Esc, `i` (as in Vim), `` ` `` or Insert goes to insert mode, to type (Esc ends a selection first, as it does in insert mode); so do Space, Enter, Backspace and Delete, typing a space or a line break, or deleting. Esc in insert mode comes back, once nothing is selected. Readonly mode has the menus' letters too.
 
-## Changing mode
-
-| | |
-|---|---|
 %mode control
-| {{enter_insert_mode <Esc> ` <Insert>}} | Insert mode (and back to control mode). |
-| {{macro <Space> <S-Space> = <Esc><Space>}} | Insert mode, typing a space first. |
-| {{delete_and_enter_insert_mode <Backspace>}} | |
+
+| | |
+|---|---|
+| {{end_selection_or_enter_insert_mode <Esc>}} | |
+| {{enter_insert_mode i ` <Insert>}} | |
+| {{macro <Space> <S-Space> = <Insert><Space>}} | Insert mode, typing a space. |
+| {{macro <Enter> <S-Enter> = <Insert><Enter>}} | Insert mode, starting a new line. |
+| {{delete_and_enter_insert_mode <Backspace> <S-Backspace>}} | |
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
-| {{delete_white_space ^F}} | |
-| {{enter_overstrike_mode ~}} | |
-| {{exit <Enter>}} | |
-| {{enter_readonly_mode xv}} | |
-%mode readonly
-| {{exit_readonly_mode xv}} | |
-%mode readonly view
-| {{close_view_or_exit q}} | |
-| {{leave_view_or_exit <Enter>}} | |
-// Space pages down, as in less, and Shift+Space up, as in browsers, where
-// the terminal tells it from Space (the kitty protocol, Windows).
-| {{page_down <Space>}} | |
-| {{page_up <S-Space>}} | |
-| {{leave_view_or_write_all_and_exit ^Q}} | |
-%mode control
-| {{write_all_modified_files_and_exit ^Q}} | |
-
-## Editing
-
-| | |
-|---|---|
-%mode control
-| {{paste <Paste>}} | |
-| {{undo ^Z}} | |
-| {{redo ^Y <C-S-z>}} | |
-| {{query_replace_string c}} | |
-| {{kill_through_end_of_line ^U}} | |
-| {{add_kill_after_cursor ^R}} | |
-// Many terminals send Ctrl+Backspace as ^H.
-| {{macro <A-Backspace> <C-Backspace> ^H = <Esc><A-Backspace>}} | Delete the previous word, in insert mode. |
-// The Mac's Terminal sends Option+Forward Delete as Alt+(.
-| {{macro <A-Delete> <C-Delete> <A-(> = <Esc><A-Delete>}} | Delete the next word, in insert mode. |
+| {{repeat_count 0-9}} | A repeat count for the next command, as `Alt` with a digit is everywhere. |
+| {{exit q}} | Exit Zilch, as `^Q` does. |
+| {{say_control_mode \42 \44-) \54 \56-/ :-< \76 \100-A C-D F-H J-L N-O R-V Y [-] _ a c-d f-h j-l n-o r-v y {-~ <NonASCII> <Tab>\|Typing}} | |
 %mode control readonly view
-| {{set_mark1 < ,}} | |
-| {{set_mark2 > .}} | |
-| {{save_text s}} | |
-%mode control
-| {{extract_text ^E}} | |
-| {{delete_text ^D}} | |
-| {{add_text_after_cursor ^A}} | |
-%mode control readonly view
-| {{write_text ^P}} | |
-%mode control
-| {{change_case x\^}} | |
-| {{toggle_buffer_case w\^}} | |
-%mode control readonly
-| {{change_mappings wm}} | |
-| {{preview xp}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Enter` goes to the same place in the file and `q` closes it; in the file, it follows the cursor. |
-%mode control
-| {{indent_line ^B}} | |
-| {{exdent_line <S-Tab>}} | |
-| {{toggle_comment <A-/> <C-/> ^_}} | |
-| {{move_lines_up <A-Up> <A-S-Up>}} | |
-| {{move_lines_down <A-Down> <A-S-Down>}} | |
-| {{get_current_indent <Tab>}} | Take the line's indentation as the indent for insert-mode `Tab`. |
-
-## Files, windows and buffers
-
-A buffer holds a file, or other text.
-
-| | |
-|---|---|
-%mode control readonly view
-| {{write_current_buffer ^S}} | |
-| {{write_all_modified_files wa}} | |
-| {{write_named_file ww}} | |
-%mode control
-| {{read_named_file wr}} | |
-| {{insert_named_file wi}} | |
-%mode control readonly view
-| {{visit_file wv}} | |
-%mode control readonly
-| {{change_file wc}} | |
-%mode control readonly view
-| {{visit_buffer wb}} | |
-%mode control readonly
-| {{change_buffer wx}} | |
-%mode control readonly view
-| {{split_window wh}} | |
-| {{delete_window wd}} | |
-| {{delete_other_windows wo}} | |
-| {{previous_window wp}} | |
-| {{next_window wn}} | |
-| {{previous_pane w\<}} | |
-| {{next_pane w>}} | |
-| {{enlarge_window we}} | |
-| {{shrink_window ws}} | |
-| {{fill_window wf}} | |
-| {{equalize_windows wq}} | |
-| {{set_minimum_pushed_size_of_window w\#}} | |
-%mode control readonly
-| {{list_buffers wl}} | |
-%mode control readonly view
-| {{toggle_wrap wu}} | |
-| {{toggle_line_numbers wk}} | |
+| {{macro w = <C-A-w>}} | This window's menu. |
+| {{macro p = <C-A-p>}} | This pane's menu. |
+| {{macro b = <C-A-b>}} | This file's menu (`b` for buffer). |
+| {{macro e = <C-A-e>}} | The Editing menu. |
+| {{macro z = <C-A-z>}} | Zilch's menu. |
+| {{macro x = <C-A-x>}} | The Macros menu. |
+// The original's keys for what isn't a menu's, as Alt with them.
 | {{next_page +}} | |
 | {{previous_page \-}} | |
 | {{switch_to_page \#}} | |
-| {{display_window_status %}} | |
+| {{save_location =}} | |
+| {{exchange_dot_and_save_location *}} | |
+| {{goto_save_location \^}} | |
+| {{ends_of_line m}} | |
+| {{help ?}} | |
 | {{checkpoint_modified_files !}} | |
 
-## Keyboard macros
+%mode control insert
+
+## Typing
 
 | | |
 |---|---|
-| {{start_remembering [}} | |
-| {{stop_remembering ]}} | |
-| {{udk_0 xm x0}} | |
-| {{udk_replace_1 xr1}} {{udk_replace_2 xr2}} {{udk_replace_3 xr3}} {{udk_replace_4 xr4}} {{udk_replace_5 xr5}} {{udk_replace_6 xr6}} {{udk_replace_7 xr7}} {{udk_replace_8 xr8}} {{udk_replace_9 xr9}} | |
-| {{udk_1 x1}} {{udk_2 x2}} {{udk_3 x3}} {{udk_4 x4}} {{udk_5 x5}} {{udk_6 x6}} {{udk_7 x7}} {{udk_8 x8}} {{udk_9 x9}} | |
-| {{write_macros xw}} | Write all the macros to a file (`Enter` for `~/.config/zilch/macros.json`, read at start-up). |
-| {{read_macros xg}} | |
-%mode prompt
-| {{pr_read_from_user ^@ <C-S-2>}} | |
+%mode insert
+| {{in_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
+| {{type_closing_bracket \175 \51 \135}} | |
+| {{newline_and_indent <Enter> <S-Enter>}} | |
+| {{tab_to_expected_indent <Tab>}} | |
+| {{delete_previous_character <Backspace> <S-Backspace>}} | |
+| {{delete_next_character <Delete>}} | |
+%mode control insert
+| {{exdent_line_in_place <S-Tab>}} | |
+// Many terminals send Ctrl+Backspace as ^H. The Mac's Terminal sends it as plain
+// Backspace, so there it's Alt (Option) that deletes a word, as in Mac programs.
+| {{delete_previous_word <C-Backspace> <A-Backspace> ^H}} | |
+// The Mac's Terminal sends Option+Forward Delete as Alt+(.
+| {{delete_next_word <C-Delete> <A-Delete> <A-(>}} | |
+| {{delete_line ^D <C-S-k>}} | |
+| {{delete_to_end_of_line ^K}} | |
+// ^\ reaches Zilch on every terminal tried; Alt+\ (Emacs's) not on the Mac's.
+| {{delete_white_space ^\}} | |
+| {{delete_to_beginning_of_line ^U}} | |
+| {{undo ^Z}} | |
+| {{redo ^Y <C-S-z>}} | |
+// Many terminals send Ctrl+/ as ^_, and some send nothing.
+| {{toggle_comment <C-/> ^_ <A-/>}} | |
+// With Shift too, as some terminals (on the Pixel) send Alt+Up and Alt+Down as
+// Ctrl+Up and Ctrl+Down.
+| {{move_lines_up <A-Up> <A-S-Up>}} | |
+| {{move_lines_down <A-Down> <A-S-Down>}} | |
 
-## Shell commands
+## Moving the cursor
 
+%mode control insert readonly view
 
 | | |
 |---|---|
-%mode control readonly view
-| {{session_shell x$ xdcl}} | |
-| {{enter_dcl $ dcl}} | |
-%mode control insert overstrike readonly view
-| {{toggle_session_shell <A-`>}} | |
-
-## The calculator
-
-| | |
-|---|---|
-%mode control readonly view
-| {{enter_calc_mode xc}} | |
-%mode calc
-| {{calc_digit 0-9 .}} | |
-| {{calc_enter <Enter>}} | |
-| {{calc_plus +}} | |
-| {{calc_minus \-}} | |
-| {{calc_mult *}} | |
-| {{calc_divide /}} | |
-| {{calc_chs ~}} | |
-| {{calc_invert i}} | |
-| {{calc_store s}} | |
-| {{calc_recall m}} | |
-| {{calc_switch w}} | |
-| {{calc_roll_down r}} | |
-| {{calc_clear c}} | |
-| {{calc_exit ^Q ` <Esc>}} | |
+| {{previous_character <Left>}} | |
+| {{next_character <Right>}} | |
+| {{previous_line_and_hug_column <Up>}} | |
+| {{next_line_and_hug_column <Down>}} | |
+// The Mac's Terminal sends Option+Left and Option+Right as Alt+B and Alt+F, and
+// nothing for Ctrl+Left and Ctrl+Right.
+| {{previous_word <C-Left> <A-Left> <A-b>}} | |
+| {{next_word <C-Right> <A-Right> <A-f>}} | |
+| {{beginning_of_text_or_line <Home>}} | |
+| {{end_of_line <End>}} | |
+| {{ends_of_line <A-m>}} | |
+| {{page_up <PageUp>}} | |
+| {{page_down <PageDown>}} | |
+// Alt+H and Alt+E too, where Ctrl+Home and Ctrl+End don't arrive, as in
+// macOS's Terminal, or take Fn as well (the user's, 2026-12-27).
+| {{goto_beginning_of_file <C-Home> <A-h>}} | |
+| {{goto_end_of_file <C-End> <A-e>}} | |
+| {{goto_line ^G}} | |
+| {{goto_matching_bracket ^]}} | |
+| {{scroll_one_line_down <C-Up>}} | |
+| {{scroll_one_line_up <C-Down>}} | |
+// A tap on a `$` scrolls a screen that way; a double tap, all the way.
+| {{scroll_screen_left <C-A-Left> <LeftDollarClick>}} | |
+| {{scroll_screen_right <C-A-Right> <RightDollarClick>}} | |
+| {{scroll_sideways_to_start <LeftDollarDoubleClick>}} | |
+| {{scroll_sideways_to_end <RightDollarDoubleClick>}} | |
+// Not the original's f and v with Alt: Alt+V doesn't reach Zilch on the Pixel.
+| {{previous_section <A-<>}} | |
+| {{next_section <A->>}} | |
+| {{save_location <A-=>}} | |
+| {{goto_save_location <A-^>}} | |
+| {{exchange_dot_and_save_location <A-*>}} | |
 
 ## Selecting
 
-%mode control insert overstrike readonly view
-
-Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Enter` or a paste replaces it, and `Backspace` and `Delete`, alone or with Ctrl or Alt, delete it; `^Z` brings it back selected. A search selects what it finds. `Tab` in insert mode, and `^B` and `Shift+Tab`, shift its lines, and `x^` changes its case, keeping it. A selection is marks 1 and 2 too, so the region keys act on it.
+Shift with a key that moves the cursor selects text, as it moves. Moving without Shift ends the selection, except that Left and Right go to its start or end. Typing, `Enter` or a paste replaces it, and `Backspace` and `Delete`, alone or with Ctrl or Alt, delete it; `^Z` brings it back selected. A search selects what it finds. `Tab` and `Shift+Tab` shift its lines, keeping it.
 
 | | |
 |---|---|
@@ -263,23 +192,167 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_next_section <C-S-Down>}} | |
 | {{select_goto_beginning_of_file <C-S-Home>}} | |
 | {{select_goto_end_of_file <C-S-End>}} | |
+| {{select_to_matching_bracket <A-]>}} | |
+| {{select_all ^A}} | |
+%mode readonly view
+| {{end_selection_or_close <Esc>}} | |
+%mode insert
+| {{end_selection_or_exit_insert_mode <Esc>}} | |
+%mode control insert readonly view
 
-`^C` copies the selection, or with nothing selected the line, to the system clipboard and to Zilch's `Save` buffer; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste.
+`^C` copies the selection, or with nothing selected the line, to the system clipboard as well as for `^V`; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste. Writing the selection to a file and changing its case are in the name's Marks menu, `Ctrl+Alt+B` `k`.
 
 | | |
 |---|---|
-%mode control insert overstrike readonly view
-| {{select_all <A-a>}} | |
 | {{copy ^C}} | |
-%mode control insert overstrike
+%mode control insert
 | {{cut ^X}} | |
 | {{paste_copied ^V}} | Put in what was copied: at the cursor, or a copied line above the cursor's line. |
-%mode control insert overstrike readonly view prompt change calc
+| {{paste <Paste>\|The terminal's paste}} | |
+%mode control insert readonly view prompt calc
 | {{clipboard_may_be_stale <FocusLost>\|The terminal losing focus}} | So `^V` won't put in an old copy. |
+
+## Finding and replacing
+
+%mode control insert readonly view
+
+| | |
+|---|---|
+| {{find ^F}} | |
+| {{find_previous ^R}} | Open the find box, looking back from the cursor. |
+| {{search_again <F3>}} | Search again, forward or backward as the last search went; with lines selected, only in them, from their start. |
+
+## The Editing menu
+
+`Ctrl+Alt+E` opens a menu of what's done to the text and in it, each with its own key beside it: undoing, copying, deleting, lines, moving, selecting and finding. What everyone knows, the arrows, `Home`, `End`, the page keys, `Backspace`, `Delete`, `Enter` and `Tab`, isn't in it, nor what the buttons' menus have.
+
+%mode control insert
+
+| | |
+|---|---|
+| {{undo <C-A-e>u}} | Undo. |
+| {{redo <C-A-e>r}} | Redo. |
+%mode control insert readonly view
+| {{copy <C-A-e>c}} | Copy the selection, or the line. |
+%mode control insert
+| {{cut <C-A-e>x}} | Cut the selection, or the line. |
+| {{paste_copied <C-A-e>v}} | Paste what was copied. |
+| {{delete_previous_word <C-A-e>db}} | The word before the cursor. |
+| {{delete_next_word <C-A-e>df}} | The word after the cursor. |
+| {{delete_line <C-A-e>dl}} | The line, or the selection's lines. |
+| {{delete_to_end_of_line <C-A-e>de}} | To the end of the line. |
+| {{delete_white_space <C-A-e>dw}} | The spaces and tabs around the cursor. |
+| {{toggle_comment <C-A-e>lc}} | Make the lines comments, or not. |
+| {{move_lines_up <C-A-e>lu}} | Move the lines up. |
+| {{move_lines_down <C-A-e>ld}} | Move the lines down. |
+%mode control insert readonly view
+| {{previous_word <C-A-e>mb}} | Back a word. |
+| {{next_word <C-A-e>mf}} | Forward a word. |
+| {{previous_section <C-A-e>m\<}} | Back to a procedure. |
+| {{next_section <C-A-e>m>}} | Forward to a procedure. |
+| {{goto_beginning_of_file <C-A-e>mt}} | To the top of the file. |
+| {{goto_end_of_file <C-A-e>me}} | To the end of the file. |
+| {{goto_line <C-A-e>mg}} | To a line, by its number. |
+| {{goto_matching_bracket <C-A-e>m]}} | To the matching bracket. |
+| {{scroll_one_line_down <C-A-e>md}} | Scroll the text down a line. |
+| {{scroll_one_line_up <C-A-e>mu}} | Scroll the text up a line. |
+| {{scroll_screen_left <C-A-e>ml}} | Scroll a screen to the left. |
+| {{scroll_screen_right <C-A-e>mr}} | Scroll a screen to the right. |
+| {{select_previous_word <C-A-e>sb}} | Back a word. |
+| {{select_next_word <C-A-e>sf}} | Forward a word. |
+| {{select_previous_section <C-A-e>s\<}} | Back to a procedure. |
+| {{select_next_section <C-A-e>s>}} | Forward to a procedure. |
+| {{select_goto_beginning_of_file <C-A-e>st}} | To the top of the file. |
+| {{select_goto_end_of_file <C-A-e>se}} | To the end of the file. |
+| {{select_all <C-A-e>sa}} | All of it. |
+| {{select_to_matching_bracket <C-A-e>s]}} | To the matching bracket. |
+| {{find <C-A-e>ff}} | Find and replace. |
+| {{find_previous <C-A-e>fb}} | Find and replace, looking back. |
+| {{search_again <C-A-e>fa}} | Search again, the same way. |
+
+## Files, windows and buffers
+
+A buffer holds a file, or other text. Most of what's done with them is in the menus of the mode line's buttons: `Ctrl+Alt+B` this file, `Ctrl+Alt+W` this window, `Ctrl+Alt+P` this pane and `Ctrl+Alt+Z` Zilch.
+
+%mode control insert readonly view
+
+| | |
+|---|---|
+| {{write_current_buffer ^S}} | |
+| {{visit_file ^O}} | |
+// From help too, switching to it.
+| {{list_buffers ^P}} | |
+| {{previous_window <A-P>}} | |
+| {{next_window <A-N>}} | |
+| {{enlarge_window <A-E>}} | |
+| {{shrink_window <A-S>}} | |
+// Alt+Page Up and Down too: Windows Terminal and the Googlebook's App Lab
+// send nothing for Alt++ and Alt+-, and the Ctrl of Ctrl+Page Up, but these.
+| {{next_page <A-+> <A-PageDown>}} | |
+// Alt+_ last: `--help` pairs the two rows' keys in order.
+| {{previous_page <A--> <A-PageUp> <A-_>}} | |
+| {{switch_to_page <A-#>}} | |
+%mode control insert readonly
+%mode control insert readonly view
+| {{checkpoint_modified_files <A-!>}} | |
+| {{exit ^Q}} | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all. |
+| {{write_all_modified_files_and_exit <A-q>}} | |
+%mode control insert
+
+## Readonly mode
+
+For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Enter` closes them, except that in a preview `Enter` goes to that place in the file, and in the buffer list `Enter`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode. In a file, the name's menu (`Ctrl+Alt+B`) has `r` to make it readonly or writable, as a click on the mode's letter does: on `C` or `I` it makes it readonly, and on the `R` writable again, back in the mode it came from. A file that started readonly goes to the mode files start in. Esc doesn't leave readonly mode. The letters open the menus here as in control mode.
+
+%mode control insert
+
+| | |
+|---|---|
+%mode readonly view
+| {{say_readonly \42 \44-) \54 \56-< \76 \100-A C-D F-L N-O R-V Y [-] _-a c-d f-l n-o r-v y {-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^\ ^D <C-S-k> ^K ^U ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+%mode readonly
+%mode readonly view
+| {{close_view_or_exit q}} | |
+| {{leave_view <Enter> <S-Enter>}} | |
+// Space pages down, as in less, and Shift+Space up, as in browsers, where
+// the terminal tells it from Space (the kitty protocol, Windows).
+| {{page_down <Space>}} | |
+| {{page_up <S-Space>}} | |
+
+## Keyboard macros
+
+`F4` runs the remembered keys. The rest is in the Macros menu, `Ctrl+Alt+X` (`x` in control mode, as the original's `x` keys were): start and stop remembering, macros 1 to 9, renaming macro 0 to one of them, saving them all to a file (`Enter` for `~/.config/zilch/macros.json`, read at start-up) and getting them from one, and what does the same thing every time, for a macro to use. At a prompt, `\@` in a macro has you type the answer, up to `Enter`, when it runs. While remembering, you type a sample there, which the macro goes on with but leaves out; written in a macro by hand, it shows as `<prompt>` (`\0` types the character `^@`).
+
+%mode control insert readonly view
+
+| | |
+|---|---|
+| {{udk_0 <F4>}} | Run the remembered keys, macro 0. |
+// The Macros menu, with what does the same thing every time,
+// for a macro, which can't know where it'll start: Home and the arrows
+// depend on the column, + on what was done before.
+| {{start_remembering <C-A-x>[}} | Start remembering keys. |
+| {{stop_remembering <C-A-x>]}} | Stop remembering keys. |
+| {{udk_0 <C-A-x>0}} | Run the remembered keys, macro 0. |
+| {{udk_1 <C-A-x>1}} {{udk_2 <C-A-x>2}} {{udk_3 <C-A-x>3}} {{udk_4 <C-A-x>4}} {{udk_5 <C-A-x>5}} {{udk_6 <C-A-x>6}} {{udk_7 <C-A-x>7}} {{udk_8 <C-A-x>8}} {{udk_9 <C-A-x>9}} | |
+| {{udk_replace_1 <C-A-x>r1}} {{udk_replace_2 <C-A-x>r2}} {{udk_replace_3 <C-A-x>r3}} {{udk_replace_4 <C-A-x>r4}} {{udk_replace_5 <C-A-x>r5}} {{udk_replace_6 <C-A-x>r6}} {{udk_replace_7 <C-A-x>r7}} {{udk_replace_8 <C-A-x>r8}} {{udk_replace_9 <C-A-x>r9}} | Rename macro 0 to macro 1 to 9. |
+| {{write_macros <C-A-x>w}} | Save the macros to a file. |
+| {{read_macros <C-A-x>g}} | Get the macros from a file. |
+| {{beginning_of_line <C-A-x>h}} | Start of the line. |
+| {{next_line <C-A-x>j}} | Down a line, to its start. |
+| {{previous_line <C-A-x>k}} | Up a line, to its start. |
+| {{end_of_whole_line <C-A-x>e}} | End of the line. |
+| {{end_selection <C-A-x>s}} | End the selection. |
+// Control mode, keeping the selection, as Esc doesn't; from readonly mode
+// too, making the file writable, so that a macro gets there wherever it
+// starts.
+%mode control insert readonly
+| {{enter_control_mode <C-A-x>c}} | Control mode, keeping the selection. |
 
 ## The mouse
 
-%mode control insert overstrike readonly view
+A click on the mode's letter, first on a mode line, makes the file readonly from control or insert mode (`C`, `I`), and writable again from readonly mode (`R`), back in the mode it came from (or for a file that started readonly, the mode files start in: `zilch --initial-edit-mode`). The menus of the buttons on a mode line open from the keyboard too, for the pane you're in: `Ctrl+Alt+Z` the `≡`, `Ctrl+Alt+W` the `—`, `Ctrl+Alt+P` the `│`, and `Ctrl+Alt+B` the name. Pressed again, it does what a second click does, the menu's first entry, selected when it opens, or closes the menu: `Ctrl+Alt+P` twice splits the pane, and `Ctrl+Alt+B` twice, or two clicks on the name, lists the buffers. A click on the `*` saves.
+
+%mode control insert readonly view
 
 | | |
 |---|---|
@@ -289,191 +362,221 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_line <TripleClick>}} | |
 | {{switch_to_window_at_pointer <ModeLineClick>}} | |
 | {{toggle_fill_window <ModeLineDoubleClick> <MaximiseClick>}} | |
-%mode control
+// The mode's letter, first on a mode line: C and I to readonly, R back to
+// the mode it came from.
+%mode control insert
 | {{enter_readonly_mode <ReadonlyClick>}} | |
-%mode insert
-| {{exit_insert_mode_without_popping_mappings <ReadonlyClick>}} | |
-%mode overstrike
-| {{exit_overstrike_mode <ReadonlyClick>}} | |
 %mode readonly view
 | {{exit_readonly_mode <ReadonlyClick>}} | |
-%mode control insert overstrike readonly
-| {{write_current_buffer <ModifiedClick>}} | |
-%mode control insert overstrike readonly view
-| {{split_window <SplitClick>}} | |
-| {{split_pane <SplitPaneClick>}} | |
-| {{equalize_windows <EqualizeClick>}} | |
+%mode control insert readonly view
+// A click on * saves. The name, — and │ have menus, a second click on one
+// of them doing the first entry.
+| {{list_buffers <NameClick><NameClick> <NameClick>l}} | List the buffers, to go to one. |
+%mode control insert readonly
+| {{write_current_buffer <ModifiedClick> <NameClick>s}} | Save this {file}. |
+| {{write_named_file <NameClick>a}} | Save this file as… |
+| {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Enter` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. Not of a file over 15 MB, and one open closes if its file grows past that. |
+| {{change_mappings <NameClick>m}} | Change the {file}'s mapping: its language. |
+// Help and the buffer list have these, and what's about every file.
+%mode view
+| {{write_current_buffer <NameClick>s}} | Save this {file}. |
+%mode control insert readonly view
+| {{toggle_wrap <NameClick>w}} | Wrap long lines, or not. |
+| {{save_location <NameClick>kr}} | Remember the cursor's place. |
+| {{goto_save_location <NameClick>kb}} | Back to the remembered place. |
+| {{exchange_dot_and_save_location <NameClick>ks}} | Swap the cursor and the remembered place. |
+| {{set_mark1 <NameClick>k1}} | Set mark 1. |
+| {{set_mark2 <NameClick>k2}} | Set mark 2. |
+| {{select_between_marks <NameClick>km}} | Select between the marks. |
+| {{write_text <NameClick>kw}} | Write the selected or marked text to a file. |
+%mode control insert
+| {{read_named_file <NameClick>o}} | Overwrite text from a file. |
+| {{insert_named_file <NameClick>i}} | Insert a file at the cursor. |
+| {{toggle_buffer_case <NameClick>\^}} | Type in upper case, or not. |
+| {{change_case <NameClick>k\^}} | Change the case of the selected or marked text. |
+| {{enter_readonly_mode <NameClick>r}} | Make this {file} readonly. |
+%mode readonly
+| {{exit_readonly_mode <NameClick>r}} | Make this {file} writable. |
+%mode control insert readonly
+| {{revert_buffer <NameClick>v}} | Revert to the saved file. |
+%mode control insert readonly view
+// Last: what's about every file, not this one.
+| {{write_all_modified_files <NameClick>e}} | Save every modified file. |
+| {{checkpoint_modified_files <NameClick>!}} | Write checkpoints of the changed files now. |
+%mode control insert readonly view
+| {{split_window <SplitClick><SplitClick> <SplitClick>h}} | Split the window in half, one below the other. |
+| {{visit_file <SplitClick>v}} | Visit a file in a new window. |
+| {{visit_buffer <SplitClick>b}} | Visit a buffer in a new window. |
+%mode control insert readonly
+| {{change_file <SplitClick>c}} | Show another file here. |
+| {{change_buffer <SplitClick>x}} | Show another buffer here. |
+%mode control insert readonly view
+| {{next_window <SplitClick>n}} | Go to the next window. |
+| {{previous_window <SplitClick>p}} | Go to the previous window. |
+| {{enlarge_window <SplitClick>e}} | Enlarge the window by one line. |
+| {{shrink_window <SplitClick>s}} | Shrink the window by one line. |
+| {{fill_window <SplitClick>f}} | Fit the window to the file. |
+| {{beginning_of_window <SplitClick>t}} | Cursor to the window's top line. |
+| {{equalize_windows <SplitClick>q}} | Make all windows equal in size. |
+| {{set_minimum_pushed_size_of_window <SplitClick>\#}} | Keep this window's size when others push. |
+| {{delete_other_windows <SplitClick>o}} | Close the other windows. |
+| {{delete_whole_window <SplitClick>d}} | Close this window. |
+| {{toggle_session_shell <SplitClick>$}} | The Session log and its shell, or back. |
+| {{display_window_status <SplitClick>\%}} | Where the cursor is: line, column, position, and the file's size. |
+| {{split_pane <SplitPaneClick><SplitPaneClick> <SplitPaneClick>h}} | Split the pane in half, side by side. |
+| {{visit_file_beside <SplitPaneClick>v}} | Visit a file in a new pane. |
+| {{visit_buffer_beside <SplitPaneClick>b}} | Visit a buffer in a new pane. |
+%mode control insert readonly
+| {{change_file <SplitPaneClick>c}} | Show another file here. |
+| {{change_buffer <SplitPaneClick>x}} | Show another buffer here. |
+%mode control insert readonly view
+| {{next_pane <SplitPaneClick>n}} | Go to the next pane. |
+| {{previous_pane <SplitPaneClick>p}} | Go to the previous pane. |
+| {{enlarge_pane <SplitPaneClick>e}} | Enlarge the pane by one column. |
+| {{shrink_pane <SplitPaneClick>s}} | Shrink the pane by one column. |
+| {{fill_pane <SplitPaneClick>f}} | Fit the pane to the file's widest line. |
+| {{equalize_panes <SplitPaneClick>q}} | Make the panes equal in width. |
+| {{set_minimum_pushed_size_of_pane <SplitPaneClick>\#}} | Keep this pane's width when others push. |
+| {{delete_other_panes <SplitPaneClick>o}} | Close the other panes. |
+| {{delete_window <SplitPaneClick>d}} | Close this pane. |
 | {{delete_window_at_pointer <CloseClick>}} | |
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{move_divider <DividerDrag>}} | |
+// The wheel at questions too, the find box's among them.
+%mode control insert readonly view prompt
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |
 | {{scroll_down_at_pointer <WheelDown> <ModeLineWheelDown>}} | |
+| {{scroll_left_at_pointer <WheelLeft> <S-WheelUp>}} | |
+| {{scroll_right_at_pointer <WheelRight> <S-WheelDown>}} | |
+%mode control insert readonly view
 
 `zilch --no-mouse` leaves the mouse to the terminal. Most terminals keep Shift with the mouse for selecting text their own way, so Shift+click may not reach Zilch.
 
+## The ≡ menu
+
+The `≡` on a mode line has a menu of what's useful with the mouse in hand, for that window. What the other buttons and the name do isn't in it: the name's menu is for its buffer.
+
+// In the order of the menu: line numbers, pages, then Zilch.
+%mode control insert readonly view
+| {{toggle_line_numbers <MenuClick>n}} | Line numbers on or off, in every window. |
+| {{next_page <MenuClick>+}} | Next page. |
+| {{previous_page <MenuClick>\-}} | Previous page. |
+| {{switch_to_page <MenuClick>\#}} | Go to a page by number. |
+// The Editing menu, Ctrl+Alt+E, from here too.
+| {{macro <MenuClick>e = <C-A-e>}} | Editing. |
+| {{enter_calc_mode <MenuClick>c}} | The calculator. |
+| {{redraw <MenuClick>r}} | Redraw the screen. |
+| {{help <MenuClick>?}} | The help screen: every key and what it does. |
+| {{write_all_modified_files_and_exit <MenuClick>q}} | Save all modified files and exit. |
+| {{exit <MenuClick>x}} | Exit Zilch, asking about changed files. |
+
 ## Miscellaneous
 
+%mode control insert readonly view
 
 | | |
 |---|---|
-%mode control readonly view
-| {{repeat_count 0-9}} | |
-| {{redraw r}} | |
-| {{help ?}} | |
+| {{repeat_count <A-0>-<A-9>}} | |
+| {{toggle_session_shell ^J <A-`>}} | |
+| {{redraw ^L}} | |
+// Some terminals and keyboards have no F1.
+| {{help <F1> <A-?>}} | |
 %mode running
 | {{interrupt ^C}} | Stop a repeat count or keyboard macro; in the Session log, stop what the shell is running. |
 
-## Readonly mode
-
-For looking without changing: help, previews and the buffer list are in it, and `q` or `Enter` leaves them, except that in the buffer list `Enter`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. `xv` puts a file in it, and takes it out again; `Enter` in a file exits Zilch, as in control mode. It has control mode's keys, except those that change the text. The buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode.
-
-## Insert mode
-
-%mode insert
-
-| | |
-|---|---|
-| {{in_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
-| {{paste <Paste>}} | |
-| {{write_current_buffer ^S}} | |
-| {{exit_insert_mode <Esc> `}} | Back to control mode (or on to a template's next part). |
-| {{exit_insert_mode_without_popping_mappings ^Q}} | Back to control mode, keeping a template's next parts for the next `Esc`. |
-| {{exit_insert_mode_without_popping_mappings <LeaveWindow>\|Moving to another window}} | Back to control mode first, as the original had you do, keeping a template's next parts. |
-| {{macro <Insert> = <Esc>~}} | Overstrike mode. |
-| {{newline <Enter> <S-Enter>}} | |
-| {{delete_previous_character <Backspace> <S-Backspace>}} | |
-| {{delete_next_character <Delete>}} | |
-| {{kill_to_beginning_of_line ^U}} | |
-| {{add_kill_before_cursor ^R}} | |
-| {{add_text_before_cursor ^A}} | |
-| {{delete_previous_word <A-Backspace> <C-Backspace> ^H}} | |
-| {{delete_next_word <A-Delete> <C-Delete> <A-(>}} | |
-| {{previous_character <Left>}} | |
-| {{next_character ^L <Right>}} | |
-| {{previous_line ^K}} | |
-| {{next_line ^J}} | |
-| {{previous_line_and_hug_column <Up>}} | |
-| {{next_line_and_hug_column <Down>}} | |
-// Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
-| {{previous_word ^T <C-Left> <A-Left> <A-b>}} | |
-| {{next_word ^P <C-Right> <A-Right> <A-f>}} | |
-| {{beginning_of_text_or_line <Home>}} | |
-| {{end_of_line <End>}} | |
-| {{goto_beginning_of_file <C-Home>}} | |
-| {{goto_end_of_file <C-End>}} | |
-| {{page_up <PageUp>}} | |
-| {{page_down <PageDown>}} | |
-| {{scroll_one_line_down <C-Up>}} | |
-| {{scroll_one_line_up <C-Down>}} | |
-| {{goto_line <A-g>}} | |
-| {{macro <F1> = ^Q\\<Enter>}} | Leave insert mode and search backward again. |
-| {{macro <F2> = ^Q/<Enter>}} | Leave insert mode and search forward again. |
-| {{in_delete_white_space ^F}} | |
-| {{tab_to_indent <Tab>}} | |
-| {{in_decrease_indent ^W}} | |
-| {{exdent_line_in_place <S-Tab>}} | |
-| {{toggle_comment <A-/> <C-/> ^_}} | |
-| {{move_lines_up <A-Up> <A-S-Up>}} | |
-| {{move_lines_down <A-Down> <A-S-Down>}} | |
-| {{in_increase_indent ^E}} | |
-| {{set_indent_at_current_column ^D}} | |
-| {{get_mapping \\}} | Then a key: the language's template for that key: type the first part, then `Esc` for each next part. With no template, the key as it is (`` \` `` types a backtick). `\[` is a block; `\{` a comment; `\` and `Backspace` takes out the template just inserted. |
-| {{stop_remembering ^]}} | |
-| {{undo ^Z}} | |
-| {{redo ^Y <C-S-z>}} | |
-
-## Overstrike mode
-
-%mode overstrike
-
-| | |
-|---|---|
-| {{overstrike \40-~ <NonASCII> <S-Space> \\\0-\177 \\<NonASCII>\|Any character}} | Typed over the character at the cursor (after `\`, any key as it is). |
-| {{paste_over <Paste>}} | |
-| {{write_current_buffer ^S}} | |
-| {{exit_overstrike_mode <Esc> ` ^Q}} | Back to control mode. |
-| {{exit_overstrike_mode <LeaveWindow>\|Moving to another window}} | Back to control mode first, as the original had you do. |
-| {{macro <Insert> = <Esc><Esc>}} | Insert mode. |
-| {{newline <Enter> <S-Enter>}} | |
-| {{overstrike_tab <Tab>}} | |
-| {{exdent_line_in_place <S-Tab>}} | |
-| {{toggle_comment <A-/> <C-/> ^_}} | |
-| {{move_lines_up <A-Up> <A-S-Up>}} | |
-| {{move_lines_down <A-Down> <A-S-Down>}} | |
-| {{delete_previous_character <Backspace> <S-Backspace>}} | |
-| {{delete_next_character <Delete>}} | |
-| {{delete_previous_word <A-Backspace> <C-Backspace> ^H}} | |
-| {{delete_next_word <A-Delete> <C-Delete> <A-(>}} | |
-| {{previous_character <Left>}} | |
-| {{next_character ^L <Right>}} | |
-| {{previous_line_and_hug_column ^K <Up>}} | |
-| {{next_line_and_hug_column ^J <Down>}} | |
-// Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
-| {{previous_word <C-Left> <A-Left> <A-b>}} | |
-| {{next_word <C-Right> <A-Right> <A-f>}} | |
-| {{beginning_of_text_or_line <Home>}} | |
-| {{end_of_line <End>}} | |
-| {{goto_beginning_of_file <C-Home>}} | |
-| {{goto_end_of_file <C-End>}} | |
-| {{page_up <PageUp>}} | |
-| {{page_down <PageDown>}} | |
-| {{scroll_one_line_down <C-Up>}} | |
-| {{scroll_one_line_up <C-Down>}} | |
-| {{goto_line <A-g>}} | |
-| {{macro <F1> = ^Q\\<Enter>}} | Leave overstrike mode and search backward again. |
-| {{macro <F2> = ^Q/<Enter>}} | Leave overstrike mode and search forward again. |
-| {{stop_remembering ^]}} | |
-| {{undo ^Z}} | |
-| {{redo ^Y <C-S-z>}} | |
-
 ## Prompts
 
-What to search for or replace can be of several lines: `^J` types a line break, shown as `<newline>`.
+What's typed at a question is edited with the text's keys, as a line of a file is: the arrows, Home and End, the word keys, `Backspace` and `Delete`, `^D` (all of it), `^K` and `^U`; with Shift they select, and `^A` selects it all; typing or a paste replaces what's selected. `^C` copies what's selected, or with nothing selected cancels the question, as Esc does; `^X` cuts what's selected, or all of it. `Up` and `Down` bring back earlier answers. What to search for or replace can be of several lines: `\n` types a line break, shown as `<newline>`, and `\t` a tab. A key that isn't bound here rings the bell; `\` before a key types it as it is, and `\` with octal digits a character by its code (`\177`, shown as typed until another key ends it). A click in the answer puts the cursor there, and a drag selects; a click in the text cancels the question, and does what it does, and so does a key that opens a menu (`Ctrl+Alt+Z`, `Ctrl+Alt+B` and the rest): the question is cancelled, or the find box closed, and the menu opens.
 
 %mode prompt
 
 | | |
 |---|---|
-| {{pr_self_insert \1-\177 <NonASCII> <S-Space>\|Any character}} | |
+| {{pr_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
 | {{pr_paste <Paste>}} | |
-// Tab completes a file's name from the list, or an answer from the menu of
-// them; without either it types a tab, as the original's did everywhere.
-| {{pr_complete <Tab>}} | |
+| {{pr_paste_copied ^V}} | |
+| {{pr_complete <Tab>}} | Complete a file's name; in the find box, go to the other field. |
 | {{pr_undo ^Z}} | |
 | {{pr_redo ^Y <C-S-z>}} | |
 | {{exit_prompt_mode <Enter> <S-Enter>}} | |
-| {{pr_abort <Esc> ^C}} | |
-| {{pr_previous_character ^D <Left>}} | |
-| {{pr_next_character ^F <Right>}} | |
-// Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
-| {{pr_previous_word <C-Left> <A-Left> <A-b>}} | |
-| {{pr_next_word <C-Right> <A-Right> <A-f>}} | |
-| {{pr_beginning_of_line <Home>}} | |
-| {{pr_end_of_line ^E <End>}} | |
+| {{pr_abort <Esc>}} | |
+| {{pr_copy_or_abort ^C}} | |
 | {{pr_previous_line <Up>}} | |
 | {{pr_next_line <Down>}} | |
-| {{pr_delete_previous_character <Backspace> <S-Backspace>}} | |
-| {{pr_delete_next_character <Delete>}} | |
-| {{pr_delete_previous_word <A-Backspace> <C-Backspace> ^H}} | |
-| {{pr_delete_next_word <A-Delete> <C-Delete> <A-(>}} | |
-| {{pr_kill_to_beginning_of_line ^U}} | |
-| {{pr_add_text_before_cursor ^A}} | |
-| {{pr_paste_copied ^V}} | |
 | {{pr_special_character \\}} | |
 
-## Query replace
-
-%mode change
+The text's keys, doing the same here:
 
 | | |
 |---|---|
-| {{sr_replace <Space> <S-Space> y}} | |
-| {{sr_no_replace n}} | |
-| {{sr_replace_all !}} | |
-| {{sr_replace_and_stop .}} | |
-| {{sr_return_here =}} | |
-| {{sr_undo ^Z}} | |
-| {{sr_redo ^Y <C-S-z>}} | |
-| {{sr_scroll_one_line_down ^K <C-Up>}} | |
-| {{sr_scroll_one_line_up ^J <C-Down>}} | |
-| Anything else | Stop. |
+| {{previous_character <Left>}} | |
+| {{next_character <Right>}} | |
+// Alt+B and Alt+F: Option+Left and Option+Right on the Mac, as above.
+| {{previous_word <C-Left> <A-Left> <A-b>}} | |
+| {{next_word <C-Right> <A-Right> <A-f>}} | |
+| {{beginning_of_text_or_line <Home>}} | |
+| {{end_of_line <End>}} | |
+| {{delete_previous_character <Backspace> <S-Backspace>}} | |
+| {{delete_next_character <Delete>}} | |
+| {{delete_previous_word <C-Backspace> <A-Backspace> ^H}} | |
+| {{delete_next_word <C-Delete> <A-Delete> <A-(>}} | |
+| {{delete_line ^D <C-S-k>}} | |
+| {{delete_to_end_of_line ^K}} | |
+| {{delete_to_beginning_of_line ^U}} | |
+| {{select_previous_character <S-Left>}} | |
+| {{select_next_character <S-Right>}} | |
+| {{select_previous_word <C-S-Left> <A-S-Left>}} | |
+| {{select_next_word <C-S-Right> <A-S-Right>}} | |
+| {{select_beginning_of_text_or_line <S-Home>}} | |
+| {{select_end_of_line <S-End>}} | |
+| {{select_all ^A}} | |
+| {{cut ^X}} | |
+
+## The find box
+
+`^F` opens the find box at the top right of the window, going forward, and `^R` going back; where it would hide text, it takes rows of its own above it. Its fields, Find and Replace, say so dimly while they're empty. It starts with the text selected, if that's on one line, or else what was looked for last, selected so typing replaces it. It searches as you type: the match is selected, the others the window shows are highlighted, and it counts them. `Enter` goes to the next match the way it's going, round past the end; in the box `^F` goes forward and `^R` back, and so does `Enter` from then on, and `F3` goes on the way you last went; or click `↑` and `↓`. Esc closes it and leaves the match selected, and `F3` goes on from there, or with `^\` pressed earlier, comes back to where that was, as og-zilch's `=` does when replacing. Lines selected when it opens are where it looks, and stay so after it closes, however it closes, until the cursor leaves them. A click in the text closes it too, and puts the cursor there. The wheel scrolls the text, up and down or sideways, leaving the match where it is; if that's out of sight, the next key only brings it back. Its fields take the text's keys, as any answer does (Prompts, above), each with its own undo. `Up` and `Down` bring back what was looked for before, and a click in what's typed puts the cursor there, and a drag selects.
+
+Its toggles, which a click turns on or off too: `Aa` capitals count; `|ab|` whole words only; `.*` a regular expression, as the regex crate has them, where `\` types itself (it quotes the next key otherwise, as at any question); `Sel` only in the selection. A selection of several lines is where it looks when it opens.
+
+Its second row is what replaces each match, starting with what replaced last; `Tab` and `Shift+Tab` go from one field to the other. `Enter` there, or the `Once` button, replaces the match selected and goes to the next the way it's going; `Alt+N`, or `Next`, goes on to the next without replacing it; `Alt+Enter` (or `Ctrl+Alt+Enter`) there, or `All`, replaces every one, or every one in the selection, as one change; when there are some before the match and some after it, the button says `End` (`Beg` going back) and replaces only to the end (or from the beginning), and then `All` for the rest. What's been replaced shows in green, and the message says how many of how many. Once `Enter` or a click has gone to a match or replaced, `^Z` and `^Y` undo and redo what it's replaced, until you type in a field again: `^Z` goes back to the match, selected to replace again, and `^Y` goes on to the next, the count and the green following them; what was done before it opened is undone once it's closed. With `.*` on, `$1` puts in what the first group matched (`${1}` before a letter or digit, `${name}` a named one, `$0` the whole match, `$$` a `$`), and `\n` a line break, `\t` a tab and `\\` a `\`, as typed there. `AB`, on at first, keeps the case: a match with a capital first letter gets one, and one starting with two capitals is all capitals; otherwise it goes in as typed.
+
+%mode prompt
+
+| | |
+|---|---|
+// VS Code's Ctrl+Alt+Enter, and Alt+Enter where the Ctrl is lost;
+// Windows Terminal keeps Alt+Enter.
+| {{find_replace_all <A-Enter> <C-A-Enter>}} | |
+// VS Code's keys, and others for where they don't arrive: Alt+W on the
+// Pixel, Alt+R in Windows Terminal.
+| {{find_match_case <A-c>}} | |
+| {{find_whole_word <A-o> <A-w>}} | |
+| {{find_regex <A-x> <A-r>}} | |
+| {{find_in_selection <A-l>}} | |
+| {{find_keep_case <A-p>}} | |
+// The original's n in query replace.
+| {{find_skip <A-n>}} | |
+// The original's = in query replace.
+| {{find_come_back_here ^\}} | |
+| {{find_other_field <S-Tab>}} | |
+
+## The calculator
+
+%mode calc
+
+| | |
+|---|---|
+| {{calc_digit 0-9 .}} | |
+| {{calc_enter <Enter>}} | |
+| {{calc_plus +}} | |
+| {{calc_minus \-}} | |
+| {{calc_mult *}} | |
+| {{calc_divide /}} | |
+| {{calc_chs ~}} | |
+| {{calc_invert i}} | |
+| {{calc_store s}} | |
+| {{calc_recall m}} | |
+| {{calc_switch w}} | |
+| {{calc_roll_down r}} | |
+| {{calc_clear c}} | |
+| {{calc_exit ^Q ` <Esc>}} | |

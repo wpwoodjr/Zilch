@@ -431,7 +431,9 @@ impl Editor {
             before.truncate(i);
         }
         let last_line = buffer.like_terminal && buffer.text.eol(dot) == buffer.len();
-        if !shows(top, height) || (last_line && grew) {
+        // Scrolled by the wheel with the find box open: as it was put.
+        let scrolled = self.find_scrolled.is_some() && self.find_window() == Some(w);
+        if (!shows(top, height) && !scrolled) || (last_line && grew) {
             if shrank && showed(top) {
                 before.push(top);
             } else {
@@ -457,7 +459,9 @@ impl Editor {
         // The cursor's line slides as little as it can (only the current
         // window's does).
         let buffer = &self.buffers[b];
-        let slide = if buffer.wrap || w != self.current {
+        let slide = if scrolled {
+            self.windows[w].slide
+        } else if buffer.wrap || w != self.current {
             0
         } else {
             let (text, dot) = (&buffer.text, buffer.pos(self.windows[w].dot));
@@ -475,6 +479,19 @@ impl Editor {
     /// scrolling up and down keeps it in the window, so its line goes with
     /// the others (the user's choice). Whether it moved.
     pub(crate) fn scroll_sideways(&mut self, w: WindowId, right: bool, columns: usize) -> bool {
+        let moved = self.scroll_sideways_only(w, right, columns);
+        self.bring_cursor_sideways(w);
+        moved
+    }
+
+    /// Scrolls window `w` sideways, leaving its cursor where it is, as the
+    /// wheel does with the find box open there; whether it moved.
+    pub(crate) fn scroll_sideways_only(
+        &mut self,
+        w: WindowId,
+        right: bool,
+        columns: usize,
+    ) -> bool {
         let win = &self.windows[w];
         let buffer = &self.buffers[win.buffer];
         if buffer.wrap {
@@ -496,7 +513,6 @@ impl Editor {
         };
         let win = &mut self.windows[w];
         (win.hscroll, win.slide) = (to, to);
-        self.bring_cursor_sideways(w);
         to != now
     }
 

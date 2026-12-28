@@ -1,5 +1,4 @@
-//! Selection (new; the original had marks and `Save`). Bound in the
-//! `default` set only.
+//! Selection (new; the original had marks and `Save`).
 
 mod harness;
 
@@ -7,10 +6,7 @@ use harness::{Harness, numbered_lines};
 use zilch_core::Style;
 
 fn with_default(text: &str) -> Harness {
-    let mut h = Harness::new(40, 10, text);
-    let source = zilch_core::md_bindings::built_in("default").expect("default");
-    h.editor.load_markdown_bindings("default", source);
-    h
+    Harness::new(40, 10, text)
 }
 
 /// The highlighted text, its rows joined by `|`.
@@ -43,21 +39,21 @@ fn shift_with_a_movement_selects() {
     h.keys("<S-Down>");
     assert_eq!(selected(&h), "one two three");
     // Up and Down keep the column.
-    h.keys("<Up>llll<S-Down>");
+    h.keys("<Up><Right><Right><Right><Right><S-Down>");
     assert_eq!(selected(&h), "two three|four");
     // A repeat count extends it through every repeat.
     h.keys("<C-S-End>");
     assert_eq!(selected(&h), "two three|four");
     h.keys("<C-S-Home>");
     assert_eq!(selected(&h), "one ");
-    h.keys("t2<S-Right>");
+    h.keys("<C-Home><A-2><S-Right>");
     assert_eq!(selected(&h), "on");
 }
 
 #[test]
 fn moving_without_shift_ends_it_and_left_and_right_go_to_its_ends() {
     let mut h = with_default("one two three\nfour\n");
-    h.keys("llll<S-Right><S-Right><S-Right>");
+    h.keys("<Right><Right><Right><Right><S-Right><S-Right><S-Right>");
     assert_eq!(selected(&h), "two");
     h.keys("<Left>");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("", (4, 0)));
@@ -77,14 +73,15 @@ fn scrolling_and_modes_keep_it_and_editing_ends_it() {
     assert_eq!(selected(&h), "line 1");
     // Scrolling moves the cursor to stay in the window, but not the
     // selection, which extends from where it was.
-    h.keys("^J^J^J");
+    h.keys("<C-Down><C-Down><C-Down>");
     assert_eq!(selected(&h), "");
-    h.keys("^K^K^K");
+    h.keys("<C-Up><C-Up><C-Up>");
     assert_eq!(selected(&h), "line 1");
     h.keys("<S-Down>");
     assert_eq!(selected(&h), "line 1|line 2");
-    // Insert mode keeps it; typing replaces it.
-    h.keys("`");
+    // Insert mode keeps it (Esc in control mode ends it first); typing
+    // replaces it.
+    h.keys("i");
     assert_eq!(selected(&h), "line 1|line 2");
     h.keys("Z");
     assert_eq!(selected(&h), "");
@@ -99,7 +96,7 @@ fn a_click_ends_it_and_each_window_has_its_own() {
     assert_eq!(selected(&h), "");
     // Two windows on one buffer: rows 0-3 and 5-7. The lower one is
     // current; a click in the upper one leaves its selection.
-    h.keys("wh");
+    h.keys("<C-A-w>h");
     h.keys("<S-Right><S-Right><S-Right>");
     assert_eq!(selected(&h), "lin");
     h.click(1, 0);
@@ -125,7 +122,7 @@ fn select_names_need_a_movement() {
     );
 }
 
-/// `default`'s Home goes to the line's text first, then its start; Ctrl
+/// Home goes to the line's text first, then its start; Ctrl
 /// with Left, Right, Home and End move by words and to the file's ends.
 #[test]
 fn home_and_the_ctrl_keys() {
@@ -145,15 +142,15 @@ fn home_and_the_ctrl_keys() {
     h.keys("<C-Home>");
     assert_eq!(h.cursor(), (0, 0));
     // In insert mode too, and Shift+Home selects to the text.
-    h.keys("`<Down><End><S-Home>");
+    h.keys("<Esc><Down><End><S-Home>");
     assert_eq!(selected(&h), "two three");
 }
 
-/// In `default`, `^H`, which many terminals send for Ctrl+Backspace, deletes
-/// the previous word in every editing mode and at prompts.
+/// `^H`, which many terminals send for Ctrl+Backspace, deletes the
+/// previous word in control and insert modes and at prompts.
 #[test]
 fn control_h_deletes_a_word() {
-    for before in ["", "`", "~"] {
+    for before in ["", "<Esc>"] {
         let mut h = with_default("one two three\n");
         h.keys("<C-Right><C-Right>");
         h.keys(before);
@@ -163,35 +160,35 @@ fn control_h_deletes_a_word() {
         assert_eq!(h.text(), "one \n", "{before}");
     }
     let mut h = with_default("one two\n");
-    h.keys("/one two^H");
+    h.keys("^Gone two^H");
     let row = h.rows().last().cloned().unwrap_or_default();
     assert!(row.ends_with("one"), "{row}");
 }
 
-/// At `default`'s prompts, Esc aborts and `^V` puts in what was copied, a
-/// copied line without its line break.
+/// At prompts, Esc aborts and `^V` puts in what was copied, a copied line
+/// without its line break.
 #[test]
 fn prompts_abort_with_esc_and_paste() {
-    let mut h = with_default("two\none two\n");
-    h.keys("^C/^V");
+    let mut h = with_default("2\none two\n");
+    h.keys("^C^G^V");
     let row = h.rows().last().cloned().unwrap_or_default();
-    assert!(row.ends_with("two"), "{row}");
+    assert!(row.ends_with("? 2"), "{row}");
     h.keys("^[");
     assert_eq!(h.message(), "Aborted.");
-    h.keys("<Down>/^V^M");
-    assert_eq!(selected(&h), "two");
-    assert_eq!(h.cursor(), (7, 1));
+    h.keys("^G^V^M");
+    assert_eq!(h.cursor(), (0, 1));
 }
 
-/// Esc aborts `og-zilch`'s prompts too (the original typed it); `\` before
-/// it types one.
+/// Esc aborts a prompt (the original typed it); `\` before it types one,
+/// in the find box too.
 #[test]
-fn esc_aborts_og_zilch_prompts() {
+fn esc_aborts_a_search() {
     let mut h = Harness::new(40, 10, "one\ntwo\x1b\n");
-    h.keys("/one^[");
+    h.keys("^G1^[");
     assert_eq!(h.message(), "Aborted.");
     assert_eq!(selected(&h), "");
-    h.keys("/\\\\^[^M");
+    // \ then Esc looks for an Esc.
+    h.keys("^F\\\\^[<Esc>");
     assert_eq!(h.cursor().1, 1, "{}", h.message());
 }
 
@@ -242,7 +239,7 @@ fn shift_click_selects_to_the_pointer() {
             });
         }
     };
-    h.keys("llll");
+    h.keys("<Right><Right><Right><Right>");
     shift_click(&mut h, 0, 7);
     assert_eq!(selected(&h), "two");
     shift_click(&mut h, 1, 4);
@@ -280,11 +277,11 @@ fn double_and_triple_clicks_select_a_word_and_a_line() {
 #[test]
 fn an_identifier_is_one_word() {
     let mut h = Harness::new(40, 10, "foo_bar _x y\n");
-    h.keys("p");
+    h.keys("<C-Right>");
     assert_eq!(h.cursor(), (7, 0));
-    h.keys("p");
+    h.keys("<C-Right>");
     assert_eq!(h.cursor(), (10, 0));
-    h.keys("o");
+    h.keys("<C-Left>");
     assert_eq!(h.cursor(), (8, 0));
 }
 
@@ -305,9 +302,6 @@ fn copy_cut_and_paste_a_selection() {
     assert_eq!(h.clipboard.as_deref(), Some("one"));
     h.keys("^Z");
     assert_eq!(h.text(), "one two threeone\n");
-    // og-zilch's `s` fills the same Save.
-    h.keys("<End>.<C-Left>,s<End>^V");
-    assert_eq!(h.text(), "one two threeonethreeone\n");
 }
 
 /// With nothing selected, `^C` and `^X` take the line, and `^V` puts it in
@@ -335,7 +329,7 @@ fn copy_and_cut_take_the_line_with_nothing_selected() {
 #[test]
 fn copy_and_cut_take_a_count_of_lines() {
     let mut h = with_default("one\ntwo\nthree\nfour\n");
-    h.keys("<Down><Right>2^X");
+    h.keys("<Down><Right><A-2>^X");
     assert_eq!(h.message(), "Cut 2 lines.");
     assert_eq!(h.text(), "one\nfour\n");
     assert_eq!(h.clipboard.as_deref(), Some("two\nthree\n"));
@@ -343,12 +337,12 @@ fn copy_and_cut_take_a_count_of_lines() {
     assert_eq!(h.text(), "one\ntwo\nthree\nfour\n");
     h.keys("^Z^Z");
     assert_eq!(h.text(), "one\ntwo\nthree\nfour\n", "one undo step each");
-    h.keys("<C-Home>3^C");
+    h.keys("<C-Home><A-3>^C");
     assert_eq!(h.message(), "Copied 3 lines.");
     assert_eq!(h.clipboard.as_deref(), Some("one\ntwo\nthree\n"));
-    h.keys("9^C");
+    h.keys("<A-9>^C");
     assert_eq!(h.message(), "Copied 4 lines.");
-    h.keys("<S-Right>2^X");
+    h.keys("<S-Right><A-2>^X");
     assert_eq!(h.message(), "Cut 1 character.");
     assert_eq!(h.text(), "ne\ntwo\nthree\nfour\n");
 }
@@ -362,7 +356,7 @@ fn cuts_in_a_row_collect_the_lines() {
     assert_eq!(h.message(), "Cut 2 lines.");
     assert_eq!(h.clipboard.as_deref(), Some("one\ntwo\n"));
     // With a count too.
-    h.keys("2^X");
+    h.keys("<A-2>^X");
     assert_eq!(h.message(), "Cut 4 lines.");
     assert_eq!(h.text(), "five");
     h.keys("^V");
@@ -392,18 +386,19 @@ fn cuts_in_a_row_collect_the_lines() {
 #[test]
 fn a_paste_takes_a_count() {
     let mut h = with_default("one\ntwo");
-    h.keys("<Right>^C3^V");
+    h.keys("<Right>^C<A-3>^V");
     assert_eq!(h.text(), "one\none\none\none\ntwo");
     assert_eq!(h.cursor(), (1, 3));
     h.keys("^Z");
     assert_eq!(h.text(), "one\ntwo", "one undo step");
-    h.keys("<C-Home><S-End>^C<C-End>2^V");
+    h.keys("<C-Home><S-End>^C<C-End><A-2>^V");
     assert_eq!(h.text(), "one\ntwooneone");
     // A last line with no line break.
     let mut h = with_default("one");
-    h.keys("^C2^V");
+    h.keys("^C<A-2>^V");
     assert_eq!(h.text(), "one\none\none");
-    h.keys("999999999999^V");
+    h.keys(&"<A-9>".repeat(12));
+    h.keys("^V");
     assert_eq!(h.message(), "That's too much to paste.");
     assert_eq!(h.text(), "one\none\none");
 }
@@ -430,39 +425,33 @@ fn after_losing_focus_paste_says_to_use_the_terminals() {
     assert_eq!(h.text(), "one twoo\n");
     // Unbound, losing focus changes nothing: a file can choose.
     let mut h = with_default("one\n");
-    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
-    h.editor.load_markdown_bindings("og", og);
+    h.editor.load_markdown_bindings("mine", "%mode control\n");
     h.editor.handle_focus(false);
     assert_eq!((h.message().as_str(), h.bells), ("", 0));
 }
 
-/// Back-ported to `og-zilch`: Shift with the movement keys selects, and a
-/// selection is marks 1 and 2, so the original's region keys act on it.
+/// A selection is marks 1 and 2, so selecting between them gets it back
+/// once it's ended.
 #[test]
-fn og_zilch_selects_and_its_region_keys_act_on_it() {
+fn a_selection_sets_the_marks() {
     let mut h = Harness::new(40, 10, "one two three\n");
-    h.keys("llll<S-Right><S-Right><S-Right>");
+    h.keys("<Right><Right><Right><Right><S-Right><S-Right><S-Right>");
     assert_eq!(selected(&h), "two");
-    h.keys("s");
-    assert_eq!(h.message(), "Saved 3 characters.");
-    // h goes to its start, ending it; the marks stay, so ^E cuts it.
-    h.keys("h");
+    // Left goes to its start, ending it; the marks stay.
+    h.keys("<Left>");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("", (4, 0)));
-    h.keys("^E");
-    assert_eq!(h.text(), "one  three\n");
-    // ^A puts Save back.
-    h.keys("^A");
-    assert_eq!(h.text(), "one two three\n");
+    h.keys("<C-A-b>km");
+    assert_eq!(selected(&h), "two");
 }
 
-/// `og-zilch` has `^C` and `^X` too (not `^V`, its exdent): to `Save`,
-/// which `^A` puts in.
+/// `^C` and `^X` copy and cut, and `^V` puts it in; with nothing selected
+/// `^X` cuts the line.
 #[test]
-fn og_zilch_copies_and_cuts_with_control_c_and_x() {
+fn control_c_and_x_copy_and_cut() {
     let mut h = Harness::new(40, 10, "one two\n");
     h.keys("<S-Right><S-Right><S-Right>^C");
     assert_eq!(h.clipboard.as_deref(), Some("one"));
-    h.keys("<End>^A");
+    h.keys("<End>^V");
     assert_eq!(h.text(), "one twoone\n");
     h.keys("^X");
     assert_eq!(h.message(), "Cut the line.");
@@ -474,9 +463,9 @@ fn og_zilch_copies_and_cuts_with_control_c_and_x() {
 #[test]
 fn typing_replaces_a_selection_and_undo_brings_it_back() {
     let mut h = with_default("one two three\n");
-    h.keys("llll<S-C-Right>");
+    h.keys("<Right><Right><Right><Right><S-C-Right>");
     assert_eq!(selected(&h), "two");
-    h.keys("`XY");
+    h.keys("iXY");
     assert_eq!(h.text(), "one XY three\n");
     // One step: the typing and the selection it replaced.
     h.keys("^Z");
@@ -486,7 +475,7 @@ fn typing_replaces_a_selection_and_undo_brings_it_back() {
     // head.
     h.keys("<S-Left><S-Left>");
     assert_eq!(selected(&h), "t");
-    h.keys("\\177");
+    h.keys("<Backspace>");
     assert_eq!(h.text(), "one wo three\n");
     h.keys("^Z");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("t", (5, 0)));
@@ -514,110 +503,97 @@ fn typing_replaces_a_selection_and_undo_brings_it_back() {
     assert_eq!(selected(&h), "");
 }
 
-/// In overstrike mode a selection is replaced, not typed over.
+/// Backspace in control mode deletes it, then insert mode.
 #[test]
-fn overstrike_replaces_a_selection() {
-    let mut h = with_default("one two three\n");
-    h.keys("llll<S-C-Right>`<Insert>X");
-    assert_eq!(h.text(), "one X three\n");
-    h.paste("ab");
-    assert_eq!(h.text(), "one Xabhree\n", "no selection: typed over");
-}
-
-/// `og-zilch` too: Rubout in control mode deletes it, then insert mode.
-#[test]
-fn og_zilch_rubout_deletes_a_selection() {
+fn backspace_in_control_mode_deletes_a_selection() {
     let mut h = Harness::new(40, 10, "one two three\n");
-    h.keys("llll<S-C-Right>\\177");
+    h.keys("<Right><Right><Right><Right><S-C-Right><Backspace>");
     assert_eq!(h.text(), "one  three\n");
-    h.keys("Z`");
+    h.keys("Z<Esc>");
     assert_eq!(h.text(), "one Z three\n");
 }
 
-/// A search selects the match (in `og-zilch` too, plan section 8), without
-/// moving the marks.
+/// A search selects the match (plan section 8), without moving the marks.
 #[test]
 fn a_search_selects_the_match() {
     let mut h = Harness::new(40, 10, "one two three two\n");
-    h.keys(",/two^M");
+    h.keys("<C-A-b>k1^Ftwo<Esc>");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (7, 0)));
-    // The marks are where they were: , then the search, then . marks
-    // from the start.
-    h.keys(".s");
-    assert_eq!(h.message(), "Saved 7 characters.");
-    // Searching again moves the selection on; backwards too.
-    h.keys("/^M");
+    // The marks are where they were: mark 1, then the search, then mark 2
+    // from the end of the match.
+    h.keys("<C-A-b>k2<C-A-b>km");
+    assert_eq!(selected(&h), "one two");
+    // Searching again moves the selection on.
+    h.keys("<F3>");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (17, 0)));
-    h.keys("\\\\^M");
-    assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (7, 0)));
-    // h goes to its start; Rubout deletes it.
-    h.keys("h");
-    assert_eq!((selected(&h).as_str(), h.cursor()), ("", (4, 0)));
-    h.keys("/two^M\\177");
+    // Left goes to its start; Backspace deletes it.
+    h.keys("<Left>");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("", (14, 0)));
+    h.keys("<C-Home><F3><Backspace>");
     assert_eq!(h.text(), "one  three two\n");
     // Not found: nothing selected.
-    h.keys("`/xyz^M");
+    h.keys("<Esc>^Fxyz<Esc><F3>");
     assert_eq!(h.message(), "Can't find it!");
     assert_eq!(selected(&h), "");
 }
 
-/// Tab, Shift+Tab and `^B` shift every line a selection touches, keeping
-/// it, as one undo step; a line it ends at the start of isn't taken.
+/// Tab and Shift+Tab shift every line a selection touches, keeping it, as
+/// one undo step; a line it ends at the start of isn't taken.
 #[test]
 fn tab_and_shift_tab_indent_the_selected_lines() {
     let mut h = with_default("a\n  b\n\nc\nd\n");
-    h.keys("l<S-Down><S-Down><S-Down>");
+    h.keys("<Right><S-Down><S-Down><S-Down>");
     assert_eq!(selected(&h), "  b|c");
-    h.keys("`^I");
+    h.keys("i^I");
     assert_eq!(h.text(), "  a\n    b\n\n  c\nd\n");
     assert_eq!(selected(&h), "    b|  c");
-    h.keys("`<BackTab>");
+    h.keys("<BackTab>");
     assert_eq!(h.text(), "a\n  b\n\nc\nd\n");
-    h.keys("^B");
+    h.keys("^I");
     assert_eq!(h.text(), "  a\n    b\n\n  c\nd\n");
     h.keys("^Z");
     assert_eq!(h.text(), "a\n  b\n\nc\nd\n");
     assert_eq!(selected(&h), "  b|c", "undo selects it again");
-    // Shift+Tab in insert mode too.
-    h.keys("`^I<BackTab>");
-    assert_eq!(h.text(), "a\n  b\n\nc\nd\n");
-    assert_eq!(selected(&h), "  b|c");
+    // Shift+Tab in control mode too.
+    let mut c = with_default("  a\n    b\n");
+    c.keys("<S-Down><S-Down><BackTab>");
+    assert_eq!(c.text(), "a\n  b\n");
+    assert_eq!(selected(&c), "a|  b");
     // Without a selection, Shift+Tab in insert mode takes the line back a
     // step, the cursor staying in the text.
     let mut g = with_default("      foo bar\n");
-    g.keys("`<End><Left><Left><BackTab>");
+    g.keys("<Esc><End><Left><Left><BackTab>");
     assert_eq!((g.text(), g.cursor()), ("    foo bar\n".into(), (9, 0)));
     g.keys("<Home><BackTab><BackTab><BackTab>");
     assert_eq!((g.text(), g.cursor()), ("foo bar\n".into(), (0, 0)));
     // Ending at a line's start leaves that line alone.
     let mut h = with_default("a\nb\nc\n");
-    h.keys("<S-Down><S-Down>^B");
+    h.keys("<S-Down><S-Down>i^I");
     assert_eq!(h.text(), "  a\n  b\nc\n");
     assert_eq!(selected(&h), "  a|  b");
 }
 
-/// Change case and the region keys act on the selection, a search's too,
-/// and keep it.
+/// Change case acts on the selection, a search's too, and keeps it.
 #[test]
 fn change_case_acts_on_the_selection_and_keeps_it() {
     let mut h = Harness::new(40, 10, "One Two three\n");
-    h.keys("w^");
-    h.keys("/two^Mx^");
+    h.keys("<C-A-b>^");
+    h.keys("^Ftwo<Esc><C-A-b>k^");
     assert_eq!(h.text(), "One TWO three\n");
     assert_eq!(selected(&h), "TWO");
-    h.keys("s");
-    assert_eq!(h.message(), "Saved 3 characters.");
+    h.keys("^C");
+    assert_eq!(h.editor.buffer_text("Save").as_deref(), Some("TWO"));
     h.keys("^Z");
     assert_eq!(h.text(), "One Two three\n");
     assert_eq!(selected(&h), "Two", "undo selects it again");
 }
 
 #[test]
-fn undoing_a_cut_extract_or_delete_selects_the_text_again() {
-    // og-zilch's keys: a search selects "two" without setting the marks.
-    for (keys, what) in [("^X", "cut"), ("^E", "extract_text"), ("^D", "delete_text")] {
+fn undoing_a_cut_or_delete_selects_the_text_again() {
+    // A search selects "two" without setting the marks.
+    for (keys, what) in [("^X", "cut"), ("<Backspace>", "Backspace")] {
         let mut h = Harness::new(40, 10, "one two three\nfour\n");
-        h.keys("/two^M");
+        h.keys("^Ftwo<Esc>");
         assert_eq!(selected(&h), "two", "{what}");
         h.keys(keys);
         assert_eq!(h.text(), "one  three\nfour\n", "{what}");
@@ -629,7 +605,7 @@ fn undoing_a_cut_extract_or_delete_selects_the_text_again() {
     // A whole-line cut, with nothing selected: undo puts the line back,
     // with nothing to select.
     let mut h = Harness::new(40, 10, "one two three\nfour\n");
-    h.keys("j^X");
+    h.keys("<Down>^X");
     assert_eq!(h.text(), "one two three\n");
     h.keys("^Z");
     assert_eq!(h.text(), "one two three\nfour\n");
@@ -639,7 +615,7 @@ fn undoing_a_cut_extract_or_delete_selects_the_text_again() {
 #[test]
 fn shift_up_and_down_at_the_first_and_last_line_select_to_the_file_s_ends() {
     let mut h = with_default("one two\nthree");
-    h.keys("llll<S-Up>");
+    h.keys("<Right><Right><Right><Right><S-Up>");
     assert_eq!(selected(&h), "one ");
     h.keys("<Right><S-Down><S-Down>");
     assert_eq!(selected(&h), "two|three");

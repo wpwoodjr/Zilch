@@ -249,6 +249,11 @@ pub struct SessionBuffer {
     /// The map it came from, by name, for leaving readonly mode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_map: Option<String>,
+    /// New: the map it was in, by name, if one a buffer can be in that
+    /// writes (control, insert), restored in it (the user's, 2026-12-27);
+    /// readonly is `readonly` above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<String>,
 }
 
 /// The `=` location: the cursor and the top line of its window.
@@ -418,6 +423,9 @@ impl Editor {
                     previous_map: readonly
                         .then(|| self.previous_map_of(id))
                         .flatten()
+                        .map(|m| self.bindings.settings(m).name),
+                    map: Some(self.map_of(id))
+                        .filter(|&m| !m.is_fixed() && !self.bindings.settings(m).nowrite)
                         .map(|m| self.bindings.settings(m).name),
                 }
             })
@@ -722,6 +730,13 @@ impl Editor {
         self.buffers[b].indent = sb.indent;
         if let Some(wrap) = sb.wrap {
             self.buffers[b].wrap = wrap;
+        }
+        // The map it was in, if these bindings have keys for it.
+        let map = sb.map.as_deref().and_then(|n| self.bindings.mode_named(n));
+        if let Some(m) = map.filter(|&m| !m.is_fixed() && self.bindings.has_mode(m))
+            && !self.buffers[b].read_only
+        {
+            self.put_in_map(b, m, None);
         }
         if sb.readonly
             && let Some(m) = self.bindings.nowrite_start()

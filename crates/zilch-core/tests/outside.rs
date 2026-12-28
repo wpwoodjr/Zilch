@@ -29,7 +29,7 @@ fn modified(h: &Harness) -> bool {
 #[test]
 fn an_unmodified_buffer_is_read_again() {
     let mut h = watching("one\ntwo\nthree\n");
-    h.keys("jj");
+    h.keys("xjxj");
     assert_eq!(h.cursor(), (0, 2));
     changed(&mut h, "test.txt", "zero\none\ntwo\nthree\n");
     h.tick(4000);
@@ -54,7 +54,7 @@ fn an_unmodified_buffer_is_read_again() {
 fn the_end_follows_the_end() {
     let mut h = watching("a\nb\n");
     // The empty line after the last line break.
-    h.keys("jj");
+    h.keys("xjxj");
     let end = h.cursor();
     assert_eq!(end.1, 2);
     changed(&mut h, "test.txt", "a\nb\nc\nd\n");
@@ -67,7 +67,7 @@ fn the_end_follows_the_end() {
 #[test]
 fn a_modified_buffer_asks_before_saving() {
     let mut h = watching("one\n");
-    h.keys("`x`");
+    h.keys("`x<Esc>");
     changed(&mut h, "test.txt", "theirs\n");
     h.tick(5001);
     assert_eq!(h.text(), "xone\n");
@@ -97,7 +97,7 @@ fn a_modified_buffer_asks_before_saving() {
 #[test]
 fn its_own_saves_are_not_outside() {
     let mut h = watching("one\n");
-    h.keys("`x`^S");
+    h.keys("`x<Esc>^S");
     h.tick(5001);
     assert_eq!(h.message(), "Wrote test.txt");
     assert_eq!(h.text(), "xone\n");
@@ -110,7 +110,7 @@ fn a_file_gone_is_said_once() {
     h.files.remove("test.txt");
     h.tick(5001);
     assert_eq!(h.message(), "test.txt's file is gone from disk.");
-    h.keys("j");
+    h.keys("xj");
     h.tick(10002);
     assert_eq!(h.message(), "");
     assert_eq!(h.text(), "one\n");
@@ -135,7 +135,7 @@ fn it_looks_while_focused() {
 fn other_buffers_too() {
     let mut h = watching("one\n");
     h.files.insert("b.txt".into(), b"bee\n".to_vec());
-    h.keys("wvb.txt\r");
+    h.keys("^Ob.txt\r");
     assert_eq!(h.text(), "bee\n");
     changed(&mut h, "test.txt", "won\n");
     h.tick(5001);
@@ -148,7 +148,7 @@ fn other_buffers_too() {
 #[test]
 fn a_save_looks_first() {
     let mut h = watching("one\n");
-    h.keys("`x`");
+    h.keys("`x<Esc>");
     changed(&mut h, "test.txt", "theirs\n");
     h.keys("^S");
     assert!(
@@ -160,7 +160,7 @@ fn a_save_looks_first() {
     assert_eq!(h.files["test.txt"], b"theirs\n");
     // Unchanged, it's written at once.
     let mut h = watching("one\n");
-    h.keys("`x`^S");
+    h.keys("`x<Esc>^S");
     assert_eq!(h.message(), "Wrote test.txt");
     assert_eq!(h.files["test.txt"], b"xone\n");
 }
@@ -172,12 +172,12 @@ fn save_as_onto_a_file_open_in_another_buffer() {
     let start = || {
         let mut h = Harness::new(80, 14, "aaa\n");
         h.files.insert("b.txt".into(), b"bbb\n".to_vec());
-        h.keys("wvb.txt\rwn");
+        h.keys("^Ob.txt\r<A-N>");
         assert_eq!(h.text(), "aaa\n");
         h
     };
     let mut h = start();
-    h.keys("wwb.txt\r");
+    h.keys("bab.txt\r");
     assert!(
         h.screen()
             .contains("b.txt is open in another buffer: write over it [y/N]?"),
@@ -197,13 +197,13 @@ fn save_as_onto_a_file_open_in_another_buffer() {
 
     // No leaves both as they were.
     let mut h = start();
-    h.keys("wwb.txt\rn\r");
+    h.keys("bab.txt\rn\r");
     assert_eq!(h.message(), "Not written.");
     assert_eq!(h.files["b.txt"], b"bbb\n");
 
     // The other with changes isn't written over.
     let mut h = start();
-    h.keys("wn`x`wnwwb.txt\r");
+    h.keys("<A-N>`x<Esc><A-N>bab.txt\r");
     assert_eq!(
         h.message(),
         "b.txt has unsaved changes in another buffer: save or revert it first."
@@ -212,7 +212,7 @@ fn save_as_onto_a_file_open_in_another_buffer() {
 
     // A buffer with no file, saved, the same.
     let mut h = start();
-    h.keys("wxscratch\r`new`^S");
+    h.keys("wxscratch\r`new<Esc>^S");
     assert!(
         h.screen().contains("Write buffer scratch to file:"),
         "{}",
@@ -231,14 +231,14 @@ fn save_as_onto_a_file_open_in_another_buffer() {
     // its own source.
     let mut h = Harness::new(80, 16, "# New heading\n");
     h.files.insert("b.md".into(), b"# Old heading\n".to_vec());
-    h.keys("wvb.md\rxp");
+    h.keys("^Ob.md\rbp");
     h.tick(1000);
-    h.keys("wwb.md\r");
+    h.keys("bab.md\r");
     assert_eq!(
         h.message(),
         "b.md is what this is a preview of: it can't be saved over it."
     );
-    h.keys("wnwwb.md\ry\r");
+    h.keys("<A-N>bab.md\ry\r");
     h.tick(2000);
     let screen = h.screen();
     assert!(
@@ -253,10 +253,18 @@ fn save_as_onto_a_file_open_in_another_buffer() {
 fn a_preview_saved_is_a_file() {
     let mut h = Harness::new(80, 16, "one\n");
     h.files.insert("b.md".into(), b"# Heading\n".to_vec());
-    h.keys("wvb.md\rxp");
+    h.keys("^Ob.md\rbp");
     h.tick(1000);
-    assert!(h.screen().contains("R  Preview"), "{}", h.screen());
-    h.keys("^S");
+    assert!(h.screen().contains("R   Preview"), "{}", h.screen());
+    // Its menu's Save asks for a name, as ^S does, as for a buffer with no
+    // file.
+    h.keys("bs");
+    assert!(
+        h.screen().contains("Write buffer b.md preview to file:"),
+        "{}",
+        h.screen()
+    );
+    h.keys("<Esc>^S");
     assert!(
         h.screen().contains("Write buffer b.md preview to file:"),
         "{}",
@@ -271,12 +279,12 @@ fn a_preview_saved_is_a_file() {
         "{screen}"
     );
     // It can be changed, and changing its source doesn't change it.
-    h.keys("`x`");
+    h.keys("`x<Esc>");
     assert_eq!(h.text(), "xHeading\n═══════\n");
-    h.keys("w<`y`");
+    h.keys("pp`y<Esc>");
     assert_eq!(h.text(), "y# Heading\n");
     h.tick(3000);
-    h.keys("w>");
+    h.keys("pn");
     assert_eq!(h.text(), "xHeading\n═══════\n");
 
     // With `--readonly` it starts in readonly mode, as a file read does,
@@ -284,19 +292,19 @@ fn a_preview_saved_is_a_file() {
     let mut h = Harness::new(80, 16, "one\n");
     h.editor.set_readonly_files(true);
     h.files.insert("b.md".into(), b"# Heading\n".to_vec());
-    h.keys("wvb.md\rxv");
-    h.keys("xp");
+    h.keys("^Ob.md\rbr");
+    h.keys("bp");
     h.tick(1000);
     h.keys("^Sb.txt\r");
     assert_eq!(h.message(), "Wrote b.txt");
-    h.keys("`x`");
+    h.keys("`x<Esc>");
     assert_eq!(h.text(), "Heading\n═══════\n");
-    h.keys("xv`x`");
+    h.keys("br`x<Esc>");
     assert_eq!(h.text(), "xHeading\n═══════\n");
 
     // Help, saved, is written and stays help.
     let mut h = Harness::new(80, 16, "one\n");
-    h.keys("?");
+    h.keys("<F1>");
     let help = h.text();
     h.keys("^S");
     h.keys("help.txt\r");
@@ -328,24 +336,24 @@ fn undoing_past_a_reload_asks_before_saving() {
     assert_eq!(h.message(), "Not written.");
     assert_eq!(h.files["test.txt"], b"theirs\n");
     // Exiting, saving it: the same question, and no means no exit.
-    h.keys("\ry\r");
+    h.keys("^Qy\r");
     assert!(h.screen().contains(asks), "{}", h.screen());
     h.keys("\r");
     assert!(!h.exited);
     assert_eq!(h.files["test.txt"], b"theirs\n");
     // Redone, it's as on disk, and nothing's asked.
-    h.keys("^Y`x`^S");
+    h.keys("^Y`x<Esc>^S");
     assert_eq!(h.files["test.txt"], b"xtheirs\n");
     // Undone and typed over, still asked; yes writes it, and then it's
     // the file's.
     let mut h = watching("one\n");
     changed(&mut h, "test.txt", "theirs\n");
     h.tick(5001);
-    h.keys("^Z`x`^S");
+    h.keys("^Z`x<Esc>^S");
     assert!(h.screen().contains(asks), "{}", h.screen());
     h.keys("y\r");
     assert_eq!(h.files["test.txt"], b"xone\n");
-    h.keys("`y`^S");
+    h.keys("`y<Esc>^S");
     assert_eq!(h.files["test.txt"], b"xyone\n");
 }
 
@@ -355,8 +363,8 @@ fn undoing_past_a_reload_asks_before_saving() {
 fn undoing_a_reload_keeps_the_place() {
     let text: String = (0..40).map(|n| format!("line {n}\n")).collect();
     let mut h = watching(&text);
-    h.keys(&"j".repeat(25));
-    h.keys("ll");
+    h.keys(&"<Down>".repeat(25));
+    h.keys("<Right><Right>");
     // The text's rows, not the mode line's or the message's.
     let text_rows = |h: &Harness| h.rows()[..10].to_vec();
     let (before, cursor) = (text_rows(&h), h.cursor());

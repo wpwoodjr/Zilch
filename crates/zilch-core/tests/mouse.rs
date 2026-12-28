@@ -35,13 +35,17 @@ fn a_click_chooses_the_window() {
     h.click(2, 1);
     assert_eq!(h.cursor(), (1, 2));
     // The top window is current: j moves its cursor.
-    h.keys("j");
+    h.keys("xj");
     assert_eq!(h.cursor(), (0, 3));
 }
 
 #[test]
 fn a_click_in_insert_mode_stays_in_insert_mode() {
     let mut h = Harness::new(40, 10, "hello world\nnext\n");
+    // The original's insert mode, which splits the line.
+    h.bind_markdown(
+        "%define 1 insert write indicator=I insert=split exit=control cursor=blinking-bar menu\n",
+    );
     h.keys("`");
     // Insert mode shows the rest of the cursor's line on the row below:
     // row 1 is "hello world", row 2 "next".
@@ -54,11 +58,17 @@ fn a_click_in_insert_mode_stays_in_insert_mode() {
     assert_eq!(h.text(), "heYllo world\nneXxt\n");
 }
 
-/// A drag selects, which sets marks 1 and 2 (back-ported to `og-zilch`),
-/// so `s` saves it; the marks stay when the selection ends.
+/// A drag selects, which sets marks 1 and 2, so selecting between them
+/// gets it back; the marks stay when the selection ends.
 #[test]
 fn dragging_selects_and_sets_marks_1_and_2() {
     let mut h = Harness::new(40, 10, "one two three\nfour\n");
+    // How much is between the marks, copied.
+    let marked = |h: &mut Harness| {
+        h.keys("<C-A-b>km^C");
+        let saved = h.editor.buffer_text("Save").unwrap_or_default();
+        saved.chars().count()
+    };
     h.mouse(Press, 0, 4);
     h.mouse(Drag, 0, 6);
     // Highlighted while the button is down.
@@ -79,31 +89,28 @@ fn dragging_selects_and_sets_marks_1_and_2() {
             .iter()
             .any(|s| s.style == Style::Selected)
     );
-    h.keys("s");
-    assert_eq!(h.message(), "Saved 12 characters.");
+    assert_eq!(marked(&mut h), 12);
     // Moving ends the selection; the marks stay.
-    h.keys("j");
+    h.keys("xj");
     assert!(
         h.editor.render().rows[0]
             .spans
             .iter()
             .all(|s| s.style != Style::Selected)
     );
-    h.keys("s");
-    assert_eq!(h.message(), "Saved 12 characters.");
+    assert_eq!(marked(&mut h), 12);
     // Backwards works too.
     h.mouse(Press, 1, 3);
     h.mouse(Release, 0, 8);
-    h.keys("s");
-    assert_eq!(h.message(), "Saved 9 characters.");
+    assert_eq!(marked(&mut h), 9);
 }
 
 #[test]
 fn a_click_leaves_the_marks_alone() {
     let mut h = Harness::new(40, 10, "one two three\n");
-    h.keys(",");
+    h.keys("<C-A-b>k1");
     h.click(0, 8);
-    h.keys("s");
+    h.keys("<C-A-b>km");
     assert_eq!(h.message(), "Both marks must be set!");
 }
 
@@ -172,15 +179,15 @@ fn a_swipe_scrolls_the_window_it_began_in() {
 fn dragging_a_mode_line_resizes_windows() {
     let mut h = Harness::new(40, 12, &numbered_lines(40));
     h.keys("wh");
-    // Mode lines at rows 5 and 10.
-    h.mouse(Press, 5, 12);
-    h.mouse(Drag, 7, 12);
-    h.mouse(Release, 7, 12);
+    // Mode lines at rows 5 and 10, pressed past the name.
+    h.mouse(Press, 5, 19);
+    h.mouse(Drag, 7, 19);
+    h.mouse(Release, 7, 19);
     let modes = h.mode_line_rows();
     assert_eq!(modes, [7, 10]);
     // The bottom one to one line, as it's current, which dragging another's
     // mode line doesn't change; else to nothing but its mode line.
-    for (keys, bars) in [("", [8, 10]), ("wp", [9, 10])] {
+    for (keys, bars) in [("", [8, 10]), ("<A-P>", [9, 10])] {
         h.keys(keys);
         let row = h.mode_line_rows()[0] as u16;
         h.tick(row as u64 * 1000);
@@ -197,7 +204,7 @@ fn a_double_click_opens_a_buffer_from_the_list() {
     h.files.insert("a.txt".into(), b"apple\n".to_vec());
     h.files.insert("b.txt".into(), b"banana\n".to_vec());
     h.open("a.txt");
-    h.keys("wcb.txt^Mwl");
+    h.keys("wcb.txt^M^P");
     let row = h.rows().iter().position(|r| r.contains("a.txt")).unwrap() as u16;
     h.click(row, 3);
     assert!(h.screen().contains("Buffer list"), "a click only moves");
@@ -206,7 +213,7 @@ fn a_double_click_opens_a_buffer_from_the_list() {
     assert_eq!(h.text(), "apple\n");
     assert_eq!(h.rows()[0], "banana", "in a new window below");
     // Not on a buffer: said, and the list stays.
-    h.keys("wl");
+    h.keys("^P");
     h.click(0, 3);
     h.click(0, 3);
     assert_eq!(h.message(), "There's no buffer on this line.");
@@ -218,31 +225,32 @@ fn a_double_click_opens_a_buffer_from_the_list() {
 #[test]
 fn a_click_cancels_a_prompt() {
     let mut h = Harness::new(40, 10, "one\ntwo\n");
-    h.keys("/x");
+    h.keys("^G1");
     h.click(9, 1);
-    assert_eq!(h.rows()[9].trim_end(), "Search for: x");
+    assert_eq!(h.rows()[9].trim_end(), "Line number? 1");
     h.click(1, 1);
     assert_eq!(h.cursor(), (1, 1));
-    h.keys("j");
+    h.keys("xj");
     assert_eq!(h.cursor(), (0, 2));
 }
 
 /// New: moving to another window sends `<LeaveWindow>` and `<EnterWindow>`;
-/// og-zilch binds the first in insert and overstrike modes to go back to
+/// The original bound the first in insert and overstrike modes to go back to
 /// control mode, as the original had you do before changing windows.
 #[test]
 fn a_click_in_another_window_leaves_insert_mode() {
     let mut h = Harness::new(40, 12, &numbered_lines(20));
+    h.bind_markdown("%mode insert\n{{exit_insert_mode_without_popping_mappings <LeaveWindow>}}\n");
     h.keys("wh`");
     assert!(h.rows()[10].starts_with("<I> "), "{:?}", h.rows()[10]);
     h.click(2, 0);
-    h.keys("j");
-    // Control mode: j moved down rather than being typed.
+    h.keys("xj");
+    // Control mode: mj moved down rather than being typed.
     assert_eq!(h.cursor(), (0, 3));
     assert_eq!(h.text(), numbered_lines(20));
     // Back in the window left, control mode too.
     h.click(7, 0);
-    h.keys("j");
+    h.keys("xj");
     assert_eq!(h.text(), numbered_lines(20));
 }
 
@@ -251,20 +259,8 @@ fn a_click_in_another_window_leaves_insert_mode() {
 /// `<EnterWindow>` runs on arriving.
 #[test]
 fn each_buffer_keeps_its_mode() {
-    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
-    let mine = og
-        .replace(
-            "| {{exit_insert_mode_without_popping_mappings <LeaveWindow>",
-            "| {{redraw <F20>",
-        )
-        .replace("| {{set_mark1 < ,}}", "| {{set_mark1 < , <EnterWindow>}}");
     let mut h = Harness::new(40, 12, "aaa\n");
-    h.editor.load_markdown_bindings("mine", &mine);
-    assert!(
-        h.editor.binding_warnings().is_empty(),
-        "{:?}",
-        h.editor.binding_warnings()
-    );
+    h.bind_markdown("%mode control\n{{set_mark1 <EnterWindow>}}\n");
     // A second buffer below; type in the first.
     h.keys("wh");
     h.keys("wxother^M");
@@ -273,10 +269,10 @@ fn each_buffer_keeps_its_mode() {
     // To the other buffer: control mode there, and <EnterWindow> set mark 1.
     h.click(7, 0);
     assert!(h.message().contains("Mark 1"), "{}", h.message());
-    h.keys("j");
+    h.keys("xj");
     // Back: still in insert mode, so j is typed.
     h.click(0, 1);
-    h.keys("j`");
+    h.keys("j<Esc>");
     assert_eq!(h.text(), "xjaaa\n");
 }
 
@@ -365,7 +361,6 @@ fn mouse_commands_need_mouse_events() {
 /// nothing scrolls.
 #[test]
 fn dragging_past_the_window_scrolls_only_if_bound() {
-    let og = zilch_core::md_bindings::built_in("og-zilch").expect("og-zilch");
     let mut h = Harness::new(40, 12, &numbered_lines(40));
     let top = |h: &Harness| h.rows()[0].trim_end().to_string();
     // Two windows: rows 0-4 and 6-9, mode lines 5 and 10; 11 is the
@@ -405,8 +400,8 @@ fn dragging_past_the_window_scrolls_only_if_bound() {
     assert_eq!(scrolled(&h), one);
     h.mouse(Release, 0, 0);
     assert_eq!(h.editor.next_wakeup(), None);
-    let mine = og.replace(
-        "{{select_to_pointer <Drag> <S-Click> <S-Drag> <A-Click> <A-Drag>}}",
+    let mine = harness::SET.replace(
+        "| {{select_to_pointer <Drag> <S-Click> <S-Drag> <A-Click> <A-Drag>}} | |\n",
         "",
     );
     let mut h = Harness::new(40, 10, &numbered_lines(30));
@@ -481,11 +476,11 @@ fn clicking_a_mode_line_switches_to_its_window() {
     };
     h.click(other_text as u16, 0);
     assert_ne!(h.cursor(), (col, row));
-    h.click(own_mode_line as u16, 12);
+    // Past the name, which has a menu.
+    h.click(own_mode_line as u16, 19);
     assert_eq!(h.cursor(), (col, row));
-    h.keys("<S-Right>");
-    h.keys("s");
-    assert_eq!(h.message(), "Saved 3 characters.");
+    h.keys("<S-Right>^C");
+    assert_eq!(h.editor.buffer_text("Save").as_deref(), Some("one"));
 }
 
 /// New: on a mode line, a double-click fits its window to the file, as `wf`
@@ -503,10 +498,8 @@ fn clicks_on_the_mode_line_size_windows() {
         };
         (0..rows.len()).filter(|&i| is_mode(&rows[i])).collect()
     };
-    for set in ["og-zilch", "default", "new"] {
+    {
         let mut h = Harness::empty(40, 22);
-        let b = zilch_core::md_bindings::built_in(set).expect(set);
-        h.editor.load_markdown_bindings(set, b);
         for name in ["a.txt", "b.txt", "c.txt"] {
             h.files.insert(name.into(), b"one\ntwo\n".to_vec());
         }
@@ -514,58 +507,58 @@ fn clicks_on_the_mode_line_size_windows() {
         h.editor.open_file_groups(&[group], false);
         h.service();
         let start = mode_rows(&h);
-        assert_eq!(start, [6, 13, 20], "{set}");
+        assert_eq!(start, [6, 13, 20]);
         // Two lines and the empty last one; the rest to the window below.
         h.click(6, 15);
         h.click(6, 15);
-        assert_eq!(mode_rows(&h), [3, 13, 20], "{set}");
+        assert_eq!(mode_rows(&h), [3, 13, 20]);
         // A third click, where the mode line was, isn't on the text there
         // now: nothing moves and nothing's selected.
         h.click(6, 15);
-        assert_eq!(mode_rows(&h), [3, 13, 20], "{set}");
+        assert_eq!(mode_rows(&h), [3, 13, 20]);
         let selected = |s: &zilch_core::Span| s.style == Style::Selected;
         let rows = h.editor.render().rows;
-        assert!(!rows.iter().any(|r| r.spans.iter().any(selected)), "{set}");
+        assert!(!rows.iter().any(|r| r.spans.iter().any(selected)));
         h.tick(1500);
         h.click(3, 15);
         h.click(3, 15);
-        assert_eq!(mode_rows(&h), start, "{set}");
+        assert_eq!(mode_rows(&h), start);
         // A window that isn't current.
         h.tick(2500);
         h.click(13, 15);
         h.click(13, 15);
-        assert_eq!(mode_rows(&h), [6, 10, 20], "{set}");
+        assert_eq!(mode_rows(&h), [6, 10, 20]);
         // Again: the sizes from before. And again: it fits once more.
         for (time, row, sizes) in [(3500, 10, [6, 13, 20]), (4500, 13, [6, 10, 20])] {
             h.tick(time);
             h.click(row, 15);
             h.click(row, 15);
-            assert_eq!(mode_rows(&h), sizes, "{set}");
+            assert_eq!(mode_rows(&h), sizes);
         }
         // Sizes changed since (a drag): it fits the window, from those.
         h.tick(5500);
         h.mouse(Press, 10, 15);
         h.mouse(Drag, 15, 15);
         h.mouse(Release, 15, 15);
-        assert_eq!(mode_rows(&h), [6, 15, 20], "{set}");
+        assert_eq!(mode_rows(&h), [6, 15, 20]);
         for (time, row, sizes) in [(6500, 15, [6, 10, 20]), (7500, 10, [6, 15, 20])] {
             h.tick(time);
             h.click(row, 15);
             h.click(row, 15);
-            assert_eq!(mode_rows(&h), sizes, "{set}");
+            assert_eq!(mode_rows(&h), sizes);
         }
         // The × closes the window clicked, not the current one; the middle
         // button doesn't (it did, before the ×).
         h.tick(8500);
         h.mouse_event(zilch_core::Mouse {
             button: zilch_core::Button::Middle,
-            ..zilch_core::Mouse::left(Press, 6, 12)
+            ..zilch_core::Mouse::left(Press, 6, 19)
         });
-        assert_eq!(mode_rows(&h), [6, 15, 20], "{set}");
+        assert_eq!(mode_rows(&h), [6, 15, 20]);
         let x = h.rows()[6].chars().position(|c| c == '×').unwrap();
         h.click(6, x as u16);
-        assert_eq!(mode_rows(&h), [15, 20], "{set}");
-        assert!(h.rows()[15].contains("b.txt"), "{set}");
+        assert_eq!(mode_rows(&h), [15, 20]);
+        assert!(h.rows()[15].contains("b.txt"));
     }
 }
 
@@ -583,7 +576,7 @@ fn scrolled(second: &str, cursor: usize) -> Harness {
     for _ in 0..3 {
         h.mouse(ScrollDown, 0, 0);
     }
-    h.keys(&"j".repeat(cursor - 10));
+    h.keys(&"xj".repeat(cursor - 10));
     assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
     assert_eq!(h.cursor(), (0, cursor as u16 - 10));
     h
@@ -596,15 +589,15 @@ fn top_and_bar(h: &Harness) -> (String, usize) {
     (rows[0].clone(), bar)
 }
 
-/// The top window's mode line, dragged from row to row.
+/// The top window's mode line, dragged from row to row, from past the name.
 fn drag_bar(h: &mut Harness, from: u16, to: u16) {
-    h.mouse(Press, from, 15);
+    h.mouse(Press, from, 19);
     let (mut row, down) = (from, to > from);
     while row != to {
         row = if down { row + 1 } else { row - 1 };
-        h.mouse(Drag, row, 15);
+        h.mouse(Drag, row, 19);
     }
-    h.mouse(Release, to, 15);
+    h.mouse(Release, to, 19);
 }
 
 /// New: a window that had to scroll because it shrank shows what it did
@@ -627,8 +620,8 @@ fn a_window_that_shrank_and_grew_shows_what_it_did() {
     let mut h = scrolled("b.txt", 19);
     let double = |h: &mut Harness, time| {
         h.tick(time);
-        h.click(21, 12);
-        h.click(21, 12);
+        h.click(21, 19);
+        h.click(21, 19);
     };
     double(&mut h, 1000);
     assert_eq!(top_and_bar(&h).1, 0, "squashed");
@@ -639,12 +632,12 @@ fn a_window_that_shrank_and_grew_shows_what_it_did() {
     let mut h = scrolled("b.txt", 19);
     h.keys("wbnotes^M");
     assert_ne!(top_and_bar(&h).0, "line 10");
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
     assert_eq!(h.cursor(), (0, 9));
 
     // Split, and the top half closed: the bottom one takes its place.
-    h.keys("whwpwd");
+    h.keys("wh<A-P>pd");
     assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
 }
 
@@ -665,7 +658,7 @@ fn a_window_scrolled_since_it_shrank_stays_there() {
     // The cursor moved, but nothing scrolled: the old view.
     let mut h = scrolled("b.txt", 19);
     drag_bar(&mut h, 10, 4);
-    h.keys("k");
+    h.keys("xk");
     drag_bar(&mut h, 4, 10);
     assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
     assert_eq!(h.cursor(), (0, 8));
@@ -673,7 +666,7 @@ fn a_window_scrolled_since_it_shrank_stays_there() {
     // A cursor that went out of view by itself leaves nothing to go back
     // to: growing the window shows more below.
     let mut h = scrolled("b.txt", 19);
-    h.keys("9j");
+    h.keys("9xj");
     let (top, _) = top_and_bar(&h);
     assert_ne!(top, "line 10");
     drag_bar(&mut h, 10, 12);
@@ -682,7 +675,7 @@ fn a_window_scrolled_since_it_shrank_stays_there() {
     // Two lines put in above, from the other window, onto the same file.
     let mut h = scrolled("a.txt", 19);
     drag_bar(&mut h, 10, 4);
-    h.keys("wn`new^Mnew^M`");
+    h.keys("<A-N>`new^Mnew^M<Esc>");
     drag_bar(&mut h, 4, 10);
     assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
 }
@@ -691,20 +684,19 @@ fn a_window_scrolled_since_it_shrank_stays_there() {
 /// in a macro, where windows scroll once at the end.
 #[test]
 fn fitting_a_window_works_in_a_macro() {
-    let file = zilch_core::md_bindings::built_in("og-zilch").unwrap();
     // The keys typed, then run as a macro: the windows end up the same.
     for (keys, without, back) in [
-        ("wn<F7>", "wn", false),
-        ("wn<F7>wp", "wnwp", true),
-        ("wn<F7><F7>wp", "wnwp", true),
+        ("<A-N><F7>", "<A-N>", false),
+        ("<A-N><F7><A-P>", "<A-N><A-P>", true),
+        ("<A-N><F7><F7><A-P>", "<A-N><A-P>", true),
     ] {
         let file = format!(
-            "{file}\n%mode control\n\n| {{{{toggle_fill_window <F7>}}}} | |\n\
+            "%mode control\n\n| {{{{toggle_fill_window <F7>}}}} | |\n\
              | {{{{macro <F8> = {keys}}}}} | Test. |\n"
         );
         let run = |keys: &str| {
             let mut h = scrolled("b.txt", 19);
-            h.editor.load_markdown_bindings("test", &file);
+            h.bind_markdown(&file);
             h.keys(keys);
             (h.rows()[..22].to_vec(), h.cursor())
         };
@@ -732,8 +724,8 @@ fn a_double_click_after_scrolling_puts_the_sizes_back() {
     let double = |h: &mut Harness, time: u64| {
         h.tick(time);
         let row = top_and_bar(h).1 as u16;
-        h.click(row, 12);
-        h.click(row, 12);
+        h.click(row, 19);
+        h.click(row, 19);
     };
     let button = |h: &Harness| {
         let bar = &h.rows()[top_and_bar(h).1];
@@ -773,8 +765,8 @@ fn a_double_click_after_scrolling_puts_the_sizes_back() {
     h.keys("w#");
     let other = h.mode_line_rows()[1] as u16;
     h.tick(2000);
-    h.click(other, 12);
-    h.click(other, 12);
+    h.click(other, 19);
+    h.click(other, 19);
     assert_eq!(h.mode_line_rows(), [16, 21]);
     assert!(h.cursor().1 > 16, "the other is current");
     assert_eq!(button(&h), '-');
@@ -798,7 +790,7 @@ fn a_double_click_after_scrolling_puts_the_sizes_back() {
     // Moving the cursor without scrolling isn't scrolling.
     let mut h = start(15);
     double(&mut h, 1000);
-    h.keys("jjj");
+    h.keys("xjxjmj");
     double(&mut h, 2000);
     assert_eq!(top_and_bar(&h).1, 10);
 
@@ -808,10 +800,10 @@ fn a_double_click_after_scrolling_puts_the_sizes_back() {
     for _ in 0..3 {
         h.mouse(ScrollDown, 0, 0);
     }
-    h.keys(&"j".repeat(9));
+    h.keys(&"xj".repeat(9));
     h.tick(1000);
-    h.click(21, 12);
-    h.click(21, 12);
+    h.click(21, 19);
+    h.click(21, 19);
     assert_eq!(top_and_bar(&h).1, 0, "squashed");
     double(&mut h, 2000);
     assert_eq!(top_and_bar(&h), ("line 10".into(), 17));
@@ -826,7 +818,7 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     // Four windows over 23 rows.
     let four = || {
         let mut h = Harness::new(40, 24, &numbered_lines(60));
-        h.keys("whwhwhwqwn");
+        h.keys("whwhwhwq<A-N>");
         assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
         h
     };
@@ -847,7 +839,7 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     h.tick(1000);
     drag_bar(&mut h, 19, 12);
     assert_eq!(h.mode_line_rows(), [12, 18, 21, 22]);
-    h.keys("x");
+    h.keys("y");
     drag_bar(&mut h, 12, 5);
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     drag_bar(&mut h, 5, 3);
@@ -873,7 +865,7 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     let mut h = four();
     drag_bar(&mut h, 5, 16);
     assert_eq!(h.mode_line_rows(), [16, 17, 18, 22]);
-    h.keys("wnwe");
+    h.keys("<A-N><A-E>");
     let rows = h.mode_line_rows();
     assert_eq!(rows, [11, 18, 19, 22], "a's mode line gives b one back");
     drag_bar(&mut h, rows[0] as u16, 5);
@@ -888,17 +880,17 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
 
     // Too far, and back again before letting go.
     let mut h = four();
-    h.mouse(Press, 5, 12);
-    h.mouse(Drag, 14, 12);
+    h.mouse(Press, 5, 19);
+    h.mouse(Drag, 14, 19);
     assert_eq!(h.mode_line_rows(), [14, 15, 17, 22]);
-    h.mouse(Drag, 5, 12);
+    h.mouse(Drag, 5, 19);
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
-    h.mouse(Release, 5, 12);
+    h.mouse(Release, 5, 19);
 
     // A window's own smallest size (`w#`) holds.
     let mut h = four();
-    h.keys("wpwp");
-    h.keys("wsws");
+    h.keys("<A-P><A-P>");
+    h.keys("<A-S><A-S>");
     let sizes = h.mode_line_rows();
     h.keys("w#");
     drag_bar(&mut h, sizes[0] as u16, 20);
@@ -933,7 +925,14 @@ fn four_files() -> Harness {
 fn current_bar(h: &Harness) -> String {
     let row = h.cursor().1 as usize;
     let bar = h.mode_line_rows().into_iter().find(|&b| b > row).unwrap();
-    h.rows()[bar].split_whitespace().next().unwrap().to_string()
+    let rows = h.rows();
+    let mut words = rows[bar].split_whitespace();
+    let word = words.next().unwrap();
+    // After the mode's letter, `<C>`.
+    match word.starts_with('<') {
+        true => words.next().unwrap().to_string(),
+        false => word.to_string(),
+    }
 }
 
 /// Enlarging a window takes lines as dragging its mode line down does, the
@@ -942,28 +941,28 @@ fn current_bar(h: &Harness) -> String {
 #[test]
 fn enlarging_a_window_squashes_others() {
     let mut h = four_files();
-    h.keys("wp6we");
+    h.keys("<A-P>6<A-E>");
     assert_eq!(h.mode_line_rows(), [5, 9, 21, 22]);
     assert_eq!(current_bar(&h), "c");
-    h.keys("6ws");
+    h.keys("6<A-S>");
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     // All it can, and no more.
-    h.keys("20we");
+    h.keys("20<A-E>");
     assert_eq!(h.mode_line_rows(), [0, 1, 21, 22]);
-    h.keys("we");
+    h.keys("<A-E>");
     assert_eq!(h.message(), "Can't enlarge window!");
-    h.keys("20ws");
+    h.keys("20<A-S>");
     // They have what they lost, and the one below the rest.
     assert_eq!(h.mode_line_rows(), [5, 11, 13, 22]);
 
     let mut h = four_files();
-    h.keys("w#wp6we");
+    h.keys("w#<A-P>6<A-E>");
     assert_eq!(h.mode_line_rows(), [4, 5, 17, 22]);
 
     let mut h = four_files();
-    h.keys("wp3we");
+    h.keys("<A-P>3<A-E>");
     assert_eq!(h.mode_line_rows(), [5, 11, 20, 22]);
-    h.keys("wnwvnew.txt^M");
+    h.keys("<A-N>wvnew.txt^M");
     assert!(h.mode_line_rows().windows(2).all(|r| r[1] - r[0] > 1));
 }
 
@@ -975,7 +974,7 @@ fn a_squashed_window_opens_when_its_gone_into() {
     // a over the others.
     let squashed = || {
         let mut h = four_files();
-        h.keys("wn");
+        h.keys("<A-N>");
         drag_bar(&mut h, 5, 22);
         assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
         assert_eq!(current_bar(&h), "a");
@@ -991,7 +990,7 @@ fn a_squashed_window_opens_when_its_gone_into() {
     }
     // From the buffer list.
     let mut h = squashed();
-    h.keys("wl");
+    h.keys("^P");
     let is_b = |r: &String| r.split('│').any(|c| c.trim() == "b");
     let row = h.rows().iter().position(is_b).unwrap() as u16;
     h.click(row, 3);
@@ -1001,10 +1000,10 @@ fn a_squashed_window_opens_when_its_gone_into() {
     // By a click on its mode line: when the button's let go, as it may be to
     // drag it.
     let mut h = squashed();
-    h.mouse(Press, 20, 12);
+    h.mouse(Press, 20, 19);
     assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
     assert_eq!(current_bar(&h), "a");
-    h.mouse(Release, 20, 12);
+    h.mouse(Release, 20, 19);
     assert_eq!(h.mode_line_rows(), [14, 20, 21, 22]);
     assert_eq!(current_bar(&h), "b");
     // Its mode line dragged up pushes a, and c has the lines; down, with
@@ -1019,7 +1018,7 @@ fn a_squashed_window_opens_when_its_gone_into() {
         assert_eq!(h.mode_line_rows(), bars, "{to}");
         assert_eq!(current_bar(&h), "a");
         h.tick(5000);
-        h.click(bars[1] as u16, 12);
+        h.click(bars[1] as u16, 19);
         assert_eq!(current_bar(&h), "b");
         assert_eq!(h.mode_line_rows(), clicked, "{to}");
     }
@@ -1034,7 +1033,7 @@ fn a_squashed_window_opens_when_its_gone_into() {
     assert_eq!(current_bar(&h), "d");
     // Along the mode line is still a click.
     let mut h = squashed();
-    h.mouse(Press, 20, 12);
+    h.mouse(Press, 20, 19);
     h.mouse(Drag, 20, 14);
     h.mouse(Release, 20, 14);
     assert_eq!(h.mode_line_rows(), [14, 20, 21, 22]);
@@ -1046,15 +1045,15 @@ fn a_squashed_window_opens_when_its_gone_into() {
 
     // Its cursor and the first line it shows are as they were.
     let mut h = Harness::new(40, 24, &numbered_lines(60));
-    h.keys("wbb^Mwp20jwn");
+    h.keys("wbb^M<A-P>20xj<A-N>");
     h.service();
     let shown = h.rows()[..10].to_vec();
-    h.keys("whwqwp");
+    h.keys("whwq<A-P>");
     let before = h.rows();
     let bars = h.mode_line_rows();
     drag_bar(&mut h, bars[1] as u16, 0);
     assert_eq!(h.mode_line_rows()[0], 0);
-    h.keys("wp");
+    h.keys("<A-P>");
     assert_eq!(h.mode_line_rows()[0], bars[0]);
     assert_eq!(h.rows()[..bars[0]], before[..bars[0]]);
     assert!(shown.contains(&before[0]));
@@ -1071,9 +1070,9 @@ fn a_squashed_window_opens_when_its_gone_into() {
 #[test]
 fn smallest_sizes_and_squashed_windows() {
     let mut h = four_files();
-    h.keys("wpwp");
+    h.keys("<A-P><A-P>");
     for _ in 0..4 {
-        h.keys("ws");
+        h.keys("<A-S>");
     }
     h.keys("w#");
     assert_eq!(h.message(), "Window size will not be pushed below 1 line.");
@@ -1175,7 +1174,7 @@ fn other_commands_and_squashed_windows() {
     // a over the others' lines: b and c squashed, d with 3 lines.
     let squashed = || {
         let mut h = four_files();
-        h.keys("wn");
+        h.keys("<A-N>");
         drag_bar(&mut h, 5, 16);
         assert_eq!(h.mode_line_rows(), [16, 17, 18, 22]);
         h.tick(1000);
@@ -1186,13 +1185,13 @@ fn other_commands_and_squashed_windows() {
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     // Shrinking: to those that were squeezed, the nearest first.
     let mut h = squashed();
-    h.keys("wsws");
+    h.keys("<A-S><A-S>");
     assert_eq!(h.mode_line_rows(), [14, 17, 18, 22]);
     // Going into one, then closing it: c, current, opens with its lines.
     let mut h = squashed();
-    h.keys("wp");
+    h.keys("<A-P>");
     assert_eq!(h.mode_line_rows(), [16, 17, 18, 22], "d's from a");
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(h.mode_line_rows(), [16, 17, 22]);
     assert_eq!(current_bar(&h), "c");
     // Splitting leaves them, and so does a new window.
@@ -1203,21 +1202,21 @@ fn other_commands_and_squashed_windows() {
     assert_eq!(h.mode_line_rows(), [8, 12, 16, 17, 18, 22]);
     // Another page, and back.
     let mut h = squashed();
-    h.keys("2p1p");
+    h.keys("<A-#>1^M<A-#>0^M");
     h.service();
     assert!(h.mode_line_rows() == [16, 17, 18, 22], "{}", h.screen());
     // Opened by a click on its mode line, fitted by a double-click, then
     // put back.
     let mut h = squashed();
     h.tick(5000);
-    h.click(18, 12);
+    h.click(18, 19);
     let opened = h.mode_line_rows();
     assert_eq!(opened, [11, 12, 18, 22]);
-    h.click(18, 12);
+    h.click(18, 19);
     assert_eq!(h.mode_line_rows(), [0, 1, 21, 22]);
     h.tick(9000);
-    h.click(21, 12);
-    h.click(21, 12);
+    h.click(21, 19);
+    h.click(21, 19);
     assert_eq!(h.mode_line_rows(), opened);
 }
 
@@ -1262,17 +1261,17 @@ fn blank_rows_go_first() {
 
     // Enlarged: c's, though b is nearer; then the nearest, b.
     let mut h = start();
-    h.keys("wnwewe");
+    h.keys("<A-N><A-E><A-E>");
     assert_eq!(h.mode_line_rows(), [7, 13, 17, 22]);
-    h.keys("we");
+    h.keys("<A-E>");
     assert_eq!(h.mode_line_rows(), [8, 13, 17, 22]);
     let mut h = start();
-    h.keys("we");
+    h.keys("<A-E>");
     assert_eq!(h.mode_line_rows(), [5, 11, 16, 22]);
 
     // Fitted: 8 lines need 4 more, 2 of them c's.
     let mut h = files_of(&[8, long, 2, long]);
-    h.keys("wnwf");
+    h.keys("<A-N>wf");
     assert_eq!(h.mode_line_rows(), [9, 13, 17, 22]);
 }
 
@@ -1291,7 +1290,7 @@ fn fitting_squashes_the_others() {
         }
         h.editor.open_file_groups(&[names.to_vec()], false);
         h.service();
-        h.keys("25jwnwn");
+        h.keys("25xj<A-N><A-N>");
         h
     };
     let mut h = start();
@@ -1302,21 +1301,21 @@ fn fitting_squashes_the_others() {
     assert_eq!(current_bar(&h), "c.txt");
     let double = |h: &mut Harness, row: u16| {
         h.tick(1000);
-        h.click(row, 12);
-        h.click(row, 12);
+        h.click(row, 19);
+        h.click(row, 19);
     };
     double(&mut h, 22);
     assert_eq!(h.mode_line_rows(), bars);
     assert_eq!(h.rows()[..bars[0]], rows[..bars[0]]);
 
     // Gone into, one opens as high as it was.
-    h.keys("wfwpwp");
+    h.keys("wf<A-P><A-P>");
     assert_eq!(h.mode_line_rows()[0], bars[0]);
 
     // One with a smallest size isn't squashed; scrolled while it's small,
     // it stays there.
     let mut h = start();
-    h.keys("wpwpwswsw#wnwn");
+    h.keys("<A-P><A-P><A-S><A-S>w#<A-N><A-N>");
     let (bars, rows) = (h.mode_line_rows(), h.rows());
     h.keys("wf");
     assert_eq!(h.mode_line_rows(), [bars[0], bars[0] + 1, 22]);
@@ -1335,7 +1334,7 @@ fn fitting_again_goes_back_to_the_same_top() {
     // b ends on the screen when it's fitted; the others don't.
     for lengths in [[60, 16, 60], [60, 90, 60]] {
         let mut h = files_of(&lengths);
-        h.keys("wnwn");
+        h.keys("<A-N><A-N>");
         let toggle = |h: &mut Harness| {
             let row = h.mode_line_rows()[1];
             let bar = h.rows()[row].clone();
@@ -1344,7 +1343,7 @@ fn fitting_again_goes_back_to_the_same_top() {
         };
         assert_eq!(current_bar(&h), "b");
         toggle(&mut h);
-        h.keys(&"j".repeat(13));
+        h.keys(&"xj".repeat(13));
         let fitted = (h.screen(), h.cursor());
         toggle(&mut h);
         let small = (h.screen(), h.cursor());
@@ -1358,7 +1357,7 @@ fn fitting_again_goes_back_to_the_same_top() {
             assert_eq!((h.screen(), h.cursor()), small);
         }
         // Scrolled: from there.
-        h.keys("kkkkkk");
+        h.keys("xkxkxkxkxkxk");
         let before = h.rows()[h.mode_line_rows()[0] + 1].clone();
         assert_ne!(before, top);
         toggle(&mut h);
@@ -1373,10 +1372,10 @@ fn closing_a_fitted_window_puts_the_sizes_back() {
     for by_key in [true, false] {
         // c fitted over the others, then closed: b has its lines.
         let mut h = four_files();
-        h.keys("wpwf");
+        h.keys("<A-P>wf");
         assert_eq!(h.mode_line_rows(), [0, 1, 21, 22]);
         if by_key {
-            h.keys("wd");
+            h.keys("pd");
         } else {
             let bar = h.rows()[21].clone();
             let close = bar.chars().position(|c| c == '×').unwrap();
@@ -1387,7 +1386,7 @@ fn closing_a_fitted_window_puts_the_sizes_back() {
     }
     // From another window, which stays current.
     let mut h = files_of(&[60, 60, 9, 60]);
-    h.keys("wpwfwn");
+    h.keys("<A-P>wf<A-N>");
     let bars = h.mode_line_rows();
     assert_ne!(bars, [5, 11, 17, 22]);
     let bar = h.rows()[bars[2]].clone();
@@ -1397,8 +1396,8 @@ fn closing_a_fitted_window_puts_the_sizes_back() {
     assert_eq!(current_bar(&h), "d");
     // If the sizes have changed since, the others still have back what it took.
     let mut h = files_of(&[60, 60, 9, 60]);
-    h.keys("wpwfwe");
-    h.keys("wd");
+    h.keys("<A-P>wf<A-E>");
+    h.keys("pd");
     assert_eq!(h.mode_line_rows(), [5, 17, 22]);
 }
 
@@ -1408,14 +1407,14 @@ fn closing_a_fitted_window_puts_the_sizes_back() {
 fn room_for_a_line_for_every_window() {
     let mut h = Harness::new(60, 12, "x\n");
     // Four over 11 rows: room for one more.
-    h.keys("whwhwqwpwpwhwqwp");
+    h.keys("whwhwq<A-P><A-P>whwq<A-P>");
     assert_eq!(h.mode_line_rows().len(), 4, "{}", h.screen());
     let top = h.mode_line_rows()[0] as u16;
     drag_bar(&mut h, top, 10);
     assert_eq!(h.mode_line_rows(), [7, 8, 9, 10]);
     h.keys("wh");
     assert_eq!(h.mode_line_rows().len(), 5);
-    h.keys("wpwe");
+    h.keys("<A-P><A-E>");
     h.keys("wh");
     assert_eq!(h.message(), "Can't split window!");
     h.keys("wbe^M");
@@ -1424,7 +1423,7 @@ fn room_for_a_line_for_every_window() {
 
     // Smaller: squashed ones stay so while there's room.
     let mut h = four_files();
-    h.keys("wn");
+    h.keys("<A-N>");
     drag_bar(&mut h, 5, 22);
     assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
     h.editor.handle_resize(60, 14);
@@ -1446,16 +1445,16 @@ fn a_smaller_screen_squashes_windows() {
         h.mode_line_rows()
     };
     let mut h = four_files();
-    h.keys("wpwp");
+    h.keys("<A-P><A-P>");
     assert_eq!(current_bar(&h), "b");
     assert_eq!(resize(&mut h, 8), [1, 3, 5, 6], "d's has gone");
     assert_eq!(resize(&mut h, 7), [1, 3, 4, 5], "and c's");
     assert_eq!(resize(&mut h, 6), [0, 2, 3, 4]);
     assert_eq!(current_bar(&h), "b");
-    h.keys("wn");
+    h.keys("<A-N>");
     assert_eq!(h.mode_line_rows(), [0, 1, 3, 4]);
     assert_eq!(current_bar(&h), "c");
-    h.click(4, 12);
+    h.click(4, 19);
     assert_eq!(h.mode_line_rows(), [0, 1, 2, 4]);
     assert_eq!(current_bar(&h), "d");
     h.keys("wh");
@@ -1476,7 +1475,7 @@ fn a_smaller_screen_squashes_windows() {
     assert_eq!(resize(&mut h, 24), [3, 11, 17, 22]);
 
     let mut h = four_files();
-    h.keys("wn");
+    h.keys("<A-N>");
     drag_bar(&mut h, 5, 10);
     assert_eq!(resize(&mut h, 6), [1, 2, 3, 4]);
     assert_eq!(resize(&mut h, 24), [10, 11, 17, 22], "as they were");
@@ -1487,11 +1486,11 @@ fn a_smaller_screen_squashes_windows() {
 #[test]
 fn a_windows_top_survives_every_size() {
     let mut h = Harness::new(60, 24, &numbered_lines(60));
-    h.keys("wbb^Mwp29jwn");
+    h.keys("wbb^M<A-P>29xj<A-N>");
     let tops = |h: &Harness| h.rows()[0].clone();
-    h.keys("wp");
+    h.keys("<A-P>");
     let (top, rows) = (tops(&h), h.mode_line_rows());
-    h.keys("wn");
+    h.keys("<A-N>");
     for height in [16, 12, 9, 6, 5, 7, 11, 24] {
         h.editor.handle_resize(60, height);
         h.service();
@@ -1502,7 +1501,7 @@ fn a_windows_top_survives_every_size() {
         h.tick(1000);
         drag_bar(&mut h, bars[1] as u16, to + 2);
     }
-    h.keys("wpwq");
+    h.keys("<A-P>wq");
     assert_eq!((tops(&h), h.mode_line_rows()), (top, rows));
 }
 
@@ -1521,8 +1520,8 @@ fn windows_always_fill_the_screen() {
     };
     let (mut height, mut most, mut squashed) = (20u16, 0, 0);
     let commands = [
-        "wh", "wh", "wh", "wn", "wp", "wd", "wo", "we", "ws", "wf", "w#", "wq", "wbb^M", "wbc^M",
-        "5j", "+", "-", "wl^M",
+        "wh", "wh", "wh", "wn", "wp", "pd", "wo", "<A-E>", "<A-S>", "wf", "w#", "wq", "wbb^M",
+        "wbc^M", "5mj", "<A-+>", "<A-->", "^P^M",
     ];
     for step in 0..3000 {
         h.tick(if pick(3) == 0 { 10 } else { 1000 });
@@ -1531,14 +1530,14 @@ fn windows_always_fill_the_screen() {
         let what = match pick(10) {
             0..5 => {
                 let to = pick(height as usize) as u16;
-                h.mouse(Press, bar, 12);
-                h.mouse(Drag, pick(height as usize) as u16, 12);
-                h.mouse(Drag, to, 12);
-                h.mouse(Release, to, 12);
+                h.mouse(Press, bar, 19);
+                h.mouse(Drag, pick(height as usize) as u16, 19);
+                h.mouse(Drag, to, 19);
+                h.mouse(Release, to, 19);
                 format!("drag {bar} to {to}")
             }
             5 => {
-                h.click(bar, 12);
+                h.click(bar, 19);
                 format!("click {bar}")
             }
             6 if pick(4) == 0 => {
@@ -1592,7 +1591,7 @@ fn freed_lines_go_to_windows_that_were_squeezed() {
     // over the others.
     let squeezed = || {
         let mut h = four_files();
-        h.keys("wn");
+        h.keys("<A-N>");
         drag_bar(&mut h, 11, 8);
         h.tick(1000);
         assert_eq!(h.mode_line_rows(), [5, 8, 17, 22]);
@@ -1603,18 +1602,18 @@ fn freed_lines_go_to_windows_that_were_squeezed() {
     };
     // a closed: they all have theirs, and b, its heir, the rest.
     let mut h = squeezed();
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(h.mode_line_rows(), [8, 17, 22]);
     assert_eq!(current_bar(&h), "b");
     // Little by little, by key: the nearest first, b, then c, then d.
     let mut h = squeezed();
-    h.keys("4ws");
+    h.keys("4<A-S>");
     assert_eq!(h.mode_line_rows(), [15, 18, 21, 22]);
-    h.keys("10ws");
+    h.keys("10<A-S>");
     assert_eq!(h.mode_line_rows(), [5, 8, 17, 22]);
-    h.keys("3ws");
+    h.keys("3<A-S>");
     assert_eq!(h.mode_line_rows(), [2, 8, 17, 22]);
-    h.keys("ws");
+    h.keys("<A-S>");
     assert_eq!(h.mode_line_rows(), [1, 8, 17, 22], "then to the next");
     // A smaller screen, with a window closed there, and back.
     let mut h = four_files();
@@ -1622,7 +1621,7 @@ fn freed_lines_go_to_windows_that_were_squeezed() {
         h.editor.handle_resize(60, height);
         h.service();
     }
-    h.keys("wnwd");
+    h.keys("<A-N>pd");
     h.editor.handle_resize(60, 24);
     h.service();
     let rows = h.mode_line_rows();
@@ -1631,21 +1630,21 @@ fn freed_lines_go_to_windows_that_were_squeezed() {
     let mut h = four_files();
     drag_bar(&mut h, 5, 3);
     h.tick(1000);
-    h.keys("wnwnwnwd");
+    h.keys("<A-N><A-N><A-N>pd");
     assert_eq!(h.mode_line_rows(), [3, 17, 22]);
     // One that took nothing closed: its neighbour has them, as in the
     // original, whatever a has squeezed.
     let mut h = four_files();
-    h.keys("wn");
+    h.keys("<A-N>");
     drag_bar(&mut h, 5, 8);
     assert_eq!(h.mode_line_rows(), [8, 11, 17, 22]);
-    h.keys("wpwd");
+    h.keys("<A-P>pd");
     assert_eq!(h.mode_line_rows(), [8, 11, 22]);
     // On a copy of the page.
     let mut h = squeezed();
-    h.keys("#1^Mwd");
+    h.keys("<A-#>1^Mpd");
     assert_eq!(h.mode_line_rows(), [8, 17, 22]);
-    h.keys("-");
+    h.keys("<A-->");
     assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
 }
 
@@ -1664,7 +1663,7 @@ fn a_window_squashed_by_its_own_mode_line() {
         h
     };
     let mut h = squashed();
-    h.click(1, 12);
+    h.click(1, 19);
     assert_eq!(current_bar(&h), "b");
     let bars = h.mode_line_rows();
     assert_eq!(bars[1] - bars[0], 6, "as high as it was: {bars:?}");
@@ -1683,7 +1682,7 @@ fn a_window_squashed_by_its_own_mode_line() {
     // c, which has their lines, closed: they have them back, and b, its
     // heir, the rest.
     let mut h = squashed();
-    h.keys("wpwd");
+    h.keys("<A-P>pd");
     assert_eq!(h.mode_line_rows(), [5, 17, 22]);
     // Not with a larger screen.
     let mut h = squashed();
@@ -1693,30 +1692,30 @@ fn a_window_squashed_by_its_own_mode_line() {
     // The bottom one's can't be moved, but dragging it isn't a click either,
     // wherever the button's let go.
     let mut h = four_files();
-    h.keys("wn");
+    h.keys("<A-N>");
     drag_bar(&mut h, 5, 22);
     let bars = h.mode_line_rows();
     for to in [20, 22, 23] {
         h.tick(1000 * to as u64);
-        h.mouse(Press, 22, 12);
-        h.mouse(Drag, 20, 12);
-        h.mouse(Drag, to, 12);
-        h.mouse(Release, to, 12);
+        h.mouse(Press, 22, 19);
+        h.mouse(Drag, 20, 19);
+        h.mouse(Drag, to, 19);
+        h.mouse(Release, to, 19);
         assert_eq!(
             (h.mode_line_rows(), current_bar(&h)),
             (bars.clone(), "a".into())
         );
     }
     h.tick(30000);
-    h.click(22, 12);
+    h.click(22, 19);
     assert_eq!(current_bar(&h), "d");
     // Over others too, in one go, and back.
     let mut h = four_files();
-    h.mouse(Press, 17, 12);
-    h.mouse(Drag, 4, 12);
+    h.mouse(Press, 17, 19);
+    h.mouse(Drag, 4, 19);
     assert_eq!(h.mode_line_rows(), [2, 3, 4, 22]);
-    h.mouse(Drag, 17, 12);
-    h.mouse(Release, 17, 12);
+    h.mouse(Drag, 17, 19);
+    h.mouse(Release, 17, 19);
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     assert_eq!(current_bar(&h), "d");
 }
@@ -1730,7 +1729,7 @@ fn a_window_shrinks_itself_below_its_minimum() {
     let rows = h.mode_line_rows();
     assert_eq!(rows.len(), 3);
     // The top two at their sizes as minimums.
-    h.keys("wpw#wpw#");
+    h.keys("<A-P>w#<A-P>w#");
     assert_eq!(
         h.message(),
         format!("Window size will not be pushed below {} lines.", rows[0])
@@ -1746,23 +1745,22 @@ fn a_window_shrinks_itself_below_its_minimum() {
     assert_eq!(h.mode_line_rows()[0], 1);
 }
 
-/// In the new keys, each mode line has a `+` that fits its window, or puts
-/// the sizes back, a `×` that closes it, and a `—` and `│` that split it, at
-/// its end; the other sets have none, but for `=`, which `new` has in the
-/// `—` menu instead.
+/// Each mode line has a `+` that fits its window, or puts the sizes back, a
+/// `×` that closes it, and a `—` and `│` that split it, at its end; `=` is
+/// in the `—` menu.
 #[test]
 fn mode_lines_have_buttons() {
     let mode_rows = |h: &Harness| h.mode_line_rows();
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
-    let b = zilch_core::md_bindings::built_in("new").unwrap();
-    h.editor.load_markdown_bindings("new", b);
     h.keys("<C-A-w>h<C-A-w>h");
     let start = mode_rows(&h);
     assert_eq!(start.len(), 3);
     let (top, middle) = (start[0] as u16, start[1] as u16);
     let bar = &h.rows()[top as usize];
     assert!(
-        bar.starts_with("test.txt") && bar.ends_with("≡   │   —   +   ×") && !bar.contains("UTF"),
+        bar.starts_with("<C> test.txt")
+            && bar.ends_with("≡   │   —   +   ×")
+            && !bar.contains("UTF"),
         "{bar}"
     );
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
@@ -1813,9 +1811,10 @@ fn mode_lines_have_buttons() {
     let all = [" ≡ ", " │ ", " — ", " + ", " × "];
     // The names too.
     let named = |row, style| {
+        // After the mode's letter, a button too.
         let blocks = blocks(row, style);
-        assert_eq!(blocks[0], " test.txt ");
-        assert_eq!(blocks[1..], all);
+        assert_eq!(blocks[..2], [" C ", " test.txt "]);
+        assert_eq!(blocks[2..], all);
     };
     named(start[0], Style::ModeLineButton);
     named(start[1], Style::OtherModeLineButton);
@@ -1837,7 +1836,6 @@ fn mode_lines_have_buttons() {
     // — splits the window it's on when clicked twice (once is its menu); its
     // menu's = evens them all out.
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
-    h.editor.load_markdown_bindings("new", b);
     h.keys("<C-A-w>h");
     let start = mode_rows(&h);
     let bar = h.rows()[start[0]].clone();
@@ -1854,7 +1852,7 @@ fn mode_lines_have_buttons() {
     let row = h.cursor().1;
     assert!((9..11).contains(&row));
     h.click(11, split);
-    h.keys("=");
+    h.keys("q");
     assert_eq!(mode_rows(&h), [5, 11, 17, 22]);
     assert!((12..17).contains(&h.cursor().1), "still current");
     // Narrow, those two go first, then the encoding.
@@ -1874,60 +1872,37 @@ fn mode_lines_have_buttons() {
     // Narrower still, the name is cut for them.
     h.editor.handle_resize(19, 24);
     assert_eq!(h.rows()[22], "test.    ≡   +   ×");
-    // The other sets have all but the ≡, which opens the menu of Alt keys.
-    for set in ["og-zilch", "default"] {
-        let mut h = Harness::new(60, 24, "x\n");
-        let b = zilch_core::md_bindings::built_in(set).unwrap();
-        h.editor.load_markdown_bindings(set, b);
-        let bar = h.rows()[22].clone();
-        assert!(bar.starts_with("test.txt  "), "{set}: {bar}");
-        assert!(bar.ends_with("   │   —   =   +   ×"), "{set}: {bar}");
-        assert!(!bar.contains('≡'), "{set}: {bar}");
-        let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;
-        h.click(22, col('—'));
-        h.click(22, col('—'));
-        let rows = mode_rows(&h);
-        assert_eq!(rows.len(), 3, "{set}");
-        h.click(22, col('='));
-        assert_eq!(mode_rows(&h), [7, 15, 22], "{set}");
-        h.click(7, col('+'));
-        assert_ne!(mode_rows(&h), [7, 15, 22], "{set}");
-        h.click(22, col('×'));
-        assert_eq!(mode_rows(&h).len(), 2, "{set}");
-    }
 }
 
-/// New: the `R` before the name on a mode line, dim or bright, is a button
-/// that goes into readonly mode and out of it, and the `*` beside it one
+/// New: the mode's letter before the name on a mode line, `C` or `R`, is a
+/// button that goes into readonly mode and out of it, and the `*` beside it one
 /// that saves the file; both for the window they're on. The name is like the
 /// rest of the line.
 #[test]
 fn readonly_and_the_star_are_buttons() {
-    for (set, help, typed) in [
-        ("og-zilch", "?", "`x`"),
-        ("default", "?", "`x`"),
-        ("new", "<F1>", "x"),
-    ] {
+    {
+        let (help, typed) = ("<F1>", "<Esc>x<Esc>");
         let mut h = Harness::empty(60, 23);
-        h.editor
-            .load_markdown_bindings(set, zilch_core::md_bindings::built_in(set).unwrap());
         for name in ["a.txt", "b.txt"] {
             h.files.insert(name.into(), numbered_lines(4).into_bytes());
         }
         let group = ["a.txt", "b.txt"].map(String::from).to_vec();
         h.editor.open_file_groups(&[group], false);
         h.service();
-        // As it is on the screen, and whether the `R` is bright.
+        // As it is on the screen, and whether it's readonly: the mode's
+        // letter `R` rather than `C`, a button either way.
         let bar = |h: &Harness, i: usize| {
             let row = h.mode_line_rows()[i];
             let first = h.editor.render().rows[row].spans[0].clone();
-            assert_eq!(first.text, " R ", "{set}");
             let bright = matches!(
                 first.style,
                 Style::ModeLineButton | Style::OtherModeLineButton
             );
+            assert!(bright);
+            assert!([" C ", " R "].contains(&first.text.as_str()));
+            let readonly = first.text == " R ";
             let line = h.screen().lines().nth(row).unwrap().to_string();
-            (row as u16, line, bright)
+            (row as u16, line, readonly)
         };
         // The other window's, each column of it: that window becomes
         // current, in its own map.
@@ -1935,11 +1910,11 @@ fn readonly_and_the_star_are_buttons() {
             let was = bar(&h, i).2;
             let other = bar(&h, 1 - i);
             h.click(bar(&h, i).0, col);
-            assert_eq!(bar(&h, i).2, !was, "{set} {col}");
-            assert_eq!(bar(&h, 1 - i), other, "{set}");
-            assert_eq!(h.cursor().1 > bar(&h, 0).0, i == 1, "{set}");
+            assert_eq!(bar(&h, i).2, !was, "{col}");
+            assert_eq!(bar(&h, 1 - i), other);
+            assert_eq!(h.cursor().1 > bar(&h, 0).0, i == 1);
         }
-        assert!(!bar(&h, 0).2 && !bar(&h, 1).2, "{set}");
+        assert!(!bar(&h, 0).2 && !bar(&h, 1).2);
 
         // The star, from the other window: bright once it's changed, and
         // dim again once saved.
@@ -1947,7 +1922,7 @@ fn readonly_and_the_star_are_buttons() {
             let frame = h.editor.render();
             let span = frame.rows[row].spans.iter().find(|s| s.col == 4).cloned();
             let span = span.expect("the * button");
-            assert_eq!(span.text, " * ", "{set}");
+            assert_eq!(span.text, " * ");
             matches!(
                 span.style,
                 Style::ModeLineButton | Style::OtherModeLineButton
@@ -1955,107 +1930,100 @@ fn readonly_and_the_star_are_buttons() {
         };
         h.click(0, 0);
         let (row, line, _) = bar(&h, 0);
-        let name = line.strip_prefix(" R   *  ").unwrap_or_default();
-        assert!(name.trim_start().starts_with("a.txt  "), "{set} {line}");
-        assert!(!star(&h, row as usize), "{set}");
+        let name = line.get(8..).unwrap_or_default();
+        assert!(name.trim_start().starts_with("a.txt  "), "{line}");
+        assert!(!star(&h, row as usize));
         h.keys(typed);
-        assert!(star(&h, row as usize), "{set}");
+        assert!(star(&h, row as usize));
         for col in [4, 5, 6] {
             h.files.insert("a.txt".into(), Vec::new());
             h.click(20, 0);
-            // One click saves, in every set.
+            // One click saves.
             h.click(row, col);
-            assert!(h.files["a.txt"].starts_with(b"x"), "{set} {col}");
-            assert!(!star(&h, row as usize), "{set}");
-            assert!(h.cursor().1 < row, "{set}");
+            assert!(h.files["a.txt"].starts_with(b"x"), "{col}");
+            assert!(!star(&h, row as usize));
+            assert!(h.cursor().1 < row);
             h.keys(typed);
         }
 
         // A double-click after them fits the window, and it can be dragged
         // there; by the name too, where that isn't a button.
-        let col = if set == "new" { 18 } else { 10 };
+        let col = 18;
         h.tick(10_000);
         h.click(row, col);
-        assert!(!bar(&h, 0).2, "{set}");
+        assert!(!bar(&h, 0).2);
         h.click(row, col);
         let fitted = bar(&h, 0).0;
-        assert_ne!(fitted, row, "{set}");
+        assert_ne!(fitted, row);
         h.tick(20_000);
         drag_bar(&mut h, fitted, row);
-        assert_eq!(bar(&h, 0).0, row, "{set}");
+        assert_eq!(bar(&h, 0).0, row);
 
-        // Help is always readonly: a click on its `R` says so.
+        // Help is always readonly: its `R` is dim, and a click on it says so.
         h.keys(help);
         let row = h.mode_line_rows()[0];
         let line = h.screen().lines().nth(row).unwrap().to_string();
-        assert!(line.starts_with(" R  "), "{set} {line}");
+        assert!(line.starts_with(" R  "), "{line}");
         let first = &h.editor.render().rows[row].spans[0];
-        assert_eq!(first.style, Style::ModeLineButton, "{set}");
+        assert_eq!(first.style, Style::ModeLineButtonOff);
         h.click(row as u16, 1);
         let said = h.message();
-        assert!(
-            said.starts_with("Help can't be made writable"),
-            "{set} {said}"
-        );
-        assert_eq!(h.screen().lines().nth(row).unwrap(), line, "{set}");
+        assert!(said.starts_with("Help can't be made writable"), "{said}");
+        assert_eq!(h.screen().lines().nth(row).unwrap(), line);
     }
 }
 
-/// In insert and overstrike modes it has their letter, and a click leaves
-/// them for control mode. As with the keys, readonly is only between that and
-/// itself.
+/// In insert mode it has its letter, and a click leaves it for control
+/// mode. As with the keys, readonly is only between that and
+/// itself: `C`, then `R`, then `C`.
 #[test]
 fn the_readonly_button_shows_the_mode() {
-    for set in ["og-zilch", "default"] {
-        let mut h = Harness::new(60, 10, "one\n");
-        let b = zilch_core::md_bindings::built_in(set).unwrap();
-        h.editor.load_markdown_bindings(set, b);
-        let shown = |h: &Harness| {
-            let first = h.editor.render().rows[8].spans[0].clone();
-            let line = h.screen().lines().nth(8).unwrap().to_string();
-            assert!(line[3..].starts_with("  *  test.txt "), "{line}");
-            (first.text, first.style == Style::ModeLineButton)
-        };
-        assert_eq!(shown(&h), (" R ".into(), false), "{set}");
-        for (key, mark) in [("`", " I "), ("~", " O ")] {
-            h.keys(key);
-            assert_eq!(shown(&h), (mark.into(), true), "{set}");
-            for readonly in [false, true, false] {
-                h.click(8, 1);
-                assert_eq!(shown(&h), (" R ".into(), readonly), "{set}");
-            }
-        }
+    let mut h = Harness::new(60, 10, "one\n");
+    let shown = |h: &Harness| {
+        let first = h.editor.render().rows[8].spans[0].clone();
+        let line = h.screen().lines().nth(8).unwrap().to_string();
+        // The name a button, with its block's space, or not.
+        let after = line[3..].strip_prefix("  *  ").unwrap_or_default();
+        assert!(after.trim_start().starts_with("test.txt"), "{line}");
+        (first.text, first.style == Style::ModeLineButton)
+    };
+    assert_eq!(shown(&h), (" C ".into(), true));
+    // Insert mode to readonly and back.
+    h.keys("`");
+    assert_eq!(shown(&h), (" I ".into(), true));
+    for mark in [" R ", " I ", " R ", " I "] {
+        h.click(8, 1);
+        assert_eq!(shown(&h), (mark.into(), true));
     }
 }
 
 /// On a narrow screen `│` goes first, then `—`, then the end of the name,
-/// and last the `R` and `*` buttons, the `*` then after the name.
+/// and last the mode's letter and the `*`, the `*` then after the name.
 #[test]
 fn a_narrow_mode_line_keeps_its_buttons() {
     let line = |width: u16| {
         let mut h = Harness::empty(width, 10);
-        let new = zilch_core::md_bindings::built_in("new").unwrap();
-        h.editor.load_markdown_bindings("new", new);
         h.files.insert("long-name.txt".into(), b"x\n".to_vec());
         h.open("long-name.txt");
-        h.keys("y");
+        h.keys("<Esc>y<Esc>");
         h.screen().lines().nth(8).unwrap().to_string()
     };
-    assert_eq!(line(44), " R   *   long-name.txt    ≡   │   —   +   ×");
-    assert_eq!(line(43), " R   *   long-name.txt       ≡   —   +   ×");
-    assert_eq!(line(40), " R   *   long-name.txt    ≡   —   +   ×");
-    assert_eq!(line(39), " R   *   long-name.txt       ≡   +   ×");
-    assert_eq!(line(34), " R   *   long-name.tx   ≡   +   ×");
-    assert_eq!(line(31), " R   *   long-name   ≡   +   ×");
+    assert_eq!(line(44), " C   *   long-name.txt    ≡   │   —   +   ×");
+    assert_eq!(line(43), " C   *   long-name.txt       ≡   —   +   ×");
+    assert_eq!(line(40), " C   *   long-name.txt    ≡   —   +   ×");
+    assert_eq!(line(39), " C   *   long-name.txt       ≡   +   ×");
+    assert_eq!(line(34), " C   *   long-name.tx   ≡   +   ×");
+    assert_eq!(line(31), " C   *   long-name   ≡   +   ×");
     assert_eq!(line(30), " long-name.txt *    ≡   +   ×");
     assert_eq!(line(20), " long *   ≡   +   ×");
 }
 
-/// New: a mode line's button that would do nothing is dim: `=`, `+` and `×`
-/// on the only window (but the `×` of the buffer list and help closes them,
-/// and with other pages, the window's page),
-/// and `—` on one too low to split. The `R` is dim where it isn't readonly,
-/// and the `*` where nothing's changed.
+/// New: a mode line's button that would do nothing is dim: `+` and `×` on
+/// the only window (but the `×` of the buffer list and help closes them,
+/// and with other pages, the window's page), and `—` on one too low to
+/// split. The `*` is dim where nothing's changed; the mode's letter only
+/// on what can't be made writable (help, the buffer list, a preview), as
+/// elsewhere a click on it always changes the mode.
 #[test]
 fn buttons_with_nothing_to_do_are_dim() {
     let dim = |h: &Harness| {
@@ -2074,30 +2042,30 @@ fn buttons_with_nothing_to_do_are_dim() {
         .collect::<Vec<_>>()
     };
     let mut h = Harness::new(60, 12, "one\n");
-    assert_eq!(dim(&h), ["R*=+×"]);
-    for show in ["wl", "?"] {
+    assert_eq!(dim(&h), ["*+×"]);
+    for show in ["^P", "<F1>"] {
         h.keys(show);
-        assert_eq!(dim(&h), ["=+"], "{show}");
+        assert_eq!(dim(&h), ["R+"], "{show}");
         h.keys("q");
     }
     h.keys("wh");
-    assert_eq!(dim(&h), ["R*", "R*"]);
+    assert_eq!(dim(&h), ["*", "*"]);
     // The top one made two lines high.
     while h.mode_line_rows()[0] > 2 {
-        h.keys("we");
+        h.keys("<A-E>");
     }
     // It can still be split: the other gives it a line.
-    assert_eq!(dim(&h), ["R*", "R*"]);
+    assert_eq!(dim(&h), ["*", "*"]);
     h.keys("wo");
-    assert_eq!(dim(&h), ["R*=+×"]);
+    assert_eq!(dim(&h), ["*+×"]);
     // With another page, it closes this one.
-    h.keys("#1<Enter>");
-    assert_eq!(dim(&h), ["R*=+"]);
+    h.keys("<A-#>1<Enter>");
+    assert_eq!(dim(&h), ["*+"]);
     let rows = h.rows();
     let col = rows[10].chars().position(|c| c == '×').unwrap();
     h.click(10, col as u16);
     assert_eq!(h.message(), "Page 1 is gone; this is page 0.");
-    assert_eq!(dim(&h), ["R*=+×"]);
+    assert_eq!(dim(&h), ["*+×"]);
 }
 
 /// The review's cases (2026-12-20): what a mode line gave a window, and what
@@ -2108,11 +2076,11 @@ fn lines_go_back_where_they_came_from() {
     let mut h = four_files();
     drag_bar(&mut h, 17, 2);
     assert_eq!(h.mode_line_rows(), [0, 1, 2, 22]);
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(h.mode_line_rows(), [5, 11, 22]);
     // Up, then down past where it began, then back: as it was.
     let mut h = four_files();
-    h.keys("wn");
+    h.keys("<A-N>");
     for (n, (from, to)) in [(5, 2), (2, 14), (14, 5)].into_iter().enumerate() {
         drag_bar(&mut h, from, to);
         h.tick(1000 * (n as u64 + 1));
@@ -2135,19 +2103,19 @@ fn lines_go_back_where_they_came_from() {
     let mut h = four_files();
     drag_bar(&mut h, 5, 14);
     assert_eq!(h.mode_line_rows(), [14, 15, 17, 22]);
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(h.mode_line_rows(), [14, 15, 22]);
     drag_bar(&mut h, 14, 5);
     assert_eq!(h.mode_line_rows(), [5, 11, 22]);
     // b took c's and d's lines, a took b's, and b closes: a owes them.
     let mut h = four_files();
-    h.keys("wpwp9we");
+    h.keys("<A-P><A-P>9<A-E>");
     assert_eq!(h.mode_line_rows(), [5, 20, 21, 22]);
     drag_bar(&mut h, 5, 18);
     assert_eq!(h.mode_line_rows(), [18, 20, 21, 22]);
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(h.mode_line_rows(), [18, 21, 22]);
-    h.keys("8ws");
+    h.keys("8<A-S>");
     assert_eq!(h.mode_line_rows(), [10, 17, 22]);
 }
 
@@ -2208,8 +2176,7 @@ fn drags_undone_put_the_sizes_back() {
     }
 }
 
-/// In `new`, names are buttons, as a click has a menu, but not the buffer
-/// list's.
+/// Names are buttons, as a click has a menu, the buffer list's too.
 #[test]
 fn names_are_buttons() {
     let mut h = Harness::empty(80, 24);
@@ -2217,8 +2184,6 @@ fn names_are_buttons() {
         h.files.insert(f.into(), f.as_bytes().to_vec());
     }
     h.open("a.txt");
-    let new = zilch_core::md_bindings::built_in("new").unwrap();
-    h.editor.load_markdown_bindings("new", new);
     h.keys("^Ob.txt^M");
     let style = |h: &Harness, name: &str| {
         let rows = h.editor.render().rows;
@@ -2234,7 +2199,7 @@ fn names_are_buttons() {
     assert_eq!(style(&h, "b.txt"), (Style::ModeLineButton, true, 8));
     assert_eq!(style(&h, "a.txt"), (Style::OtherModeLineButton, true, 8));
     h.keys("^P");
-    assert_eq!(style(&h, "Buffer list").0, Style::ModeLine);
+    assert_eq!(style(&h, "Buffer list").0, Style::ModeLineButton);
 }
 
 /// Alt+click and Alt+drag extend the selection, as Shift+click and
@@ -2242,10 +2207,8 @@ fn names_are_buttons() {
 /// Pixel's: `testfiles/mouse-pixel.log`).
 #[test]
 fn alt_click_extends_the_selection() {
-    for set in ["new", "og-zilch", "default"] {
+    {
         let mut h = Harness::empty(60, 12);
-        let source = zilch_core::md_bindings::built_in(set).unwrap();
-        h.editor.load_markdown_bindings(set, source);
         h.files
             .insert("a.txt".into(), b"one two three four five\n".to_vec());
         h.open("a.txt");
@@ -2265,13 +2228,13 @@ fn alt_click_extends_the_selection() {
         h.mouse(Press, 0, 4);
         h.mouse(Drag, 0, 7);
         h.mouse(Release, 0, 7);
-        assert_eq!(shown(&h), "two", "{set}");
+        assert_eq!(shown(&h), "two");
         h.mouse_event(alt(Press, 13));
         h.mouse_event(alt(Release, 13));
-        assert_eq!(shown(&h), "two three", "{set}");
+        assert_eq!(shown(&h), "two three");
         h.mouse_event(alt(Press, 14));
         h.mouse_event(alt(Drag, 18));
         h.mouse_event(alt(Release, 18));
-        assert_eq!(shown(&h), "two three four", "{set}");
+        assert_eq!(shown(&h), "two three four");
     }
 }

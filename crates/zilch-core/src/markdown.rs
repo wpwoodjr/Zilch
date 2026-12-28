@@ -933,6 +933,10 @@ impl Engine for MarkdownEngine {
     }
 }
 
+/// Characters below which the kinds are worked out again at once after an
+/// edit, rather than once typing pauses.
+const AT_ONCE: usize = 1_000_000;
+
 /// The Markdown engine at work on a buffer. It keeps only the kinds; a
 /// preview asking for the parse gets it, and the kinds are worked out from
 /// the same parse then, so a change is parsed once for both. After an edit
@@ -959,6 +963,12 @@ impl Highlighter for MarkdownHighlighter {
     }
 
     fn kinds(&mut self, text: &Text, range: Range<usize>) -> Kinds {
+        // A small file at once, not when typing pauses: a million
+        // characters parse in about 3 ms on a phone (the user's,
+        // 2026-12-27).
+        if text.len() < AT_ONCE {
+            self.refresh(text);
+        }
         let all = self
             .kinds
             .get_or_insert_with(|| kinds(&parse(&text.to_string())));
@@ -1114,6 +1124,30 @@ mod tests {
         (l.text, kinds)
     }
 
+    /// A small file's kinds are worked out again at once after an edit,
+    /// not when typing pauses: new markup shows as it's typed.
+    #[test]
+    fn a_small_file_is_highlighted_again_at_once() {
+        let mut h = MarkdownHighlighter::default();
+        let text = Text::new("x\n");
+        assert_eq!(h.kinds(&text, 0..2), vec![]);
+        let text = Text::new("# x\n");
+        h.edited(
+            &text,
+            &Edit::Insert {
+                at: 0,
+                text: "# ".into(),
+            },
+        );
+        assert!(h.stale());
+        assert!(
+            h.kinds(&text, 0..4)
+                .iter()
+                .any(|(_, k)| *k == Kind::Heading)
+        );
+        assert!(!h.stale());
+    }
+
     #[test]
     fn a_preview_parse_gives_the_highlighter_its_kinds_too() {
         let mut h = MarkdownHighlighter::default();
@@ -1128,7 +1162,8 @@ mod tests {
             ])
         );
         // A change: the kinds move along, the `!` going on with the title,
-        // until they're worked out again once typing pauses.
+        // until they're worked out again: once typing pauses, in a big file;
+        // in a small one, at once, as here.
         let text = Text::new("# Title!\n");
         h.edited(
             &text,

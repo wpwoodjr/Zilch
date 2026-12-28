@@ -1,4 +1,4 @@
-//! New: the find box at the top of the window, in `new` (find.rs).
+//! New: the find box at the top of the window, in `default` (find.rs).
 
 mod harness;
 
@@ -9,8 +9,10 @@ fn open(text: &str) -> Harness {
     let mut h = Harness::empty(80, 8);
     h.files.insert("a.txt".into(), text.as_bytes().to_vec());
     h.open("a.txt");
-    let source = zilch_core::md_bindings::built_in("new").expect("new");
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").expect("default");
+    h.editor.load_markdown_bindings("default", source);
+    // Files start in control mode: these tests type.
+    h.keys("<Esc>");
     h
 }
 
@@ -286,13 +288,15 @@ fn an_empty_match_shows_where_it_is() {
     assert!(find_box(&h, 0).starts_with(" \\ "), "{}", find_box(&h, 0));
 }
 
+/// Esc leaves the match selected, the lines it looks in staying the scope,
+/// even at once (until 2026-12-27 it gave them back selected).
 #[test]
-fn esc_gives_back_the_lines_unless_it_went_somewhere() {
+fn esc_leaves_the_match_selected_in_the_lines() {
     let mut h = open("foo\nfoo a\nfoo b\nfoo\n");
     h.keys("^Ffoo<Esc><C-Home>");
-    // The last search finds one in them; Esc at once gives them back.
+    // The last search finds one in them; Esc at once leaves it.
     h.keys("<Down><S-Down><S-Down>^F<Esc>");
-    assert_eq!(marks(&h, 4), ["", "SSSSS", "SSSSS", ""]);
+    assert_eq!(marks(&h, 4), ["", "SSS", "", ""]);
     // Gone to one, it's that.
     h.keys("^F<Enter><Esc>");
     assert_eq!(marks(&h, 4), ["", "", "SSS", ""]);
@@ -386,7 +390,9 @@ fn return_in_the_replace_field_replaces_one_and_goes_on() {
     // Gone on from the fields: ^Z and ^Y are the text's.
     h.keys("^Z");
     assert_eq!(h.text(), "dog Dog\nno dog\nCAT\n");
-    assert_eq!(marks(&h, 3), ["", "", "SSS"]);
+    // The others still green (until 2026-12-27 undo forgot them all).
+    assert_eq!(marks(&h, 3), ["GGG.GGG", "...GGG", "SSS"]);
+    assert_eq!(h.message(), "Replaced 3 of 4.");
     h.keys("^Y");
     assert_eq!(h.text(), "dog Dog\nno dog\nDOG\n");
     // Typed in a field, they're the field's again.
@@ -532,7 +538,7 @@ fn it_takes_as_few_rows_as_leave_no_text_under_it() {
 #[test]
 fn a_macro_that_replaces_in_the_box_undoes_in_one_step() {
     let mut h = open("a a\na a\n");
-    h.keys("<C-A-z>m[!^Fa<Tab>b<A-Enter><Esc><C-A-z>m]");
+    h.keys("<C-A-x>[!^Fa<Tab>b<A-Enter><Esc><C-A-x>]");
     assert_eq!(h.text(), "!b b\nb b\n");
     h.keys("^Z^Z");
     assert_eq!(h.text(), "a a\na a\n");
@@ -639,12 +645,13 @@ fn undo_is_the_text_s_until_a_field_is_edited() {
     assert_eq!(h.text(), "bar foo\n");
     h.keys("^Z");
     assert_eq!(h.text(), "foo foo\n");
+    // Enter replaces the one brought back again.
     h.keys("<Enter><Backspace>");
-    assert_eq!(h.text(), "foo bar\n");
+    assert_eq!(h.text(), "bar foo\n");
     assert_eq!(field(&h, 1), "ba");
     h.keys("^Z");
     assert_eq!(field(&h, 1), "bar");
-    assert_eq!(h.text(), "foo bar\n");
+    assert_eq!(h.text(), "bar foo\n");
 }
 
 /// A drag in a field selects in it.
@@ -691,17 +698,285 @@ fn escapes_in_what_replaces() {
 #[test]
 fn a_macro_asks_what_to_find() {
     let mut h = Harness::empty(80, 10);
-    let source = zilch_core::md_bindings::built_in("new").expect("new");
-    h.editor.load_markdown_bindings("new", source);
+    let source = zilch_core::md_bindings::built_in("default").expect("default");
+    h.editor.load_markdown_bindings("default", source);
     h.files
         .insert("a.txt".into(), b"foo one\nfoo two\nfoo three\n".to_vec());
     h.open("a.txt");
-    h.keys(r"<C-A-z>m[^F\\@two");
+    h.keys("<Esc>");
+    h.keys(r"<C-A-x>[^F\\@two");
     assert!(h.rows()[0].contains(" two "), "{}", h.rows()[0]);
-    h.keys("<Enter><Esc>X<C-A-z>m]");
+    h.keys("<Enter><Esc>X<C-A-x>]");
     assert_eq!(h.text(), "foo one\nfoo X\nfoo three\n");
     h.keys("<F4>");
     assert!(h.rows()[0].contains(" Find "), "{}", h.rows()[0]);
     h.keys("thr<Enter>");
     assert_eq!(h.text(), "foo one\nfoo X\nfoo Xee\n");
+}
+
+/// A macro of `^F`, a word, Return and Esc, run again and again in a
+/// selection of several lines, goes on to the next match each time: `^F`
+/// starts from the match left selected, not the scope's start (which found
+/// the same match every time).
+#[test]
+fn a_find_macro_goes_on_in_a_selection() {
+    let mut h = Harness::new(60, 10, "x the\nthe a\nthe b\nthe c\nthe d\nthe\n");
+    h.keys("xj<S-Down><S-Down><S-Down><S-Down>");
+    h.keys("x[^Fthe^M<Esc>x]");
+    let mut seen = vec![h.editor.cursor_position()];
+    for _ in 0..3 {
+        h.keys("<F4>");
+        seen.push(h.editor.cursor_position());
+    }
+    // Round the selection's matches, and back to its first: never outside.
+    assert_eq!(seen, [15, 21, 27, 9]);
+}
+
+/// Lines selected when the box opens stay the scope after it closes, by
+/// Esc or a click inside them, whatever it found (the user's, 2026-12-27),
+/// until the cursor leaves them. A click that closes it, where it took rows
+/// above the text, is on the line it was over, though the text moves up.
+#[test]
+fn the_scope_stays_however_the_box_closes() {
+    let text = "x the\nthe a\nthe b\nthe c\nthe d\nthe\n";
+    let scope = |h: &Harness| -> Vec<usize> {
+        let rows = h.editor.render().rows;
+        (0..6)
+            .filter(|&r| {
+                rows[r]
+                    .spans
+                    .iter()
+                    .any(|s| matches!(s.style, Style::SearchScope(_)))
+            })
+            .collect()
+    };
+    for width in [60, 120] {
+        // "" opens with what was looked for last, found at once.
+        for typed in ["", "the", "zzz", "the^M", "<Backspace>"] {
+            for click in [false, true] {
+                let mut h = Harness::new(width, 12, text);
+                h.keys("^Fthe<Esc><C-Home>xj<S-Down><S-Down><S-Down><S-Down>");
+                h.keys(&format!("^F{typed}"));
+                if click {
+                    let row = h.screen().lines().position(|l| l.starts_with("the c"));
+                    h.click(row.unwrap() as u16, 2);
+                    assert_eq!(h.editor.cursor_position(), 20, "{width} {typed}");
+                } else {
+                    h.keys("<Esc>");
+                }
+                assert_eq!(scope(&h), [1, 2, 3, 4], "{width} {typed} {click}");
+                // Out of it, by a click or a key: gone.
+                match click {
+                    true => h.click(0, 1),
+                    false => h.keys("<C-Home>"),
+                }
+                assert_eq!(scope(&h), [] as [usize; 0], "{width} {typed} {click}");
+            }
+        }
+    }
+}
+
+/// In the lines it looks in, `^F` searches from the cursor, once they're
+/// no longer just selected: a click in them, and the next match after it.
+#[test]
+fn in_the_scope_it_searches_from_the_cursor() {
+    let mut h = Harness::new(120, 12, "x the\nthe a\nthe b\nthe c\nthe d\nthe\n");
+    h.keys("xj<S-Down><S-Down><S-Down><S-Down>^Fthe<Esc>");
+    // The first, from their start.
+    assert_eq!(h.editor.cursor_position(), 9);
+    // A click after "the b", then the next: "the c", in them.
+    h.click(2, 4);
+    h.keys("^Fthe<Esc>");
+    assert_eq!(h.editor.cursor_position(), 21);
+}
+
+/// `F3` in lines just selected looks there, from their top, as `^F` does:
+/// so a macro of `F3` finds the first, then the next each run, in them or
+/// not (until 2026-12-27 it looked in the whole file, from the cursor).
+#[test]
+fn f3_looks_in_the_lines_selected() {
+    let text = "the x the\nthe a\nthe b\nthe c\nthe d\nthe\n";
+    let runs = |setup: &str| {
+        let mut h = Harness::new(120, 12, text);
+        h.keys("^Fthe<Esc><C-Home>");
+        h.keys(setup);
+        h.keys("x[<F3>x]");
+        let mut seen = vec![h.editor.cursor_position()];
+        for _ in 0..4 {
+            h.keys("<F4>");
+            seen.push(h.editor.cursor_position());
+        }
+        (seen, h.message())
+    };
+    // The cursor at the matches' ends; at the lines' end, no further.
+    assert_eq!(
+        runs("xj<S-Down><S-Down><S-Down><S-Down>"),
+        (
+            vec![13, 19, 25, 31, 31],
+            "Can't find it in the selection.".to_string()
+        )
+    );
+    assert_eq!(runs("").0, [3, 9, 13, 19, 25]);
+}
+
+/// `^Z` in the box goes back to the match it brings back, selected to
+/// replace again, and `^Y` on to the next, as replacing it did; going back
+/// too (until 2026-12-27 both went on from the cursor). The count and the
+/// green follow them (they forgot every replacement, and kept counting).
+#[test]
+fn undo_in_the_box_goes_back_to_the_match() {
+    let text: String = (1..=8).map(|i| format!("foo {i}\n")).collect();
+    let state = |h: &Harness| {
+        let lines: Vec<String> = h.text().lines().take(4).map(|l| l.to_string()).collect();
+        (h.editor.cursor_position(), lines.join(","))
+    };
+    let green = |h: &Harness| -> Vec<usize> {
+        let m = marks(h, 8);
+        (0..8).filter(|&r| m[r].starts_with('G')).collect()
+    };
+    let mut h = Harness::new(100, 20, &text);
+    h.keys("^Ffoo<Tab>bar<Enter><Enter><Enter>");
+    assert_eq!(
+        (h.message(), green(&h)),
+        ("Replaced 3 of 8.".into(), vec![0, 1, 2])
+    );
+    // foo 3 again, selected: the cursor at its end.
+    h.keys("^Z");
+    assert_eq!(state(&h), (15, "bar 1,bar 2,foo 3,foo 4".into()));
+    assert_eq!(
+        (h.message(), green(&h)),
+        ("Replaced 2 of 8.".into(), vec![0, 1])
+    );
+    h.keys("^Z");
+    assert_eq!(state(&h).0, 9);
+    h.keys("^Y");
+    assert_eq!(state(&h).0, 15);
+    assert_eq!(
+        (h.message(), green(&h)),
+        ("Replaced 2 of 8.".into(), vec![0, 1])
+    );
+    h.keys("<Enter>");
+    assert_eq!(state(&h), (21, "bar 1,bar 2,bar 3,foo 4".into()));
+    assert_eq!(
+        (h.message(), green(&h)),
+        ("Replaced 3 of 8.".into(), vec![0, 1, 2])
+    );
+    // All, undone at once, and redone.
+    h.keys("<A-Enter>^Z");
+    assert_eq!(
+        (h.message(), green(&h)),
+        (
+            "Undid 5 replacements; this is the first. Replaced 3 of 8.".into(),
+            vec![0, 1, 2]
+        )
+    );
+    h.keys("^Y");
+    assert_eq!(
+        (h.message(), green(&h).len()),
+        ("Replaced 8 of 8.".into(), 8)
+    );
+    // Back from the end: foo 8 and foo 7 replaced, at foo 6.
+    let mut h = Harness::new(100, 20, &text);
+    h.keys("<C-End>^Rfoo<Tab>bar<Enter><Enter>");
+    assert_eq!(state(&h).0, 33);
+    h.keys("^Z");
+    assert_eq!(state(&h).0, 39);
+    h.keys("^Y");
+    assert_eq!(state(&h).0, 33);
+}
+
+/// The wheel scrolls while the box is open, the box staying: in its own
+/// window the text only, up and down or sideways, the cursor staying on
+/// the match out of sight; the next key then only brings it back, and the
+/// key after does what it does (a key with the match in sight does it at
+/// once). Another window scrolls as anywhere (the user's, 2026-12-27: the
+/// wheel did nothing while a question was open).
+#[test]
+fn the_wheel_scrolls_while_the_box_is_open() {
+    use zilch_core::MouseKind::{ScrollDown, ScrollRight};
+    let text: String = (1..=60).map(|i| format!("foo {i}\n")).collect();
+    let open_box = |h: &Harness| h.screen().lines().any(|l| l.contains(" of "));
+    let mut h = Harness::new(100, 12, &text);
+    h.keys("^Ffoo 1");
+    for _ in 0..3 {
+        h.mouse(ScrollDown, 5, 10);
+    }
+    assert!(h.rows()[0].starts_with("foo 10"), "{:?}", h.rows());
+    assert!(open_box(&h));
+    // The cursor still on foo 1's match.
+    assert_eq!(h.editor.cursor_position(), 5);
+    // Return brings it back, and only that.
+    h.keys("<Enter>");
+    assert_eq!(h.editor.cursor_position(), 5);
+    assert!(h.rows()[0].starts_with("foo 1 "), "{:?}", h.rows());
+    // Then it goes on from it: foo 10.
+    h.keys("<Enter>");
+    assert_eq!(h.editor.cursor_position(), 6 * 9 + 5);
+    // So does Esc: the box closes at the second.
+    for _ in 0..3 {
+        h.mouse(ScrollDown, 5, 10);
+    }
+    h.keys("<Esc>");
+    assert!(open_box(&h));
+    assert!(h.rows().iter().any(|r| r.starts_with("foo 10")));
+    h.keys("<Esc>");
+    assert!(!open_box(&h));
+    // With the match still in sight, a key does what it does at once.
+    let mut h = Harness::new(100, 12, &text);
+    h.keys("^Ffoo 5");
+    h.mouse(ScrollDown, 5, 10);
+    h.keys("<Enter>");
+    assert_eq!(h.editor.cursor_position(), 6 * 9 + 7 * 40 + 5);
+    // Sideways, where lines don't wrap.
+    let wide: String = (0..20)
+        .map(|i| format!("{}x{i}\n", "-".repeat(150)))
+        .collect();
+    let mut h = Harness::empty(60, 12);
+    h.files.insert("a.rs".into(), wide.into_bytes());
+    h.open("a.rs");
+    h.keys("^F-x1");
+    let at = h.editor.cursor_position();
+    for _ in 0..4 {
+        h.mouse(ScrollRight, 6, 10);
+    }
+    assert_eq!(h.editor.cursor_position(), at);
+    h.keys("<Enter>");
+    assert_eq!(h.editor.cursor_position(), at);
+    h.keys("<Enter>");
+    assert_ne!(h.editor.cursor_position(), at);
+    // Another window scrolls, the box staying open in its own.
+    let mut h = Harness::new(100, 30, &text);
+    h.keys("<C-A-w>h^Ffoo");
+    let other = h.mode_line_rows()[0] + 3;
+    assert_eq!(h.rows()[other], "foo 3");
+    h.mouse(ScrollDown, other as u16, 10);
+    assert_eq!(h.rows()[other], "foo 6");
+    assert!(open_box(&h));
+}
+
+/// Where the box takes rows above the text, the text is highlighted still
+/// (until 2026-12-27 it wasn't: the kinds began at the window's first row,
+/// the box's).
+#[test]
+fn the_text_is_highlighted_below_the_box() {
+    let line = "**bold** and a long line that reaches under the box on the right\n";
+    let mut h = Harness::empty(80, 12);
+    h.files.insert("a.md".into(), line.repeat(20).into_bytes());
+    h.open("a.md");
+    h.keys("^Fand");
+    let rows = h.editor.render().rows;
+    let first = rows
+        .iter()
+        .position(|r| r.spans.iter().any(|s| s.text.contains("bold")));
+    let first = &rows[first.expect("a row of text")];
+    assert!(
+        first
+            .spans
+            .iter()
+            .any(|s| matches!(s.style, Style::Kind(_))),
+        "{:?}",
+        first.spans
+    );
+    // And the box took rows of its own.
+    assert!(!h.rows()[0].contains("bold"), "{:?}", h.rows());
 }

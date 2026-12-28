@@ -1,5 +1,5 @@
 //! New (the original kept a line's indentation, and moved its indent column
-//! by keys): indenting as code is typed, in `new`. Return goes a step
+//! by keys): indenting as code is typed, in `default`. Return goes a step
 //! deeper after an opener (the language's `%indent_after`), and between a
 //! pair puts the closer on a line of its own; a closing bracket typed first
 //! on its line goes under the line that opened it; Tab before a line's text

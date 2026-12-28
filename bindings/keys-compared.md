@@ -1,5 +1,7 @@
 # Every command and its keys: og-zilch, new and VS Code
 
+*Since then (2026-12-26): `new` became `default`, Zilch's only built-in set, and `og-zilch` went; it's in git up to the tag `og-zilch-last` (`git show og-zilch-last:bindings/og-zilch.md`). On 2026-12-27 most of the commands only `og-zilch` bound went too: overstrike mode, the kill buffer and the region's Save keys, the original's search and query replace, the prompt's own editing keys, the shell commands and a few more (`architecture-plan.md`, backlog 41). Their rows here are as they were.*
+
 Made on 2026-12-16, its searching and prompts updated on 2026-12-26, from `og-zilch.md`, `new.md` and `reference.md` as they were then, and VS Code 1.149's own list of default keys for Windows. What each command does is in [`reference.md`](reference.md).
 
 - **–**: no key, or nothing like it in VS Code. **≈**: the nearest thing in VS Code, not the same.

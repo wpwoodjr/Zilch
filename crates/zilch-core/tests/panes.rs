@@ -53,9 +53,10 @@ fn drag(h: &mut Harness, row: u16, from: u16, to: u16) {
 #[test]
 fn the_pane_button_splits_side_by_side() {
     let mut h = editing(&harness::numbered_lines(40));
-    h.keys("10j");
+    h.keys("10xj");
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     // Two halves, the same lines in both; the new one, on the right, is
     // current, its cursor where the other's was.
     assert_eq!(dividers(&h, 0), [30]);
@@ -64,25 +65,27 @@ fn the_pane_button_splits_side_by_side() {
     // One mode line, marked where the divider meets it.
     assert_eq!(h.rows()[18].chars().nth(30), Some('┴'));
     // Each has its own cursor.
-    h.keys("k");
+    h.keys("xk");
     assert_eq!(h.cursor(), (32, 9));
-    h.keys("w>");
+    h.keys("pn");
     assert_eq!(h.cursor(), (0, 10));
     // Again, by the left pane's own │: three. The window's is the right
     // pane's.
     h.click(18, own_button(&h, 18, '│'));
+    h.keys("h");
     assert_eq!(dividers(&h, 0), [15, 30]);
     assert_eq!(h.cursor(), (17, 10));
     // w> and w< go through them, round.
-    h.keys("w>");
+    h.keys("pn");
     assert_eq!(h.cursor(), (32, 9));
-    h.keys("w>");
+    h.keys("pn");
     assert_eq!(h.cursor(), (0, 10));
-    h.keys("w<w<");
+    h.keys("pppp");
     assert_eq!(h.cursor(), (17, 10));
     // No room for four panes of 15.
     h.editor.set_min_pane_columns(15);
     h.click(18, split);
+    h.keys("h");
     assert_eq!(dividers(&h, 0), [15, 30]);
     assert!(h.message().contains("Can't split pane"), "{}", h.message());
 }
@@ -92,11 +95,13 @@ fn panes_close_and_give_their_columns_back() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     h.click(18, split);
+    h.keys("h");
     // Left 30 | 14 | 15.
     assert_eq!(dividers(&h, 0), [30, 45]);
     // The current one, the rightmost: its columns go to its neighbour.
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(dividers(&h, 0), [30]);
     assert_eq!(h.cursor().0, 32);
     // `×` closes the current pane; the last one left is a plain window.
@@ -107,10 +112,11 @@ fn panes_close_and_give_their_columns_back() {
     assert_eq!(h.mode_line_rows(), [18]);
     // The leftmost closing, the next is the window.
     h.click(18, split);
-    h.keys("w<wd");
+    h.keys("h");
+    h.keys("pppd");
     assert_eq!(dividers(&h, 0), [] as [usize; 0]);
     assert_eq!(h.cursor().0, 0);
-    h.keys("wd");
+    h.keys("pd");
     assert!(h.message().starts_with("Can't"), "{}", h.message());
 }
 
@@ -119,7 +125,9 @@ fn dividers_drag_squash_and_come_back() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     h.click(18, split);
+    h.keys("h");
     assert_eq!(dividers(&h, 0), [30, 45]);
     // The first divider right: the middle pane gives way first, then the
     // last, down to nothing but its divider.
@@ -149,6 +157,7 @@ fn each_pane_wraps_at_its_own_width() {
     let mut h = editing(&long);
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     let (left, right) = (h.columns(0, 30), h.columns(32, 60));
     // 50 columns: two rows in each, two columns narrower on the right, which
     // has a blank column after the divider (each keeping its last column,
@@ -164,6 +173,7 @@ fn splitting_a_window_copies_its_panes() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     h.keys("wh");
     let bars = h.mode_line_rows();
     assert_eq!(bars.len(), 2);
@@ -183,7 +193,9 @@ fn a_narrower_screen_takes_from_every_pane() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     h.click(18, own_button(&h, 18, '│'));
+    h.keys("h");
     // 30 | 14 | 14, the leftmost current.
     assert_eq!(dividers(&h, 0), [15, 30]);
     // In proportion to their widths, and back.
@@ -204,20 +216,21 @@ fn another_file_goes_in_the_current_pane_only() {
     h.open("a.md");
     let split = button(&h, 18, '│');
     h.click(18, split);
-    h.keys("xp");
+    h.keys("h");
+    h.keys("bp");
     assert_eq!(dividers(&h, 0).len(), 2);
     // The other pane shows the file still, so its preview stays.
-    h.keys("w<wcb.txt^M");
+    h.keys("ppwcb.txt^M");
     assert_eq!(dividers(&h, 0).len(), 2);
     assert_eq!(h.text(), "b\n");
     assert_eq!(h.columns(0, 28)[0], "# A");
     // In that one too: nothing here shows it, but the preview stays till
     // it's closed.
-    h.keys("w<wxb.txt^M");
+    h.keys("ppwxb.txt^M");
     assert_eq!(dividers(&h, 0).len(), 2);
     assert_eq!(h.rows()[0].matches('b').count(), 2, "{}", h.screen());
     assert!(h.rows()[0].ends_with("│ A"), "{}", h.screen());
-    h.keys("w>w>qw<");
+    h.keys("pnpnqpp");
     assert_eq!(dividers(&h, 0).len(), 1);
     // Two files side by side, over a restart too.
     h.keys("wxa.md^M");
@@ -246,14 +259,15 @@ fn a_window_closes_into_one_with_the_same_panes() {
     h.open("a.txt");
     let split = button(&h, 28, '│');
     h.click(28, split);
-    h.keys("wcb.txt^Mwhwva.txt^M");
+    h.keys("h");
+    h.keys("wcb.txt^Mwh^Oa.txt^M");
     let sizes = |h: &Harness| h.mode_line_rows();
     // [a│b], [a│b] and [a], from the second.
     assert_eq!(sizes(&h).len(), 3);
-    h.keys("wpwp");
+    h.keys("<A-P><A-P>");
     let before = sizes(&h);
     // The second, a pane at a time: its lines go to its neighbours.
-    h.keys("wdwd");
+    h.keys("pdpd");
     assert_eq!(sizes(&h).len(), 2);
     assert_eq!(*sizes(&h).last().unwrap(), *before.last().unwrap());
 }
@@ -265,10 +279,11 @@ fn a_session_keeps_panes() {
         .insert("a.txt".into(), harness::numbered_lines(40).into_bytes());
     h.open("a.txt");
     let split = button(&h, 18, '│');
-    h.keys("20j");
+    h.keys("20xj");
     h.click(18, split);
+    h.keys("h");
     drag(&mut h, 5, 30, 20);
-    h.keys("kk");
+    h.keys("xkxk");
     let (rows, cursor) = (h.rows(), h.cursor());
     let s = h.editor.session().unwrap();
     let json = serde_json::to_string(&s).unwrap();
@@ -289,9 +304,10 @@ fn help_lists_fill_and_the_wheel_with_panes() {
     let mut h = editing(&harness::numbered_lines(100));
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     let before = h.rows();
     // Help and the buffer list take the screen, and give it back.
-    for show in ["?", "wl"] {
+    for show in ["<F1>", "^P"] {
         h.keys(show);
         assert!(!h.screen().contains('┴'), "{show}");
         h.keys("q");
@@ -317,13 +333,14 @@ fn text_keeps_off_the_divider() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     // Without line numbers, a blank column after the divider; the leftmost
     // pane starts at the screen's edge.
     let row = &h.rows()[0];
     assert!(row.starts_with("line 1 "), "{row}");
     assert_eq!(&row[row.find('│').unwrap()..], "│ line 1");
     // With them, they're in its place.
-    h.keys("wk");
+    h.keys("zn");
     let row = &h.rows()[0];
     assert!(row.starts_with("  1 line 1"), "{row}");
     assert_eq!(&row[row.find('│').unwrap()..], "│  1 line 1");
@@ -338,7 +355,8 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
     h.open("a.md");
     let split = button(&h, 18, '│');
     h.click(18, split);
-    h.keys("w<xp");
+    h.keys("h");
+    h.keys("ppbp");
     // a.md | preview | a.md, the preview current.
     assert_eq!(dividers(&h, 0), [25, 50]);
     let style_at = |h: &Harness, row: usize, col: usize| {
@@ -365,17 +383,20 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
         assert_eq!(bar(first - 1), bar(first + 3), "between the buttons");
         (
             [divider(25), divider(50)],
-            [bar(10), bar(25), bar(40), bar(50), bar(60), bar(first - 1)],
+            [bar(15), bar(25), bar(40), bar(50), bar(70), bar(first - 1)],
         )
     };
     // The dividers beside the preview, and its part of the mode line, with
     // `Preview` under it.
-    assert!(h.rows()[18].contains("┴ R  Preview "), "{}", h.rows()[18]);
+    assert!(h.rows()[18].contains("┴ R   Preview "), "{}", h.rows()[18]);
+    let preview = h.rows()[18].find("Preview").unwrap();
+    let preview = h.rows()[18][..preview].chars().count() + 1;
     assert_eq!(
         lit(&h),
         ([true, true], [false, true, true, true, false, false])
     );
-    assert_eq!(style_at(&h, 18, 31), Style::ModeLine);
+    // A button, as names are in `default`.
+    assert_eq!(style_at(&h, 18, preview), Style::ModeLineButton);
     // Clicking the mode line under a pane makes it current: the right one.
     h.click(18, 70);
     assert_eq!(h.cursor().0, 52);
@@ -384,7 +405,7 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
         ([false, true], [false, false, false, true, true, true])
     );
     // `Preview` isn't lit when its pane isn't current.
-    assert_eq!(style_at(&h, 18, 31), Style::OtherModeLine);
+    assert_eq!(style_at(&h, 18, preview), Style::OtherModeLineButton);
     h.click(18, 5);
     assert_eq!(h.cursor().0, 0);
     assert_eq!(
@@ -398,9 +419,10 @@ fn the_current_pane_can_be_squashed_too() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     // In the left pane, its divider dragged to the screen's edge: it's
     // squashed, and the right one, which has its columns, is current.
-    h.keys("w<5j");
+    h.keys("pp5xj");
     drag(&mut h, 5, 30, 0);
     assert_eq!(dividers(&h, 0), [0]);
     assert_eq!(h.cursor(), (2, 0));
@@ -415,12 +437,13 @@ fn clicking_a_divider_goes_to_its_window_s_last_pane() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     // Two windows, each with two panes; in the top one the left pane was
     // last used, and the lower one is current.
-    h.keys("w<3jwh");
+    h.keys("pp3xjwh");
     let bars = h.mode_line_rows();
     assert!(h.cursor().1 as usize > bars[0]);
-    h.keys("ll");
+    h.keys("<Right><Right>");
     let message = h.message();
     // A click on the top one's divider: its left pane, as it was.
     h.click(2, 30);
@@ -437,36 +460,44 @@ fn each_pane_has_its_own_r_and_star() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     let line = h.screen().lines().nth(18).unwrap().to_string();
-    assert!(line.starts_with(" R   *  test.txt "), "{line}");
+    assert!(line.starts_with(" C   *   test.txt "), "{line}");
     assert!(
-        line[line.find('┴').unwrap()..].starts_with("┴ R   *  t"),
+        // The window's buttons, with ≡, leave no room for its name.
+        line[line.find('┴').unwrap()..].starts_with("┴ C   *   "),
         "{line}"
     );
-    // Bright or not, at the left pane's columns and the right's.
-    let bright = |h: &Harness, col: u16| {
+    // What a button at the left pane's columns and the right's says, and
+    // whether it's bright.
+    let button = |h: &Harness, col: u16| {
         let frame = h.editor.render();
         let span = frame.rows[18].spans.iter().find(|s| s.col == col).cloned();
         let span = span.expect("a button");
-        matches!(
+        let bright = matches!(
             span.style,
             Style::ModeLineButton | Style::OtherModeLineButton
-        )
+        );
+        (span.text, bright)
     };
-    let both = |h: &Harness, col: u16| (bright(h, col), bright(h, 31 + col));
-    assert_eq!((both(&h, 0), both(&h, 4)), ((false, false), (false, false)));
-    // The left pane's `R`, from the right pane: the left one is current, and
+    let both = |h: &Harness, col: u16| (button(h, col), button(h, 31 + col));
+    let c = (" C ".to_string(), true);
+    let r = (" R ".to_string(), true);
+    let star = |lit| (" * ".to_string(), lit);
+    assert_eq!(both(&h, 0), (c.clone(), c.clone()));
+    assert_eq!(both(&h, 4), (star(false), star(false)));
+    // The left pane's `C`, from the right pane: the left one is current, and
     // the buffer readonly, which both show.
     assert_eq!(h.cursor().0, 32);
     h.click(18, 1);
     assert_eq!(h.cursor().0, 0);
-    assert_eq!(both(&h, 0), (true, true));
+    assert_eq!(both(&h, 0), (r.clone(), r.clone()));
     h.click(18, 32);
     assert_eq!(h.cursor().0, 32);
-    assert_eq!(both(&h, 0), (false, false));
+    assert_eq!(both(&h, 0), (c.clone(), c));
     // Changed: both `*`s are bright.
-    h.keys("`x`");
-    assert_eq!(both(&h, 4), (true, true));
+    h.keys("`x<Esc>");
+    assert_eq!(both(&h, 4), (star(true), star(true)));
 }
 
 #[test]
@@ -475,20 +506,22 @@ fn a_window_whose_right_pane_is_current_keeps_a_line() {
     h.keys("wh");
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     // The lower window, its right pane current: the mode line above it
     // dragged down past it, a row at a time, leaves it a line, and it stays
     // so, not opening again.
+    // Clear of the buttons, the name among them.
     let top = h.mode_line_rows()[0] as u16;
-    h.mouse(Press, top, 12);
+    h.mouse(Press, top, 24);
     for row in top + 1..=19 {
-        h.mouse(Drag, row, 12);
+        h.mouse(Drag, row, 24);
         assert!(
             h.mode_line_rows()[0] <= 16,
             "{row}: {:?}",
             h.mode_line_rows()
         );
     }
-    h.mouse(Release, 19, 12);
+    h.mouse(Release, 19, 24);
     assert_eq!(h.mode_line_rows(), [16, 18]);
     assert_eq!(h.cursor(), (32, 17));
     // `+` fits it to its current pane's text, and `-` puts it back.
@@ -509,9 +542,10 @@ fn return_in_a_preview_goes_to_the_pane_it_follows() {
     h.open("a.md");
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     // The right pane, a few lines down, previewed: left | right | preview.
-    h.keys("6j");
-    h.keys("xp");
+    h.keys("6xj");
+    h.keys("bp");
     assert_eq!(dividers(&h, 0), [40, 60]);
     h.keys("^M");
     // Back in the right pane, at its place, not the leftmost one's.
@@ -526,27 +560,28 @@ fn other_files_from_a_window_with_panes() {
     h.files.insert("b.txt".into(), b"b\n".to_vec());
     h.open("a.md");
     // From the preview beside its file, another file takes its place.
-    h.keys("xp");
+    h.keys("bp");
     assert_eq!(h.cursor().0, 32);
     h.keys("wcb.txt^M");
     assert_eq!(dividers(&h, 0), [30]);
     assert_eq!((h.text(), h.cursor()), ("b\n".into(), (32, 0)));
     assert_eq!(h.columns(0, 30)[0], "# A");
     // From the file, the preview beside it stays till it's closed.
-    h.keys("wdxpw<wcb.txt^M");
+    h.keys("pdbpppwcb.txt^M");
     assert_eq!(dividers(&h, 0), [30]);
     assert!(
         h.rows()[0].starts_with("b ") && h.rows()[0].ends_with("│ A"),
         "{}",
         h.screen()
     );
-    h.keys("w>q");
+    h.keys("pnq");
     assert_eq!(dividers(&h, 0), [] as [usize; 0]);
     assert_eq!(h.rows()[0], "b");
     // A buffer in a new window below has a pane of its own, not copies of
     // the current window's.
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     h.keys("wba.md^M");
     let bars = h.mode_line_rows();
     assert_eq!(bars.len(), 2);
@@ -563,18 +598,22 @@ fn the_other_panes_make_room_for_a_split() {
     h.editor.set_min_pane_columns(12);
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     h.click(18, split);
+    h.keys("h");
     // 30 | 14 | 14, the last current: it needs 25. The nearest gives 2, to
     // its 12, and the next the other 9.
     assert_eq!(dividers(&h, 0), [30, 45]);
     h.click(18, button(&h, 18, '│'));
+    h.keys("h");
     assert_eq!(dividers(&h, 0), [21, 34, 47]);
     assert_eq!(h.cursor().0, 49);
     // No room for a fifth.
     h.click(18, button(&h, 18, '│'));
+    h.keys("h");
     assert!(h.message().contains("Can't split pane"), "{}", h.message());
     assert_eq!(dividers(&h, 0), [21, 34, 47]);
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(dividers(&h, 0), [30, 45]);
 }
 
@@ -585,8 +624,10 @@ fn a_middle_pane_borrows_from_the_right_first() {
     let mut h = Harness::new(80, 20, &harness::numbered_lines(40));
     h.editor.set_min_pane_columns(15);
     h.click(18, button(&h, 18, '│'));
+    h.keys("h");
     h.tick(3000);
     h.click(18, button(&h, 18, '│'));
+    h.keys("h");
     assert_eq!(dividers(&h, 0), [40, 60]);
     // The middle pane's own: it needs 31, and has 19; the last gives 4, to
     // its 15, and the first the other 8.
@@ -596,9 +637,10 @@ fn a_middle_pane_borrows_from_the_right_first() {
         .nth(1);
     let middle = h.rows()[18][..middle.unwrap().0].chars().count() as u16;
     h.click(18, middle);
+    h.keys("h");
     assert_eq!(dividers(&h, 0), [32, 48, 64]);
     assert_eq!(h.cursor().0, 50);
-    h.keys("wd");
+    h.keys("pd");
     assert_eq!(dividers(&h, 0), [40, 60]);
 }
 
@@ -609,63 +651,59 @@ fn a_narrow_pane_is_left_alone_by_a_split() {
     let mut h = editing(&harness::numbered_lines(40));
     let split = button(&h, 18, '│');
     h.click(18, split);
+    h.keys("h");
     drag(&mut h, 3, 30, 4);
     assert_eq!(dividers(&h, 0), [4]);
     h.click(18, split);
+    h.keys("h");
     assert_eq!(dividers(&h, 0), [4, 32]);
     h.click(18, split);
+    h.keys("h");
     assert_eq!(dividers(&h, 0), [4, 32, 46]);
     // The last, of 13, needs 21: 3 from the 13 beside it, 5 from the next.
     h.click(18, split);
+    h.keys("h");
     assert_eq!(dividers(&h, 0), [4, 27, 38, 49]);
 }
 
-/// `new`'s keys, with the pane menu's (`Ctrl+Alt+P` then a letter).
-fn new_set(text: &str) -> Harness {
-    let mut h = editing(text);
-    h.editor
-        .load_markdown_bindings("new", zilch_core::md_bindings::built_in("new").unwrap());
-    h
-}
-
-/// The pane versions of `we`, `ws`, `w=`, `wf` and `w#`.
+/// The pane versions of enlarge, shrink, equalize, fit and the least width.
 #[test]
 fn panes_are_sized_from_the_keyboard() {
     let long = format!("{}\nshort\n", "x".repeat(40));
-    let mut h = new_set(&long);
+    let mut h = editing(&long);
     h.keys("<C-A-p>h");
     let at = dividers(&h, 0)[0];
     // In the right pane: a column wider, then narrower.
-    h.keys("<C-A-p>+");
+    h.keys("<C-A-p>e");
     assert_eq!(dividers(&h, 0), [at - 1]);
-    h.keys("<C-A-p>-<C-A-p>-");
+    h.keys("<C-A-p>s<C-A-p>s");
     assert_eq!(dividers(&h, 0), [at + 1]);
-    h.keys("<C-A-p>=");
+    h.keys("<C-A-p>q");
     assert_eq!(dividers(&h, 0), [at]);
     // Fitted: the 40 columns, the blank one before them, and one for the
     // cursor after the line.
     h.keys("<C-A-p>f");
     assert_eq!(dividers(&h, 0), [60 - 42 - 1]);
-    h.keys("<C-A-p>=");
+    h.keys("<C-A-p>q");
     // Kept: the left pane, at its width, isn't pushed narrower.
     h.keys("<C-A-p>p<C-A-p>#");
     assert!(
         h.message()
             .starts_with("Pane width will not be pushed below")
     );
-    h.keys("<C-A-p>n<C-A-p>+");
+    h.keys("<C-A-p>n<C-A-p>e");
     assert_eq!(dividers(&h, 0), [at]);
     assert_eq!(h.message(), "Can't enlarge pane!");
     // With no other pane, they say so.
-    h.keys("<C-A-p>o<C-A-p>+");
+    h.keys("<C-A-p>o<C-A-p>e");
     assert_eq!(h.message(), "No other pane!");
 }
 
-/// `wn` and `wp` go window to window, each to the pane last used in it;
+/// Next and previous window go window to window, each to the pane last used in it;
 /// the pane menu's `n` and `p` between panes.
 #[test]
 fn windows_and_panes_are_stepped_through_apart() {
-    let mut h = new_set(&harness::numbered_lines(40));
+    let mut h = editing(&harness::numbered_lines(40));
     h.keys("<C-A-w>h<A-P><C-A-p>h");
     // The top window's right pane; down and back up, to it again.
     let right = h.cursor();
@@ -693,7 +731,7 @@ fn a_narrow_pane_drops_its_gutter() {
     let mut h = Harness::empty(60, 14);
     h.files.insert("a.md".into(), long.repeat(6).into_bytes());
     h.open("a.md");
-    h.keys("wkxp");
+    h.keys("znbp");
     h.finish_work();
     let at = dividers(&h, 0)[0] as u16;
     // The preview to the right edge but one: a `$` on its rows of text.

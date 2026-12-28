@@ -196,6 +196,19 @@ impl Editor {
     }
 
     pub fn handle_mouse(&mut self, mut m: Mouse) {
+        // The rest of a press that closed the find box: where the text was.
+        // A new press, if its release was lost, isn't.
+        if m.kind == MouseKind::Press {
+            self.mouse_shift = None;
+        }
+        if let Some((from, by)) = self.mouse_shift {
+            if m.row >= from {
+                m.row -= by;
+            }
+            if m.kind == MouseKind::Release {
+                self.mouse_shift = None;
+            }
+        }
         if self.answer_mouse(m) {
             self.track_prompt();
             return;
@@ -231,7 +244,15 @@ impl Editor {
                 self.track_prompt();
                 return;
             }
+            // Where the box took rows above the text, the text moves up as
+            // it closes: the click is on the line it was over.
+            let pushed = self.segments(w).iter().take_while(|s| s.is_none()).count();
+            let height = self.windows[w].height;
             self.close_find(false);
+            if pushed > 0 && row >= top + pushed && row < top + height {
+                m.row -= pushed as u16;
+                self.mouse_shift = Some(((top + pushed) as u16, pushed as u16));
+            }
         }
         // New (the user's, 2026-12-26): a press in the text, or anywhere
         // but the question's row, cancels a question, as Esc does, and
@@ -249,8 +270,16 @@ impl Editor {
             }
             let _ = self.finish_prompt(false);
         }
-        // Not at prompts, in the calculator, or while macros run.
-        if self.prompt.is_some() || self.mode == Mode::Calc || self.is_busy() {
+        // Not at prompts, but the wheel (the user's, 2026-12-27), in the
+        // calculator, or while macros run.
+        let wheel = matches!(
+            m.kind,
+            MouseKind::ScrollUp
+                | MouseKind::ScrollDown
+                | MouseKind::ScrollLeft
+                | MouseKind::ScrollRight
+        );
+        if (self.prompt.is_some() && !wheel) || self.mode == Mode::Calc || self.is_busy() {
             self.drag = None;
             return;
         }
@@ -741,6 +770,22 @@ impl Editor {
         if self.windows[w].height == 0 || self.windows[w].width == 0 {
             return Ok(());
         }
+        // In the find box's window, the text only: the cursor stays on the
+        // match, out of sight perhaps, until a key brings it back (the
+        // user's, 2026-12-27).
+        if self.find_window() == Some(w) {
+            self.note_find_scroll(w);
+            let current = self.current;
+            self.current = w;
+            for _ in 0..WHEEL_LINES {
+                match down {
+                    true => crate::commands::scroll_one_line_up(self),
+                    false => crate::commands::scroll_one_line_down(self),
+                }
+            }
+            self.current = current;
+            return Ok(());
+        }
         self.scroll_window(w, down, WHEEL_LINES);
         Ok(())
     }
@@ -749,6 +794,12 @@ impl Editor {
     /// window under the pointer a few columns sideways, the cursor staying.
     pub(crate) fn scroll_sideways_at_pointer(&mut self, right: bool) -> CommandResult {
         let w = self.pointer()?.window.ok_or_else(CommandError::bell)?;
+        // In the find box's window, as up and down: the text only.
+        if self.find_window() == Some(w) {
+            self.note_find_scroll(w);
+            self.scroll_sideways_only(w, right, WHEEL_COLUMNS);
+            return Ok(());
+        }
         self.scroll_sideways(w, right, WHEEL_COLUMNS);
         Ok(())
     }

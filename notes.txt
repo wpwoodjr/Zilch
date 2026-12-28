@@ -19,19 +19,13 @@
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs (f & v) etc
 - udk_0 - udk_9 - these are specified individually in the bindings file, could use a shortcut
 - don't keep switching modes within a binding section so that help reads well
+- generally every key binding should be in a menu
 
-### Merging the binding sets (big, undecided)
+### Merging the binding sets
 
-- incorporating ogz:
-  - add control mode in to new.md, esc takes you in and out
-  - control mode is mainly a convenience for not having to type c-a-w etc, while remaing true to ogz
-  - in control mode ctrl-alt-w... -> w...
-  - similarly for other top level menus
-  - Also, ctrl-alt-z m... -> m... b/c macros do need to be easier to define and use
-  - cannot enter control mode from RO mode
-  - a file or buffer starts in control mode
-  - Now R in status line is a mode switch from R->C.  C->R.  In insert mode it says I and clicking takes you to C.  You can't get to I by clicking there.
-- remove and purge og-zilch and default, rename new to default
+- templates - how to use them?
+- indenting leftovers - needed?
+- ogz screen and half screen commands
 
 ### Help and documentation
 
@@ -48,7 +42,6 @@
 
 ### Previews and pages
 
-- markdown highlights on files < 1MB should not be delayed
 - should clicking in the preview move the cursor in source, the way clicking in source moves cursor in preview?  Then we wouldn't need return?  Hmm scrolling source also moves preview if source is current window...
 - preview window should return to source buffer when you enter insert mode?  Right now it returns when you hit enter...
 - How to open a new page with another file?  EG open README.md in its own page?
@@ -62,7 +55,6 @@
 
 ### To be chunked
 
-
 ## Maybe someday
 
 ### Performance
@@ -70,6 +62,31 @@
 - the parse after a pause in typing still takes 1.4 s in a 100 MB Markdown file, and the first key after it waits: parse only the blocks around an edit (plan backlog 36)
 
 ## To-done
+
+### Merging the binding sets (merge-bindings branch, 2026-12-26)
+
+- control mode, from ogz (stages 1 and 2): files and buffers start in it; letters open the menus as Ctrl+Alt with them does (w p b e z, and m the Macros menu), in readonly mode too; Esc, i (as in Vim), ` and Insert go to insert mode, and Space, Enter, Backspace and Delete too, doing what they do; other characters say "Control mode: Esc to type."; 0-9 are repeat counts, as well as Alt+0-9, and a count before a menu letter is for what's picked from it (10mj); q and Q exit, as ^Q does
+- Esc in insert mode ends a selection first, then goes to control mode; insert mode is map 1 (was map 7, edit); insert mode can't be entered from readonly mode, where Esc stays
+- the mode's letter is a button: C to R, R to C, I to C (left as is: no click goes to I)
+- entering readonly mode: left as is, br in control mode, Ctrl+Alt+B r in insert mode, or a click on the C
+- the buffer, not the window, determines the mode
+- og-zilch and the old default removed, new renamed default, Zilch's one built-in set (stage 3); the original's keys are at the git tag og-zilch-last; the ~600 tests moved to default's keys (h.bind gives a command it has no key for one)
+- the file's menu is on b and Ctrl+Alt+B (b for buffer); f and Ctrl+Alt+F are free
+- we and ws enlarge and shrink the window, as in ogz, and pe and ps the pane (they were + and -)
+- the menus nearer ogz's w keys: wq equalizes the windows (was w=), pq the panes (was p=), wt to the window's top (was zmt); the file's menu: bl lists the buffers, first (was zl; the name clicked twice or Ctrl+Alt+B twice too, no longer the ≡), be saves every modified file (was za), b! checkpoints (was z!), bm the buffer's mapping (was bl), bk the Marks menu (was bm)
+- a preview's menu has bs, Save, which asks for a name, as for a buffer with no file, with ^S beside it (it had no Save)
+- be and b! last in the file's menu, after v, as they're not about this buffer
+- mode switching (2026-12-27): the R toggle (the mode's letter) and br go between R and the mode the file was in, C->R->C, I->R->I (clicking I went to C); a file that started readonly goes to the initial edit mode, from --initial-edit-mode MODE (or --initial-edit-mode=MODE), one of the bindings' modes, else their first (control); readonly leaves no way out; files and new buffers start in it; a session's files reopen in the mode they were left in
+- the original's x keys (2026-12-27): x in control mode, and Ctrl+Alt+X, open the Macros menu, as the original's x keys were macros (x1, xr1, xw, xg), and the Zilch menu has it no more (it was zm); zj, the Session log's shell, moved to w$; xe goes to the end of the whole line, as xh to its start, and xs ends the selection (was xe); next_line and previous_line (xj, xk) go by whole lines, not rows, as the arrows still do; Esc in control mode ends a selection first, then goes to insert mode; xc goes to control mode keeping the selection, from insert or readonly mode (making the file writable), and stays in control mode, so a macro can use it wherever it starts
+- should ESC end selection in Control mode too? yes
+- what about xs (end selection) - bound
+- (some) menus that open from kbd next to the cursor? (x's Macros menu, with no button now, opens by the cursor now)
+- add a command xc to x menu to go to control mode
+- no overstrike mode in default (2026-12-27): the original's ~ in control mode; little used now; the commands stay in the core for one's own bindings
+- the original's single keys (2026-12-27): + - # = * ^ ? ! and m bound in control, readonly and view mode (Alt+M everywhere for m); w% shows the window status; left unbound: h l i u j k o p f v t ^K ^J < > , . [ ] r ^T ^P Return ^Z, and e g b y n s ^E ^D ^A ^U ^R ^I ^B ^V / \ c %
+- ^F delete white space (the original's): ^\ and edw, the Delete menu's w
+- readonly and view (help, buffer list) compared (2026-12-27): they differ only in what changes or replaces the buffer; help and the buffer list now have a menu on their name (l s w k e !), and their R is dim, as a preview's, since they can't be made writable; ^P or l from help goes to the buffer list, F1 or ? from the list to help, each taking the other's place
+- other keys missing from ogz: compare og's keys (git tag og-zilch-last) with default's; plan backlog 41 reviews the 62 commands only og-zilch bound: removed (2026-12-27), with their code and tests, overstrike (map 2 now one of one's own), the kill buffer and the region's Save keys (s ^E ^D ^A ^R ^U), the original's search and query replace (map 4, change, now one of one's own; F3 and the find box stay), the prompt's own editing keys (answers take the text's; \@ for ^@), the shell commands xdcl and $ (w$ still asks for a command where there's no shell in the log), and newline, exit_insert_mode, leave_view_or_exit, leave_view_or_write_all_and_exit; kept for now: indenting, screens and half screens, templates (get_mapping)
 
 ### Prompts
 
@@ -95,6 +112,7 @@
   done (2026-12-26): it was the Markdown highlighting, parsing the whole file again after every key (1.3-1.9 s); now it waits for a pause in typing, the old colours moved along until then: 0.1 ms a key; 150 ms as the preview does, but above 15 MB (too big to preview) 500 ms, as typing fast stalled with 150 ms (the user's; 1 MB was tried first)
 - previewing the 100 MB file took the Pixel down (rebooted, 2026-12-26): previews need a size limit
   done: none over 15 MB (the user's), with "huge.md is too big to preview: over 15 MB."; one open closes once its file grows past that (the user doubled a 14 MB one)
+- markdown highlights on files < 1MB should not be delayed: under a million characters they're worked out again at once after each edit, about 3 ms a key for 1 MB on the Pixel (2026-12-27)
 
 ### Selection and the mouse
 
@@ -123,11 +141,13 @@
 - the Zilch menu's e leads to the Editing menu
 - a menu's message line has every key for the entry: "Next page (Alt++ or Alt+Page Down)."; each row shows as many of its keys as fit, at the right
 - q in a readonly file exits, asking about changed files, as in less (the original had no readonly mode, nor q)
+- Menus should show all entries but inapplicable ones grayed out: on the backlog (42); meanwhile macros 1 to 9 are one line in the Macros menu, 1-9, there or not, and renaming is one line, r1-9, with no menu of its own; picking either line asks which macro (2026-12-27)
 
 ### The terminal
 
 - can it be determined if a terminal will clear the Zilch screen on exit?  Maybe have Zilch put its cursor at the beginning of the msg line before exit
   done (2026-12-26): it always does, the line cleared, as it can't be told for sure (only some terminals answer the question for it); harmless where the terminal has an alternate screen, which takes the cursor with it, and where it hasn't, the prompt comes out below Zilch's last screen, not in it
+- why is it that Home and End work in keys-mac but not in keys-mac-settings? Terminal.app's "Scroll alternate screen": on, it passes plain Home/End to the program but Ctrl+Home/End lose the Ctrl; off, Home/End scroll its own buffer and Shift+Home/End arrive as Home/End. Its Profiles > Keyboard can send them (Home \033[H, End \033[F, Ctrl+Home \033[1;5H, Ctrl+End \033[1;5F). Also bound Alt+H and Alt+E to the top and end of the file in control/insert/readonly/view, as Fn+Ctrl+Home is a pain anyway (2026-12-27)
 
 ### Windows and pages
 
@@ -203,6 +223,12 @@
 - horizontal scrolling where lines don't wrap: Ctrl+Alt+Left/Right a screen (new, and the Editing menu's Move l and r), a sideways wheel or Shift+wheel a few columns (the Pixel sends neither), a tap or click on a $ a screen that way, a double tap all the way; scrolling brings the cursor along, so its line goes with the others; moving or typing past the edge slides only its line; kept in the session (the original only cut lines off)
 - matching bracket: ^] in new, and the Editing menu (m] goes, s] selects); inside brackets, to the one that closes them; strings and comments passed over; Alt+] selects, again the whole lines (a whole fn, signature and else too), cursor at the start
 - ^] with a selection keeps it, taking in both brackets: after Alt+], it goes to the other end and back
+- macro ^Fthe^Mesc in a selection now goes to the next "the" each run (2026-12-27): ^F starts from a selection (the match left selected), else the cursor, as outside a scope, not the scope's start (only for lines just selected); lines selected before ^F stay the find scope after the box closes, by Esc or a click, found or not, until the cursor leaves them (where the box took rows above the text, a click that closed it landed lines lower)
+- F3 with lines selected searches only in them, from their start, as ^F does, so the macro x[<F3>x] finds the first, then the next each run, in a selection or not (2026-12-27; ^F reopening on the match you left was kept)
+- undo in replace takes you back to the match undone, selected so Enter replaces it again; redo goes on to the next; the "Replaced n of m" count and the green follow undo and redo (2026-12-27)
+- the wheel scrolls the current and other windows while the find box (or any question) is open, the box staying; in its window, up and down or sideways, without moving the cursor, which stays on the match; if that's out of sight, the next key only brings the window back as it was, and the key after acts (2026-12-27)
+- highlighting stopped (the whole window) where the find box took rows above the text, as when scrolling brought long lines under it (2026-12-27)
+- should find/replace remain up when switching windows and panes? so you can switch back and forth? - no
 
 ### Indenting
 

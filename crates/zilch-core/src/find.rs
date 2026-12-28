@@ -1,4 +1,4 @@
-//! New (the user's, 2026-12-25): VS Code's find box, in `new`. It floats at
+//! New (the user's, 2026-12-25): VS Code's find box, in `default`. It floats at
 //! the top right of the window, or takes a row above the text where it
 //! would hide some. It searches as you type, highlights every match the
 //! window shows and counts them ("3 of 12"), and has toggles for capitals,
@@ -7,8 +7,8 @@
 //! it and leaves the match selected, and searches wrap around the end. `^F`
 //! opens it going forward, `^R` back. Its second row has what replaces
 //! each match: Return there replaces the one selected and goes on, Alt+Return
-//! replaces them all. The original asked on the message line, as `og-zilch`
-//! and `default` still do (search.rs).
+//! replaces them all. The original asked on the message line (search.rs), which
+//! a bindings file of one's own can still have.
 
 use crate::buffer::PosId;
 use crate::commands::{CommandError, CommandResult};
@@ -76,7 +76,7 @@ pub(crate) enum Part {
     Next,
     /// On the replace row: replace the match selected and go to the next;
     /// the next without replacing this one (the user's: Alt+N, as
-    /// og-zilch's `n`); replace them all.
+    /// the original's `n`); replace them all.
     Once,
     Skip,
     All,
@@ -111,12 +111,6 @@ pub struct FindBox {
     /// The selection of several lines it opened with, or the scope there
     /// was, for `Sel` to look in again.
     scope_was: Option<(usize, usize)>,
-    /// The selection of several lines it opened with, as it was selected
-    /// (anchor, head), to have back if it closes with no match.
-    lines: Option<(usize, usize)>,
-    /// Something was typed, or Return or another key went to a match: Esc
-    /// then leaves the match, not the lines it opened with.
-    moved: bool,
     /// The cursor's in the replace field: the find field is `other`.
     in_replace: bool,
     /// The field the cursor isn't in.
@@ -126,19 +120,36 @@ pub struct FindBox {
     left: bool,
     /// What replaces, when last looked at, to see it change.
     replace_seen: String,
-    /// How many have been replaced since it opened.
+    /// How many have been replaced since it opened, less those undone.
     done: usize,
-    /// Where they are, the first `MOST_COUNTED`, shown in green until the
-    /// box closes or they're undone.
-    replaced: Vec<(PosId, PosId)>,
-    /// Its replacements not undone, and those undone that `^Y` can redo:
-    /// `^Z` in it undoes only what it's replaced, not what was done before
-    /// it opened (the user's). Counted rather than marked in the undo
-    /// list, as a macro's changes are one step there.
-    steps: (usize, usize),
+    /// Its replacements not undone, a step for each change, and those
+    /// undone that `^Y` can redo: `^Z` in it undoes only what it's
+    /// replaced, not what was done before it opened (the user's). Kept
+    /// here rather than marked in the undo list, as a macro's changes are
+    /// one step there.
+    steps: Vec<Step>,
+    undone: Vec<Undone>,
     /// Where `^\\` was pressed, the place and the window's top: Esc comes
-    /// back there, as og-zilch's `=` in query replace did (the user's).
+    /// back there, as the original's `=` in query replace did (the user's).
     back: Option<(PosId, PosId)>,
+}
+
+/// A change the box made: how many it replaced, and where the first
+/// `MOST_COUNTED` of all its replacements are, shown in green until the box
+/// closes or they're undone.
+#[derive(Debug)]
+struct Step {
+    n: usize,
+    places: Vec<(PosId, PosId)>,
+}
+
+/// A step undone, for `^Y`: where its replacements were, which they are
+/// again once it's redone, as nothing else changes the text while the box
+/// is open.
+#[derive(Debug)]
+struct Undone {
+    n: usize,
+    places: Vec<(usize, usize)>,
 }
 
 /// What was searched for, how, and where.
@@ -351,17 +362,16 @@ impl Editor {
             Some((s, e)) if s < e && e - s <= crate::search::MOST_SELECTED => t.slice_string(s..e),
             _ => self.search.clone(),
         };
-        let lines = several.and_then(|_| {
-            let (anchor, head) = self.windows[w].selection?;
-            let b = self.current_buffer();
-            Some((b.pos(anchor), b.pos(head)))
-        });
         if several.is_some() {
             self.scope_asked = several;
             self.take_scope_asked();
         }
         let scope = self.scope_range();
-        let from = match scope.or(selection) {
+        // From the lines just selected; else a selection (the last match
+        // found, say, so that a macro run again in them goes on to the next
+        // match each time); else the cursor, in the scope too (the user's,
+        // 2026-12-27: in one, it was always its start).
+        let from = match several.and(scope).or(selection) {
             Some((s, e)) => match back {
                 true => e,
                 false => s,
@@ -390,15 +400,13 @@ impl Editor {
             count: None,
             error: false,
             scope_was: scope,
-            lines,
-            moved: false,
             in_replace: false,
             replace_seen: self.replacement.clone(),
             other: Some(replace),
             left: false,
             done: 0,
-            replaced: Vec::new(),
-            steps: (0, 0),
+            steps: Vec::new(),
+            undone: Vec::new(),
             back: None,
         });
         Ok(())
@@ -506,20 +514,26 @@ impl Editor {
             return;
         };
         f.done += n;
-        f.steps = (f.steps.0 + 1, 0);
-        f.moved = true;
         f.left = true;
-        let done = f.done;
-        let room = MOST_COUNTED.saturating_sub(f.replaced.len());
+        let room = MOST_COUNTED.saturating_sub(f.steps.iter().map(|s| s.places.len()).sum());
         let b = self.windows[f.window].buffer;
         let buffer = &mut self.buffers[b];
-        let ids: Vec<_> = now
+        let places = now
             .into_iter()
             .take(room)
             .map(|(s, e)| (buffer.new_position(s), buffer.new_position(e)))
             .collect();
-        f.replaced.extend(ids);
-        // Of those replaced and those left (the user's).
+        f.steps.push(Step { n, places });
+        f.undone.clear();
+        self.say_replaced("");
+    }
+
+    /// Says how many have been replaced, of those replaced and those left
+    /// (the user's), after `first`.
+    fn say_replaced(&mut self, first: &str) {
+        let Some(done) = self.find.as_ref().map(|f| f.done) else {
+            return;
+        };
         let left = match self.find_finder() {
             Some(re) => {
                 let (low, high) = self.scope_range().unwrap_or((0, self.text().len()));
@@ -529,8 +543,8 @@ impl Editor {
             None => 0,
         };
         let msg = match left > MOST_COUNTED {
-            true => format!("Replaced {done} of {}+.", done + MOST_COUNTED),
-            false => format!("Replaced {done} of {}.", done + left),
+            true => format!("{first}Replaced {done} of {}+.", done + MOST_COUNTED),
+            false => format!("{first}Replaced {done} of {}.", done + left),
         };
         self.set_message(&msg);
     }
@@ -542,10 +556,11 @@ impl Editor {
             return;
         };
         let b = self.windows[f.window].buffer;
-        for (s, e) in f.replaced.drain(..) {
+        for (s, e) in f.steps.drain(..).flat_map(|s| s.places) {
             self.buffers[b].remove_position(s);
             self.buffers[b].remove_position(e);
         }
+        f.undone.clear();
     }
 
     /// Return in the replace field, and the Once button: replaces the match
@@ -649,7 +664,6 @@ impl Editor {
         if let Some(f) = &mut self.find {
             f.count = Some(count);
             f.from = found.map_or(at, |m| m.0);
-            f.moved = true;
             f.left = true;
             // What's typed next is a step of its own for `pr_undo`.
             if let Some(p) = &mut self.prompt {
@@ -676,31 +690,77 @@ impl Editor {
             return None;
         }
         // Not what was done before it opened.
-        let (ours, undone) = f.steps;
-        if back && ours == 0 {
+        if back && f.steps.is_empty() {
             return Some(Err(CommandError::msg("No replacements left to undo.")));
         }
-        if !back && undone == 0 {
+        if !back && f.undone.is_empty() {
             return Some(Err(CommandError::msg("No replacements to redo.")));
         }
+        let b = self.windows[f.window].buffer;
+        // Where the step's replacements are, before it's undone.
+        let places: Vec<(usize, usize)> = match back {
+            true => f.steps.last().map_or(Vec::new(), |s| {
+                let buffer = &self.buffers[b];
+                s.places
+                    .iter()
+                    .map(|&(s, e)| (buffer.pos(s), buffer.pos(e)))
+                    .collect()
+            }),
+            false => Vec::new(),
+        };
         let done = match back {
             true => self.undo(),
             false => self.redo(),
         };
+        let mut first = String::new();
         if done.is_ok()
             && let Some(f) = &mut self.find
         {
-            f.steps = match back {
-                true => (ours - 1, undone + 1),
-                false => (ours + 1, undone - 1),
-            };
+            if back {
+                let step = f.steps.pop().expect("a step to undo");
+                for (s, e) in step.places {
+                    self.buffers[b].remove_position(s);
+                    self.buffers[b].remove_position(e);
+                }
+                f.done -= step.n;
+                f.undone.push(Undone { n: step.n, places });
+                if step.n > 1 {
+                    first = format!("Undid {} replacements; this is the first. ", step.n);
+                }
+            } else {
+                let step = f.undone.pop().expect("a step to redo");
+                let buffer = &mut self.buffers[b];
+                let places = step
+                    .places
+                    .into_iter()
+                    .map(|(s, e)| (buffer.new_position(s), buffer.new_position(e)))
+                    .collect();
+                f.done += step.n;
+                f.steps.push(Step { n: step.n, places });
+            }
         }
-        self.forget_replaced();
+        // Counted before it searches again, while what it looks for is known.
+        if done.is_ok() {
+            self.say_replaced(&first);
+        }
+        // Undone, the match it brings back is selected again, to replace
+        // again; redone, the next the way it's going, as when it was
+        // replaced (the user's, 2026-12-27: both went on from the cursor,
+        // after the match undone).
+        let forward = self.find.as_ref().is_none_or(|f| f.forward);
         let dot = self.dot();
+        let (from, back_first) = match self.selection(self.current) {
+            Some((s, _)) if back => (s, false),
+            Some((s, e)) => match forward {
+                true => (e, false),
+                false => (s, true),
+            },
+            None => (dot, false),
+        };
         if let Some(f) = &mut self.find {
             f.searched = None;
-            f.from = dot;
-            f.back_first = false;
+            f.from = from;
+            f.back_first = back_first;
         }
         if let Some(p) = &mut self.prompt {
             p.typing = false;
@@ -721,8 +781,9 @@ impl Editor {
         };
         let b = &self.buffers[self.windows[w].buffer];
         let mut all: Vec<_> = f
-            .replaced
+            .steps
             .iter()
+            .flat_map(|s| &s.places)
             .map(|&(s, e)| (b.pos(s), b.pos(e)))
             .filter(|&(s, e)| s < e && e > from && s < until)
             .collect();
@@ -743,12 +804,9 @@ impl Editor {
             ..self.find_options
         };
         let now = (p.answer(), options, self.scope_range());
-        // What it started with has been typed over or edited.
-        let edited = !p.fresh;
         let Some(f) = &mut self.find else {
             return;
         };
-        f.moved |= edited;
         // Typed in a field: ^Z and ^Y are the field's again.
         if f.replace_seen != replace {
             f.replace_seen = replace;
@@ -758,7 +816,6 @@ impl Editor {
             return;
         }
         let typed = f.searched.as_ref().is_some_and(|s| s.0 != now.0);
-        f.moved |= typed;
         f.left &= !typed;
         f.searched = Some(now.clone());
         self.find_as_typed(&now.0, now.1);
@@ -866,7 +923,6 @@ impl Editor {
             f.forward = forward;
             f.back_first = false;
             f.count = Some(count);
-            f.moved = true;
             f.left = true;
             // What's typed next is a step of its own for `pr_undo`.
             if let Some(p) = &mut self.prompt {
@@ -907,6 +963,55 @@ impl Editor {
         Ok(())
     }
 
+    /// The wheel is scrolling the find box's window: how it was first, to
+    /// go back to.
+    pub(crate) fn note_find_scroll(&mut self, w: WindowId) {
+        if self.find_scrolled.is_none() {
+            let win = &self.windows[w];
+            let top = self.buffers[win.buffer].pos(win.top);
+            self.find_scrolled = Some((top, win.hscroll, win.slide));
+        }
+    }
+
+    /// A key, or a paste, after the wheel scrolled the find box's window:
+    /// if its cursor is out of sight, the window goes back to how it was,
+    /// and that's all the key does. Whether it did.
+    pub(crate) fn back_from_find_scroll(&mut self) -> bool {
+        let Some((top, hscroll, slide)) = self.find_scrolled.take() else {
+            return false;
+        };
+        let Some(w) = self.find_window() else {
+            return false;
+        };
+        if self.cursor_in_sight(w) {
+            return false;
+        }
+        let win = &mut self.windows[w];
+        (win.hscroll, win.slide) = (hscroll, slide);
+        let (b, t) = (win.buffer, win.top);
+        self.buffers[b].set_pos(t, top);
+        true
+    }
+
+    /// Whether window `w` shows its cursor, below the box's rows and
+    /// across, where lines don't wrap.
+    fn cursor_in_sight(&self, w: WindowId) -> bool {
+        let win = &self.windows[w];
+        let buffer = &self.buffers[win.buffer];
+        let (top, dot) = (buffer.pos(win.top), buffer.pos(win.dot));
+        let height = win.height.saturating_sub(self.find_rows(w)).max(1);
+        if self.rows_down(self.view(w), top, dot, height).is_none() {
+            return false;
+        }
+        if buffer.wrap {
+            return true;
+        }
+        let col = crate::column::column_of(&buffer.text, dot);
+        let room = self.text_width(w).saturating_sub(2).max(1);
+        let h = win.slide;
+        (h == 0 || col > h) && col <= h + room
+    }
+
     /// Esc: closes the box, leaving the match selected; F3 goes on from it.
     /// Closes the box; `come_back`, Esc, to where `^\\` was pressed, if it
     /// was.
@@ -915,6 +1020,7 @@ impl Editor {
             return;
         }
         self.forget_replaced();
+        self.find_scrolled = None;
         let Some(p) = self.prompt.take_if(|p| p.purpose.is_find()) else {
             return;
         };
@@ -941,21 +1047,12 @@ impl Editor {
             self.search_recall.add(&answer);
             self.search_forward = f.forward;
         }
-        // Nothing found, or nothing done but the first search: the lines it
-        // opened with are selected again, as the question's Esc leaves them.
-        let w = self.current;
-        let matched = self.selection(w).is_some() && self.windows[w].selection_is_match;
-        if let (false, Some((anchor, head))) = (matched && f.moved, f.lines) {
-            self.end_scope();
-            let len = self.text().len();
-            self.set_selection(anchor.min(len), head.min(len));
-            // Selected, not found: the marks go on it.
-            self.windows[w].selection_is_match = false;
-            self.mark_entered_selection();
-        }
+        // Lines selected when it opened stay the scope, however it closes
+        // and whatever it found, until the cursor leaves them (the user's,
+        // 2026-12-27; until then Esc, and a click, could give them back
+        // selected).
         if let (true, Some((dot, top))) = (come_back, back) {
-            self.end_selection(w);
-            self.end_scope();
+            self.end_selection(self.current);
             self.set_dot(dot);
             self.set_top(top);
         }
@@ -1345,13 +1442,13 @@ pub(crate) fn find_return(e: &mut Editor, shifted: bool) -> CommandResult {
     e.find_return(shifted)
 }
 
-/// `^F` in `new`: opens the box; in it, the next match, and the way is
+/// `^F` in `default`: opens the box; in it, the next match, and the way is
 /// forward.
 pub fn find(e: &mut Editor) -> CommandResult {
     e.find_step(true)
 }
 
-/// `^R` in `new`: in the box, the match before, and the way is back;
+/// `^R` in `default`: in the box, the match before, and the way is back;
 /// outside it, opens it, looking back.
 pub fn find_previous(e: &mut Editor) -> CommandResult {
     e.find_step(false)

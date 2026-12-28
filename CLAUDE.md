@@ -26,8 +26,8 @@ for the area you're changing, the deviations table and the backlog.
 
 - Commit and push only when asked.
 - Commit messages end with the attribution line the session asks for.
-- Ask before choosing keys: check `bindings/default.md`, `og-zilch.md`
-  and the original's `KEY1.BND` for what's taken, and offer free ones.
+- Ask before choosing keys: check `bindings/default.md` and the
+  original's `KEY1.BND` for what's taken, and offer free ones.
 
 ## Checks
 
@@ -60,35 +60,35 @@ one that makes many editors can usually reuse a few.
 
 - `crates/zilch-core/tests/harness` drives the editor with keys in
   bindings-file notation (`h.keys("wkj`")`), answers its requests, and
-  reads the screen. It starts with line numbers off, as the older tests
-  were written without them (`wk` turns them on).
+  reads the screen. It loads `default`, and a file starts in its control
+  mode, as in Zilch. It starts with line numbers off, as the older tests
+  were written without them (`zn` turns them on). `h.bind(&["next_screen
+  <F5>"])` gives a command `default` leaves without a key one, for a test
+  of it; `h.bind_markdown` adds maps (the original's split insert line).
 - Each highlighting engine's samples are in `tests/highlight.rs`, with a
   letter for the kind of each character.
 - Bindings files are Markdown and their own help (`bindings/README.md`):
   `{{command keys}}` placeholders bind keys and show them. A new command
   needs a row in `bindings/reference.md`, or the tests fail; to give it a
   key, add a row to `bindings/default.md`, which Zilch starts with.
-- `bindings/og-zilch.md` (the original's keys) keeps its integrity: its
-  own keys do what the original's did, and anything else is a deviation
-  the user agrees to, recorded in the plan. New things can be back-ported
-  to it (selection was) on keys the original left free, when the user
-  asks. The harness loads it,
-  as the tests type the original's keys, so a test of a command only
-  `default.md` binds loads `default` itself
-  (`h.editor.load_markdown_bindings`).
-- Changing a description in `bindings/reference.md` changes the help of
-  every built-in set that leaves that description empty: check how it
-  reads there too (`zilch --bindings NAME`, then its help key).
+- The original's keys were a set, `og-zilch`, until the git tag
+  `og-zilch-last`; the tests were written in them and moved to `default`'s
+  (`git show og-zilch-last:...` for how they were).
+- Changing a description in `bindings/reference.md` changes the help
+  where `default.md` leaves that description empty: check how it reads
+  there too (`zilch`, then `F1`).
 - Big files for trying things by hand are in `testfiles/`.
 - Checking the real terminal through a pty: Zilch first asks for the
   terminal's attributes (`ESC [ c`) and waits; answer with `ESC [ ? 62 c`.
 
 ## Zilch's keys trip up test writing
 
-- `$` runs a shell, not "end of line".
-- `m` goes to the start of the line, or its end if already at the start:
-  from the middle, `mm` reaches the end.
-- `j` and `k` go to the start of the next or previous row; `i` and `u`
-  keep the column.
-- `` ` `` or Esc enters insert mode and leaves it again; `x`, `w` and `^`
-  start two-key commands.
+- A file starts in control mode, where letters don't type: `w` `p` `b`
+  `e` `z` `x` open menus (as `Ctrl+Alt` with them; `x` is Macros), `q`
+  exits, and digits are a repeat count. So `xj` is the start of the next
+  line, `wh` splits the window, `ba` saves as. Esc, `` ` `` or `i` go to insert mode.
+- In insert mode Esc ends a selection first, then goes back to control
+  mode; `` ` `` types itself. In insert mode, menus need their `Ctrl+Alt`
+  keys (`<C-A-x>j`).
+- A click on a mode line's `│` or `—` opens the pane or window menu: `h`
+  after it splits.
