@@ -57,7 +57,7 @@ Made on 2026-12-16, its searching and prompts updated on 2026-12-26, from `og-zi
 **Orphans: a key that selects, but isn't Shift with the key that moves**
 
 - og-zilch: none.
-- new: select_previous_section (`Ctrl+Shift+Up`, where previous_section is `Alt+<`), select_next_section (`Ctrl+Shift+Down`, where next_section is `Alt+>`). The moving keys already need Shift to type, so Shift can't be added to them. It also means `Ctrl+Up` scrolls but `Ctrl+Shift+Up` selects by sections, and the same for Down.
+- new: none since 2026-12-28, when previous_section and next_section moved to `Ctrl+Alt+,` and `Ctrl+Alt+.` (and `Alt+,` and `Alt+.`, for terminals that drop the Ctrl), so that `Alt+<` and `Alt+>`, Shift with those, select. Before, they were `Alt+<` and `Alt+>`, which already need Shift to type, and selecting was only `Ctrl+Shift+Up` and `Ctrl+Shift+Down`, which are still bound: so `Ctrl+Up` scrolls but `Ctrl+Shift+Up` selects by sections, and the same for Down.
 - VS Code has a pair like that too: on Windows `Ctrl+Up` scrolls, but `Ctrl+Shift+Up` selects a line up, as `Shift+Up` does.
 
 **A key that moves, but none that selects the same way**

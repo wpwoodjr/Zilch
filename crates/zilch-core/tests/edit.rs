@@ -404,12 +404,14 @@ fn alt_is_either_case() {
     }
 }
 
-/// `Alt+<` and `Alt+>` go back and forward by procedures or headings, where
-/// the original had `f` and `v`.
+/// `Ctrl+Alt+,` and `Ctrl+Alt+.` go back and forward by procedures or
+/// headings, where the original had `f` and `v`; `Alt+,` and `Alt+.` too,
+/// as terminals that can't report Ctrl with them send those (the user's,
+/// 2026-12-28).
 #[test]
-fn alt_with_the_angle_brackets_goes_by_headings() {
+fn ctrl_alt_with_comma_and_full_stop_goes_by_headings() {
     let mut h = open("a.md", "# One\n\ntext\n\n# Two\n\nmore\n\n# Three\n");
-    for (keys, to) in [("<A->>", 5), ("<A->>", 9), ("<A-<>", 5), ("<A-<>", 1)] {
+    for (keys, to) in [("<C-A-.>", 5), ("<A-.>", 9), ("<C-A-,>", 5), ("<A-,>", 1)] {
         h.keys(keys);
         let before = &h.text()[..h.editor.cursor_position()];
         assert_eq!(before.matches('\n').count() + 1, to, "{keys}");
@@ -469,8 +471,8 @@ fn lines_move_with_alt_and_shift_too() {
     }
 }
 
-/// `Ctrl+Shift+Down` selects to where `Alt+>` goes, scrolling only as far as
-/// it must.
+/// `Alt+>` and `Ctrl+Shift+Down` select to where `Ctrl+Alt+.` goes,
+/// scrolling only as far as it must; `Alt+<` and `Ctrl+Shift+Up` back.
 #[test]
 fn headings_and_paragraphs_are_selected_to() {
     let text = "# One\n\ntext\n\n# Two\n\nmore\n\n# Three\n";
@@ -482,12 +484,16 @@ fn headings_and_paragraphs_are_selected_to() {
     assert_eq!(selected(&h), "# Onetext# Twomore");
     h.keys("<C-S-Up>");
     assert_eq!(selected(&h), "# Onetext");
+    h.keys("<A->>");
+    assert_eq!(selected(&h), "# Onetext# Twomore");
+    h.keys("<A-<>");
+    assert_eq!(selected(&h), "# Onetext");
     h.keys("<Delete>");
     assert_eq!(h.text(), "# Two\n\nmore\n\n# Three\n");
     // With a count, and then without selecting, which puts it at the top.
     h.keys("^Z<C-Home><A-2><C-S-Down>");
     assert_eq!(h.rows()[0], "# One");
-    h.keys("<C-Home><A->>");
+    h.keys("<C-Home><C-A-.>");
     assert_eq!(h.rows()[0], "# Two");
     // Text goes by paragraphs, and it's only looking, so readonly too.
     let mut h = open("a.txt", "one\ntwo\n\nthree\n");

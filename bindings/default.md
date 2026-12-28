@@ -163,8 +163,8 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 | {{scroll_sideways_to_start <LeftDollarDoubleClick>}} | |
 | {{scroll_sideways_to_end <RightDollarDoubleClick>}} | |
 // Not the original's f and v with Alt: Alt+V doesn't reach Zilch on the Pixel.
-| {{previous_section <A-<>}} | |
-| {{next_section <A->>}} | |
+| {{previous_section <C-A-,> <A-,>}} | |
+| {{next_section <C-A-.> <A-.>}} | |
 | {{save_location <A-=>}} | |
 | {{goto_save_location <A-^>}} | |
 | {{exchange_dot_and_save_location <A-*>}} | |
@@ -188,8 +188,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_end_of_line <S-End>}} | |
 | {{select_page_up <S-PageUp>}} | |
 | {{select_page_down <S-PageDown>}} | |
-| {{select_previous_section <C-S-Up>}} | |
-| {{select_next_section <C-S-Down>}} | |
+| {{select_previous_section <A-<> <C-S-Up>}} | |
+| {{select_next_section <A->> <C-S-Down>}} | |
 | {{select_goto_beginning_of_file <C-S-Home>}} | |
 | {{select_goto_end_of_file <C-S-End>}} | |
 | {{select_to_matching_bracket <A-]>}} | |

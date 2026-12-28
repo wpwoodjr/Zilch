@@ -9,9 +9,6 @@
 
 ### Key audit and the bindings files
 
-- look at keys which have >1 binding like ?
-- lots of stuff is not bound
-- Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs (f & v) etc
 
 ### Merging the binding sets
 
@@ -96,6 +93,9 @@
 - udk_0 - udk_9 - these are specified individually in the bindings file, could use a shortcut - done (2026-12-27): udk_N and udk_replace_N, with N itself, take the macro from the digit the keys end in, so default has {{udk_N <C-A-x>1-9}} and {{udk_replace_N <C-A-x>r1-9}} instead of nine each; udk_3 still names one
 - don't keep switching modes within a binding section so that help reads well - done (2026-12-27): help hides the %mode lines and runs the rows together, so switching doesn't show, except where a key has a row in two modes: Esc in Selecting showed twice with different descriptions, so each now says where it applies (insert mode; readonly mode, help and the buffer list); the R click and the name menu's r pairs read as toggles and stay
 - test-keys doesn't ask for ctrl+alt+.or , / ?  (any punctuations keys?) - done (2026-12-27): it asked for Alt with digits and symbols, but Ctrl and Ctrl+Alt only with letters (and Ctrl's control characters); now Ctrl and Ctrl+Alt with 1-0 and - = ] \ ; ' , . / ` too (not [, as Ctrl+[ is Esc): 335 keys in all
+- look at keys which have >1 binding like ? - kept (2026-12-28): 97 of default's 197 bound commands have more than one key, all on purpose: a key and its menu entry (^Z and Ctrl+Alt+E u), a symbol in control, readonly and view modes and Alt with it everywhere (? and Alt+?, likewise + - # = * ^ ! m), and fallbacks for terminals that don't send the first (Ctrl+Right, Alt+Right, Alt+F)
+- lots of stuff is not bound - looked at (2026-12-28): 30 of reference's 211 commands have no key in default; 13 aren't meant for keys (say_*, mode_N, select_, get_*, in_*, udk_replace_0); close_view and session_shell are covered by q/Esc and ^J (close_view fails outside a view, so stops a macro run elsewhere); the rest are the screen commands (next_screen, previous_screen, the half screens, goto_last_lines_of_file) and the indenting leftovers (indent_line, exdent_line, tab_to_indent, set_indent_at_current_column, get_current_indent), left to "ogz screen and half screen commands" and "indenting leftovers - needed?"
+- Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs (f & v) etc - done (2026-12-28): previous_section and next_section moved to Ctrl+Alt+, and Ctrl+Alt+. (with Alt+, and Alt+., which terminals that drop the Ctrl send), so Alt+< and Alt+>, Shift with them, select by sections, as Ctrl+Shift+Up and Down still do (those don't reach Zilch in Windows Terminal, which scrolls with them, nor on the Macs); on native Windows Ctrl+Alt with a symbol arrives as the character (AltGr), so Alt+, and Alt+. are the keys there
 
 ### Prompts
 
