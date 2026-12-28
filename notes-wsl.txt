@@ -1,3 +1,2 @@
 - Alt-Z brings up Nvidia panel
 - Alt-Shift-+ splits terminal
-- test-keys doesn't ask for ctrl+alt+.or , / ?  (any punctuations keys?)
