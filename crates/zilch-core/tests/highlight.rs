@@ -326,14 +326,11 @@ fn a_markdown_file_is_highlighted() {
     assert_eq!(styled(&h, 0, Kind::Heading), "Title");
     assert_eq!(styled(&h, 0, Kind::Markup), "# ");
     assert_eq!(styled(&h, 2, Kind::Strong), "bold");
-    // Edits change it: the second line becomes a heading too, once typing
-    // pauses; until then the kinds are as they were, moved along.
+    // Edits change it: the second line becomes a heading too, at once in a
+    // file this small (until 2026-12-27 once typing paused, as it still is
+    // in one of a million characters or more, the kinds until then moved
+    // along).
     h.keys("<Down><Down>`## <Esc>");
-    assert_eq!(styled(&h, 2, Kind::Heading), "");
-    assert_eq!(styled(&h, 2, Kind::Strong), "bold");
-    h.tick(149);
-    assert_eq!(styled(&h, 2, Kind::Heading), "");
-    h.tick(150);
     // Bold inside a heading is still bold: the innermost kind wins.
     assert_eq!(styled(&h, 2, Kind::Heading), "Some  text.");
     assert_eq!(styled(&h, 2, Kind::Strong), "bold");

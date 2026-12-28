@@ -40,7 +40,6 @@
 
 ### Previews and pages
 
-- markdown highlights on files < 1MB should not be delayed
 - should clicking in the preview move the cursor in source, the way clicking in source moves cursor in preview?  Then we wouldn't need return?  Hmm scrolling source also moves preview if source is current window...
 - preview window should return to source buffer when you enter insert mode?  Right now it returns when you hit enter...
 - How to open a new page with another file?  EG open README.md in its own page?
@@ -110,6 +109,7 @@
   done (2026-12-26): it was the Markdown highlighting, parsing the whole file again after every key (1.3-1.9 s); now it waits for a pause in typing, the old colours moved along until then: 0.1 ms a key; 150 ms as the preview does, but above 15 MB (too big to preview) 500 ms, as typing fast stalled with 150 ms (the user's; 1 MB was tried first)
 - previewing the 100 MB file took the Pixel down (rebooted, 2026-12-26): previews need a size limit
   done: none over 15 MB (the user's), with "huge.md is too big to preview: over 15 MB."; one open closes once its file grows past that (the user doubled a 14 MB one)
+- markdown highlights on files < 1MB should not be delayed: under a million characters they're worked out again at once after each edit, about 3 ms a key for 1 MB on the Pixel (2026-12-27)
 
 ### Selection and the mouse
 
@@ -138,11 +138,13 @@
 - the Zilch menu's e leads to the Editing menu
 - a menu's message line has every key for the entry: "Next page (Alt++ or Alt+Page Down)."; each row shows as many of its keys as fit, at the right
 - q in a readonly file exits, asking about changed files, as in less (the original had no readonly mode, nor q)
+- Menus should show all entries but inapplicable ones grayed out: on the backlog (42); meanwhile macros 1 to 9 are one line in the Macros menu, 1-9, there or not, and renaming is one line, r1-9, with no menu of its own; picking either line asks which macro (2026-12-27)
 
 ### The terminal
 
 - can it be determined if a terminal will clear the Zilch screen on exit?  Maybe have Zilch put its cursor at the beginning of the msg line before exit
   done (2026-12-26): it always does, the line cleared, as it can't be told for sure (only some terminals answer the question for it); harmless where the terminal has an alternate screen, which takes the cursor with it, and where it hasn't, the prompt comes out below Zilch's last screen, not in it
+- why is it that Home and End work in keys-mac but not in keys-mac-settings? Terminal.app's "Scroll alternate screen": on, it passes plain Home/End to the program but Ctrl+Home/End lose the Ctrl; off, Home/End scroll its own buffer and Shift+Home/End arrive as Home/End. Its Profiles > Keyboard can send them (Home \033[H, End \033[F, Ctrl+Home \033[1;5H, Ctrl+End \033[1;5F). Also bound Alt+H and Alt+E to the top and end of the file in control/insert/readonly/view, as Fn+Ctrl+Home is a pain anyway (2026-12-27)
 
 ### Windows and pages
 
@@ -224,8 +226,6 @@
 - the wheel scrolls the current and other windows while the find box (or any question) is open, the box staying; in its window, up and down or sideways, without moving the cursor, which stays on the match; if that's out of sight, the next key only brings the window back as it was, and the key after acts (2026-12-27)
 - highlighting stopped (the whole window) where the find box took rows above the text, as when scrolling brought long lines under it (2026-12-27)
 - should find/replace remain up when switching windows and panes? so you can switch back and forth? - no
-- Menus should show all entries but inapplicable ones grayed out: on the backlog (42); meanwhile macros 1 to 9 are one line in the Macros menu, 1-9, there or not, and renaming is one line, r1-9, with no menu of its own; picking either line asks which macro (2026-12-27)
-- why is it that Home and End work in keys-mac but not in keys-mac-settings? Terminal.app's "Scroll alternate screen": on, it passes plain Home/End to the program but Ctrl+Home/End lose the Ctrl; off, Home/End scroll its own buffer and Shift+Home/End arrive as Home/End. Its Profiles > Keyboard can send them (Home \033[H, End \033[F, Ctrl+Home \033[1;5H, Ctrl+End \033[1;5F). Also bound Alt+H and Alt+E to the top and end of the file in control/insert/readonly/view, as Fn+Ctrl+Home is a pain anyway (2026-12-27)
 
 ### Indenting
 
