@@ -12,7 +12,7 @@ use crate::region;
 use crate::requests::Request;
 use crate::search;
 use crate::word;
-use crate::{files, log_shell, macros, mappings, pages, shell, windows};
+use crate::{files, log_shell, macros, mappings, pages, windows};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CommandError(pub String);
@@ -130,7 +130,6 @@ commands! {
     "goto_matching_bracket", Ignore, crate::brackets::goto_matching_bracket;
     "select_to_matching_bracket", Ignore, crate::brackets::select_to_matching_bracket;
     "delete_next_character", Repeat, delete_next_character;
-    "kill_to_beginning_of_line", Repeat, kill_to_beginning_of_line;
     "delete_to_beginning_of_line", Repeat, delete_to_beginning_of_line;
     "delete_to_end_of_line", Repeat, delete_to_end_of_line;
 
@@ -140,10 +139,6 @@ commands! {
     "previous_word", Repeat, previous_word;
     "next_word", Repeat, next_word;
     "enter_insert_mode", Ignore, enter_insert_mode;
-    "enter_overstrike_mode", Ignore, |e| {
-        e.set_mode(Mode::Overstrike);
-        Ok(())
-    };
     "delete_and_enter_insert_mode", Repeat, delete_and_enter_insert_mode;
     "delete_white_space", Ignore, |e| {
         delete_white_space(e);
@@ -152,7 +147,6 @@ commands! {
     "write_all_modified_files", Ignore, |e| e.write_all_modified(false);
     // The original's ^Z, now ^Q (architecture-plan.md section 8).
     "write_all_modified_files_and_exit", Ignore, |e| e.write_all_modified(true);
-    "leave_view_or_write_all_and_exit", Ignore, Editor::leave_view_or_write_all_and_exit;
     // New.
     "goto_line", Ignore, crate::lines::goto_line;
     "move_lines_up", Repeat, |e| crate::lines::move_lines(e, false);
@@ -203,7 +197,6 @@ commands! {
     "type_closing_bracket", Repeat, crate::indent::type_closing_bracket;
     // Esc: the next held-back part of a template, else control mode
     // (INSERT.RAT:79-87).
-    "exit_insert_mode", Ignore, exit_insert_mode;
     "exit_insert_mode_without_popping_mappings", Ignore, |e| leave_mode(e, Mode::Insert);
     // New (the user's, 2026-12-27): for a macro, control mode from wherever
     // it starts, keeping the selection: out of readonly mode (making the
@@ -219,58 +212,9 @@ commands! {
         Ok(())
     };
 
-    // Overstrike mode (KEY1.BND).
-    "overstrike", Repeat, |e| {
-        let c = typed(e)?;
-        e.go_to_shell_input();
-        if e.delete_selection() {
-            e.insert_text(&c);
-        } else {
-            overstrike_text(e, &c);
-        }
-        Ok(())
-    };
-    // New: a paste typed over the text, as `overstrike` and `newline` would
-    // type it.
-    "paste_over", Ignore, |e| {
-        e.seal_groups();
-        let text = e.pasted();
-        e.go_to_shell_input();
-        if e.delete_selection() {
-            e.insert_text(&text);
-            e.seal_groups();
-            return Ok(());
-        }
-        for line in text.split_inclusive('\n') {
-            let (chars, newline) = match line.strip_suffix('\n') {
-                Some(l) => (l, true),
-                None => (line, false),
-            };
-            for c in chars.chars() {
-                overstrike_text(e, c.encode_utf8(&mut [0; 4]));
-            }
-            if newline {
-                e.insert_text("\n");
-            }
-        }
-        e.seal_groups();
-        Ok(())
-    };
-    "newline", Repeat, |e| {
-        if e.shell_return() {
-            return Ok(());
-        }
-        e.delete_selection();
-        // A Return begins a run of typing, one undo step with what's typed
-        // after it (Editor::dispatch).
-        e.insert_text("\n");
-        Ok(())
-    };
     // New: as other editors' Return.
     "newline_and_indent", Repeat, newline_and_indent;
-    "overstrike_tab", Repeat, overstrike_tab;
     "delete_previous_character", Repeat, delete_previous_character;
-    "exit_overstrike_mode", Ignore, |e| leave_mode(e, Mode::Overstrike);
     // New: the mouse's events (mouse.rs).
     "move_to_pointer", Ignore, |e| e.move_to_pointer();
     "move_mode_line", Ignore, |e| e.move_mode_line_to_pointer();
@@ -319,7 +263,6 @@ commands! {
     "close_view", Ignore, Editor::close_view;
     "close_view_or_exit", Ignore, Editor::close_view_or_exit;
     "leave_view", Ignore, Editor::leave_view;
-    "leave_view_or_exit", Ignore, Editor::leave_view_or_exit;
     "say_readonly", Ignore, Editor::say_readonly;
     "say_control_mode", Ignore, Editor::say_control_mode;
 
@@ -327,28 +270,17 @@ commands! {
     "set_mark1", Repeat, |e| region::set_mark(e, 0);
     "select_between_marks", Ignore, Editor::select_between_marks;
     "set_mark2", Repeat, |e| region::set_mark(e, 1);
-    "save_text", Repeat, region::save_text;
-    "extract_text", Repeat, region::extract_text;
-    "delete_text", Repeat, region::delete_text;
-    "add_text_after_cursor", Repeat, region::add_text_after_cursor;
-    "add_text_before_cursor", Repeat, region::add_text;
-    "add_kill_after_cursor", Repeat, region::add_kill_after_cursor;
-    "add_kill_before_cursor", Repeat, region::add_kill_before_cursor;
-    "kill_through_end_of_line", Repeat, region::kill_through_end_of_line;
-    "kill_to_end_of_line", Repeat, region::kill_to_end_of_line;
     "write_text", Ignore, Editor::write_text;
     "save_location", Ignore, region::save_location;
     "goto_save_location", Ignore, region::goto_save_location;
     "exchange_dot_and_save_location", Ignore, region::exchange_dot_and_save_location;
     "change_case", Repeat, region::change_case;
     "toggle_buffer_case", Repeat, region::toggle_buffer_case;
-    "pr_add_text_before_cursor", Ignore, region::pr_add_text_before_cursor;
 
-    // Search and query replace (SEARCH.RAT, CHANGE.BND).
-    "search_forward", Argument, search::search_forward;
-    "search_reverse", Argument, search::search_reverse;
+    // Searching again (SEARCH.RAT); the original's searching and query
+    // replace (`/`, `\\`, `c`, CHANGE.BND) went with `og-zilch`
+    // (2026-12-27), for the find box.
     "search_again", Argument, search::search_again;
-    "query_replace_string", Argument, search::query_replace_string;
     // New: VS Code's find box (find.rs).
     "find", Ignore, crate::find::find;
     "find_previous", Ignore, crate::find::find_previous;
@@ -361,27 +293,6 @@ commands! {
     "find_keep_case", Ignore, crate::find::find_keep_case;
     "find_come_back_here", Ignore, crate::find::find_come_back_here;
     "find_skip", Ignore, crate::find::find_skip;
-    "sr_replace", Ignore, search::sr_replace;
-    "sr_replace_all", Ignore, search::sr_replace_all;
-    "sr_no_replace", Ignore, search::sr_no_replace;
-    "sr_replace_and_stop", Ignore, search::sr_replace_and_stop;
-    "sr_return_here", Ignore, search::sr_return_here;
-    "sr_undo", Ignore, search::sr_undo;
-    "sr_redo", Ignore, search::sr_redo;
-    "sr_scroll_one_line_down", Ignore, |e| {
-        scroll_one_line_down(e);
-        if !e.dot_is_visible() {
-            scroll_one_line_up(e);
-        }
-        Ok(())
-    };
-    "sr_scroll_one_line_up", Ignore, |e| {
-        scroll_one_line_up(e);
-        if !e.dot_is_visible() {
-            scroll_one_line_down(e);
-        }
-        Ok(())
-    };
 
     // Indentation (INDENT.RAT, INSERT.RAT).
     "get_current_indent", Ignore, |e| {
@@ -438,7 +349,6 @@ commands! {
     // udk_N and udk_replace_N bindings.
     "start_remembering", Ignore, Editor::start_remembering;
     "stop_remembering", Ignore, Editor::stop_remembering;
-    "pr_read_from_user", Ignore, Editor::prompt_from_user;
     "write_macros", Ignore, macros::write_macros;
     "read_macros", Ignore, macros::read_macros;
 
@@ -450,9 +360,8 @@ commands! {
     "change_mappings", Ignore, mappings::change_mappings;
 
     // Shell commands (DCL.RAT).
-    "execute_dcl_command", Ignore, shell::execute_dcl_command;
-    "enter_dcl", Ignore, shell::enter_dcl;
-    // New.
+    // New: the original's `xdcl` (DCL.RAT) where there's no shell in the
+    // log.
     "session_shell", Ignore, log_shell::session_shell;
     "toggle_session_shell", Ignore, log_shell::toggle_session_shell;
 
@@ -555,53 +464,8 @@ commands! {
         Some(_) => e.run_on_answer("copy"),
         None => e.finish_prompt(false),
     };
-    "pr_kill_to_beginning_of_line", Ignore, |e| {
-        e.prompt_mut()?.kill_to_beginning();
-        Ok(())
-    };
-    "pr_delete_previous_character", Ignore, |e| {
-        e.prompt_mut()?.delete_previous();
-        Ok(())
-    };
-    // New: as in the text.
-    "pr_delete_next_character", Ignore, |e| {
-        e.prompt_mut()?.delete_next();
-        Ok(())
-    };
-    "pr_delete_previous_word", Ignore, |e| {
-        e.prompt_mut()?.delete_previous_word();
-        Ok(())
-    };
-    "pr_delete_next_word", Ignore, |e| {
-        e.prompt_mut()?.delete_next_word();
-        Ok(())
-    };
-    "pr_previous_word", Ignore, |e| {
-        e.prompt_mut()?.word_left();
-        Ok(())
-    };
-    "pr_next_word", Ignore, |e| {
-        e.prompt_mut()?.word_right();
-        Ok(())
-    };
     "pr_previous_line", Ignore, |e| e.prompt_recall(true);
     "pr_next_line", Ignore, |e| e.prompt_recall(false);
-    "pr_previous_character", Ignore, |e| {
-        e.prompt_mut()?.left();
-        Ok(())
-    };
-    "pr_next_character", Ignore, |e| {
-        e.prompt_mut()?.right();
-        Ok(())
-    };
-    "pr_beginning_of_line", Ignore, |e| {
-        e.prompt_mut()?.home();
-        Ok(())
-    };
-    "pr_end_of_line", Ignore, |e| {
-        e.prompt_mut()?.end();
-        Ok(())
-    };
     "pr_special_character", Ignore, Editor::prompt_quote;
     "pr_complete", Ignore, Editor::complete_prompt;
     "pr_undo", Ignore, Editor::prompt_undo;
@@ -1006,18 +870,9 @@ fn delete_white_space(e: &mut Editor) {
     e.delete(start, end);
 }
 
-/// Deletes from the start of the line to the cursor, into `kill`
-/// (`EDFUNC.RAT:337-344`).
-fn kill_to_beginning_of_line(e: &mut Editor) -> CommandResult {
-    let dot = e.dot();
-    let bol = e.shell_line_start().unwrap_or(e.text().bol(dot));
-    e.kill(bol, dot);
-    Ok(())
-}
-
-/// New: `kill_to_beginning_of_line` without keeping what it deletes in
-/// `kill`, for sets with nothing to put it back (`default`'s `^U`, the user's,
-/// 2026-12-26).
+/// New: the original's `kill_to_beginning_of_line` (`EDFUNC.RAT:337-344`)
+/// without keeping what it deletes in `kill` (`default`'s `^U`, the user's, 2026-12-26; the kill
+/// buffer went with `og-zilch`, 2026-12-27).
 fn delete_to_beginning_of_line(e: &mut Editor) -> CommandResult {
     let dot = e.dot();
     let bol = e.shell_line_start().unwrap_or(e.text().bol(dot));
@@ -1025,8 +880,8 @@ fn delete_to_beginning_of_line(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-/// New: `kill_to_end_of_line` without keeping what it deletes in `kill`
-/// (`default`'s `^K`).
+/// New: the original's `kill_to_end_of_line` without keeping what it
+/// deletes in `kill` (`default`'s `^K`).
 fn delete_to_end_of_line(e: &mut Editor) -> CommandResult {
     let dot = e.dot();
     if dot >= e.text().len() {
@@ -1096,35 +951,6 @@ pub(crate) fn tab_to_indent(e: &mut Editor) -> CommandResult {
 /// Replaces the character under the cursor; a tab is replaced only by the
 /// character that fills its last column, and line breaks never
 /// (`KEY1.BND:428-438`).
-/// Types `c` over the character at the cursor (a tab only when this is
-/// its last column), or after it at the end of a line.
-fn overstrike_text(e: &mut Editor, c: &str) {
-    let dot = e.dot();
-    let t = e.text();
-    let replace = match t.char_at(dot) {
-        None | Some('\n') => false,
-        Some('\t') => column_of(t, dot) % 8 == 7,
-        Some(_) => true,
-    };
-    if replace {
-        let next = t.next_grapheme(dot);
-        e.delete(dot, next);
-    }
-    e.insert_text(c);
-}
-
-/// Tab in overstrike mode: replaces the text up to the next tab stop with a
-/// tab (`KEY1.BND:440-445`).
-fn overstrike_tab(e: &mut Editor) -> CommandResult {
-    let dot = e.dot();
-    let t = e.text();
-    let col = column_of(t, dot);
-    let end = pos_at_column(t, dot, col + 8 - col % 8);
-    e.delete(dot, end);
-    e.insert_text("\t");
-    Ok(())
-}
-
 /// `u` and `i`: move a line, keeping to the column the first of a run of
 /// them started in (`EDFUNC.RAT:60-104`). New: with no line to move to, to
 /// the end of the file going down, or its start going up, keeping the

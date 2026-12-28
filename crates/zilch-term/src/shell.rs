@@ -232,19 +232,9 @@ pub fn user_shell() -> std::ffi::OsString {
     }
 }
 
-/// An interactive shell, until it exits (`dcl`). The terminal must be in
-/// its normal state.
-pub fn interactive() -> io::Result<()> {
-    println!("Type exit to return to Zilch.");
-    Command::new(user_shell())
-        .stdin(crate::stdin::keyboard())
-        .status()
-        .map(|_| ())
-}
-
 /// An interactive shell whose output and errors are shown and kept (`xdcl`
 /// with no command). Programs see a pipe, not a terminal, so full-screen
-/// ones don't work; `dcl` is for those. Returns the output, without
+/// ones don't work. Returns the output, without
 /// terminal escape sequences, and the exit status.
 pub fn interactive_logged() -> (String, Result<Option<i32>, IoError>) {
     println!("Type exit to return to Zilch; the output goes to the Session log.");

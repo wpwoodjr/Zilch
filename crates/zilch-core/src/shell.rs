@@ -4,8 +4,10 @@
 //! as it arrives, while editing goes on (the original's mailbox mode,
 //! `DCL.RAT:54-114`, `IOBUFFER.RAT:318-345`); with no command, it starts an
 //! interactive shell whose output is shown and also goes to the log
-//! (`DCL.RAT:84-104`). `dcl` hands the terminal to an interactive shell
-//! (`DCL.RAT:8-52`). The shell in the log itself is in `log_shell.rs`.
+//! (`DCL.RAT:84-104`). It's `w$` where the shell can't be in the log
+//! (`session_shell`), the shell in the log itself being in `log_shell.rs`.
+//! The original's `dcl`, handing the terminal to a shell (`DCL.RAT:8-52`),
+//! went with `og-zilch` (2026-12-27).
 
 use crate::buffer::{Buffer, BufferId};
 use crate::commands::{CommandError, CommandResult};
@@ -64,7 +66,7 @@ impl Editor {
         let id = self.new_request_id();
         if interactive {
             // Afterwards the cursor is in the log (DCL.RAT:84-107).
-            self.requests.push(Request::Shell { log: Some(id) });
+            self.requests.push(Request::Shell { id });
             self.requests.push(Request::Redraw);
         } else {
             self.current = start;
@@ -174,15 +176,8 @@ impl Editor {
     }
 }
 
-/// `xdcl`
+/// `xdcl`, now `w$` where the shell isn't in the log (`session_shell`).
 pub fn execute_dcl_command(e: &mut Editor) -> CommandResult {
     e.ask("$ ", Purpose::ShellCommand);
-    Ok(())
-}
-
-/// `dcl`: an interactive shell; the screen is redrawn after.
-pub fn enter_dcl(e: &mut Editor) -> CommandResult {
-    e.requests.push(Request::Shell { log: None });
-    e.requests.push(Request::Redraw);
     Ok(())
 }

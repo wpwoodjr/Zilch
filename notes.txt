@@ -23,8 +23,10 @@
 
 ### Merging the binding sets
 
-- other keys missing from ogz: compare og's keys (git tag og-zilch-last) with default's; plan backlog 41 reviews the 62 commands only og-zilch bound
- 
+- templates - how to use them?
+- indenting leftovers - needed?
+- ogz screen and half screen commands
+
 ### Help and documentation
 
 - Check help wording
@@ -84,6 +86,7 @@
 - the original's single keys (2026-12-27): + - # = * ^ ? ! and m bound in control, readonly and view mode (Alt+M everywhere for m); w% shows the window status; left unbound: h l i u j k o p f v t ^K ^J < > , . [ ] r ^T ^P Return ^Z, and e g b y n s ^E ^D ^A ^U ^R ^I ^B ^V / \ c %
 - ^F delete white space (the original's): ^\ and edw, the Delete menu's w
 - readonly and view (help, buffer list) compared (2026-12-27): they differ only in what changes or replaces the buffer; help and the buffer list now have a menu on their name (l s w k e !), and their R is dim, as a preview's, since they can't be made writable; ^P or l from help goes to the buffer list, F1 or ? from the list to help, each taking the other's place
+- other keys missing from ogz: compare og's keys (git tag og-zilch-last) with default's; plan backlog 41 reviews the 62 commands only og-zilch bound: removed (2026-12-27), with their code and tests, overstrike (map 2 now one of one's own), the kill buffer and the region's Save keys (s ^E ^D ^A ^R ^U), the original's search and query replace (map 4, change, now one of one's own; F3 and the find box stay), the prompt's own editing keys (answers take the text's; \@ for ^@), the shell commands xdcl and $ (w$ still asks for a command where there's no shell in the log), and newline, exit_insert_mode, leave_view_or_exit, leave_view_or_write_all_and_exit; kept for now: indenting, screens and half screens, templates (get_mapping)
 
 ### Prompts
 

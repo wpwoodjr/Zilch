@@ -16,11 +16,7 @@ fn og_keys(h: &mut Harness) {
     h.bind_markdown(
         "%mode control insert readonly view\n\n| | |\n|---|---|\n\
          | {{display_window_status <F5>}} | |\n\
-         | {{execute_dcl_command <F7>}} | |\n\
-         | {{enter_dcl <F8>}} | |\n\
-         | {{search_forward <F9>}} | |\n\
-         %mode control insert\n\
-         | {{delete_text <F6>}} | |\n",
+         | {{session_shell <F7>}} | |\n",
     );
 }
 
@@ -217,7 +213,7 @@ fn a_session_restores_pages_windows_and_places() {
     assert_eq!(mode_lines(&n), [(5, "a.txt".into()), (10, "b.txt".into())]);
     assert_eq!(n.cursor(), (2, 7));
     // The marks in a.txt, and the saved location in b.txt.
-    n.keys("wp<F6>");
+    n.keys("wp<C-A-b>km^X");
     assert_eq!(n.text(), "apple\npha\n");
     n.keys("wn<C-Home><A-^>");
     assert_eq!(n.cursor(), (2, 7));
@@ -357,10 +353,10 @@ fn a_session_keeps_a_fit() {
 fn a_session_keeps_the_search_string_and_macros() {
     let mut h = two_files();
     og_keys(&mut h);
-    h.keys("<F9>ph^Mx[`-<Esc>xjx]xr1wvb.txt^Mx[<Right><Right>x]");
+    h.keys("^Fph<Esc>x[`-<Esc>xjx]xr1wvb.txt^Mx[<Right><Right>x]");
     let mut n = round_trip(&h, 40, 12);
     og_keys(&mut n);
-    n.keys("wp<C-Home><F9>^M");
+    n.keys("wp<C-Home><F3>");
     assert_eq!(n.cursor(), (4, 1));
     n.keys("<C-Home>x1");
     assert_eq!(n.text(), "-apple\nalpha\n");
@@ -1238,26 +1234,6 @@ fn progress_is_written_over() {
 }
 
 #[test]
-fn dcl_starts_a_shell() {
-    let mut h = two_files();
-    og_keys(&mut h);
-    h.keys("<F8>");
-    assert_eq!(h.shells, 1);
-    assert!(h.commands.is_empty());
-    assert!(!mode_lines(&h).iter().any(|(_, l)| l == "Session"));
-}
-
-#[test]
-fn dollar_keys() {
-    let mut h = two_files();
-    og_keys(&mut h);
-    h.keys("<F8>");
-    assert_eq!(h.shells, 1);
-    h.keys("<F7>echo hi^M");
-    assert_eq!(h.commands.last().unwrap().1, "echo hi");
-}
-
-#[test]
 fn an_empty_command_logs_a_shell() {
     // DCL.RAT:84-107: the shell's output goes to the Session log, and the
     // cursor is left there.
@@ -1477,21 +1453,10 @@ fn shift_space_types_a_space() {
     h.keys("<Esc>A<S-Space>B<Home>");
     assert_eq!(h.text(), "A Bxy\n", "{}", h.message());
     assert_eq!(h.message(), "");
-    // At a prompt, and in the original's query replace, where Space
-    // replaces.
+    // At a prompt.
     let mut h = Harness::new(40, 12, "a.b a.b\n");
-    h.bind_markdown(
-        "%mode control insert\n\n| | |\n|---|---|\n\
-         | {{search_forward <F5>}} | |\n\
-         | {{query_replace_string <F6>}} | |\n\
-         %mode change\n\
-         | {{sr_replace <Space> <S-Space> y}} | |\n",
-    );
-    h.keys("<F5>a<S-Space>b");
+    h.keys("^Ga<S-Space>b");
     assert!(h.rows().last().unwrap().ends_with("a b"), "{:?}", h.rows());
-    h.keys("<Esc>");
-    h.keys("<F6>a.b<Enter>c<Enter><S-Space><S-Space>");
-    assert_eq!(h.text(), "c c\n");
 }
 
 /// A file restored in readonly mode shows `<R>` at once, and leaving it

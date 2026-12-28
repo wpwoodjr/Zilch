@@ -62,10 +62,9 @@ one that makes many editors can usually reuse a few.
   bindings-file notation (`h.keys("wkj`")`), answers its requests, and
   reads the screen. It loads `default`, and a file starts in its control
   mode, as in Zilch. It starts with line numbers off, as the older tests
-  were written without them (`zn` turns them on). `h.bind(&["search_forward
+  were written without them (`zn` turns them on). `h.bind(&["next_screen
   <F5>"])` gives a command `default` leaves without a key one, for a test
-  of it; `h.bind_markdown` adds maps (overstrike, the original's split
-  insert line).
+  of it; `h.bind_markdown` adds maps (the original's split insert line).
 - Each highlighting engine's samples are in `tests/highlight.rs`, with a
   letter for the kind of each character.
 - Bindings files are Markdown and their own help (`bindings/README.md`):

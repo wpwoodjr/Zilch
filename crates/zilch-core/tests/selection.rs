@@ -169,28 +169,26 @@ fn control_h_deletes_a_word() {
 /// without its line break.
 #[test]
 fn prompts_abort_with_esc_and_paste() {
-    let mut h = with_default("two\none two\n");
-    h.bind(&["search_forward <F5>"]);
-    h.keys("^C<F5>^V");
+    let mut h = with_default("2\none two\n");
+    h.keys("^C^G^V");
     let row = h.rows().last().cloned().unwrap_or_default();
-    assert!(row.ends_with("two"), "{row}");
+    assert!(row.ends_with("? 2"), "{row}");
     h.keys("^[");
     assert_eq!(h.message(), "Aborted.");
-    h.keys("<Down><F5>^V^M");
-    assert_eq!(selected(&h), "two");
-    assert_eq!(h.cursor(), (7, 1));
+    h.keys("^G^V^M");
+    assert_eq!(h.cursor(), (0, 1));
 }
 
-/// Esc aborts a prompt (the original typed it); `\` before it types one.
+/// Esc aborts a prompt (the original typed it); `\` before it types one,
+/// in the find box too.
 #[test]
 fn esc_aborts_a_search() {
     let mut h = Harness::new(40, 10, "one\ntwo\x1b\n");
-    h.bind(&["search_forward <F5>", "search_reverse <S-F5>"]);
-    h.keys("<F5>one^[");
+    h.keys("^G1^[");
     assert_eq!(h.message(), "Aborted.");
     assert_eq!(selected(&h), "");
     // \ then Esc looks for an Esc.
-    h.keys("<F5>\\\\^[^M");
+    h.keys("^F\\\\^[<Esc>");
     assert_eq!(h.cursor().1, 1, "{}", h.message());
 }
 
@@ -304,10 +302,6 @@ fn copy_cut_and_paste_a_selection() {
     assert_eq!(h.clipboard.as_deref(), Some("one"));
     h.keys("^Z");
     assert_eq!(h.text(), "one two threeone\n");
-    // The original's Save is the same.
-    h.bind(&["save_text <F6>"]);
-    h.keys("<End><C-A-b>k2<C-Left><C-A-b>k1<F6><End>^V");
-    assert_eq!(h.text(), "one two threeonethreeone\n");
 }
 
 /// With nothing selected, `^C` and `^X` take the line, and `^V` puts it in
@@ -436,28 +430,18 @@ fn after_losing_focus_paste_says_to_use_the_terminals() {
     assert_eq!((h.message().as_str(), h.bells), ("", 0));
 }
 
-/// A selection is marks 1 and 2, so the original's region keys act on it.
+/// A selection is marks 1 and 2, so selecting between them gets it back
+/// once it's ended.
 #[test]
-fn the_original_s_region_keys_act_on_the_selection() {
+fn a_selection_sets_the_marks() {
     let mut h = Harness::new(40, 10, "one two three\n");
-    h.bind(&[
-        "save_text <F6>",
-        "extract_text <F7>",
-        "add_text_after_cursor <F8>",
-    ]);
     h.keys("<Right><Right><Right><Right><S-Right><S-Right><S-Right>");
     assert_eq!(selected(&h), "two");
-    h.keys("<F6>");
-    assert_eq!(h.message(), "Saved 3 characters.");
-    // Left goes to its start, ending it; the marks stay, so extracting
-    // cuts it.
+    // Left goes to its start, ending it; the marks stay.
     h.keys("<Left>");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("", (4, 0)));
-    h.keys("<F7>");
-    assert_eq!(h.text(), "one  three\n");
-    // Putting Save back.
-    h.keys("<F8>");
-    assert_eq!(h.text(), "one two three\n");
+    h.keys("<C-A-b>km");
+    assert_eq!(selected(&h), "two");
 }
 
 /// `^C` and `^X` copy and cut, and `^V` puts it in; with nothing selected
@@ -519,20 +503,6 @@ fn typing_replaces_a_selection_and_undo_brings_it_back() {
     assert_eq!(selected(&h), "");
 }
 
-/// In overstrike mode a selection is replaced, not typed over.
-#[test]
-fn overstrike_replaces_a_selection() {
-    let mut h = with_default("one two three\n");
-    h.bind_markdown(
-        "%define 2 overstrike write\n%mode control\n{{enter_overstrike_mode <F9>}}\n\
-         %mode overstrike\n{{overstrike \\40-~}} {{paste_over <Paste>}}\n",
-    );
-    h.keys("<Right><Right><Right><Right><S-C-Right><F9>X");
-    assert_eq!(h.text(), "one X three\n");
-    h.paste("ab");
-    assert_eq!(h.text(), "one Xabhree\n", "no selection: typed over");
-}
-
 /// Backspace in control mode deletes it, then insert mode.
 #[test]
 fn backspace_in_control_mode_deletes_a_selection() {
@@ -543,34 +513,26 @@ fn backspace_in_control_mode_deletes_a_selection() {
     assert_eq!(h.text(), "one Z three\n");
 }
 
-/// The original's search selects the match (plan section 8), without
-/// moving the marks.
+/// A search selects the match (plan section 8), without moving the marks.
 #[test]
 fn a_search_selects_the_match() {
     let mut h = Harness::new(40, 10, "one two three two\n");
-    h.bind(&[
-        "search_forward <F5>",
-        "search_reverse <S-F5>",
-        "save_text <F6>",
-    ]);
-    h.keys("<C-A-b>k1<F5>two^M");
+    h.keys("<C-A-b>k1^Ftwo<Esc>");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (7, 0)));
     // The marks are where they were: mark 1, then the search, then mark 2
-    // from the start.
-    h.keys("<C-A-b>k2<F6>");
-    assert_eq!(h.message(), "Saved 7 characters.");
-    // Searching again moves the selection on; backwards too.
-    h.keys("<F5>^M");
+    // from the end of the match.
+    h.keys("<C-A-b>k2<C-A-b>km");
+    assert_eq!(selected(&h), "one two");
+    // Searching again moves the selection on.
+    h.keys("<F3>");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (17, 0)));
-    h.keys("<S-F5>^M");
-    assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (7, 0)));
     // Left goes to its start; Backspace deletes it.
     h.keys("<Left>");
-    assert_eq!((selected(&h).as_str(), h.cursor()), ("", (4, 0)));
-    h.keys("<F5>two^M<Backspace>");
+    assert_eq!((selected(&h).as_str(), h.cursor()), ("", (14, 0)));
+    h.keys("<C-Home><F3><Backspace>");
     assert_eq!(h.text(), "one  three two\n");
     // Not found: nothing selected.
-    h.keys("<Esc><F5>xyz^M");
+    h.keys("<Esc>^Fxyz<Esc><F3>");
     assert_eq!(h.message(), "Can't find it!");
     assert_eq!(selected(&h), "");
 }
@@ -611,38 +573,27 @@ fn tab_and_shift_tab_indent_the_selected_lines() {
     assert_eq!(selected(&h), "  a|  b");
 }
 
-/// Change case and the region keys act on the selection, a search's too,
-/// and keep it.
+/// Change case acts on the selection, a search's too, and keeps it.
 #[test]
 fn change_case_acts_on_the_selection_and_keeps_it() {
     let mut h = Harness::new(40, 10, "One Two three\n");
-    h.bind(&["search_forward <F5>", "save_text <F6>"]);
     h.keys("<C-A-b>^");
-    h.keys("<F5>two^M<C-A-b>k^");
+    h.keys("^Ftwo<Esc><C-A-b>k^");
     assert_eq!(h.text(), "One TWO three\n");
     assert_eq!(selected(&h), "TWO");
-    h.keys("<F6>");
-    assert_eq!(h.message(), "Saved 3 characters.");
+    h.keys("^C");
+    assert_eq!(h.editor.buffer_text("Save").as_deref(), Some("TWO"));
     h.keys("^Z");
     assert_eq!(h.text(), "One Two three\n");
     assert_eq!(selected(&h), "Two", "undo selects it again");
 }
 
 #[test]
-fn undoing_a_cut_extract_or_delete_selects_the_text_again() {
+fn undoing_a_cut_or_delete_selects_the_text_again() {
     // A search selects "two" without setting the marks.
-    for (keys, what) in [
-        ("^X", "cut"),
-        ("<F7>", "extract_text"),
-        ("<F8>", "delete_text"),
-    ] {
+    for (keys, what) in [("^X", "cut"), ("<Backspace>", "Backspace")] {
         let mut h = Harness::new(40, 10, "one two three\nfour\n");
-        h.bind(&[
-            "search_forward <F5>",
-            "extract_text <F7>",
-            "delete_text <F8>",
-        ]);
-        h.keys("<F5>two^M");
+        h.keys("^Ftwo<Esc>");
         assert_eq!(selected(&h), "two", "{what}");
         h.keys(keys);
         assert_eq!(h.text(), "one  three\nfour\n", "{what}");

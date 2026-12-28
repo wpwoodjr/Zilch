@@ -464,7 +464,6 @@ fn without_cross_lines_delete_stops_at_the_line_end() {
 #[test]
 fn an_unbound_key_says_so() {
     let mut h = ten_rows("x\n");
-    h.bind(&["search_forward <F6>"]);
     h.keys("<F12>");
     assert_eq!(
         (h.message().as_str(), h.bells),
@@ -476,7 +475,7 @@ fn an_unbound_key_says_so() {
     assert_eq!(h.message(), "^N isn't bound to anything.");
     h.keys("<Esc>");
     // At a prompt the message line is the question: only the bell.
-    h.keys("<F6>ab<F5>");
+    h.keys("^Gab<F5>");
     assert_eq!(h.bells, 4);
     let bottom = h.rows().last().cloned().unwrap_or_default();
     assert!(bottom.trim_end().ends_with("ab"), "{bottom}");
@@ -485,18 +484,10 @@ fn an_unbound_key_says_so() {
 
 /// New: a paste is the `<Paste>` key, so the bindings decide what it does.
 /// `default` inserts it in insert and control modes and into the answer at a
-/// prompt, and in readonly mode says how to leave it; the test's overstrike
-/// mode, as the original's did, types it over the text.
+/// prompt, and in readonly mode says how to leave it.
 #[test]
 fn a_paste_does_what_its_mode_binds() {
     let mut h = ten_rows("abcdef\nxyz\n");
-    h.bind_markdown(
-        "%define 2 overstrike write indicator=O insert=nosplit exit=control\n\
-         %mode control\n{{enter_overstrike_mode <F9>}}\n\
-         %mode overstrike\n{{overstrike \\40-~}} {{paste_over <Paste>}} \
-         {{exit_overstrike_mode <Esc>}}\n\
-         %mode control readonly view\n{{search_forward <F6>}}\n",
-    );
     h.keys("br");
     h.paste("12");
     assert_eq!((h.text().as_str(), h.bells), ("abcdef\nxyz\n", 1));
@@ -517,16 +508,16 @@ fn a_paste_does_what_its_mode_binds() {
     assert_eq!(h.text(), "q12\n3abcdef\nxyz\n");
     h.keys("^Z");
     assert_eq!(h.text(), "qabcdef\nxyz\n");
-    // Overstrike mode: over the text, and a line break starts a new line.
-    h.keys("<F9>");
-    h.paste("AB\nX");
-    h.keys("<Esc>");
-    assert_eq!(h.text(), "qAB\nXdef\nxyz\n");
-    // At a prompt: without its line breaks, but for what to search for.
-    h.keys("^P<F6>");
-    h.paste("e\nl");
-    assert!(h.rows().last().unwrap().ends_with("e<newline>l"));
-    h.keys("<Esc>qwb");
+    // At a prompt: without its line breaks, but for what to search for, in
+    // the find box.
+    h.keys("^F");
+    h.paste("f\nx");
+    let top = h.screen().lines().next().unwrap_or("").to_string();
+    assert!(
+        top.contains("f<newline>x") && top.contains("1 of 1"),
+        "{top}"
+    );
+    h.keys("<Esc>wb");
     h.paste("x\nyz");
     assert!(h.rows().last().unwrap().ends_with(": xyz"));
     h.keys("<Esc>");

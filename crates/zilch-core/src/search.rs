@@ -1,12 +1,11 @@
-//! Searching and query replace (the original's `SEARCH.RAT` and
-//! `CHANGE.BND`): case-insensitive and literal, with no wrapping around the
-//! end of the buffer.
+//! Searching (the original's `SEARCH.RAT`): what the find box (find.rs)
+//! and `F3` share, the search string, its finder, the scope and replacing.
+//! The original's own searching and query replace (`/`, `\`, `c`,
+//! `CHANGE.BND`) went with `og-zilch` (2026-12-27).
 
-use crate::bindings::Mode;
 use crate::buffer::{BufferId, PosId};
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
-use crate::prompt::Purpose;
 use crate::text::Haystack;
 use crate::undo::{Place, Replacements};
 use regex_automata::meta::Regex;
@@ -23,28 +22,6 @@ pub fn fold(c: char) -> char {
 
 /// The most characters selected that a question starts with.
 pub(crate) const MOST_SELECTED: usize = 1000;
-
-/// A query replace in progress.
-#[derive(Clone, Debug)]
-pub struct ChangeState {
-    with: With,
-    /// With a count above 1, that many are replaced without asking.
-    count: usize,
-    done: usize,
-    /// `!`: replace the rest without asking.
-    all: bool,
-    buffer: BufferId,
-    /// Where to return to at the end: the cursor and top of window when it
-    /// started, or where `=` was typed.
-    home: (PosId, PosId),
-    return_mode: Mode,
-    /// How long the match being asked about is.
-    matched: usize,
-    /// The replacements agreed to one at a time, and those undone since the
-    /// last, for `sr_undo` and `sr_redo`.
-    steps: Vec<Step>,
-    undone: Vec<Step>,
-}
 
 /// What replaces each match: the text, with a regular expression's groups
 /// put in (`$1`, the find box's, find.rs) or not, and in the case of the
@@ -95,29 +72,8 @@ pub(crate) fn finder(s: &str) -> Result<Regex, CommandError> {
         .map_err(|e| CommandError::msg(format!("Can't search for that: {e}")))
 }
 
-/// A replacement the user agreed to.
-#[derive(Clone, Copy, Debug)]
-struct Step {
-    /// How long the match was.
-    old_len: usize,
-    /// The end of the match, and of the text that replaced it.
-    old_end: usize,
-    new_end: usize,
-    /// `=` was typed here.
-    return_here: bool,
-    /// It's an undo step of its own: in a macro it may not be.
-    alone: bool,
-}
-
-impl ChangeState {
-    /// The map query replace returns to.
-    pub(crate) fn return_mode(&self) -> Mode {
-        self.return_mode
-    }
-}
-
 /// `default` in the case of the text it replaces: a capital first letter, or all
-/// capitals when the first two are (`sr_replace`).
+/// capitals when the first two are (the find box's keep case).
 fn in_case_of(old: &str, new: &str) -> String {
     let mut upper = old.chars().map(char::is_uppercase);
     let first = upper.next() == Some(true);
@@ -136,45 +92,17 @@ fn in_case_of(old: &str, new: &str) -> String {
     out
 }
 
-/// Any other key stops as well; the original named `^G`.
-const CHANGE_HELP: &str =
-    "' 'change '!'change all '.'change&stop 'n'no change '='return here 'Esc'stop";
-/// The same, shorter, to fit in 80 columns with more.
-const SHORT_HELP: &str = "' 'change '!'all '.'change&stop 'n'no '='back here";
-
 /// The prompt's commands that type into the answer, replacing what's
 /// selected in it.
 const TYPES: &[&str] = &[
     "pr_self_insert",
     "pr_paste",
     "pr_paste_copied",
-    "pr_add_text_before_cursor",
     "pr_special_character",
     "pr_complete",
 ];
 
 impl Editor {
-    /// The keys, for the message; undo's and redo's (new) while there's
-    /// something for them to do.
-    fn change_help(&self) -> String {
-        let (undo, redo) = self.change.as_ref().map_or((false, false), |c| {
-            let undo = c.steps.last().is_some_and(|s| s.alone);
-            (undo, !c.undone.is_empty())
-        });
-        let more: String = [(undo, "sr_undo", "undo"), (redo, "sr_redo", "redo")]
-            .into_iter()
-            .filter(|(can, ..)| *can)
-            .filter_map(|(_, command, does)| {
-                let key = self.key_text(Mode::Change, command)?;
-                Some(format!(" '{key}'{does}"))
-            })
-            .collect();
-        match more.is_empty() {
-            true => CHANGE_HELP.to_string(),
-            false => format!("{SHORT_HELP}{more} 'Esc'stop"),
-        }
-    }
-
     /// A selection of more than one line, not a search's match: where a
     /// search looks.
     pub(crate) fn several_lines_selected(&self) -> Option<(usize, usize)> {
@@ -185,32 +113,6 @@ impl Editor {
                 && start < end
                 && t.line_of(start) != t.line_of(end - 1)
         })
-    }
-
-    /// Asks for what to search for or replace, starting with the text
-    /// selected (new), if it isn't too long. A selection of more than one
-    /// line is where to look instead (`Scope`), but not a search's match.
-    fn ask_for_search(&mut self, label: &str, purpose: Purpose) {
-        let several = self.several_lines_selected();
-        self.scope_asked = several;
-        // Saying where it looks.
-        let label = match several.is_some() || self.scope_range().is_some() {
-            true => match label {
-                "Old string? " => "Old string in selection? ".to_string(),
-                _ => label.replace(" for: ", " selection for: "),
-            },
-            false => label.to_string(),
-        };
-        let label = label.as_str();
-        let selected = self
-            .selection(self.current)
-            .filter(|_| several.is_none())
-            .filter(|(start, end)| end - start <= MOST_SELECTED)
-            .map(|(start, end)| self.text().slice_string(start..end));
-        self.ask(label, purpose);
-        if let (Some(p), Some(s)) = (&mut self.prompt, selected) {
-            p.selected = s;
-        }
     }
 
     /// Puts the text selected in a question just asked, if the user asked
@@ -229,13 +131,11 @@ impl Editor {
     }
 
     /// Before a command at a prompt showing the text selected: typing
-    /// replaces it and deleting anything deletes it all, as in other
-    /// editors, and any other leaves it to be edited. Returns whether that's
-    /// all the command does.
-    pub(crate) fn replace_selected(&mut self, command: &str) -> bool {
+    /// replaces it, as in other editors, and any other leaves it to be
+    /// edited (the text's keys, which edit the answer, delete it).
+    pub(crate) fn replace_selected(&mut self, command: &str) {
         // Some of it selected with the text's keys: the prompt's own keys
-        // for typing replace that, and its deletes delete it; its others end
-        // the selection.
+        // for typing replace that; its others end the selection.
         if let Some(p) = self
             .prompt
             .as_mut()
@@ -244,31 +144,25 @@ impl Editor {
             let other_field = p.purpose.is_find() && command == "pr_complete";
             let keeps = other_field || command == "pr_copy_or_abort";
             if keeps || !command.starts_with("pr_") {
-                return false;
+                return;
             }
-            let deletes =
-                command.starts_with("pr_delete_") || command == "pr_kill_to_beginning_of_line";
-            let types = TYPES.contains(&command);
-            if deletes || types {
+            if TYPES.contains(&command) {
                 p.delete_selection();
             }
             p.mark = None;
-            return deletes;
+            return;
         }
         let Some(p) = self.prompt.as_mut().filter(|p| p.fresh) else {
-            return false;
+            return;
         };
         // In the find box, going to the other field leaves this as it is.
         if p.purpose.is_find() && ["pr_complete", "find_other_field"].contains(&command) {
-            return false;
+            return;
         }
-        let deletes =
-            command.starts_with("pr_delete_") || command == "pr_kill_to_beginning_of_line";
-        let types = TYPES.contains(&command);
         // Return needs to know.
         p.fresh = command == "exit_prompt_mode";
-        if !deletes && !types {
-            return false;
+        if !TYPES.contains(&command) {
+            return;
         }
         // What's typed next is one step for `pr_undo`, back to this.
         if command == "pr_self_insert"
@@ -290,15 +184,6 @@ impl Editor {
             && matches!(rec.get(end), Some(crate::editor::Input::Paste(_)))
         {
             rec.remove(end);
-        }
-        deletes
-    }
-
-    /// The search string is the text selected: searching begins at its end,
-    /// whichever end the cursor's at.
-    pub(crate) fn search_from_selection(&mut self) {
-        if let Some((_, end)) = self.selection(self.current) {
-            self.set_dot(end);
         }
     }
 
@@ -353,28 +238,14 @@ impl Editor {
         self.scope_in(self.current)
     }
 
-    /// Window `w`'s scope, if it has it, for drawing too; while the
-    /// question's being asked, the one it will be.
+    /// Window `w`'s scope, if it has it, for drawing too.
     pub(crate) fn scope_in(&self, w: crate::window::WindowId) -> Option<(usize, usize)> {
-        if let Some(asked) = self.scope_asking(w) {
-            return Some(asked);
-        }
         let s = self.search_scope.as_ref()?;
         if s.window != w || self.windows.get(w)?.buffer != s.buffer {
             return None;
         }
         let b = &self.buffers[s.buffer];
         Some((b.pos(s.start), b.pos(s.end)))
-    }
-
-    /// The selection of several lines a search or replace is asking about,
-    /// in window `w`: drawn as the scope it will be, not as selected.
-    pub(crate) fn scope_asking(&self, w: crate::window::WindowId) -> Option<(usize, usize)> {
-        let asking = matches!(
-            self.prompt.as_ref().map(|p| &p.purpose),
-            Some(Purpose::Search { .. } | Purpose::ReplaceOld { .. })
-        );
-        self.scope_asked.filter(|_| asking && w == self.current)
     }
 
     /// The scope ends when the cursor leaves it, or its window.
@@ -460,69 +331,6 @@ impl Editor {
         Ok(found)
     }
 
-    /// Begins a query replace, at the cursor, or if the old string is the
-    /// text `selected` (new), there, so it's the first.
-    pub(crate) fn start_change(&mut self, new: String, count: usize, selected: bool) {
-        let from = self.selection(self.current).filter(|_| selected);
-        let with = With {
-            new,
-            groups: false,
-            keep_case: true,
-        };
-        self.begin_change(with, count);
-        // In a scope, all of it.
-        if let Some((start, _)) = self.scope_range().or(from) {
-            self.set_dot(start);
-        }
-        self.change_next();
-    }
-
-    fn begin_change(&mut self, with: With, count: usize) {
-        let (dot, top) = (self.dot(), self.top());
-        self.end_selection(self.current);
-        let b = self.buffer_id();
-        let buffer = self.current_buffer();
-        let home = (buffer.new_position(dot), buffer.new_position(top));
-        let return_mode = self.mode();
-        self.change = Some(ChangeState {
-            with,
-            count,
-            done: 0,
-            all: false,
-            buffer: b,
-            home,
-            return_mode,
-            matched: 0,
-            steps: Vec::new(),
-            undone: Vec::new(),
-        });
-        self.set_mode(Mode::Change);
-    }
-
-    /// Finds the next occurrence, or replaces the rest when not asking.
-    fn change_next(&mut self) {
-        let Some(c) = &self.change else {
-            return;
-        };
-        let found = match self.finding() {
-            Ok(_) if c.count != 1 || c.all => {
-                self.change_rest();
-                None
-            }
-            Ok((re, _, high)) => self.text().haystack().find(re, self.dot(), high),
-            Err(_) => None,
-        };
-        if let Some((start, end)) = found {
-            if let Some(c) = &mut self.change {
-                c.matched = end - start;
-            }
-            self.select_match(start, end);
-            self.set_message(&self.change_help());
-            return;
-        }
-        self.finish_change();
-    }
-
     /// Replaces each of `found`, in order, as one change, as `with` says.
     /// Returns how many, and where the first `most` replacements are now.
     pub(crate) fn replace_found(
@@ -565,146 +373,9 @@ impl Editor {
         }
         Some((count, now))
     }
-
-    /// Replaces the occurrences after the cursor without asking: all of
-    /// them, or as many as the count says. New: in one go, as a large file
-    /// can have tens of millions.
-    fn change_rest(&mut self) {
-        let Some(c) = &self.change else {
-            return;
-        };
-        let most = match c.count {
-            0 | 1 => usize::MAX,
-            n => n.saturating_sub(c.done),
-        };
-        let with = c.with.clone();
-        let Ok((re, _, high)) = self.finding() else {
-            return;
-        };
-        let found: Vec<_> = self
-            .text()
-            .haystack()
-            .find_all(re, self.dot(), high)
-            .take(most)
-            .collect();
-        if let Some((count, _)) = self.replace_found(&found, &with, 0)
-            && let Some(c) = &mut self.change
-        {
-            c.done += count;
-        }
-    }
-
-    /// Replaces the match just before the cursor, keeping its case
-    /// (`sr_replace`).
-    fn replace_match(&mut self) {
-        let Some(c) = &mut self.change else {
-            return;
-        };
-        c.done += 1;
-        let (with, home, old_len) = (c.with.clone(), c.home.0, c.matched);
-        let end = self.dot();
-        let start = end - old_len;
-        let old = self.text().slice_string(start..end);
-        let replacement = match &self.finder {
-            Some(re) => with.of(&self.text().haystack(), re, (start, end), &old),
-            None => in_case_of(&old, &with.new),
-        };
-        // `=` was typed here: it stays after the match, as in the original,
-        // where it was a character's number (`CHANGE.BND:66-67`).
-        let return_here = self.current_buffer().pos(home) == end;
-        let group = self.current_buffer().undo.top();
-        self.delete(start, end);
-        self.set_dot(start);
-        self.insert_text(&replacement);
-        let new_end = self.dot();
-        if return_here {
-            self.current_buffer().set_pos(home, new_end);
-        }
-        let undo = &mut self.current_buffer().undo;
-        let alone = undo.top() != group;
-        if alone {
-            undo.replaced((start, end));
-        }
-        if let Some(c) = &mut self.change {
-            c.undone.clear();
-            c.steps.push(Step {
-                old_len,
-                old_end: end,
-                new_end,
-                return_here,
-                alone,
-            });
-        }
-    }
-
-    /// Ends the query replace: reports, and returns to where it started.
-    pub(crate) fn finish_change(&mut self) {
-        let Some(c) = self.change.take() else {
-            return;
-        };
-        let s = if c.done == 1 { "" } else { "s" };
-        let msg = if c.done > 0 {
-            format!("Replaced {} occurrence{s}.", c.done)
-        } else {
-            "No replacements done.".to_string()
-        };
-        self.set_message(&msg);
-        self.set_mode(c.return_mode);
-        self.end_selection(self.current);
-        if self.buffer_id() == c.buffer {
-            let b = self.current_buffer();
-            let (dot, top) = (b.pos(c.home.0), b.pos(c.home.1));
-            b.remove_position(c.home.0);
-            b.remove_position(c.home.1);
-            self.set_dot(dot);
-            let top = self.text().bol(top);
-            self.set_top(top);
-        }
-    }
-
-    /// Where the cursor returns to at the end of the query replace.
-    fn change_home(&self) -> PosId {
-        self.change.as_ref().map(|c| c.home.0).unwrap_or_default()
-    }
-
-    fn in_change(&self) -> Result<(), CommandError> {
-        if self.change.is_some() {
-            Ok(())
-        } else {
-            Err(CommandError::bell())
-        }
-    }
 }
 
 // ---- Commands --------------------------------------------------------------
-
-/// `/`: prompts, then searches forward (`n/` finds the nth).
-pub fn search_forward(e: &mut Editor) -> CommandResult {
-    let count = e.count_arg();
-    e.ask_for_search(
-        "Search for: ",
-        Purpose::Search {
-            forward: true,
-            count,
-            selected: false,
-        },
-    );
-    Ok(())
-}
-
-/// `\`: prompts, then searches backward.
-pub fn search_reverse(e: &mut Editor) -> CommandResult {
-    let count = e.count_arg();
-    e.ask_for_search(
-        "Reverse search for: ",
-        Purpose::Search {
-            forward: false,
-            count,
-            selected: false,
-        },
-    );
-    Ok(())
-}
 
 /// New: the last string again, the way the last search went (`F3`), the
 /// match selected. In lines selected, there, from their top (or bottom),
@@ -733,110 +404,4 @@ pub fn search_again(e: &mut Editor) -> CommandResult {
             Err(err)
         }
     }
-}
-
-/// `c`: query replace. With a count above 1, replaces that many without
-/// asking.
-pub fn query_replace_string(e: &mut Editor) -> CommandResult {
-    let count = e.count_arg();
-    let selected = false;
-    e.ask_for_search("Old string? ", Purpose::ReplaceOld { count, selected });
-    Ok(())
-}
-
-/// Space, `y`: replace this one and go on.
-pub fn sr_replace(e: &mut Editor) -> CommandResult {
-    e.in_change()?;
-    e.replace_match();
-    e.change_next();
-    Ok(())
-}
-
-/// `!`: replace this and all the rest.
-pub fn sr_replace_all(e: &mut Editor) -> CommandResult {
-    e.in_change()?;
-    if let Some(c) = &mut e.change {
-        c.all = true;
-    }
-    e.replace_match();
-    e.change_next();
-    Ok(())
-}
-
-/// `n`: leave this one and go on.
-pub fn sr_no_replace(e: &mut Editor) -> CommandResult {
-    e.in_change()?;
-    e.change_next();
-    Ok(())
-}
-
-/// `.`: replace this one and stop.
-pub fn sr_replace_and_stop(e: &mut Editor) -> CommandResult {
-    e.in_change()?;
-    e.replace_match();
-    e.finish_change();
-    Ok(())
-}
-
-/// An error that leaves the query replace asking: it says so by giving the
-/// keys too, the short ones, to fit in 80 columns.
-fn still_asking(error: &str) -> CommandError {
-    CommandError::msg(format!("{error} {SHORT_HELP} 'Esc'stop"))
-}
-
-/// `^Z` (new): undo the last one replaced, and ask about it again.
-pub fn sr_undo(e: &mut Editor) -> CommandResult {
-    e.in_change()?;
-    let Some(step) = e.change.as_mut().and_then(|c| c.steps.pop_if(|s| s.alone)) else {
-        return Err(still_asking("Nothing to undo."));
-    };
-    let home = e.change_home();
-    // Not if `=` has been typed somewhere else since.
-    let return_here = step.return_here && e.current_buffer().pos(home) == step.new_end;
-    e.undo()?;
-    e.select_match(step.old_end - step.old_len, step.old_end);
-    if return_here {
-        e.current_buffer().set_pos(home, step.old_end);
-    }
-    if let Some(c) = &mut e.change {
-        c.done -= 1;
-        c.undone.push(step);
-    }
-    e.set_message(&e.change_help());
-    Ok(())
-}
-
-/// `^Y` (new): replace again the last one undone, and go on.
-pub fn sr_redo(e: &mut Editor) -> CommandResult {
-    e.in_change()?;
-    let Some(mut step) = e.change.as_mut().and_then(|c| c.undone.pop()) else {
-        return Err(still_asking("Nothing to redo."));
-    };
-    let home = e.change_home();
-    step.return_here = e.current_buffer().pos(home) == step.old_end;
-    e.redo()?;
-    e.set_dot(step.new_end);
-    if step.return_here {
-        e.current_buffer().set_pos(home, step.new_end);
-    }
-    if let Some(c) = &mut e.change {
-        c.done += 1;
-        c.steps.push(step);
-    }
-    e.change_next();
-    Ok(())
-}
-
-/// `=`: return here, not to where the replace started, at the end.
-pub fn sr_return_here(e: &mut Editor) -> CommandResult {
-    e.in_change()?;
-    let (dot, top) = (e.dot(), e.top());
-    let home = e.change.as_ref().map(|c| c.home);
-    if let Some((d, t)) = home {
-        let b = e.current_buffer();
-        b.set_pos(d, dot);
-        b.set_pos(t, top);
-    }
-    e.set_message(&e.change_help());
-    Ok(())
 }

@@ -345,7 +345,7 @@ fn readonly_goes_back_where_it_came_from() {
     h.keys("x<C-A-w>bnotes^M");
     assert_eq!((letter(&h), h.text()), (" I ".into(), String::new()));
     // Only one of the bindings' maps a buffer can be in.
-    for name in ["typing", "prompt", "overstrike"] {
+    for name in ["typing", "prompt", "overstrike", "change"] {
         let said = h.editor.set_initial_edit_mode(name).unwrap_err();
         let they = "they have control, insert, readonly, view";
         assert_eq!(said, format!("the bindings have no mode {name}: {they}"));
@@ -1204,22 +1204,21 @@ fn go(h: &mut Harness, pos: usize) {
 fn the_marks_follow_the_current_window_s_selection() {
     let start = || {
         let mut h = Harness::empty(60, 20);
-        h.bind(&["search_forward <F5>", "delete_text <F8>"]);
         h.files
             .insert("a.txt".into(), b"one two\nthree\nfour five\n".to_vec());
         h.open("a.txt");
         h
     };
     // "one" in the top window, "four" in the one below, then back up, and
-    // the selection ended: the marks are on "one", which deleting the
-    // marked text takes.
+    // the selection ended: the marks are on "one", which cutting between
+    // the marks takes.
     let mut h = start();
     h.keys("<S-Right><S-Right><S-Right>wh<Down><Down><S-Right><S-Right><S-Right><S-Right>");
-    h.keys("<A-P><Down><F8>");
+    h.keys("<A-P><Down><C-A-b>km^X");
     assert_eq!(h.text(), " two\nthree\nfour five\n");
     // A match leaves them where they were: none here.
     let mut h = start();
-    h.keys("<F5>two^Mwh<A-P><Down><F8>");
+    h.keys("^Ftwo<Esc>wh<A-P><Down><C-A-b>km");
     assert_eq!(h.message(), "Both marks must be set!");
     assert_eq!(h.text(), "one two\nthree\nfour five\n");
     // Going back by a click, which ends the selection there: as going in,

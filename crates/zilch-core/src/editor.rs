@@ -334,7 +334,6 @@ pub struct Editor {
     pub(crate) search_scope: Option<crate::search::Scope>,
     pub(crate) scope_asked: Option<(usize, usize)>,
     /// A query replace in progress (`CHANGE.BND`).
-    pub(crate) change: Option<crate::search::ChangeState>,
     /// Columns that `^B`, `^V` and insert-mode `^E`, `^W` indent by (the
     /// original's `se_indent`).
     pub(crate) indent_step: usize,
@@ -478,7 +477,6 @@ impl Editor {
             search_forward: true,
             search_scope: None,
             scope_asked: None,
-            change: None,
             indent_step: 2,
             now: 0,
             last_input: 0,
@@ -633,7 +631,7 @@ impl Editor {
         self.sync_panes();
         self.open_current_window();
         self.catch_up_preview();
-        let temporary = |m: Mode| matches!(m, Mode::Prompt | Mode::Change | Mode::Calc);
+        let temporary = |m: Mode| matches!(m, Mode::Prompt | Mode::Calc);
         if self.prompt.is_some() || temporary(self.mode) {
             return;
         }
@@ -759,15 +757,6 @@ impl Editor {
     pub(crate) fn close_view_or_exit(&mut self) -> CommandResult {
         if self.close_shown()? {
             Ok(())
-        } else {
-            self.exit_command()
-        }
-    }
-
-    /// `leave_view_or_exit`: `leave_view`, or in a file, `exit`.
-    pub(crate) fn leave_view_or_exit(&mut self) -> CommandResult {
-        if self.special.is_some() || self.in_preview() {
-            self.go_back()
         } else {
             self.exit_command()
         }
@@ -908,7 +897,6 @@ impl Editor {
                 opens.map(|k| format!("{k} goes to that buffer")),
                 closes.map(|k| format!("{k} closes {what}")),
                 key("find")
-                    .or_else(|| key("search_forward"))
                     .filter(|_| search)
                     .map(|k| format!("{k} searches it")),
             ]
@@ -921,9 +909,7 @@ impl Editor {
     /// and closing help. `exit` does it where nothing else does.
     fn leaving_key(&self, mode: Mode) -> Option<String> {
         let key = |command| self.key_text(mode, command);
-        key("leave_view")
-            .or_else(|| key("leave_view_or_exit"))
-            .or_else(|| key("exit").filter(|_| !self.can_leave_views(mode)))
+        key("leave_view").or_else(|| key("exit").filter(|_| !self.can_leave_views(mode)))
     }
 
     /// Each way to close `b`, a preview, help or the buffer list, by the
@@ -1556,10 +1542,7 @@ impl Editor {
         let keys = std::mem::take(&mut self.prefix);
         self.prefix_changed(false);
         let Some(action) = action else {
-            if self.mode == Mode::Change {
-                // Any other key ends a query replace (`CHANGE.BND`).
-                self.finish_change();
-            } else if matches!(self.mode, Mode::Prompt | Mode::Calc) {
+            if matches!(self.mode, Mode::Prompt | Mode::Calc) {
                 // The message line holds the question, or the calculator's X.
                 self.fail(CommandError::bell());
             } else {
@@ -1590,15 +1573,14 @@ impl Editor {
         // is one, a word at a time (as VS Code, with Zilch's words: a
         // character that doesn't go on with the word just typed begins the
         // next), and from a Return; and so is a run of Backspace, or of
-        // Delete (plan section 3.5; the user's, 2026-12-26). In query
-        // replace each key is too, so one replacement too many can be
-        // undone alone. Prompts and the calculator make theirs as they go.
+        // Delete (plan section 3.5; the user's, 2026-12-26). Prompts and the
+        // calculator make theirs as they go.
         let run = run_of(&action);
         let continues = run.is_some()
             && run == self.last_run
             && !is_return(&action)
             && !(run == Some(Run::Typing) && self.ends_word(key));
-        let makes_steps = !self.mode.is_fixed() || self.mode == Mode::Change;
+        let makes_steps = !self.mode.is_fixed();
         let seal = makes_steps && !continues;
         if self.prefix_typed && seal {
             self.seal_groups();
@@ -1786,9 +1768,7 @@ impl Editor {
 
     /// A command by name, with a repeat count.
     fn run_command(&mut self, name: &str, count: Option<usize>) -> CommandResult {
-        if self.replace_selected(name) {
-            return Ok(());
-        }
+        self.replace_selected(name);
         let select = commands::selecting(name);
         let Some(cmd) = select.or_else(|| commands::find(name)) else {
             return Err(CommandError::bell());
@@ -1851,17 +1831,11 @@ impl Editor {
     fn read_next_key(&mut self, r: ReadNext, key: Key, origin: Origin) {
         let result = match (r, key) {
             (ReadNext::InsertLiteral, Key::Char(c)) => self.get_mapping(c),
-            // `\@` is NUL, as in the original, where a key has you type
-            // the answer; else it's that (the user's, 2026-12-26: `default`).
-            (ReadNext::PromptQuote, Key::Char('@'))
-                if self
-                    .bindings
-                    .keys_for(Mode::Prompt, "pr_read_from_user")
-                    .is_none() =>
-            {
+            // `\@` has you type the answer (the user's, 2026-12-26), as the
+            // original's `^@` key did; NUL is `\0`.
+            (ReadNext::PromptQuote, Key::Char('@')) => {
                 self.answer_from_user(origin == Origin::Typed)
             }
-            (ReadNext::PromptQuote, Key::Char('@')) => self.prompt_insert('\0'),
             // The digits show as they're typed, after the `\`
             // (`pending_quote`), until another key ends the number.
             (ReadNext::PromptQuote, Key::Char(c)) if c.is_digit(8) => {
@@ -2018,20 +1992,15 @@ impl Editor {
         std::borrow::Cow::Owned(shown)
     }
 
-    /// Prompt `^@`, in a macro: the user types, up to Return, and then the
-    /// macro carries on (`WOOD/NEW.DOC`, Feb 27, 1987; the code isn't on
-    /// `window-last`). New (the user's, 2026-12-26): typed while a macro is
-    /// being remembered, the user types a sample answer, up to Return, which
-    /// the question goes on with now, so what the rest of the macro does can
-    /// be seen, but which isn't remembered: the macro has `^@`, and asks each
-    /// time it runs, as one written by hand would. Typed otherwise, it shows
-    /// as `<prompt>`, as `^J` shows as `<newline>`, and is no part of the
-    /// answer.
-    pub(crate) fn prompt_from_user(&mut self) -> CommandResult {
-        self.answer_from_user(self.prefix_typed)
-    }
-
-    /// The same, for `\@` in a set with no key for it.
+    /// `\@` at a question, in a macro: the user types, up to Return, and
+    /// then the macro carries on (the original's prompt `^@`, `WOOD/NEW.DOC`,
+    /// Feb 27, 1987; the code isn't on `window-last`). New (the user's,
+    /// 2026-12-26): typed while a macro is being remembered, the user types
+    /// a sample answer, up to Return, which the question goes on with now,
+    /// so what the rest of the macro does can be seen, but which isn't
+    /// remembered: the macro has `\@`, and asks each time it runs, as one
+    /// written by hand would. Typed otherwise, it shows as `<prompt>`, as
+    /// `^J` shows as `<newline>`, and is no part of the answer.
     fn answer_from_user(&mut self, typed: bool) -> CommandResult {
         let remembering = self.recording.is_some();
         let p = self.prompt_mut()?;
@@ -2373,15 +2342,6 @@ impl Editor {
         self.write_next_modified(exit)
     }
 
-    /// `leave_view_or_write_all_and_exit`: in the buffer list or help, or
-    /// beside them, only goes back, as the original's `^Z` (`KEY1.BND:42`).
-    pub(crate) fn leave_view_or_write_all_and_exit(&mut self) -> CommandResult {
-        match self.leave_special() {
-            true => Ok(()),
-            false => self.write_all_modified(true),
-        }
-    }
-
     fn write_next_modified(&mut self, exit: bool) -> CommandResult {
         let next = self
             .buffers
@@ -2437,14 +2397,9 @@ impl Editor {
     /// Whether `mode` has a key for leaving help, the buffer list
     /// and previews, other than `exit`.
     fn can_leave_views(&self, mode: Mode) -> bool {
-        [
-            "close_view",
-            "leave_view",
-            "leave_view_or_exit",
-            "end_selection_or_close",
-        ]
-        .iter()
-        .any(|c| self.bindings.keys_for(mode, c).is_some())
+        ["close_view", "leave_view", "end_selection_or_close"]
+            .iter()
+            .any(|c| self.bindings.keys_for(mode, c).is_some())
     }
 
     /// The buffer exiting takes as the current one: a preview's file's.
@@ -2682,7 +2637,6 @@ impl Editor {
             }
         }
         let selected = p.started_selected && !answer.is_empty() && answer == p.selected;
-        p.purpose.set_selected(selected);
         if accept {
             // Searching again for what's selected, the last match, perhaps
             // in other capitals, isn't another answer.
@@ -2780,40 +2734,7 @@ impl Editor {
                 // Asked again, until it's one or the other, or aborted.
                 _ => self.exit_check_all(),
             },
-            Purpose::Search {
-                forward,
-                count,
-                selected,
-            } => {
-                self.set_search(&answer)?;
-                self.search_forward = forward;
-                if selected {
-                    self.search_from_selection();
-                }
-                let was = self.begin_scope(forward);
-                match self.search_repeatedly(forward, count) {
-                    // New: the match is selected (plan section 8).
-                    Ok((start, end)) => {
-                        self.select_match(start, end);
-                        Ok(())
-                    }
-                    Err(e) => {
-                        self.set_dot(was);
-                        Err(e)
-                    }
-                }
-            }
             Purpose::Find => Ok(()),
-            Purpose::ReplaceOld { count, selected } => {
-                self.set_search(&answer)?;
-                self.take_scope_asked();
-                self.ask("New string? ", Purpose::ReplaceNew { count, selected });
-                Ok(())
-            }
-            Purpose::ReplaceNew { count, selected } => {
-                self.start_change(answer, count, selected);
-                Ok(())
-            }
             Purpose::MacroFile { write } => self.macro_file_answer(&answer, write),
             Purpose::ShellCommand => self.shell_command_answer(&answer),
             Purpose::ShellPassword => {
@@ -3068,14 +2989,6 @@ impl Editor {
         }
     }
 
-    /// Deletes `start..end` into the `kill` buffer, replacing what was there
-    /// (the original's `delete_region_to_buffer("kill", ...)`).
-    pub(crate) fn kill(&mut self, start: usize, end: usize) {
-        let killed = self.text().slice_string(start..end);
-        self.delete(start, end);
-        self.set_named_buffer("kill", &killed);
-    }
-
     /// Replaces the text of a named buffer such as `kill` or `Save`,
     /// creating it if needed (the original's `q_copy_region_to_buffer`).
     pub(crate) fn set_named_buffer(&mut self, name: &str, text: &str) {
@@ -3255,25 +3168,17 @@ impl Editor {
     /// control mode (`KEY1.BND:32-34`).
     fn switch_mode(&mut self, n: u8) -> CommandResult {
         match self.mode {
-            // Only control's routine knew `mode_N` (`KEY1.BND:15-37`): in
-            // query replace it ends the replace, like any key it doesn't
-            // know (`CHANGE.BND:10`); a prompt or the calculator refuses it
-            // (`PROMPT.BND:10`, `CALC.BND:9`).
-            Mode::Change => {
-                self.finish_change();
-                return Ok(());
-            }
+            // Only control's routine knew `mode_N` (`KEY1.BND:15-37`): a
+            // prompt or the calculator refuses it (`PROMPT.BND:10`,
+            // `CALC.BND:9`).
             Mode::Prompt | Mode::Calc => return Err(CommandError::bell()),
             _ => {}
         }
         let mode = Mode::number(n).ok_or_else(CommandError::bell)?;
-        // Prompts, query replace and the calculator are entered by their
-        // commands, which set them up; their keys alone would do nothing.
-        // `running` isn't a mode to be in: its keys act alongside one.
-        if matches!(
-            mode,
-            Mode::Prompt | Mode::Change | Mode::Calc | Mode::Running
-        ) {
+        // Prompts and the calculator are entered by their commands, which
+        // set them up; their keys alone would do nothing. `running` isn't a
+        // mode to be in: its keys act alongside one.
+        if matches!(mode, Mode::Prompt | Mode::Calc | Mode::Running) {
             return Err(CommandError::msg(format!("Can't switch to mode {n}.")));
         }
         self.set_mode(mode);
@@ -3296,7 +3201,6 @@ impl Editor {
     fn text_mode(&self) -> Mode {
         match self.mode {
             Mode::Prompt => self.prompt.as_ref().map_or(self.mode, |p| p.return_mode),
-            Mode::Change => self.change.as_ref().map_or(self.mode, |c| c.return_mode()),
             Mode::Calc => self.calc.return_mode,
             m => m,
         }
@@ -3420,7 +3324,7 @@ impl Editor {
         let text = &buffer.text;
         let dot = buffer.pos(win.dot);
         let scope = self.scope_in(w);
-        let dragged = self.selection(w).filter(|_| self.scope_asking(w).is_none());
+        let dragged = self.selection(w);
         // The find box's match when it's empty (`^`, `\b`), as the cursor
         // is in the box: the character after it, as if it were the cursor.
         let empty_match = dragged
@@ -4369,11 +4273,7 @@ fn run_of(action: &Action) -> Option<Run> {
         return None;
     };
     match name.as_str() {
-        "in_self_insert"
-        | "type_closing_bracket"
-        | "overstrike"
-        | "newline"
-        | "newline_and_indent" => Some(Run::Typing),
+        "in_self_insert" | "type_closing_bracket" | "newline_and_indent" => Some(Run::Typing),
         // From control mode too, where they enter insert mode.
         "delete_previous_character" | "delete_and_enter_insert_mode" => Some(Run::Backspace),
         "delete_next_character" | "delete_next_character_and_enter_insert_mode" => {
@@ -4384,5 +4284,5 @@ fn run_of(action: &Action) -> Option<Run> {
 }
 
 fn is_return(action: &Action) -> bool {
-    matches!(action, Action::Command(name) if name == "newline" || name == "newline_and_indent")
+    matches!(action, Action::Command(name) if name == "newline_and_indent")
 }

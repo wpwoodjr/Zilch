@@ -125,8 +125,7 @@ fn xp_opens_a_preview_beside() {
 fn a_preview_opens_at_the_cursor() {
     let long: String = (1..=30).map(|i| format!("Paragraph {i}.\n\n")).collect();
     let mut h = editing("r.md", &long);
-    h.bind(&["search_forward <F5>"]);
-    h.keys("<F5>Paragraph 20^M");
+    h.keys("^G39^M");
     let dot = h.editor.cursor_position();
     h.keys("bp");
     let (col, row) = h.cursor();
@@ -218,10 +217,9 @@ fn only_languages_with_a_preview() {
 fn the_preview_follows_the_cursor() {
     let long: String = (1..=30).map(|i| format!("Paragraph {i}.\n\n")).collect();
     let mut h = editing("r.md", &long);
-    h.bind(&["search_forward <F5>"]);
     h.keys("bppp");
     assert!(h.columns(32, 60)[0].starts_with("Paragraph 1."));
-    h.keys("<F5>Paragraph 30^M");
+    h.keys("^G59^M");
     let right = h.columns(32, 60);
     assert!(
         right[..18].iter().any(|r| r == "Paragraph 30."),

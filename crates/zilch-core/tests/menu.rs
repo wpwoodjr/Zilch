@@ -1134,8 +1134,7 @@ fn the_mouse_picks_a_file() {
 #[test]
 fn tab_completes_answers_too() {
     let mut h = with_files();
-    h.bind(&["search_forward <F5>"]);
-    h.keys("<F5>a<Tab>");
+    h.keys("^Ga<Tab>");
     // Shown as control characters are at the prompt.
     assert!(prompt(&h).ends_with("a^I"), "{}", prompt(&h));
     h.keys("<Esc>");

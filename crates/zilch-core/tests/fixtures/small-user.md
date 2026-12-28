@@ -26,13 +26,13 @@ Two modes: control mode for moving about, and insert mode for typing.
 | Keys | |
 |---|---|
 | {{in_self_insert \40-~ <NonASCII>\|Any character}} | Goes into the text. |
-| {{newline ^M}} | |
+| {{newline_and_indent ^M}} | |
 | {{delete_previous_character \177}} | |
 | {{previous_line <Up>}} | |
 | {{next_line <Down>}} | |
 | {{previous_character <Left>}} | |
 | {{next_character <Right>}} | |
-| {{exit_insert_mode ^[}} | Back to control mode. |
+| {{exit_insert_mode_without_popping_mappings ^[}} | Back to control mode. |
 
 %mode running
 
@@ -49,14 +49,12 @@ Two modes: control mode for moving about, and insert mode for typing.
 | {{pr_self_insert \1-\177 <NonASCII>\|Any other character}} | Typed as it is. |
 | {{exit_prompt_mode ^M}} | |
 | {{pr_abort ^G}} | |
-| {{pr_delete_previous_character \177}} | |
-| {{pr_kill_to_beginning_of_line ^U}} | |
-| {{pr_previous_character ^D <Left>}} | |
-| {{pr_next_character ^F <Right>}} | |
-| {{pr_beginning_of_line ^H <Home>}} | |
-| {{pr_end_of_line ^E <End>}} | |
+| {{delete_previous_character \177}} | |
+| {{delete_to_beginning_of_line ^U}} | |
+| {{previous_character ^D <Left>}} | |
+| {{next_character ^F <Right>}} | |
+| {{beginning_of_text_or_line ^H <Home>}} | |
+| {{end_of_line ^E <End>}} | |
 | {{pr_previous_line ^B <Up>}} | |
 | {{pr_next_line <Down>}} | |
-| {{pr_add_text_before_cursor ^A}} | |
-| {{pr_read_from_user ^@}} | |
 | {{pr_special_character \\}} | |

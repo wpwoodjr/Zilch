@@ -1165,24 +1165,13 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                 // The editor is told there's none (`set_shell_in_log`).
                 #[cfg(not(unix))]
                 Request::StartShell { .. } | Request::ShellInput { .. } => {}
-                Request::Shell { log } => {
+                Request::Shell { id } => {
                     out.flush()?;
                     restore_terminal();
-                    match log {
-                        None => {
-                            let result = shell::interactive();
-                            setup_terminal()?;
-                            if let Err(e) = result {
-                                editor.set_message(&format!("Can't start a shell: {e}"));
-                            }
-                        }
-                        Some(id) => {
-                            let (text, result) = shell::interactive_logged();
-                            setup_terminal()?;
-                            editor.handle_response(Response::CommandOutput { id, text });
-                            editor.handle_response(Response::CommandFinished { id, result });
-                        }
-                    }
+                    let (text, result) = shell::interactive_logged();
+                    setup_terminal()?;
+                    editor.handle_response(Response::CommandOutput { id, text });
+                    editor.handle_response(Response::CommandFinished { id, result });
                     screen.invalidate();
                 }
                 Request::WriteCheckpoint { path, bytes } => {

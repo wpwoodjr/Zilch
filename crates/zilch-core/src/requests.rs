@@ -64,12 +64,11 @@ pub enum Request {
         text: String,
         columns: usize,
     },
-    /// Hand the terminal to an interactive shell until it exits. With
-    /// `log`, the shell's output is also kept: answer with
-    /// [`Response::CommandOutput`] and [`Response::CommandFinished`] for
-    /// that id. Otherwise no answer.
+    /// Hand the terminal to an interactive shell until it exits, its
+    /// output kept: answer with [`Response::CommandOutput`] and
+    /// [`Response::CommandFinished`] for that id.
     Shell {
-        log: Option<RequestId>,
+        id: RequestId,
     },
     /// List a folder, for the list of files at a prompt that asks for one:
     /// `path` is the folder as typed, ending in a separator, or empty for

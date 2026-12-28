@@ -5,7 +5,6 @@
 %define 0 control write indicator=C insert=nosplit exit=previous cursor=default menu
 %define 1 insert write indicator=I insert=nosplit exit=control cursor=blinking-bar menu
 %define 3 prompt cursor=blinking-bar
-%define 4 change
 %define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default menu
 %define 6 calc
 %define 8 view views indicator=R insert=nosplit exit=previous cursor=default menu
@@ -210,7 +209,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{cut ^X}} | |
 | {{paste_copied ^V}} | Put in what was copied: at the cursor, or a copied line above the cursor's line. |
 | {{paste <Paste>\|The terminal's paste}} | |
-%mode control insert readonly view prompt change calc
+%mode control insert readonly view prompt calc
 | {{clipboard_may_be_stale <FocusLost>\|The terminal losing focus}} | So `^V` won't put in an old copy. |
 
 ## Finding and replacing

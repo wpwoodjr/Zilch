@@ -1,4 +1,4 @@
-//! Milestone M1 behaviour: insert and overstrike modes, more movement, undo,
+//! Milestone M1 behaviour: insert mode, more movement, undo,
 //! prompts and exiting. Each test names the original routine it reproduces
 //! (on `window-last`), or says what is new.
 
@@ -22,22 +22,6 @@ fn bottom(h: &Harness) -> String {
 /// row while inserting (`insert=split`); `default`'s doesn't.
 const SPLIT_INSERT: &str =
     "%define 1 insert write indicator=I insert=split exit=control cursor=blinking-bar menu\n";
-
-/// An overstrike mode, which `default` lacks, as the original had it: F9 from
-/// control mode, and Insert from insert mode, switch to it; Insert switches
-/// back to insert mode, and Esc to control mode.
-const OVERSTRIKE: &str = r"%define 2 overstrike write indicator=O insert=nosplit exit=control
-%mode control
-{{enter_overstrike_mode <F9>}}
-%mode insert
-{{macro <Insert> = <Esc><F9>}}
-%mode overstrike
-{{overstrike \40-~ <NonASCII> <S-Space> \\\0-\177 \\<NonASCII>}}
-{{paste_over <Paste>}}
-{{exit_overstrike_mode <Esc>}}
-{{macro <Insert> = <Esc><Esc>}}
-{{overstrike_tab <Tab>}}
-";
 
 // ---- Insert mode -----------------------------------------------------------
 
@@ -154,17 +138,6 @@ fn delete_key_in_control_mode_enters_insert_mode() {
 }
 
 #[test]
-fn kill_to_the_start_of_the_line() {
-    // EDFUNC.RAT kill_to_beginning_of_line, the original's ^U in insert mode
-    // (`default`'s ^U doesn't keep what it deletes).
-    let mut h = ten_rows("hello world\n");
-    h.bind(&["kill_to_beginning_of_line <F5>"]);
-    h.keys("<C-Right><Esc><F5>");
-    assert_eq!(h.text(), " world\n");
-    assert_eq!(h.editor.buffer_text("kill").as_deref(), Some("hello"));
-}
-
-#[test]
 fn deleting_white_space() {
     // INDENT.RAT delete_white_space; KEY1.BND delete_white_space (^F, in
     // control mode and insert mode's in_delete_white_space).
@@ -221,59 +194,6 @@ fn the_mode_letter_in_insert_mode_toggles_readonly() {
     h.keys("c");
     assert_eq!(h.text(), "abc\n");
     assert!(!h.exited);
-}
-
-// ---- Overstrike mode -------------------------------------------------------
-
-#[test]
-fn overstrike_replaces_characters_but_not_line_ends() {
-    // KEY1.BND overstrike.
-    let mut h = ten_rows("abc\ndef\n");
-    h.bind_markdown(OVERSTRIKE);
-    h.keys("<F9>");
-    assert!(mode_line(&h).starts_with("<O> test.txt"));
-    h.keys("XYZW<Esc>");
-    assert_eq!(h.text(), "XYZW\ndef\n");
-    assert!(mode_line(&h).starts_with("<C> test.txt"));
-}
-
-#[test]
-fn overstrike_replaces_a_tab_only_at_its_last_column() {
-    let mut h = ten_rows("a\tb\n");
-    h.bind_markdown(OVERSTRIKE);
-    h.keys("<F9>123456");
-    assert_eq!(h.text(), "123456\tb\n");
-    h.keys("7");
-    assert_eq!(h.text(), "1234567\tb\n");
-    h.keys("8");
-    assert_eq!(h.text(), "12345678b\n");
-}
-
-#[test]
-fn overstrike_tab_and_backslash() {
-    // KEY1.BND overstrike_tab; overstrike \\\0-\177.
-    let mut h = ten_rows("abcdefghij\n");
-    // In test notation `\\` is the backslash key: \\ types a backslash,
-    // and \ Esc an Esc character rather than leaving overstrike mode.
-    h.bind_markdown(OVERSTRIKE);
-    h.keys("<Right><F9>^I\\\\\\\\\\\\^[");
-    assert_eq!(h.text(), "a\t\\\u{1b}\n");
-    assert!(mode_line(&h).starts_with("<O>"));
-}
-
-#[test]
-fn insert_key_switches_between_insert_and_overstrike() {
-    // WOOD/VT.BND Insert Here.
-    let mut h = ten_rows("abc\n");
-    h.bind_markdown(OVERSTRIKE);
-    h.keys("<Insert>");
-    assert!(mode_line(&h).starts_with("<I>"));
-    h.keys("<Insert>");
-    assert!(mode_line(&h).starts_with("<O>"));
-    h.keys("X<Insert>");
-    assert!(mode_line(&h).starts_with("<I>"));
-    h.keys("Y");
-    assert_eq!(h.text(), "XYbc\n");
 }
 
 // ---- Movement --------------------------------------------------------------

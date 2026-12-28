@@ -58,12 +58,17 @@ fn a_click_in_insert_mode_stays_in_insert_mode() {
     assert_eq!(h.text(), "heYllo world\nneXxt\n");
 }
 
-/// A drag selects, which sets marks 1 and 2, so `save_text` saves it; the
-/// marks stay when the selection ends.
+/// A drag selects, which sets marks 1 and 2, so selecting between them
+/// gets it back; the marks stay when the selection ends.
 #[test]
 fn dragging_selects_and_sets_marks_1_and_2() {
     let mut h = Harness::new(40, 10, "one two three\nfour\n");
-    h.bind(&["save_text <F6>"]);
+    // How much is between the marks, copied.
+    let marked = |h: &mut Harness| {
+        h.keys("<C-A-b>km^C");
+        let saved = h.editor.buffer_text("Save").unwrap_or_default();
+        saved.chars().count()
+    };
     h.mouse(Press, 0, 4);
     h.mouse(Drag, 0, 6);
     // Highlighted while the button is down.
@@ -84,8 +89,7 @@ fn dragging_selects_and_sets_marks_1_and_2() {
             .iter()
             .any(|s| s.style == Style::Selected)
     );
-    h.keys("<F6>");
-    assert_eq!(h.message(), "Saved 12 characters.");
+    assert_eq!(marked(&mut h), 12);
     // Moving ends the selection; the marks stay.
     h.keys("xj");
     assert!(
@@ -94,22 +98,19 @@ fn dragging_selects_and_sets_marks_1_and_2() {
             .iter()
             .all(|s| s.style != Style::Selected)
     );
-    h.keys("<F6>");
-    assert_eq!(h.message(), "Saved 12 characters.");
+    assert_eq!(marked(&mut h), 12);
     // Backwards works too.
     h.mouse(Press, 1, 3);
     h.mouse(Release, 0, 8);
-    h.keys("<F6>");
-    assert_eq!(h.message(), "Saved 9 characters.");
+    assert_eq!(marked(&mut h), 9);
 }
 
 #[test]
 fn a_click_leaves_the_marks_alone() {
     let mut h = Harness::new(40, 10, "one two three\n");
-    h.bind(&["save_text <F6>"]);
-    h.keys("fm1");
+    h.keys("<C-A-b>k1");
     h.click(0, 8);
-    h.keys("<F6>");
+    h.keys("<C-A-b>km");
     assert_eq!(h.message(), "Both marks must be set!");
 }
 
@@ -224,10 +225,9 @@ fn a_double_click_opens_a_buffer_from_the_list() {
 #[test]
 fn a_click_cancels_a_prompt() {
     let mut h = Harness::new(40, 10, "one\ntwo\n");
-    h.bind(&["search_forward <F5>"]);
-    h.keys("<F5>x");
+    h.keys("^G1");
     h.click(9, 1);
-    assert_eq!(h.rows()[9].trim_end(), "Search for: x");
+    assert_eq!(h.rows()[9].trim_end(), "Line number? 1");
     h.click(1, 1);
     assert_eq!(h.cursor(), (1, 1));
     h.keys("xj");
@@ -455,7 +455,6 @@ fn dragging_onto_the_screens_last_row_doesnt_scroll() {
 #[test]
 fn clicking_a_mode_line_switches_to_its_window() {
     let mut h = Harness::new(40, 12, "one two three\nfour\n");
-    h.bind(&["save_text <F6>"]);
     h.keys("wh<S-Right><S-Right>");
     let (col, row) = h.cursor();
     let rows = h.rows();
@@ -480,9 +479,8 @@ fn clicking_a_mode_line_switches_to_its_window() {
     // Past the name, which has a menu.
     h.click(own_mode_line as u16, 19);
     assert_eq!(h.cursor(), (col, row));
-    h.keys("<S-Right>");
-    h.keys("<F6>");
-    assert_eq!(h.message(), "Saved 3 characters.");
+    h.keys("<S-Right>^C");
+    assert_eq!(h.editor.buffer_text("Save").as_deref(), Some("one"));
 }
 
 /// New: on a mode line, a double-click fits its window to the file, as `wf`
@@ -1975,19 +1973,12 @@ fn readonly_and_the_star_are_buttons() {
     }
 }
 
-/// In insert and overstrike modes it has their letter, and a click leaves
-/// them for control mode. As with the keys, readonly is only between that and
+/// In insert mode it has its letter, and a click leaves it for control
+/// mode. As with the keys, readonly is only between that and
 /// itself: `C`, then `R`, then `C`.
 #[test]
 fn the_readonly_button_shows_the_mode() {
     let mut h = Harness::new(60, 10, "one\n");
-    // The original's overstrike mode, which new doesn't have.
-    h.bind_markdown(
-        "%define 2 overstrike write indicator=O insert=nosplit exit=control cursor=default\n\
-         %mode control\n{{enter_overstrike_mode <F9>}}\n\
-         %mode overstrike\n{{overstrike \\40-~}}\n{{exit_overstrike_mode <ReadonlyClick>}}\n\
-         {{write_current_buffer <ModifiedClick>}}\n",
-    );
     let shown = |h: &Harness| {
         let first = h.editor.render().rows[8].spans[0].clone();
         let line = h.screen().lines().nth(8).unwrap().to_string();
@@ -1997,17 +1988,12 @@ fn the_readonly_button_shows_the_mode() {
         (first.text, first.style == Style::ModeLineButton)
     };
     assert_eq!(shown(&h), (" C ".into(), true));
-    // Insert mode to readonly and back; overstrike, binding it as the
-    // original's ^Q, to control mode, then readonly and back.
-    let insert = [" R ", " I ", " R ", " I "];
-    let overstrike = [" C ", " R ", " C "];
-    for (key, mark, clicks) in [("`", " I ", &insert[..]), ("<Esc><F9>", " O ", &overstrike)] {
-        h.keys(key);
+    // Insert mode to readonly and back.
+    h.keys("`");
+    assert_eq!(shown(&h), (" I ".into(), true));
+    for mark in [" R ", " I ", " R ", " I "] {
+        h.click(8, 1);
         assert_eq!(shown(&h), (mark.into(), true));
-        for &mark in clicks {
-            h.click(8, 1);
-            assert_eq!(shown(&h), (mark.into(), true));
-        }
     }
 }
 

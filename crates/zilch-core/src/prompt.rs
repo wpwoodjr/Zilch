@@ -6,7 +6,6 @@ use crate::buffer::BufferId;
 use crate::editor::Then;
 use crate::paths::{Folders, split_path, windows_like};
 use crate::requests::FolderEntry;
-use crate::word;
 
 /// Answers remembered for recall. (The original remembered 5,
 /// `WOOD/NEW.DOC`, 17-Nov-1986, and in the end 7, `PROMPT.CMN`.)
@@ -84,34 +83,13 @@ pub enum Purpose {
     ExitAll,
     /// `^P`: the file to write the region of this buffer to.
     WriteRegion(BufferId),
-    /// `/` and `\\`: the string to search for.
-    Search {
-        forward: bool,
-        count: usize,
-        /// New: the answer is the text selected (`Prompt::selected`), here
-        /// and in query replace.
-        selected: bool,
-    },
     /// New (the user's, 2026-12-25): what VS Code's find box at the top
     /// of the window is searching for, as it's typed (find.rs).
     Find,
-    /// `c`: the string to replace, then what to replace it with.
-    ReplaceOld {
-        count: usize,
-        selected: bool,
-    },
-    ReplaceNew {
-        count: usize,
-        selected: bool,
-    },
     /// `wv` (in a new window) and `wc` (here).
-    VisitFile {
-        to: Where,
-    },
+    VisitFile { to: Where },
     /// `wb` (in a new window) and `wx` (here).
-    VisitBuffer {
-        to: Where,
-    },
+    VisitBuffer { to: Where },
     /// `wr`: replace the buffer's text with a file's.
     ReadFile(BufferId),
     /// `wi`: insert a file at the cursor.
@@ -128,40 +106,22 @@ pub enum Purpose {
     /// not shown, nor kept to recall or in a macro.
     ShellPassword,
     /// `xw` and `xg`: the macro file.
-    MacroFile {
-        write: bool,
-    },
+    MacroFile { write: bool },
     /// `ww`, or writing a buffer that has no file: the file to write it to,
     /// which becomes its file.
-    WriteAs {
-        buffer: BufferId,
-        then: Then,
-    },
+    WriteAs { buffer: BufferId, then: Then },
 }
 
 impl Purpose {
     /// New: whether it's text to search for, or to replace it with, which
-    /// can be of several lines.
+    /// can be of several lines: the find box's.
     pub fn is_search(self) -> bool {
-        matches!(
-            self,
-            Purpose::Search { .. }
-                | Purpose::Find
-                | Purpose::ReplaceOld { .. }
-                | Purpose::ReplaceNew { .. }
-        )
+        self == Purpose::Find
     }
 
     /// New: the find box's, shown in the window, not on the message line.
     pub fn is_find(self) -> bool {
         self == Purpose::Find
-    }
-
-    /// Notes whether the answer is the text selected.
-    pub fn set_selected(&mut self, is: bool) {
-        if let Purpose::Search { selected, .. } | Purpose::ReplaceOld { selected, .. } = self {
-            *selected = is;
-        }
     }
 
     /// New: whether the answer is a file's name, so a list of files goes
@@ -779,55 +739,8 @@ impl Prompt {
         self.cursor += 1;
     }
 
-    pub fn delete_previous(&mut self) {
-        if self.cursor > 0 {
-            self.cursor -= 1;
-            self.text.remove(self.cursor);
-        }
-    }
-
-    pub fn delete_next(&mut self) {
-        if self.cursor < self.text.len() {
-            self.text.remove(self.cursor);
-        }
-    }
-
-    pub fn delete_previous_word(&mut self) {
-        let end = self.cursor;
-        self.word_left();
-        self.text.drain(self.cursor..end);
-    }
-
-    pub fn delete_next_word(&mut self) {
-        let start = self.cursor;
-        self.word_right();
-        self.text.drain(start..self.cursor);
-        self.cursor = start;
-    }
-
-    /// By words, as in the text.
-    pub fn word_left(&mut self) {
-        self.cursor = word::previous(|i| self.text.get(i).copied(), self.cursor, true);
-    }
-
-    pub fn word_right(&mut self) {
-        self.cursor = word::next(|i| self.text.get(i).copied(), self.cursor, true);
-    }
-
     pub fn kill_to_beginning(&mut self) {
         self.text.drain(..self.cursor);
-        self.cursor = 0;
-    }
-
-    pub fn left(&mut self) {
-        self.cursor = self.cursor.saturating_sub(1);
-    }
-
-    pub fn right(&mut self) {
-        self.cursor = (self.cursor + 1).min(self.text.len());
-    }
-
-    pub fn home(&mut self) {
         self.cursor = 0;
     }
 

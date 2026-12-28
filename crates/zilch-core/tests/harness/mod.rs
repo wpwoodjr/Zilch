@@ -91,7 +91,7 @@ impl Harness {
     }
 
     /// Gives commands keys, on top of the set, in control and insert
-    /// modes: `h.bind(&["search_forward <F5>", "next_line <F6>"])`, for
+    /// modes: `h.bind(&["next_screen <F5>", "next_line <F6>"])`, for
     /// tests of commands it leaves without one. The buffers start again in
     /// control mode.
     pub fn bind(&mut self, rows: &[&str]) {
@@ -242,11 +242,9 @@ impl Harness {
                     Request::StopCommand { id } => self.stopped.push(id),
                     Request::StartShell { id, .. } => self.log_shell = Some(id),
                     Request::ShellInput { text, .. } => self.sent.push(text),
-                    Request::Shell { log } => {
+                    Request::Shell { id } => {
                         self.shells += 1;
-                        if let Some(id) = log {
-                            self.commands.push((id, String::new()));
-                        }
+                        self.commands.push((id, String::new()));
                     }
                     r if self.answer_immediately => self.answer_one(r),
                     r => self.waiting.push(r),

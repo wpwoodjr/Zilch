@@ -47,17 +47,13 @@ const KEEPS_SELECTION: &[&str] = &[
     "write_all_modified_files",
     "checkpoint_modified_files",
     "enter_insert_mode",
-    "exit_insert_mode",
     "exit_insert_mode_without_popping_mappings",
     "enter_control_mode",
-    "enter_overstrike_mode",
-    "exit_overstrike_mode",
     "enter_readonly_mode",
     "exit_readonly_mode",
     "close_view",
     "close_view_or_exit",
     "leave_view",
-    "leave_view_or_exit",
     "say_readonly",
     // They end it themselves, or close what's shown over it.
     "end_selection_or_close",
@@ -92,10 +88,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "write_macros",
     "enter_calc_mode",
     "exit_prompt_mode",
-    "search_forward",
-    "search_reverse",
     "search_again",
-    "query_replace_string",
     "select_to_pointer",
     "select_word",
     "select_line",
@@ -108,8 +101,7 @@ const KEEPS_SELECTION: &[&str] = &[
     // They end it themselves; undo may select again what it brings back.
     "undo",
     "redo",
-    // the original's copy, and writing the region to a file.
-    "save_text",
+    // Writing the region to a file.
     "write_text",
     // With a selection, they act on it and keep it.
     "change_case",

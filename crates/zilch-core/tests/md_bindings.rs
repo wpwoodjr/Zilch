@@ -229,13 +229,11 @@ fn prompts_must_have_keys_and_so_must_modes_a_file_starts() {
     };
     let e = errors("%mode control\n{{next_line j}}\n");
     assert!(e.contains("mine.md: no keys for prompts"), "{e}");
-    assert!(!e.contains("query replace"), "{e}");
     assert!(!e.contains("calculator"), "{e}");
     let e = errors(
-        "%mode control\n{{query_replace_string c}} {{enter_calc_mode ^N}}\n%mode running\n{{interrupt ^C}}\n%mode prompt\n{{exit_prompt_mode ^M}}\n",
+        "%mode control\n{{enter_calc_mode ^N}}\n%mode running\n{{interrupt ^C}}\n%mode prompt\n{{exit_prompt_mode ^M}}\n",
     );
     assert!(!e.contains("prompts"), "{e}");
-    assert!(e.contains("mine.md: no keys for query replace"), "{e}");
     assert!(e.contains("mine.md: no keys for the calculator"), "{e}");
 }
 
@@ -668,8 +666,7 @@ fn the_mac_s_word_keys_work_in_every_mode() {
     // At a prompt: the answer as typed so far.
     let answer = |keys: &str| {
         let mut h = Harness::new(40, 12, "one\n");
-        h.bind(&["search_forward <F5>"]);
-        h.keys(&format!("<F5>one two{keys}"));
+        h.keys(&format!("^Gone two{keys}"));
         h.rows().last().unwrap().clone()
     };
     let ctrl = answer("<C-Left><C-Left><C-Delete>x<C-Right>y");

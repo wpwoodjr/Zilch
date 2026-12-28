@@ -385,11 +385,6 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
             "prompts (`%mode prompt`): Zilch couldn't ask a question",
         ),
         (
-            Mode::Change,
-            Some("query_replace_string"),
-            "query replace (`%mode change`), which query_replace_string starts",
-        ),
-        (
             Mode::Running,
             None,
             "stopping what's running (`%mode running`): a long repeat or macro couldn't be interrupted",
@@ -408,12 +403,10 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
     // New buffers start in the first map named; Zilch enters prompts, query
     // replace and the calculator by itself.
     match first_mode {
-        Some(m @ (Mode::Prompt | Mode::Change | Mode::Calc | Mode::Running)) => {
-            errors.push(format!(
-                "{file}: the first `%mode` is the map buffers start in, so it can't be {}",
-                m.name()
-            ))
-        }
+        Some(m @ (Mode::Prompt | Mode::Calc | Mode::Running)) => errors.push(format!(
+            "{file}: the first `%mode` is the map buffers start in, so it can't be {}",
+            m.name()
+        )),
         Some(m) => b.start = m,
         None => {}
     }
@@ -523,7 +516,7 @@ enum Needs {
 /// Which event a command needs, for the data it uses.
 fn needs_event(name: &str) -> Option<Needs> {
     match name {
-        "paste" | "paste_over" | "pr_paste" => Some(Needs::Paste),
+        "paste" | "pr_paste" => Some(Needs::Paste),
         "move_to_pointer"
         | "move_mode_line"
         | "move_divider"

@@ -35,7 +35,7 @@ use that don't work there.
 
 [`reference.md`](reference.md) lists every command that can be bound, and
 what it does. Any command can be bound in any key map, apart from those for
-prompts, query replace and the calculator, which only work there.
+prompts and the calculator, which only work there.
 
 ## The format
 
@@ -96,7 +96,7 @@ doesn't read it, and help leaves it out. It can go between a table's rows:
 | `<C-A-x>` | Ctrl+Alt with a character; on Windows only a letter, and not one the keyboard has an AltGr character on, as those arrive as Ctrl+Alt |
 | `<C-S-z>` | Ctrl+Shift with a letter, where the terminal can tell it from Ctrl+Z |
 | `<NonASCII>` | Any character beyond ASCII without a binding of its own |
-| `<Paste>` | Text pasted from the system (`paste`, `paste_over`, `pr_paste`); where it isn't bound, a paste does nothing |
+| `<Paste>` | Text pasted from the system (`paste`, `pr_paste`); where it isn't bound, a paste does nothing |
 | `<LeaveWindow>` `<EnterWindow>` | Sent on moving to another window or buffer (see Modes) |
 | `<FocusGained>` `<FocusLost>` | The terminal's window gaining or losing focus, where the terminal reports it (`default` binds `<FocusLost>` to `clipboard_may_be_stale`) |
 | `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those, and after `Menu`, `Split`, `SplitPane`, `Equalize`, `Maximise`, `Close`, `Readonly` or `Modified`, on the `≡`, `—`, `│`, `=`, `+` and `×` at the end of a mode line, after `Divider` on the `│` between panes, the `R` and `*` before the buffer's name, each a button there if its click is bound (a press on one is always a click); with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
@@ -118,12 +118,10 @@ bound, `w` alone can never run, which is reported too.
 |---|---|---|
 | `control` | `0` | The original's commands; in `default`, insert mode's keys, but letters open menus |
 | `insert` | `1` | Typing text |
-| `overstrike` | `2` | Typing over text |
 | `prompt` | `3` | Answering a question on the message line |
-| `change` | `4` | Answering query replace |
 | `readonly` | `5` | Looking without changing |
 | `calc` | `6` | The calculator |
-| | `7`, `8`, `9` | Key maps of your own (`default` uses `8` for `view`, the buffer list and help) |
+| | `2`, `4`, `7`, `8`, `9` | Key maps of your own (`default` uses `8` for `view`, the buffer list and help; the original's 2 and 4 were overstrike mode and query replace) |
 | `running` | `10` | Keys that act while something is running |
 
 Each buffer has its own key map: moving to another window, or another
@@ -151,19 +149,17 @@ could change them.
 `enter_readonly_mode` puts a file in readonly, and `exit_readonly_mode`
 takes it back to the map it came from. Help, previews
 and the buffer list are closed with `close_view` or `leave_view` instead, which
-leave a file in it, or `leave_view_or_exit`, which exits Zilch from a file;
+leave a file in it;
 bind one of them in readonly, and in the `views` map. `exit` exits Zilch from any of them, but
 in a map with none of these (or `end_selection_or_close`), it closes them.
 
 Zilch enters prompts by itself, so every file needs keys for them (copy
 `default.md`'s if you don't want to change them). A file that binds
-`query_replace_string` or `enter_calc_mode` needs keys for query replace or
-the calculator too.
+`enter_calc_mode` needs keys for the calculator too.
 
 `mode_N` switches to key map N: `mode_7` to one of your own, and `mode_0`
-back to control mode. Prompts, query replace and the calculator are only
-entered by their own commands, so `mode_3`, `mode_4` and `mode_6` do
-nothing.
+back to control mode. Prompts and the calculator are only entered by their
+own commands, so `mode_3` and `mode_6` do nothing.
 
 ### Defining maps
 
@@ -180,17 +176,16 @@ A line `%define N NAME SETTINGS` says what map N is like:
 | `views` | Help and the buffer list start in this map, which is `nowrite` too |
 | `indicator=I` | Shown before the buffer's name on the mode line of each window showing a buffer in this map (nothing after `=`: nothing shown); a single character, in place of the `R` that's there when `<ReadonlyClick>` is bound |
 | `insert=split` (or `nosplit`) | While inserting, the rest of the line shows on the next row, as the original's insert mode did |
-| `exit=previous` or `exit=NAME` | Where `exit_insert_mode`, `exit_overstrike_mode` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
+| `exit=previous` or `exit=NAME` | Where `end_selection_or_exit_insert_mode`, `exit_insert_mode_without_popping_mappings` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
 | `cursor=block`, `bar`, `underline` or `default` | The terminal's cursor in this map, where the terminal can change it (`default`: its own); `blinking-block`, `blinking-bar` and `blinking-underline` blink |
 | `menu` | After a key that begins longer sequences, such as `Ctrl+Alt+E` in `default`, a menu of the keys that can follow pops up at once (with `zilch --no-popup-menu` they open only when asked for, by a click), with what the file's rows or the reference say they do (none unless given). While it's up, the arrows, Home, End, the page keys, Enter and Esc are the menu's: the page keys move by as much as shows (to the end or the top of a menu that isn't scrolled), Right goes into the menu an entry leads to, or across a column, Left goes back a level, or closes it at the first. It starts with nothing selected, so Enter does nothing, unless its key or click again does something: then that's the first entry, selected. A key that doesn't go on with those typed but begins longer sequences itself switches to its menu. In such a map, choosing a language (`change_mappings`) shows a menu of them too, at once: typing selects the first one that begins so |
 
 What a line doesn't say is the first of each: write, no indicator,
 `insert=nosplit`, `exit=previous`, `cursor=default`. A map
-the file doesn't define is as the original had it: insert and overstrike
-show `I` and `O` and go back to control mode;
-insert splits the line; readonly is `nowrite`. Maps 0 to 6 and 10 keep
-their names; 7 to 9 can be given one, which `%mode` and `exit=` then use,
-after the `%define`. Prompts, query replace, the calculator and `running`
+the file doesn't define is as the original had it: insert shows `I`, goes
+back to control mode and splits the line; readonly is `nowrite`. Maps 0,
+1, 3, 5, 6 and 10 keep their names; 2, 4 and 7 to 9 can be given one, which
+`%mode` and `exit=` then use, after the `%define`. Prompts, the calculator and `running`
 take no settings but `cursor=`, as Zilch runs them itself. `default` defines
 every map it uses, at the top of the file.
 

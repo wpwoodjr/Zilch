@@ -245,12 +245,9 @@ fn buffer_list() {
 #[test]
 fn help_keeps_its_place() {
     let mut h = two_files();
-    // The original's ^Q, which leaves help and the buffer list, and in a
-    // file saves them all and exits.
+    // F5 saves all and exits from a file; from help it goes back.
     h.bind_markdown(
-        "%mode readonly view\n\n| | |\n|---|---|\n\
-         | {{leave_view_or_write_all_and_exit <F5>}} | |\n\
-         %mode control\n\
+        "%mode control\n\n| | |\n|---|---|\n\
          | {{write_all_modified_files_and_exit <F5>}} | |\n",
     );
     h.keys("<F1>");
@@ -261,17 +258,7 @@ fn help_keeps_its_place() {
     h.keys("<F1>");
     assert!(h.screen().contains("Keyboard macros"));
     assert!(!h.screen().contains("Zilch keys"));
-    // The original's ^Q goes back too, without writing or exiting.
-    h.keys("<F5>");
-    assert!(!h.exited);
-    assert_eq!(h.text(), "apple\nalpha\n");
-    // And from a file beside the buffer list (the original showed it in
-    // the list's window, with wc, which default's list leaves out).
-    h.keys("^P^O^Ua.txt^M");
-    assert_eq!(h.mode_line_rows().len(), 2);
-    h.keys("<F5>");
-    assert!(!h.exited);
-    h.keys("<F5>");
+    h.keys("q<F5>");
     assert!(h.exited);
 }
 
@@ -294,7 +281,6 @@ fn write_to_a_new_name() {
 #[test]
 fn read_and_insert_files() {
     let mut h = two_files();
-    h.bind(&["delete_text <F5>"]);
     // Reading a file replaces the text; the buffer is modified, and undo brings it back.
     h.keys("bob.txt^M");
     assert_eq!(h.text(), "banana\nbeta\n");
@@ -309,7 +295,7 @@ fn read_and_insert_files() {
     h.keys("xjbib.txt^M");
     assert_eq!(h.text(), "apple\nbanana\nbeta\nalpha\n");
     assert_eq!(h.cursor(), (0, 1));
-    h.keys("<F5>");
+    h.keys("bkm^X");
     assert_eq!(h.text(), "apple\nalpha\n");
     h.keys("bonone.txt^M");
     assert_eq!(h.message(), "Can't read none.txt");
