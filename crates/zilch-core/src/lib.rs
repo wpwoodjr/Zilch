@@ -23,6 +23,7 @@ pub mod log_shell;
 pub mod macros;
 pub mod mappings;
 pub mod markdown;
+mod marker;
 pub mod md_bindings;
 pub mod menu;
 pub mod mouse;

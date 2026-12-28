@@ -111,6 +111,9 @@ pub enum Area {
     /// map binds a click on it (else it's the text).
     LeftDollar,
     RightDollar,
+    /// New: the scroll marker in a pane's last column (marker.rs), where
+    /// the map binds a drag of it (else it's the text).
+    ScrollMarker,
 }
 
 impl Area {
@@ -162,7 +165,7 @@ impl Gesture {
     }
 }
 
-const AREAS: [(Area, &str); 15] = [
+const AREAS: [(Area, &str); 16] = [
     (Area::ModeLine, "ModeLine"),
     (Area::MessageLine, "MessageLine"),
     (Area::Menu, "Menu"),
@@ -177,6 +180,7 @@ const AREAS: [(Area, &str); 15] = [
     (Area::Name, "Name"),
     (Area::LeftDollar, "LeftDollar"),
     (Area::RightDollar, "RightDollar"),
+    (Area::ScrollMarker, "ScrollMarker"),
     (Area::Text, ""),
 ];
 

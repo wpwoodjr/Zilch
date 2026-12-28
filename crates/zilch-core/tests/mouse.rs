@@ -2410,3 +2410,128 @@ fn alt_click_extends_the_selection() {
         assert_eq!(shown(&h), "two three four");
     }
 }
+
+/// The rows of the scroll marker in the last column, by their style.
+fn marker_rows(h: &Harness) -> Vec<usize> {
+    let frame = h.editor.render();
+    let last = (frame.width - 1) as usize;
+    frame
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| {
+            r.spans.iter().any(|s| {
+                let at = s.col as usize;
+                matches!(s.style, Style::ScrollMarker(_))
+                    && (at..at + s.text.chars().count()).contains(&last)
+            })
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// A scroll marker, two rows in a pane's last column, shows where the window
+/// is in its file, behind the text there; dragging it scrolls through the
+/// file, the cursor staying in the window, and only it is dragged (the
+/// user's, 2026-12-28).
+#[test]
+fn the_scroll_marker_shows_the_place_and_drags_through_the_file() {
+    // Ten rows of text, rows 0 to 9, of 100 lines.
+    let mut h = Harness::new(40, 12, &numbered_lines(100));
+    assert_eq!(marker_rows(&h), [0, 1]);
+    // Not when it all shows.
+    let short = Harness::new(40, 12, &numbered_lines(5));
+    assert_eq!(marker_rows(&short), Vec::<usize>::new());
+    // One row in a window of 2 to 5; in one of 2 it has only the start
+    // and the end, and is at the nearer.
+    for (rows, at) in [(3, vec![1]), (5, vec![2]), (6, vec![2, 3])] {
+        let mut small = Harness::new(40, rows + 2, &numbered_lines(100));
+        small.keys("50xj");
+        assert_eq!(marker_rows(&small), at, "{rows} rows");
+    }
+    let mut two = Harness::new(40, 4, &numbered_lines(100));
+    two.keys("20xj");
+    assert_eq!(marker_rows(&two), [0]);
+    two.keys("60xj");
+    assert_eq!(marker_rows(&two), [1]);
+    two.keys("<C-Home>20xj");
+    two.mouse(Press, 0, 39);
+    two.mouse(Drag, 1, 39);
+    two.mouse(Release, 1, 39);
+    assert_eq!(two.rows()[1], "line 100");
+    two.mouse(Press, 1, 39);
+    two.mouse(Drag, 0, 39);
+    two.mouse(Release, 0, 39);
+    assert_eq!(two.rows()[0], "line 1");
+    // Down a little: off the top, as the start no longer shows.
+    h.mouse(ScrollDown, 3, 5);
+    assert_eq!(marker_rows(&h), [1, 2]);
+    h.keys("<C-End>");
+    assert_eq!(marker_rows(&h), [8, 9]);
+    // In code, a `$` under it still shows.
+    let mut code = Harness::empty(10, 12);
+    code.files
+        .insert("a.rs".into(), "0123456789abc\n".repeat(30).into_bytes());
+    code.open("a.rs");
+    assert_eq!(code.rows()[0], "012345678$");
+    assert_eq!(marker_rows(&code), [0, 1]);
+    // Dragged from the top to halfway: the line halfway to the last
+    // screenful at the top, the cursor taken along.
+    h.keys("<C-Home>");
+    h.mouse(Press, 0, 39);
+    h.mouse(Drag, 2, 39);
+    h.mouse(Drag, 4, 39);
+    // Halfway through its characters, as its lines wrap.
+    assert_eq!(h.rows()[0], "line 51");
+    assert_eq!(marker_rows(&h), [4, 5]);
+    assert_eq!(h.cursor(), (0, 0));
+    // To the bottom, held by its second row: the last screenful.
+    h.mouse(Drag, 9, 39);
+    h.mouse(Release, 9, 39);
+    assert_eq!(h.rows()[0], "line 91");
+    assert_eq!(marker_rows(&h), [8, 9]);
+    // Back to the top, taken by its second row: the start.
+    h.mouse(Press, 9, 39);
+    h.mouse(Drag, 0, 39);
+    h.mouse(Release, 0, 39);
+    assert_eq!(h.rows()[0], "line 1");
+    assert_eq!(h.cursor().1, 9);
+    // Let go where it was pressed, it's a click on what's under it: the
+    // end of a line, or a `$`, which slides the lines.
+    h.click(1, 39);
+    assert_eq!(h.cursor(), (6, 1));
+    code.click(0, 9);
+    assert_eq!(code.cursor().1, 0);
+    assert_ne!(code.rows()[5], "012345678$", "{}", code.screen());
+    // The rest of the column is the text's: a drag there selects.
+    let mut h = Harness::new(40, 12, &numbered_lines(100));
+    h.mouse(Press, 5, 39);
+    h.mouse(Drag, 6, 39);
+    h.mouse(Release, 6, 39);
+    assert_eq!(h.rows()[0], "line 1");
+    assert_eq!(h.cursor(), (6, 6));
+}
+
+/// In a file that wraps, the scroll marker goes by characters, as a few
+/// long lines can be thousands of rows (`testfiles/long-line.txt`).
+#[test]
+fn the_scroll_marker_goes_by_characters_where_lines_wrap() {
+    let line: String = (0..3000).map(|i| format!("{i:05} ")).collect();
+    let mut h = Harness::new(40, 12, &format!("{line}\n{line}\nend\n"));
+    let first = |h: &Harness| h.rows()[0].split(' ').next().unwrap().to_string();
+    assert_eq!(marker_rows(&h), [0, 1]);
+    // Halfway down its column: halfway through the text, in its second line.
+    h.mouse(Press, 0, 39);
+    h.mouse(Drag, 4, 39);
+    h.mouse(Release, 4, 39);
+    assert_eq!(marker_rows(&h), [4, 5]);
+    let n: usize = first(&h).parse().unwrap();
+    assert!(n < 100, "{}", h.screen());
+    // A quarter: halfway through the first line.
+    h.mouse(Press, 4, 39);
+    h.mouse(Drag, 2, 39);
+    h.mouse(Release, 2, 39);
+    let n: usize = first(&h).parse().unwrap();
+    assert!((1300..1700).contains(&n), "{}", h.screen());
+    assert_eq!(marker_rows(&h), [2, 3]);
+}

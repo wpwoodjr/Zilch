@@ -288,6 +288,12 @@ pub struct Editor {
     /// New: the pane whose divider the button went down on, and whether
     /// it's moved since.
     pub(crate) pressed_divider: Option<(WindowId, bool)>,
+    /// New: a press on a scroll marker, whether it's been dragged, and the
+    /// clicks counted before it, to be a click on what's under it if it
+    /// isn't (marker.rs).
+    pub(crate) pressed_marker: Option<crate::mouse::MarkerPress>,
+    /// While that click is made: the marker isn't hit.
+    pub(crate) past_marker: bool,
     /// What `Save` holds was a whole line, copied or cut with nothing
     /// selected: `paste_copied` puts it in as a line.
     pub(crate) save_is_line: bool,
@@ -476,6 +482,8 @@ impl Editor {
             entered: None,
             sizing_run: None,
             pressed_divider: None,
+            pressed_marker: None,
+            past_marker: false,
             drag_mods: crate::keys::Mods(0),
             save_is_line: false,
             listed: Vec::new(),
@@ -3392,6 +3400,7 @@ impl Editor {
         let mut next_replaced = 0;
         let gutter = self.window_gutter(w);
         let numbered = self.gutter(win.buffer) > 0;
+        let marker = self.scroll_marker_in(w, &segments);
         let width = win.width;
         let text_width = width.saturating_sub(gutter);
         for seg in segments {
@@ -3499,6 +3508,11 @@ impl Editor {
                 }
             }
             rows.push(row);
+        }
+        if let Some((at, n)) = marker {
+            for row in rows.iter_mut().skip(at).take(n) {
+                crate::screen::mark_scroll(row, width - 1);
+            }
         }
         if let Some(l) = self.find_layout(w) {
             for (row, over) in rows.iter_mut().zip(&l.rows) {

@@ -28,10 +28,8 @@
 
 ### The screen, the mode line and the menus
 
-- panes that are too small don't show | and X controls
-- scroll bar on status line
+- scroll bar left/right?
 - a subtle highlight in gutter for changed rows since last save?
-- how does Zilch display the end of file?  Is there a marker like ~
 
 ### Previews and pages
 
@@ -262,6 +260,12 @@
 
 - what is not using an event now to implement an action/command? - answered (2026-12-27): now events, <FocusGained> (check_changed_files, which looks at once for files changed outside; was built in) and <Resize> (new, after the windows are fitted; unbound in default); still built in, as housekeeping or the menus' and find box's own: fitting the windows to a resize, pausing the file checks while the terminal hasn't focus, the timers (checkpoints, the preview and highlighting catching up, the file checks, scrolling during a drag), an open menu's keys and clicks, the find box's buttons and the first key after its wheel scroll, clicks in a question's list of answers, a menu key closing a question, and how undo steps group
 - test system paste and focus events, make sure all working - done (2026-12-28), on the Pixel's Linux Terminal: the terminal's paste works in control and insert modes and the find box; Zilch's ^C didn't reach other apps, as the terminal ignores OSC 52 and its Linux machine's clipboard (wl-clipboard) isn't shared with Android's; focus isn't reported, so ^V couldn't tell its copy might be stale, and a file changed outside is noticed by the 5-second check. Now Zilch uses the system's clipboard tools too, but over ssh (wl-copy/wl-paste, xclip, xsel, pbcopy/pbpaste, Windows' own), and ^V reads what's there: copying works both ways between Zilch, Claude Code and the Linux machine's other programs; Android apps still need the terminal's paste, and the terminal's own selection, as in the shell, needs --no-mouse in Zilch
+
+### The screen, the mode line and the menus
+
+- panes that are too small don't show | and X controls - done (2026-12-28): a narrow pane shows 4 columns of its name first (a pane can show a buffer of its own), then its own ×, then its │, and only then its R and *, the name getting the rest; the current pane keeps its R, with the mode's letter, before the name; before, R and * came first, and a pane of less than 12 columns lost its name, │ and ×
+- scroll bar up/down - done (2026-12-28): a scroll marker in each pane's last column, two rows (one in windows of 2 to 5 rows, none in one of 1), not in proportion, so as easy to take hold of in a big file; at the place down the column that matches the window's top line, or where lines wrap its top character (long-line.txt), at the top or bottom only when the start or end shows; a background only, so the $ or text there shows; only the marker is dragged, through the whole file, the cursor staying in the window; let go unmoved it's a click on what's under it ($ slides the lines); not there when the whole file shows. No toggle yet
+- how does Zilch display the end of file?  Is there a marker like ~ - answered (2026-12-28), left as it is: no marker, the rows past the end are blank, as in VS Code, nano and Emacs (vi shows ~); with line numbers on, the numbers stop at the last line (a file ending in a line break numbers the empty line after it too). Also: a line exactly as wide as the window shows a $ in code and wraps its last character in text, as the last column is kept for the cursor after a line's end and for the $, as in the original (sc_fill_window); left so, as showing it would make the screen jump as the cursor reaches its end
 
 ### Earlier
 

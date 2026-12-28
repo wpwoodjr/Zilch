@@ -87,6 +87,14 @@ pub(crate) struct Pointer {
     pub dragging: bool,
 }
 
+/// A press on a scroll marker (`Editor::pressed_marker`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MarkerPress {
+    pub moved: bool,
+    pub last_press: Option<(u64, u16, u16)>,
+    pub clicks: u8,
+}
+
 /// What a drag is moving.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Drag {
@@ -96,6 +104,8 @@ pub(crate) enum Drag {
     ModeLine(usize),
     /// New: the divider after a pane.
     Divider(WindowId),
+    /// New: a pane's scroll marker, taken hold of `grab` rows down it.
+    ScrollMarker { pane: WindowId, grab: usize },
 }
 
 /// A row of a window: the text it shows, from `start` to `end`, after
@@ -312,6 +322,7 @@ impl Editor {
                 self.drag_mods = m.mods;
                 self.pressed_mode_line = None;
                 self.pressed_divider = None;
+                self.pressed_marker = None;
                 self.drag_repeat = None;
                 self.drag_scrolled = None;
             }
@@ -323,6 +334,7 @@ impl Editor {
         let event = match kind {
             MouseKind::Press => {
                 self.cancel_prefix();
+                let before = (self.last_press, self.clicks);
                 let same = self.last_press.is_some_and(|(t, r, c)| {
                     (r, c) == (m.row, m.col) && self.now.saturating_sub(t) <= DOUBLE_CLICK_MS
                 });
@@ -352,6 +364,15 @@ impl Editor {
                         (Some(pane), _, _) if area == Area::Divider => {
                             self.pressed_divider = Some((pane, false));
                             Some(Drag::Divider(pane))
+                        }
+                        (Some(pane), _, _) if area == Area::ScrollMarker => {
+                            let grab = self.on_scroll_marker(pane, row, col).unwrap_or(0);
+                            self.pressed_marker = Some(MarkerPress {
+                                moved: false,
+                                last_press: before.0,
+                                clicks: before.1,
+                            });
+                            Some(Drag::ScrollMarker { pane, grab })
                         }
                         (Some(window), Some(_), _) => Some(Drag::Text { window }),
                         (_, _, Some(i)) => Some(Drag::ModeLine(i)),
@@ -412,6 +433,13 @@ impl Editor {
                     }
                     Some((Area::Divider, Gesture::Drag))
                 }
+                Some(Drag::ScrollMarker { pane, .. }) if self.windows.contains_key(pane) => {
+                    pointer.window = Some(pane);
+                    if let Some(press) = &mut self.pressed_marker {
+                        press.moved = true;
+                    }
+                    Some((Area::ScrollMarker, Gesture::Drag))
+                }
                 _ => None,
             },
             MouseKind::Release => match self.drag {
@@ -427,6 +455,10 @@ impl Editor {
                 Some(Drag::Divider(pane)) => {
                     pointer.window = Some(pane);
                     Some((Area::Divider, Gesture::Release))
+                }
+                Some(Drag::ScrollMarker { pane, .. }) => {
+                    pointer.window = Some(pane);
+                    Some((Area::ScrollMarker, Gesture::Release))
                 }
                 None => None,
             },
@@ -504,6 +536,20 @@ impl Editor {
             self.drag_repeat = None;
             self.finish_mode_line_click();
             self.finish_divider_click();
+            // A scroll marker let go where it was pressed is a click on
+            // what's under it: the text, or a `$`.
+            if let Some(press) = self.pressed_marker.take()
+                && !press.moved
+            {
+                self.last_press = press.last_press;
+                self.clicks = press.clicks;
+                self.past_marker = true;
+                for kind in [MouseKind::Press, MouseKind::Release] {
+                    self.handle_mouse(Mouse { kind, ..m });
+                }
+                self.past_marker = false;
+                return;
+            }
         }
         self.check_focus();
         self.update_shown();
@@ -553,6 +599,13 @@ impl Editor {
             Some(Hit::Text(w, pos)) => {
                 p.window = Some(w);
                 p.pos = Some(pos);
+                if !self.past_marker && self.on_scroll_marker(w, p.row, p.col).is_some() {
+                    let drag = Key::Named(Named::Mouse(Area::ScrollMarker, Gesture::Drag));
+                    let map = self.map_of(self.windows[w].buffer);
+                    if self.bindings.lookup(map, &[drag]) != Lookup::Unbound {
+                        return Area::ScrollMarker;
+                    }
+                }
                 self.dollar_at(w, p.row as u16, p.col as u16)
                     .unwrap_or(Area::Text)
             }
@@ -599,9 +652,14 @@ impl Editor {
     fn dollar_at(&self, w: WindowId, row: u16, col: u16) -> Option<Area> {
         let frame = self.render();
         let spans = &frame.rows.get(row as usize)?.spans;
-        let on = spans
-            .iter()
-            .any(|s| s.style == crate::screen::Style::Truncated && s.col == col && s.text == "$");
+        // Under the scroll marker too.
+        let on = spans.iter().any(|s| {
+            matches!(
+                s.style,
+                crate::screen::Style::Truncated | crate::screen::Style::ScrollMarker(_)
+            ) && s.col == col
+                && s.text == "$"
+        });
         if !on {
             return None;
         }

@@ -63,6 +63,9 @@ pub enum Style {
     MenuSelected,
     /// Text of a particular kind, from syntax highlighting or a preview.
     Kind(Kind),
+    /// New: the scroll marker in a pane's last column (marker.rs), behind
+    /// the text there, of its kind if it has one.
+    ScrollMarker(Option<Kind>),
 }
 
 /// What a piece of text is, as syntax highlighting or a preview sees it.
@@ -456,6 +459,42 @@ fn cells_to_row(cells: &[Cell]) -> Row {
 }
 
 /// A full-width row in one style, such as a mode line or message line.
+/// New: the scroll marker behind the cell at `col` (marker.rs): its text
+/// stays, of its kind; a selection, a match or a wide character there keeps
+/// its own look.
+pub(crate) fn mark_scroll(row: &mut Row, col: usize) {
+    let mut here = None;
+    for span in &row.spans {
+        let mut at = span.col as usize;
+        for g in span.text.graphemes(true) {
+            let w = g.width().max(1);
+            if (at..at + w).contains(&col) {
+                if w > 1 {
+                    return;
+                }
+                here = Some((g.to_string(), span.style));
+            }
+            at += w;
+        }
+    }
+    let (text, style) = here.unwrap_or_else(|| (" ".into(), Style::Text));
+    let style = match style {
+        Style::Text | Style::Truncated | Style::Escape | Style::SearchScope(None) => {
+            Style::ScrollMarker(None)
+        }
+        Style::Kind(k) | Style::SearchScope(Some(k)) => Style::ScrollMarker(Some(k)),
+        _ => return,
+    };
+    let piece = Row {
+        spans: vec![Span {
+            col: 0,
+            text,
+            style,
+        }],
+    };
+    lay_over(row, col, &piece, 1);
+}
+
 pub fn plain_row(text: &str, width: usize, style: Style, pad: bool) -> Row {
     row_of(&[(text, style)], width, pad.then_some(style))
 }

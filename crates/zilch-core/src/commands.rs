@@ -223,6 +223,8 @@ commands! {
     "switch_to_window_at_pointer", Ignore, |e| e.switch_to_window_at_pointer();
     "scroll_up_at_pointer", Ignore, |e| e.scroll_at_pointer(false);
     "scroll_down_at_pointer", Ignore, |e| e.scroll_at_pointer(true);
+    // New: the scroll marker in a pane's last column (marker.rs).
+    "drag_scroll_marker", Ignore, |e| e.drag_scroll_marker();
     // New: sideways, in a buffer that doesn't wrap.
     "scroll_left_at_pointer", Ignore, |e| e.scroll_sideways_at_pointer(false);
     "scroll_right_at_pointer", Ignore, |e| e.scroll_sideways_at_pointer(true);
@@ -706,6 +708,11 @@ fn goto_beginning_of_file(e: &mut Editor) -> CommandResult {
 }
 
 /// Shows the last screenful of the file, with the cursor on its top line.
+/// The last screenful, for the scroll marker dragged to the bottom.
+pub(crate) fn goto_last_lines(e: &mut Editor) {
+    let _ = goto_last_lines_of_file(e);
+}
+
 fn goto_last_lines_of_file(e: &mut Editor) -> CommandResult {
     let end = e.text().len();
     e.set_dot(end);

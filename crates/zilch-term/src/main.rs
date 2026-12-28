@@ -1332,6 +1332,12 @@ fn look(style: Style) -> Option<ContentStyle> {
                 let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
                 return Some(text.on(colour(shades.scope.back)));
             }
+            // The scroll marker: the other windows' buttons' shade, a step
+            // from the dividers it may be beside, behind the text's colours.
+            Style::ScrollMarker(k) => {
+                let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
+                return Some(text.on(colour(shades.other_button.back)));
+            }
             Style::MenuKey => {
                 return Some(
                     s.with(Color::DarkYellow)
@@ -1389,6 +1395,15 @@ fn look(style: Style) -> Option<ContentStyle> {
         // other windows' mode lines, behind the text's own colours; with 16,
         // the dark grey, comments in it the light grey, as they're dark grey
         // too.
+        // The scroll marker: the other windows' buttons' grey (239), a step
+        // from the dividers; with 16, the dark grey.
+        Style::ScrollMarker(k) => {
+            let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
+            match has_256_colours() {
+                true => text.on(Color::AnsiValue(239)),
+                false => text.on(Color::DarkGrey),
+            }
+        }
         Style::SearchScope(k) => {
             let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
             match (has_256_colours(), k) {
