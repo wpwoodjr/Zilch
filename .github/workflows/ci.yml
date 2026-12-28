@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --all-targets
+      - run: cargo test --all-targets --no-fail-fast
 
   # The core must run unchanged in a browser (architecture-plan.md 3.1, 6):
   # build it for the browser target, and run its tests as WebAssembly.

@@ -128,14 +128,15 @@ fn map_folder(folder: &str, f: impl Fn(&str) -> String) -> String {
 }
 
 /// A file's path as saved: as opened if that was absolute or from `~`,
-/// else relative to the session's folder, with `/`.
+/// else relative to the session's folder, with `/`. Absolute is from the
+/// root: on Windows `\notes` is too, without a drive.
 fn to_saved(p: &str, dir: &Path, cwd: &Path) -> String {
     if p.starts_with('~') {
         return p.to_string();
     }
     let abs = normalize(&cwd.join(p));
     match relative(&abs, dir) {
-        Some(rel) if !Path::new(p).is_absolute() => rel
+        Some(rel) if !Path::new(p).has_root() => rel
             .components()
             .map(|c| c.as_os_str().to_string_lossy().into_owned())
             .collect::<Vec<_>>()
@@ -152,7 +153,7 @@ fn from_saved(p: &str, dir: &Path, cwd: &Path) -> String {
     }
     let abs = normalize(&dir.join(p));
     match relative(&abs, cwd) {
-        Some(rel) if !Path::new(p).is_absolute() => rel.to_string_lossy().into_owned(),
+        Some(rel) if !Path::new(p).has_root() => rel.to_string_lossy().into_owned(),
         _ => abs.to_string_lossy().into_owned(),
     }
 }
