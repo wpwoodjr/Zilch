@@ -395,8 +395,8 @@ fn a_different_screen_equalizes_the_windows() {
     );
 }
 
-/// What's been taken from windows is kept, for when there are lines free, or
-/// the screen's larger next time.
+/// The heights squashed windows open to are kept, and what the screen took
+/// from windows, for when it's larger, or larger next time.
 #[test]
 fn a_session_keeps_what_was_taken_from_windows() {
     use zilch_core::MouseKind::{Drag, Press, Release};
@@ -410,8 +410,9 @@ fn a_session_keeps_what_was_taken_from_windows() {
     assert_eq!(rows(&h), [8, 9, 10]);
     let mut n = round_trip(&round_trip(&h, 40, 12), 40, 12);
     assert_eq!(rows(&n), [8, 9, 10]);
-    n.keys("5<A-S>");
-    assert_eq!(rows(&n), [3, 8, 10]);
+    // b opens as high as it was, from a.
+    n.keys("wn");
+    assert_eq!(rows(&n), [5, 9, 10]);
 
     // Saved on a smaller screen: as before that, on the one they were on.
     h.keys("wq");
@@ -439,9 +440,8 @@ fn a_session_keeps_what_was_taken_from_windows() {
     assert_eq!(rows(&n), [11, 15, 22]);
 }
 
-/// Closing either of two neighbours onto the same file joins them, with what
-/// they owe the windows squeezed to open it, who have it back when the last
-/// closes; after a restart too.
+/// Closing either of two neighbours onto the same file joins them; the last
+/// closing, its heir has its lines, as for any window; after a restart too.
 #[test]
 fn closing_half_of_a_split_window_joins_it() {
     let restarts: [fn(Harness) -> Harness; 2] = [|h| h, |h| round_trip(&h, 40, 16)];
@@ -469,7 +469,7 @@ fn closing_half_of_a_split_window_joins_it() {
             assert_eq!(h.mode_line_rows(), [8, 9, 14], "{other}");
             let mut h = restart(h);
             h.keys("pd");
-            assert_eq!(h.mode_line_rows(), before, "{other}");
+            assert_eq!(h.mode_line_rows(), [8, 14], "{other}");
         }
     }
 }

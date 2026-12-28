@@ -47,7 +47,8 @@ fn split_window() {
 }
 
 /// New: a window too low to split has lines from the others, as for a new
-/// window (`WINDOW.RAT:87-94`); closing either half gives them back.
+/// window (`WINDOW.RAT:87-94`); closing either half gives the other all its
+/// lines, as closing any window gives its heir.
 #[test]
 fn a_low_window_splits_with_lines_from_the_others() {
     for lines in [2, 1] {
@@ -71,7 +72,12 @@ fn a_low_window_splits_with_lines_from_the_others() {
                 assert_eq!(current_height(&h), 1);
                 h.keys(other);
                 h.keys("pd");
-                assert_eq!(h.mode_line_rows(), before, "{lines} {above} {other}");
+                let what = format!("{lines} {above} {other}");
+                assert_eq!(h.mode_line_rows().len(), before.len(), "{what}");
+                // The upper half, gone into with one line, opened to the two
+                // the window last had.
+                let opened = usize::from(other == "wp");
+                assert_eq!(current_height(&h), 3 + opened, "{what}");
             }
         }
     }

@@ -9,7 +9,7 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::{Editor, Listing, Pending};
 use crate::prompt::{Purpose, Where};
 use crate::requests::Request;
-use crate::session::{SessionFit, session_squeezes, squeezes_of};
+use crate::session::SessionFit;
 use crate::sizes::{Move, Squeeze};
 use crate::stdin::STANDARD_INPUT;
 use crate::window::{Window, WindowId};
@@ -50,15 +50,12 @@ impl Filled {
         for id in before.chain(after).chain([&mut self.window]) {
             *id = copies.get(id).copied().unwrap_or(*id);
         }
-        for (_, _, squeezed) in &mut self.before {
-            crate::sizes::rename(squeezed, copies);
-        }
     }
 }
 
 impl Editor {
     /// Each window's height, from the top.
-    fn heights(&self) -> Vec<(WindowId, usize)> {
+    pub(crate) fn heights(&self) -> Vec<(WindowId, usize)> {
         let order = self.window_order.iter();
         order.map(|&w| (w, self.windows[w].height)).collect()
     }
@@ -122,11 +119,7 @@ impl Editor {
         Some(SessionFit {
             window: windows.iter().position(|&w| w == f.window)?,
             before: f.before.iter().map(|b| b.1).collect(),
-            squeezed: f
-                .before
-                .iter()
-                .map(|b| session_squeezes(&b.2, windows))
-                .collect(),
+            screen_took: f.before.iter().map(|b| b.2.clone()).collect(),
         })
     }
 
@@ -141,8 +134,8 @@ impl Editor {
         {
             let before = after.iter().zip(&fit.before).enumerate();
             let before = before.map(|(i, (&(w, _), &height))| {
-                let squeezed = fit.squeezed.get(i).map_or(&[][..], |s| s);
-                (w, height, squeezes_of(squeezed, &self.window_order))
+                let took = fit.screen_took.get(i).cloned().unwrap_or_default();
+                (w, height, took)
             });
             self.filled = Some(Filled {
                 window,
@@ -447,8 +440,6 @@ impl Editor {
         self.windows[cur].height = s / 2;
         self.sized(cur);
         let w = self.new_window_below((s - 1) / 2);
-        // Its mode line is where the current one's was.
-        self.hand_over(cur, w);
         // What it shows is what a window this high did.
         self.windows[w].placed = s;
         // New: with the same panes, the copy of the current one current.
@@ -472,9 +463,6 @@ impl Editor {
             self.windows[c].placed = s;
             self.windows[w].panes.push(c);
             copies.insert(p, c);
-        }
-        for c in self.panes_of(w) {
-            crate::sizes::rename(&mut self.windows[c].narrowed, &copies);
         }
         if let Some(&c) = copies.get(&pane) {
             self.current = c;
@@ -509,47 +497,27 @@ impl Editor {
         (self.window_rows().saturating_sub(kept) / 2).saturating_sub(1)
     }
 
-    /// Opens `w` if it's squashed, as high as it was, or `most` lines, or as
-    /// near as the others can spare, and one at least.
-    pub(crate) fn open_window(&mut self, w: WindowId, most: usize) {
+    /// Opens `w` if it has fewer than `least` lines, as high as it was when
+    /// last open, or `most` lines, or as near as the others can spare, and
+    /// one at least; and its pane `w` the same, by columns.
+    pub(crate) fn open_window(&mut self, w: WindowId, most: usize, least: usize) {
         let pane = w;
         let w = self.row_of(w);
-        if self.windows[w].height == 0 {
-            self.grow_window(w, self.own_height(w).min(most).max(1));
+        let height = self.windows[w].height;
+        if height < least && self.open_height(w) > height {
+            self.grow_window(w, self.open_height(w).min(most).max(1));
         }
         self.sync_panes();
         if pane != w || !self.windows[w].panes.is_empty() {
-            self.open_pane(pane);
+            self.open_pane(pane, least);
         }
     }
 
-    /// Lines for `w` until it has `height`: first those it's owed, from the
-    /// windows their mode lines gave them to (`move_bar`); then by moving the
-    /// mode line above it up, or its own down. The current window keeps a
-    /// line, and the others their `w#` sizes, unless it would have none.
+    /// Lines for `w` until it has `height`, by moving the mode line above it
+    /// up, then its own down (`move_bar`). The current window keeps a line,
+    /// and the others their `w#` sizes, unless it would have none.
     pub(crate) fn grow_window(&mut self, w: WindowId, height: usize) {
         let w = self.row_of(w);
-        let mut owed: Vec<_> = self.windows[w].squeezed.clone();
-        owed.retain(|s| s.lines > 0);
-        for s in owed.iter().rev() {
-            let Some(by) = s.by.filter(|by| self.window_order.contains(by)) else {
-                continue;
-            };
-            let wanted = height.saturating_sub(self.windows[w].height);
-            let j = self.index_of(by);
-            let lines = wanted.min(s.lines as usize);
-            // The other way to when it took them.
-            let down = self.index_of(w) <= j;
-            self.move_bar(
-                j,
-                Move {
-                    down,
-                    lines,
-                    to: Some(w),
-                    ..Move::default()
-                },
-            );
-        }
         let i = self.index_of(w);
         for least in [1, 0] {
             for (j, down) in [(i.wrapping_sub(1), false), (i, true)] {
@@ -576,10 +544,8 @@ impl Editor {
             let mut with = order.filter(|&x| x != w && spare(x));
             let nearest = with.clone().min_by_key(|&x| self.index_of(x).abs_diff(i));
             if let Some(x) = with.find(|&x| Some(x) == from).or(nearest) {
-                // Owed by it, to have back when it closes (not by the
-                // screen, which would give it back when it grows).
-                self.take_lines(x, 1, Some(w));
-                self.give_lines(w, 1);
+                self.windows[x].height -= 1;
+                self.windows[w].height += 1;
             }
         }
     }
@@ -588,7 +554,7 @@ impl Editor {
     /// current window first if it must (`WINDOW.RAT:87-94`).
     fn pop_up_window(&mut self) -> Result<WindowId, CommandError> {
         let w = self
-            .split_with_room(false)
+            .split_with_room()
             .map_err(|_| CommandError::msg("Can't make a new window!"))?;
         // New: for another buffer, so one pane, not a copy of the current
         // window's.
@@ -601,26 +567,15 @@ impl Editor {
     }
 
     /// Splits the current window, the others giving it the lines it needs
-    /// first if it's too low, which they have back when the new one closes;
-    /// or if they're to be two `halves` onto the same buffer, either.
-    pub(crate) fn split_with_room(&mut self, halves: bool) -> Result<WindowId, CommandError> {
+    /// first if it's too low (`WINDOW.RAT:87-94`).
+    pub(crate) fn split_with_room(&mut self) -> Result<WindowId, CommandError> {
         let cur = self.row_of(self.current);
         if self.new_windows_fit(cur) == 0 {
             return Err(CommandError::msg("Can't split window!"));
         }
-        let mut given = Vec::new();
-        if self.windows[cur].height < 3 {
-            let order = self.window_order.iter();
-            let before = order
-                .map(|&x| (x, self.windows[x].height, self.windows[x].squeezed.clone()))
-                .collect();
-            while self.windows[cur].height < 3 && self.enlarge_window(cur, 1) {}
-            self.sync_panes();
-            given = self.owe_for_split(cur, before, halves);
-        }
-        let w = self.split_window()?;
-        self.windows[w].squeezed = given;
-        Ok(w)
+        while self.windows[cur].height < 3 && self.enlarge_window(cur, 1) {}
+        self.sync_panes();
+        self.split_window()
     }
 
     /// The rows after the end of its file that `w` shows, which it can lose
@@ -639,9 +594,9 @@ impl Editor {
     /// One more line for `w`, as if its mode line were dragged down, or if
     /// nothing below can spare one, the one above it up (`WINDOW.RAT:117-153`
     /// takes it from the first window below that can spare one, else above).
-    /// New: first any it gave them, then rows after the end of their files,
-    /// then the nearest; and the others are left `least` lines, or
-    /// their `w#` sizes: 0 squashes them.
+    /// New: first rows after the end of their files, then the nearest; and
+    /// the others are left `least` lines, or their `w#` sizes: 0 squashes
+    /// them.
     fn enlarge_window(&mut self, w: WindowId, least: usize) -> bool {
         let w = self.row_of(w);
         let i = self.index_of(w);
@@ -654,31 +609,21 @@ impl Editor {
         self.move_bar(i, Move { down: true, ..m }) == 1 || (i > 0 && self.move_bar(i - 1, m) == 1)
     }
 
-    /// One line less for `w`, given back by the mode line, its own or the
-    /// one above, that last gave it lines, as if that were dragged back but
-    /// only `w` gave the line; else by its own dragged up, or the bottom
-    /// one's, the one above it down: to those that mode line took lines from,
-    /// else to the window below, or above (`WINDOW.RAT:155-181`).
+    /// One line less for `w`, to the window below, by its mode line moving
+    /// up; or the bottom one's, to the window above, by that one's moving
+    /// down (`WINDOW.RAT:155-181`).
     pub(crate) fn shrink_window(&mut self, w: WindowId) -> bool {
         let w = self.row_of(w);
         let i = self.index_of(w);
         if self.windows[w].height <= 1 || self.window_order.len() == 1 {
             return false;
         }
-        let above = i.checked_sub(1).map(|j| self.window_order[j]);
-        let given = self.windows[w].squeezed.iter().rev().find(|s| s.lines < 0);
-        let last = i + 1 == self.window_order.len();
-        let up = match given.and_then(|s| s.by) {
-            Some(by) if by == w && !last => true,
-            Some(by) if Some(by) == above => false,
-            _ => !last,
-        };
         let m = Move {
             lines: 1,
             only: Some(w),
             ..Move::default()
         };
-        let moved = match up {
+        let moved = match i + 1 < self.window_order.len() {
             true => self.move_bar(i, m),
             false => self.move_bar(i - 1, Move { down: true, ..m }),
         };
@@ -687,10 +632,9 @@ impl Editor {
 
     /// Deletes a window; its lines go to the neighbour that becomes current
     /// (`WINDOW.RAT:203-228`); new: or would, if it were current, unless
-    /// that's squashed, then to the nearest that isn't; and first to those it took
-    /// lines from, or if it's fitted, as they were before, unless the neighbour
-    /// shows the same buffer, which then has all of them. The only one on its page goes with the page
-    /// (new), if there's another.
+    /// that's squashed, then to the nearest that isn't; or if it's fitted,
+    /// the sizes go back as they were before. The only one on its page goes
+    /// with the page (new), if there's another.
     pub(crate) fn delete_window(&mut self, w: WindowId) -> CommandResult {
         let w = self.row_of(w);
         let was_current = self.row_of(self.current) == w;
@@ -718,28 +662,7 @@ impl Editor {
                 prev
             }
         };
-        let mut lines = self.windows[w].height + 1;
-        let joins = same(self, heir) && self.windows[heir].height > 0;
-        if joins {
-            lines = self.repay_split(w, heir, lines);
-            // What other mode lines gave it or took from it, the other has.
-            for s in self.windows[w].squeezed.clone() {
-                if s.by != Some(w) && s.by != Some(heir) {
-                    self.windows[heir].squeezed.push(s);
-                }
-            }
-            self.merge_squeezes(heir);
-            self.hand_over(w, heir);
-        } else {
-            lines = self.close_lines(w, lines);
-        }
-        if was_current && self.windows[heir].height == 0 && lines > 0 {
-            // About to be gone into, and not given its lines back: those
-            // left, or what opening it takes.
-            let opened = self.own_height(heir).clamp(1, lines);
-            self.give_lines(heir, opened);
-            lines -= opened;
-        }
+        let lines = self.windows[w].height + 1;
         let mut to = heir;
         if !was_current && self.windows[heir].height == 0 {
             let order = self.window_order.iter().enumerate();
@@ -748,8 +671,6 @@ impl Editor {
                 .min_by_key(|(j, _)| j.abs_diff(i))
                 .map_or(heir, |(_, &x)| x);
         }
-        // Not paying anything back: what mode lines took from it, they owe
-        // it still.
         self.windows[to].height += lines;
         self.remove_window(w);
         if was_current {
@@ -808,9 +729,9 @@ impl Editor {
         }
         while self.used_rows() > rows {
             if let Some(w) = last(self, |h| h > 1, true) {
-                self.take_lines(w, 1, None);
+                self.take_lines(w, 1);
             } else if let Some(w) = last(self, |h| h == 1, false) {
-                self.take_lines(w, 1, None);
+                self.take_lines(w, 1);
             } else if let Some(w) = last(self, |_| true, false) {
                 self.remove_window(w);
             } else {
@@ -818,7 +739,7 @@ impl Editor {
             }
         }
         let spare = rows.saturating_sub(self.used_rows());
-        let spare = self.free_lines(spare, None, &self.window_order.clone());
+        let spare = self.free_lines(spare, &self.window_order.clone());
         // New: what's left in proportion to the windows' heights.
         let order = self.window_order.clone();
         if spare > 0 && !self.give_in_proportion(crate::sizes::Axis::Rows, &order, spare) {
@@ -898,6 +819,7 @@ impl Editor {
         }
         self.window_order = s.order;
         self.current = s.current;
+        self.back_in_current_window();
         self.fit_windows();
         self.message.clear();
         // New: leaving the buffer list, which shows every page's buffers,
@@ -1160,7 +1082,7 @@ pub fn split_window(e: &mut Editor) -> CommandResult {
     if e.pointer.is_some_and(|p| p.window.is_some()) {
         e.switch_to_window_at_pointer()?;
     }
-    e.split_with_room(true).map(|_| ())
+    e.split_with_room().map(|_| ())
 }
 
 /// `wd`

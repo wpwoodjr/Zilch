@@ -99,12 +99,12 @@ impl Editor {
                     })
                 };
                 match last(self, false).or_else(|| last(self, true)) {
-                    Some(p) => self.take_in(ax, p, 1, None),
+                    Some(p) => self.take_in(ax, p, 1),
                     None => break,
                 }
             }
             let spare = width.saturating_sub(used(self));
-            let spare = self.free_in(ax, spare, None, &panes);
+            let spare = self.free_in(ax, spare, &panes);
             if spare > 0 && !self.give_in_proportion(ax, &panes, spare) {
                 let p = panes[panes.len() - 1];
                 self.windows[p].width += spare;
@@ -123,29 +123,19 @@ impl Editor {
         self.windows[w].width + spare > least * 2
     }
 
-    /// Columns for pane `w` to be split, `p` being the new one: from the
-    /// other panes, the nearest first, those on the right before those on
-    /// the left, as a window's lines come from below first. They're `p`'s
-    /// to give back when it closes.
-    fn widen_to_split(&mut self, w: WindowId, p: WindowId) {
+    /// Columns for pane `w` to be split: from the other panes, the nearest
+    /// first, those on the right before those on the left, as a window's
+    /// lines come from below first.
+    fn widen_to_split(&mut self, w: WindowId) {
         let least = self.min_pane_columns.max(1);
-        let ax = Axis::Columns(self.row_of(w));
         let panes = self.panes_of(w);
         let i = panes.iter().position(|&x| x == w).expect("a pane");
-        // What moves is the divider on that side: `p`'s, or the one before
-        // `w`.
-        let right = panes[i + 1..].iter().map(|&x| (x, p));
-        let left = panes[..i].iter().rev().map(|&x| (x, panes[i - 1]));
-        for (x, by) in right.chain(left) {
+        let right = panes[i + 1..].iter();
+        for &x in right.chain(panes[..i].iter().rev()) {
             let short = (least * 2 + 1).saturating_sub(self.windows[w].width);
             let taken = short.min(self.windows[x].width.saturating_sub(least));
-            if taken > 0 {
-                self.take_in(ax, x, taken, Some(by));
-                self.windows[w].width += taken;
-                if by != p {
-                    self.note_in(ax, p, -(taken as isize), Some(by));
-                }
-            }
+            self.windows[x].width -= taken;
+            self.windows[w].width += taken;
         }
     }
 
@@ -169,7 +159,7 @@ impl Editor {
         let (pd, pt) = (self.windows[p].dot, self.windows[p].top);
         buffer.set_pos(pd, dot);
         buffer.set_pos(pt, top);
-        self.widen_to_split(w, p);
+        self.widen_to_split(w);
         let width = self.windows[w].width;
         let left = width / 2;
         self.windows[w].width = left;
@@ -178,8 +168,6 @@ impl Editor {
         let panes = &mut self.windows[lead].panes;
         let at = panes.iter().position(|&x| x == w).map_or(0, |i| i + 1);
         panes.insert(at, p);
-        // Its divider is where `w`'s was.
-        self.hand_over_in(Axis::Columns(lead), w, p);
         self.windows[p].placed = self.windows[w].placed;
         self.windows[p].placed_columns = self.windows[w].placed_columns;
         self.current = p;
@@ -197,9 +185,9 @@ impl Editor {
         }
     }
 
-    /// Closes pane `w`: its columns go back where they came from, and the
-    /// rest to the pane on its left, or right if it's the leftmost. The
-    /// leftmost closing, the next takes its place in the stack of windows.
+    /// Closes pane `w`: its columns go to the pane on its left, or right if
+    /// it's the leftmost, as a window's lines do. The leftmost closing, the
+    /// next takes its place in the stack of windows.
     pub(crate) fn close_pane(&mut self, w: WindowId) {
         let lead = self.row_of(w);
         let panes = self.panes_of(lead);
@@ -208,32 +196,22 @@ impl Editor {
         }
         let i = panes.iter().position(|&x| x == w).expect("a pane");
         let heir = if i == 0 { panes[1] } else { panes[i - 1] };
-        let ax = Axis::Columns(lead);
-        let width = self.windows[w].width + 1;
-        let left = self.close_in(ax, w, width);
-        self.windows[heir].width += left;
+        self.windows[heir].width += self.windows[w].width + 1;
         if w == lead {
             // The next pane is the window now.
             let rest: Vec<WindowId> = panes[2..].to_vec();
             let win = &mut self.windows[lead];
-            let (height, squeezed, min_height) = (
+            let (height, squeezed, min_height, last_height) = (
                 win.height,
                 std::mem::take(&mut win.squeezed),
                 win.min_height,
+                win.last_height,
             );
             let next = &mut self.windows[heir];
             (next.height, next.squeezed, next.min_height) = (height, squeezed, min_height);
-            next.panes = rest;
+            (next.panes, next.last_height) = (rest, last_height);
             let at = self.index_of(lead);
             self.window_order[at] = heir;
-            // Its mode line is the next's now.
-            for x in self.window_order.clone() {
-                for s in &mut self.windows[x].squeezed {
-                    if s.by == Some(lead) {
-                        s.by = Some(heir);
-                    }
-                }
-            }
             if let Some(f) = &mut self.filled {
                 f.rename(&[(lead, heir)].into_iter().collect());
             }
@@ -259,44 +237,18 @@ impl Editor {
         self.fit_panes();
     }
 
-    /// Opens pane `w` if it's squashed, taking its columns back from the
-    /// dividers that took them, else from its neighbours.
-    pub(crate) fn open_pane(&mut self, w: WindowId) {
-        if self.windows[w].width > 0 {
+    /// Opens pane `w` if it has fewer than `least` columns, as wide as it was
+    /// when last open, from its neighbours: the divider before it moving
+    /// left, then its own right.
+    pub(crate) fn open_pane(&mut self, w: WindowId, least: usize) {
+        let want = self.windows[w].last_width.max(1);
+        if self.windows[w].width >= least || want <= self.windows[w].width {
             return;
         }
         let lead = self.row_of(w);
         let ax = Axis::Columns(lead);
-        let want = self
-            .ledger(ax, w)
-            .iter()
-            .filter(|s| s.lines > 0)
-            .map(|s| s.lines as usize)
-            .sum::<usize>()
-            .max(1);
         let panes = self.panes_of(lead);
         let i = panes.iter().position(|&x| x == w).expect("a pane");
-        for s in self
-            .ledger(ax, w)
-            .clone()
-            .iter()
-            .rev()
-            .filter(|s| s.lines > 0)
-        {
-            let Some(by) = s.by.filter(|by| panes.contains(by)) else {
-                continue;
-            };
-            let wanted = want.saturating_sub(self.windows[w].width);
-            let j = panes.iter().position(|&x| x == by).expect("a pane");
-            let m = Move {
-                axis: ax,
-                down: i <= j,
-                lines: wanted.min(s.lines as usize),
-                to: Some(w),
-                ..Move::default()
-            };
-            self.move_bar(j, m);
-        }
         for least in [1, 0] {
             for (j, right) in [(i.wrapping_sub(1), false), (i, true)] {
                 let wanted = want.saturating_sub(self.windows[w].width);
@@ -422,8 +374,8 @@ fn step_pane(e: &mut Editor, right: bool) -> CommandResult {
 impl Editor {
     /// `n` more columns for pane `w`, as if the divider after it were
     /// dragged right, then the one before it left, if those that way can't
-    /// spare enough: first what it gave them, then the nearest, squashing
-    /// them if they must, but for their `#` widths. How many it had.
+    /// spare enough: the nearest first, squashing them if they must, but for
+    /// their `#` widths. How many it had.
     pub(crate) fn enlarge_pane(&mut self, w: WindowId, n: usize) -> usize {
         let lead = self.row_of(w);
         let panes = self.panes_of(lead);
@@ -452,10 +404,9 @@ impl Editor {
         got
     }
 
-    /// `n` columns less for pane `w`, given back by the divider that last
-    /// gave it columns, as `ws` gives a window's lines: else by its own
-    /// divider dragged left, or the rightmost's, the one before it right.
-    /// It keeps one. How many it gave.
+    /// `n` columns less for pane `w`, as `ws` gives a window's lines: to the
+    /// pane on its right by its own divider moving left, or the rightmost's
+    /// to the one on its left. It keeps one. How many it gave.
     pub(crate) fn shrink_pane(&mut self, w: WindowId, n: usize) -> usize {
         let lead = self.row_of(w);
         let panes = self.panes_of(lead);
@@ -466,21 +417,13 @@ impl Editor {
         if n == 0 || panes.len() < 2 {
             return 0;
         }
-        let before = i.checked_sub(1).map(|j| panes[j]);
-        let given = self.windows[w].narrowed.iter().rev().find(|s| s.lines < 0);
-        let last = i + 1 == panes.len();
-        let left = match given.and_then(|s| s.by) {
-            Some(by) if by == w && !last => true,
-            Some(by) if Some(by) == before => false,
-            _ => !last,
-        };
         let m = Move {
             axis: Axis::Columns(lead),
             lines: n,
             only: Some(w),
             ..Move::default()
         };
-        match left {
+        match i + 1 < panes.len() {
             true => self.move_bar(i, m),
             false => self.move_bar(i - 1, Move { down: true, ..m }),
         }

@@ -16,6 +16,7 @@ use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::keys::{Area, Base, Gesture, Key, Mods, Named};
 use crate::screen::columns;
+use crate::sizes::Squeeze;
 use crate::window::WindowId;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -355,6 +356,21 @@ impl Editor {
                         (_, _, Some(i)) => Some(Drag::ModeLine(i)),
                         _ => None,
                     };
+                    self.drag_start = match self.drag {
+                        Some(Drag::ModeLine(_)) => Some(DragStart {
+                            sizes: self.sizes_to_put_back(),
+                            widths: Vec::new(),
+                            current: self.current,
+                        }),
+                        Some(Drag::Divider(pane)) => Some(DragStart {
+                            sizes: Vec::new(),
+                            widths: (self.panes_of(pane).into_iter())
+                                .map(|p| (p, self.windows[p].width))
+                                .collect(),
+                            current: self.current,
+                        }),
+                        _ => None,
+                    };
                 }
                 // A button is clicked as often as it's pressed, and doesn't
                 // begin a double-click on what it leaves under the pointer.
@@ -481,6 +497,7 @@ impl Editor {
             self.pointer = None;
         }
         if m.kind == MouseKind::Release {
+            self.drag_start = None;
             self.drag = None;
             self.drag_cell = None;
             self.drag_repeat = None;
@@ -663,6 +680,17 @@ impl Editor {
             None => w,
         };
         if w == self.current {
+            // Its mode line again, after a click opened it: it's put away
+            // again if the button's let go without a drag.
+            if let Some(Drag::ModeLine(i)) = self.drag
+                && self.window_order.get(i) == Some(&self.row_of(w))
+                && self
+                    .peeked
+                    .as_ref()
+                    .is_some_and(|p| p.window == self.row_of(w))
+            {
+                self.pressed_mode_line = Some((w, false));
+            }
             return Ok(());
         }
         // A press on a mode line may be to drag it, which doesn't change the
@@ -810,6 +838,7 @@ impl Editor {
         let p = self.pointer()?;
         let i = p.mode_line.ok_or_else(CommandError::bell)?;
         if i + 1 < self.window_order.len() {
+            self.put_back_drag_start();
             self.move_mode_line(i, p.row);
         } else if let Some((w, dragged)) = self.pressed_mode_line {
             let (top, height) = self.rows_of(w);
@@ -823,6 +852,7 @@ impl Editor {
         let p = self.pointer()?;
         let pane = p.window.ok_or_else(CommandError::bell)?;
         if p.dragging {
+            self.put_back_drag_start();
             self.move_divider(pane, p.col);
         }
         Ok(())
@@ -940,22 +970,132 @@ impl Editor {
         self.move_bar(i, m);
     }
 
-    /// The current window always has a line: opens it if it's squashed,
-    /// however it became current (`check_focus` sees to it after every key).
+    /// A window gone into with fewer than two lines opens as high as it was
+    /// when last open, and a pane with fewer than two columns as wide, as one
+    /// line is often a window on its way to being squashed (the user's,
+    /// 2026-12-28); and the current window always has a line, opened if it's
+    /// squashed however that happened (`check_focus` sees to both after every
+    /// key). Not at one line in a window already current, which the user may
+    /// have made so.
     pub(crate) fn open_current_window(&mut self) {
-        self.open_window(self.current, usize::MAX);
+        let entered = self.entered.replace(self.current) != Some(self.current);
+        self.open_window(self.current, usize::MAX, if entered { 2 } else { 1 });
+    }
+
+    /// The current window is what it is, not gone into: after a page or a
+    /// session is put on the screen, or help or the buffer list is left.
+    pub(crate) fn back_in_current_window(&mut self) {
+        self.entered = Some(self.current);
     }
 
     /// The button let go after a press on a mode line: if it wasn't dragged,
-    /// its window becomes current, opened if it's squashed.
+    /// its window becomes current, opened if it's squashed (and if it's
+    /// current, having been opened so, it's squashed again).
     fn finish_mode_line_click(&mut self) {
         if let Some((w, false)) = self.pressed_mode_line.take()
             && self.windows.contains_key(w)
             && self.window_order.contains(&self.row_of(w))
         {
+            if w == self.current {
+                self.put_back_peeked();
+                return;
+            }
+            let row = self.row_of(w);
+            let before = (self.windows[row].height <= 1).then(|| self.sizes_to_put_back());
+            let (back_to, heights) = (self.current, self.heights());
             self.seal_groups();
             self.current = w;
             self.open_current_window();
+            let opened = self.heights() != heights;
+            self.peeked = before.filter(|_| opened).map(|before| Peek {
+                window: row,
+                back_to,
+                before,
+                after: self.heights(),
+            });
+        }
+    }
+
+    /// What opening a squashed window changes: the windows' heights and
+    /// what's been taken from them, and the others' tops, which shrinking
+    /// may have scrolled.
+    fn sizes_to_put_back(&self) -> Vec<Sized> {
+        let sized = |&w: &WindowId| {
+            let win = &self.windows[w];
+            let buffer = &self.buffers[win.buffer];
+            Sized {
+                window: w,
+                height: win.height,
+                squeezed: win.squeezed.clone(),
+                top: buffer.pos(win.top),
+                shrunk_from: win.shrunk_from.iter().map(|&t| buffer.pos(t)).collect(),
+                placed: win.placed,
+            }
+        };
+        self.window_order.iter().map(sized).collect()
+    }
+
+    /// Whether a mode line or divider is being dragged.
+    pub(crate) fn dragging_a_bar(&self) -> bool {
+        matches!(self.drag, Some(Drag::ModeLine(_) | Drag::Divider(_)))
+    }
+
+    /// Each step of dragging a mode line or divider starts from the sizes
+    /// at the press, so dragging it back undoes it until it's let go (new).
+    fn put_back_drag_start(&mut self) {
+        let Some(start) = self.drag_start.take() else {
+            return;
+        };
+        let there = |e: &Editor, w: WindowId| e.windows.contains_key(w);
+        let windows = start.sizes.iter().map(|s| s.window);
+        if windows
+            .chain(start.widths.iter().map(|w| w.0))
+            .all(|w| there(self, w))
+        {
+            self.put_sizes(&start.sizes, None);
+            for &(p, width) in &start.widths {
+                self.windows[p].width = width;
+            }
+            self.sync_panes();
+            if self.current != start.current && there(self, start.current) {
+                self.seal_groups();
+                self.current = start.current;
+            }
+        }
+        self.drag_start = Some(start);
+    }
+
+    /// A second click on the mode line of a window a click opened: it's
+    /// squashed again, and the window that was current before is again,
+    /// if the sizes are as opening it left them (new; the user's,
+    /// 2026-12-28).
+    fn put_back_peeked(&mut self) {
+        let Some(p) = self.peeked.take() else {
+            return;
+        };
+        if self.heights() != p.after || !self.windows.contains_key(p.back_to) {
+            return;
+        }
+        self.put_sizes(&p.before, Some(p.window));
+        self.sync_panes();
+        self.seal_groups();
+        self.current = p.back_to;
+    }
+
+    /// Puts back the windows' heights, and but for `except`'s their tops and
+    /// the heights they were drawn at, which say how they scroll next.
+    fn put_sizes(&mut self, sizes: &[Sized], except: Option<WindowId>) {
+        for s in sizes {
+            let win = &mut self.windows[s.window];
+            win.height = s.height;
+            win.squeezed.clone_from(&s.squeezed);
+            if Some(s.window) != except {
+                let (b, top) = (win.buffer, win.top);
+                win.placed = s.placed;
+                let at = s.top.min(self.buffers[b].text.len());
+                self.buffers[b].set_pos(top, at);
+                self.set_shrunk_from(s.window, &s.shrunk_from);
+            }
         }
     }
 
@@ -976,7 +1116,7 @@ impl Editor {
             .chain(next)
             .find(|&p| self.windows[p].width == 0);
         if let Some(p) = squashed {
-            self.open_pane(p);
+            self.open_pane(p, 1);
         }
         // Its window's last pane used is current, as clicking its mode line
         // makes the one above current.
@@ -987,4 +1127,34 @@ impl Editor {
             self.open_current_window();
         }
     }
+}
+
+/// A squashed window opened by a click on its mode line (`Editor::peeked`).
+pub(crate) struct Peek {
+    /// The window (its leftmost pane).
+    window: WindowId,
+    /// The one current before.
+    back_to: WindowId,
+    /// The sizes before it opened, to put back.
+    before: Vec<Sized>,
+    /// The heights it left, for knowing nothing's changed them since.
+    after: Vec<(WindowId, usize)>,
+}
+
+/// The sizes when a mode line or divider was pressed (`Editor::drag_start`):
+/// every window's, or the panes' widths, and the current window.
+pub(crate) struct DragStart {
+    sizes: Vec<Sized>,
+    widths: Vec<(WindowId, usize)>,
+    current: WindowId,
+}
+
+/// A window's size, to put back (`Peek`, `DragStart`).
+struct Sized {
+    window: WindowId,
+    height: usize,
+    squeezed: Vec<Squeeze>,
+    top: usize,
+    shrunk_from: Vec<usize>,
+    placed: usize,
 }

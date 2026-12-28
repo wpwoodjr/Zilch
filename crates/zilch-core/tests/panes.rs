@@ -137,18 +137,19 @@ fn dividers_drag_squash_and_come_back() {
     assert_eq!(dividers(&h, 0), [50, 51]);
     // Dragging doesn't change the current pane, which keeps a column.
     assert_eq!(h.cursor().0, 53);
-    // Back: the panes it took from have their columns again, the nearest
-    // first.
+    // Back in later drags: the pane next to it has the columns, and the last
+    // stays as it was pushed.
     drag(&mut h, 5, 50, 44);
     assert_eq!(dividers(&h, 0), [44, 51]);
     drag(&mut h, 5, 44, 30);
-    assert_eq!(dividers(&h, 0), [30, 45]);
+    assert_eq!(dividers(&h, 0), [30, 51]);
     // Squashed to nothing: the pane's divider and the next one meet.
-    drag(&mut h, 5, 45, 31);
+    drag(&mut h, 5, 51, 31);
     assert_eq!(dividers(&h, 0), [30, 31]);
-    // Clicking a divider opens the squashed pane beside it.
+    // Clicking a divider opens the squashed pane beside it, as wide as it
+    // was, from the one on its left first, its own divider staying put.
     h.click(5, 30);
-    assert_eq!(dividers(&h, 0), [30, 45]);
+    assert_eq!(dividers(&h, 0), [10, 31]);
 }
 
 #[test]
@@ -590,8 +591,8 @@ fn other_files_from_a_window_with_panes() {
     assert_eq!(h.text(), "# A\n");
 }
 
-/// A pane too narrow to split has columns from the others, which have them
-/// back when the new one closes.
+/// A pane too narrow to split has columns from the others; closing either
+/// half gives the other all its columns, as for windows.
 #[test]
 fn the_other_panes_make_room_for_a_split() {
     let mut h = editing(&harness::numbered_lines(40));
@@ -614,7 +615,7 @@ fn the_other_panes_make_room_for_a_split() {
     assert!(h.message().contains("Can't split pane"), "{}", h.message());
     assert_eq!(dividers(&h, 0), [21, 34, 47]);
     h.keys("pd");
-    assert_eq!(dividers(&h, 0), [30, 45]);
+    assert_eq!(dividers(&h, 0), [21, 34]);
 }
 
 /// A middle pane split by its own `│` has columns from the panes on its
@@ -641,7 +642,7 @@ fn a_middle_pane_borrows_from_the_right_first() {
     assert_eq!(dividers(&h, 0), [32, 48, 64]);
     assert_eq!(h.cursor().0, 50);
     h.keys("pd");
-    assert_eq!(dividers(&h, 0), [40, 60]);
+    assert_eq!(dividers(&h, 0), [32, 64]);
 }
 
 /// A pane already narrower than the least isn't narrowed further, nor

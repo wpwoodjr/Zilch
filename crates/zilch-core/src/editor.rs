@@ -265,11 +265,20 @@ pub struct Editor {
     pub(crate) filled: Option<crate::windows::Filled>,
     /// The cell of the last press or drag, while the button is down.
     pub(crate) drag_cell: Option<(u16, u16)>,
-    /// How many times lines have been taken from windows (sizes.rs).
+    /// New: the sizes when a mode line or divider was pressed, for each step
+    /// of dragging it to start from.
+    pub(crate) drag_start: Option<crate::mouse::DragStart>,
+    /// How many times the screen has taken lines from windows (sizes.rs).
     pub(crate) squeezes: u64,
     /// A window whose mode line was pressed, to become current when the
     /// button's let go, and whether it's been dragged instead.
     pub(crate) pressed_mode_line: Option<(WindowId, bool)>,
+    /// New: a squashed window a click on its mode line opened, which
+    /// another click squashes again while the sizes are as that left them.
+    pub(crate) peeked: Option<crate::mouse::Peek>,
+    /// The pane last seen as current (`open_current_window`), to know when
+    /// another is gone into.
+    pub(crate) entered: Option<WindowId>,
     /// New: the pane whose divider the button went down on, and whether
     /// it's moved since.
     pub(crate) pressed_divider: Option<(WindowId, bool)>,
@@ -451,8 +460,11 @@ impl Editor {
             clicked_mode_line: None,
             filled: None,
             drag_cell: None,
+            drag_start: None,
             squeezes: 0,
             pressed_mode_line: None,
+            peeked: None,
+            entered: None,
             pressed_divider: None,
             drag_mods: crate::keys::Mods(0),
             save_is_line: false,
@@ -630,6 +642,7 @@ impl Editor {
     pub(crate) fn check_focus(&mut self) {
         self.sync_panes();
         self.open_current_window();
+        self.note_open_sizes();
         self.catch_up_preview();
         let temporary = |m: Mode| matches!(m, Mode::Prompt | Mode::Calc);
         if self.prompt.is_some() || temporary(self.mode) {

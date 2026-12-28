@@ -92,52 +92,15 @@ pub struct SessionPage {
 pub struct SessionFit {
     pub window: usize,
     pub before: Vec<usize>,
-    /// What had been taken from each before.
+    /// What the screen had taken from each before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub squeezed: Vec<Vec<SessionSqueeze>>,
+    pub screen_took: Vec<Vec<Squeeze>>,
 }
 
-/// Lines taken from a window since the user last sized it.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionSqueeze {
-    /// Less than nothing if they were given.
-    pub lines: isize,
-    /// Which of the page's windows took them, if it's still there.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub by: Option<usize>,
-    /// Whether it was the screen getting smaller that did.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub by_screen: bool,
-    /// For the order they were taken in.
-    pub when: u64,
-    /// Whether it was to make room to split a window.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub for_split: bool,
-}
-
-pub(crate) fn session_squeezes(squeezed: &[Squeeze], page: &[WindowId]) -> Vec<SessionSqueeze> {
-    let squeezes = squeezed.iter().map(|s| SessionSqueeze {
-        lines: s.lines,
-        by: s.by.and_then(|by| page.iter().position(|&w| w == by)),
-        by_screen: s.by.is_none(),
-        when: s.when,
-        for_split: s.for_split,
-    });
-    squeezes.collect()
-}
-
-pub(crate) fn squeezes_of(squeezed: &[SessionSqueeze], page: &[WindowId]) -> Vec<Squeeze> {
-    let squeezes = squeezed.iter().map(|s| Squeeze {
-        lines: s.lines,
-        by: match s.by_screen {
-            true => None,
-            // One that's gone is no window.
-            false => Some(s.by.and_then(|i| page.get(i)).copied().unwrap_or_default()),
-        },
-        when: s.when,
-        for_split: s.for_split,
-    });
-    squeezes.collect()
+/// The size a window or pane opens to if it's squashed: `size` if it isn't,
+/// else `open`, as saved.
+fn open_size(size: usize, open: usize) -> usize {
+    if size > 0 { size } else { open.max(1) }
 }
 
 /// What a window or buffer entry is about: a file (its path, which a front
@@ -156,12 +119,13 @@ pub struct SessionWindow {
     #[serde(flatten)]
     pub shows: Shows,
     pub height: usize,
-    /// What's been taken from its height since the user last sized it.
+    /// What the screen getting smaller took from its height (sessions saved
+    /// before 2026-12-28 had `squeezed`, which also kept what mode lines took,
+    /// and is ignored).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub squeezed: Vec<SessionSqueeze>,
-    /// In sessions saved before those were kept: the height of a squashed
-    /// window before it was.
-    #[serde(default, skip_serializing)]
+    pub screen_took: Vec<Squeeze>,
+    /// If it's squashed, the height it opens to (`Window::last_height`).
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub open_height: usize,
     /// Its `w#` size, if that's been set.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -183,12 +147,15 @@ pub struct SessionWindow {
     /// it grows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub earlier_tops: Vec<usize>,
-    /// New: with panes, its own width, what dividers took from it (by pane,
-    /// this one 0), the others, and which of them was current.
+    /// New: with panes, its own width, what the screen took from it, the
+    /// others, and which of them was current.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub width: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub narrowed: Vec<SessionSqueeze>,
+    pub screen_took_columns: Vec<Squeeze>,
+    /// With panes, if its leftmost is squashed, the width it opens to.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub open_width: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub panes: Vec<SessionPane>,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -206,7 +173,10 @@ pub struct SessionPane {
     pub shows: Shows,
     pub width: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub narrowed: Vec<SessionSqueeze>,
+    pub screen_took: Vec<Squeeze>,
+    /// If it's squashed, the width it opens to.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub open_width: usize,
     /// Its `#` width, if that's been set.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub smallest: usize,
@@ -341,8 +311,11 @@ impl Editor {
                 }
                 let places = self.places(w);
                 let panes = self.panes_of(w);
-                let pane_squeezes =
-                    |p: WindowId| session_squeezes(&self.windows[p].narrowed, &panes);
+                let pane_squeezes = |p: WindowId| self.windows[p].narrowed.clone();
+                let open_width = |p: WindowId| {
+                    let win = &self.windows[p];
+                    if win.width == 0 { win.last_width } else { 0 }
+                };
                 let with_panes = panes.len() > 1;
                 let current_pane = match win.last_pane {
                     Some(p) if with_panes => panes.iter().position(|&x| x == p).unwrap_or(0),
@@ -357,7 +330,8 @@ impl Editor {
                     SessionPane {
                         shows: shows(self, &self.buffers[self.windows[p].buffer]),
                         width: self.windows[p].width,
-                        narrowed: pane_squeezes(p),
+                        screen_took: pane_squeezes(p),
+                        open_width: open_width(p),
                         smallest: self.windows[p].min_width,
                         cursor: pp.cursor,
                         top: pp.top,
@@ -368,8 +342,8 @@ impl Editor {
                 ws.push(SessionWindow {
                     shows: shows(self, b),
                     height: win.height,
-                    squeezed: session_squeezes(&win.squeezed, windows),
-                    open_height: 0,
+                    screen_took: win.squeezed.clone(),
+                    open_height: if win.height == 0 { win.last_height } else { 0 },
                     smallest: win.min_height,
                     min_height: 0,
                     smallest_width: if with_panes { win.min_width } else { 0 },
@@ -379,11 +353,12 @@ impl Editor {
                     earlier_tops: places.earlier_tops,
                     in_source: places.in_source,
                     width: if with_panes { win.width } else { 0 },
-                    narrowed: if with_panes {
+                    screen_took_columns: if with_panes {
                         pane_squeezes(w)
                     } else {
                         Vec::new()
                     },
+                    open_width: if with_panes { open_width(w) } else { 0 },
                     panes: others.collect(),
                     current_pane,
                 });
@@ -512,20 +487,14 @@ impl Editor {
             self.page = page.number;
             let lead = ws[page.current_window.min(ws.len() - 1)];
             self.current = self.windows[lead].last_pane.unwrap_or(lead);
+            self.back_in_current_window();
             self.window_order = ws;
             for (sw, w) in page.windows.iter().zip(self.window_order.clone()) {
-                let mut squeezed = squeezes_of(&sw.squeezed, &self.window_order);
-                if sw.height == 0 && squeezed.is_empty() {
-                    squeezed.push(Squeeze {
-                        lines: sw.open_height.max(1) as isize,
-                        by: Some(WindowId::default()),
-                        when: 0,
-                        for_split: false,
-                    });
-                }
-                let last = squeezed.iter().map(|s| s.when).max();
+                let last = sw.screen_took.iter().map(|s| s.when).max();
                 self.squeezes = self.squeezes.max(last.unwrap_or(0));
-                self.windows[w].squeezed = squeezed;
+                let win = &mut self.windows[w];
+                win.squeezed.clone_from(&sw.screen_took);
+                win.last_height = open_size(sw.height, sw.open_height);
             }
             if same_screen {
                 if let Some(fit) = &page.fitted {
@@ -630,9 +599,11 @@ impl Editor {
         let all: Vec<WindowId> = std::iter::once(w).chain(panes.iter().copied()).collect();
         self.windows[w].width = sw.width;
         self.windows[w].min_width = sw.smallest_width;
-        self.windows[w].narrowed = squeezes_of(&sw.narrowed, &all);
+        self.windows[w].narrowed.clone_from(&sw.screen_took_columns);
+        self.windows[w].last_width = open_size(sw.width, sw.open_width);
         for (sp, &p) in sw.panes.iter().zip(&panes) {
-            self.windows[p].narrowed = squeezes_of(&sp.narrowed, &all);
+            self.windows[p].narrowed.clone_from(&sp.screen_took);
+            self.windows[p].last_width = open_size(sp.width, sp.open_width);
         }
         let latest = all
             .iter()

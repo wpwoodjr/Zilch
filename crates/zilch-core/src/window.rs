@@ -23,9 +23,12 @@ pub struct Window {
     /// squashed by dragging another's mode line, so only its own shows. The
     /// current window always has one (`Editor::open_current_window`).
     pub height: usize,
-    /// What's been taken from its height since the user last sized it, the
-    /// oldest first, to have back when there are lines free (sizes.rs).
+    /// What the screen getting smaller has taken from its height, the
+    /// oldest first, to have back as it grows (sizes.rs).
     pub squeezed: Vec<Squeeze>,
+    /// New: its height when it was last open, after a key or a drag let go,
+    /// to open to if it's squashed (sizes.rs).
+    pub last_height: usize,
     /// Other windows growing don't push this one below this size (`w#`), if
     /// it's been set; or else 0: below one line only by dragging.
     pub min_height: usize,
@@ -60,9 +63,11 @@ pub struct Window {
     /// New: in the stack of windows (`Editor::window_order`) a window is its
     /// leftmost pane; these are the others, left to right, with its height.
     pub panes: Vec<WindowId>,
-    /// What dividers have taken from its width, or given it, as `squeezed`
-    /// is for its height (sizes.rs).
+    /// What the screen getting narrower has taken from its width, as
+    /// `squeezed` is for its height (sizes.rs).
     pub narrowed: Vec<Squeeze>,
+    /// The same as `last_height`, for a pane's width.
+    pub last_width: usize,
     /// The leftmost's: which of its panes was current, to go back to.
     pub last_pane: Option<WindowId>,
     /// Showing a preview: how it goes with its source (preview.rs).
@@ -78,6 +83,7 @@ impl Window {
             top,
             height,
             squeezed: Vec::new(),
+            last_height: height,
             min_height: 0,
             min_width: 0,
             restore: None,
@@ -91,6 +97,7 @@ impl Window {
             width: 0,
             panes: Vec::new(),
             narrowed: Vec::new(),
+            last_width: 0,
             last_pane: None,
             following: Default::default(),
         }

@@ -6,7 +6,6 @@
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::prompt::Purpose;
-use crate::sizes::rename;
 use crate::window::{Window, WindowId};
 use crate::windows::Filled;
 use std::collections::HashMap;
@@ -62,8 +61,6 @@ impl Editor {
                 copy.current = copies[&from.current];
                 for &c in copies.values() {
                     let win = &mut self.windows[c];
-                    rename(&mut win.squeezed, &copies);
-                    rename(&mut win.narrowed, &copies);
                     win.last_pane = win.last_pane.map(|p| copies.get(&p).copied().unwrap_or(p));
                 }
                 if let Some(f) = &mut copy.filled {
@@ -74,6 +71,7 @@ impl Editor {
         };
         self.window_order = page.windows;
         self.current = page.current;
+        self.back_in_current_window();
         self.filled = page.filled;
         self.page = n;
         // The screen may have changed size since the page was shown.
@@ -85,7 +83,8 @@ impl Editor {
         let win = &self.windows[w];
         let (b, height, min_height) = (win.buffer, win.height, win.min_height);
         let min_width = win.min_width;
-        let squeezed = win.squeezed.clone();
+        let (squeezed, last_height, last_width) =
+            (win.squeezed.clone(), win.last_height, win.last_width);
         let (restore, placed) = (win.restore.clone(), win.placed);
         let (width, narrowed, last_pane) = (win.width, win.narrowed.clone(), win.last_pane);
         let buffer = &mut self.buffers[b];
@@ -98,6 +97,8 @@ impl Editor {
         }
         self.windows.insert(Window {
             squeezed,
+            last_height,
+            last_width,
             min_height,
             min_width,
             restore,

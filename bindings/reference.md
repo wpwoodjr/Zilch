@@ -182,20 +182,20 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `split_pane` | Split the pane in half, side by side (by a click, the pane whose `│` it was), the same buffer from the same top line in both. |
 | `next_pane` | Go to the pane on the right, or the leftmost from the last. |
 | `previous_pane` | Go to the pane on the left, or the rightmost from the first. |
-| `delete_window` | Delete the window; the only one on a page, and the page goes too. Its buffer stays. Its lines go to a neighbour showing the same buffer, or else back to the windows it took them from, then to a neighbour. Of a window split side by side, just the current pane: its columns go back to the panes it took them from, then to its neighbour on the left (or right). |
+| `delete_window` | Delete the window; the only one on a page, and the page goes too. Its buffer stays. Its lines go to the neighbour that becomes current: below, if only that one shows the same buffer, else above. Of a window split side by side, just the current pane: its columns go to its neighbour on the left (or right). |
 | `delete_whole_window` | Close the window with all its panes; the only one on a page, and the page goes too. Its buffers stay. |
 | `delete_other_windows` | Delete all the other windows. |
 | `delete_other_panes` | Close the window's other panes, leaving this one. |
 | `previous_window` | Go to the window above, or the bottom one from the top, to the pane last used in it. |
 | `next_window` | Go to the window below, or the top one from the bottom, to the pane last used in it. |
 | `enlarge_window` | Enlarge the window by one line, as dragging its mode line down would, squashing others to their mode lines if it must. |
-| `shrink_window` | Shrink the window by one line, giving it back where it came from. |
+| `shrink_window` | Shrink the window by one line, giving it to the window below (the bottom one, to the one above). |
 | `fill_window` | Fit the window to the file's end, squashing the others to their mode lines if it must. |
 | `toggle_fill_window` | Fit the window to the end of the file, or put the sizes back, if no window has been resized since. |
 | `equalize_windows` | Make all windows equal in size. |
 | `set_minimum_pushed_size_of_window` | Don't let other windows push this one below its current size. |
 | `enlarge_pane` | Widen the pane by one column, as dragging its divider would, squashing others if it must. |
-| `shrink_pane` | Narrow the pane by one column, giving it back where it came from. |
+| `shrink_pane` | Narrow the pane by one column, giving it to the pane on its right (the rightmost, to the one on its left). |
 | `fill_pane` | Fit the pane to the file's widest line, taking columns from the other panes, or giving them back. |
 | `equalize_panes` | Make the window's panes equal in width. |
 | `set_minimum_pushed_size_of_pane` | Don't let other panes push this one below its current width. |
@@ -235,10 +235,10 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `select_to_pointer` | Extend the selection to the pointer, starting one at the cursor if there's none (for `<Drag>` after a click, `<S-Click>`, and `<A-Click>` where the terminal keeps Shift+click for itself); beyond the window's top or bottom, scroll it a line at a time. |
 | `select_word` | Select the word at the pointer, as moving by words sees words; or a run of spaces, or one other character. In the buffer list, go to the buffer there (in the window showing it, or a new one). |
 | `select_line` | Select the line at the pointer, with its line break. |
-| `switch_to_window_at_pointer` | Make the window whose mode line was clicked current, leaving its cursor and any selection as they were. |
+| `switch_to_window_at_pointer` | Make the window whose mode line was clicked current, leaving its cursor and any selection as they were; one squashed to its mode line, or down to one line, opens as high as it was when last open, and another click puts it back again, while no window has been resized since. |
 | `delete_window_at_pointer` | Close the pane whose `×` was clicked (at the end of the mode line, the rightmost), or the window if it has only one, and its page if it has no other. Its buffer stays. |
 | `move_divider` | Move the divider dragged between two panes to the pointer, as a mode line moves between windows, but blank columns aren't taken first. Clicking a divider opens a pane squashed to nothing beside it. |
-| `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. Those it's moved towards give lines: first the blank rows after the end of their files, which they don't get back, then any it gave them, then the nearest window's lines first (moved up, its own), down to the size it's set not to be pushed below, or to nothing but its mode line. Moved back, the windows it took lines from have them back, the nearest first. Going into a squashed window, or clicking its mode line, opens it. |
+| `move_mode_line` | Move the mode line dragged to the pointer, resizing the windows above and below it. Those it's moved towards give lines: first the blank rows after the end of their files, then the nearest window's lines first (moved up, its own), down to the size it's set not to be pushed below, or to nothing but its mode line. The window next to it on the other side has them all. Brought back before it's let go, it puts every size back. Going into a squashed window, or one with a line, or clicking its mode line, opens it as high as it was when last open. |
 | `scroll_up_at_pointer` | Scroll the window under the pointer back a few lines. |
 | `scroll_down_at_pointer` | Scroll the window under the pointer on a few lines. |
 | `scroll_left_at_pointer` | In a file whose lines don't wrap, scroll the window under the pointer a few columns to the left, the cursor coming along if it would leave what's shown. |
