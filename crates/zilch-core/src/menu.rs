@@ -189,6 +189,19 @@ impl Editor {
     }
 
     pub(crate) fn open_menu(&mut self, clicked: Option<(usize, usize)>) {
+        // After `r` in the Macros menu, only a digit: no menu.
+        let mut following = self
+            .bindings
+            .following(self.mode, &self.prefix)
+            .into_iter()
+            .peekable();
+        let renaming = following.peek().is_some()
+            && following.all(|(_, _, a)| matches!(a, Action::UdkReplace(_)));
+        if renaming {
+            self.menu = None;
+            self.message = "Rename macro 0 to which, 1 to 9?".into();
+            return;
+        }
         let entries = self.menu_entries();
         let typed = &self.prefix;
         let title = match self.bindings.menu_name(&self.prefix) {
@@ -365,11 +378,6 @@ impl Editor {
         type Found<'a> = (Key, bool, Vec<(&'a Action, Vec<Key>)>);
         let mut found: Vec<Found> = Vec::new();
         for (key, rest, action) in self.bindings.following(self.mode, &self.prefix) {
-            // A keyboard macro there isn't does nothing.
-            if matches!(action, Action::Udk(n @ 1..) if self.keyboard_macros[*n as usize].is_none())
-            {
-                continue;
-            }
             // Nor is there any use in picking a key that's bound only to say
             // it can't do anything in readonly mode.
             if action.name() == "say_readonly" {
@@ -407,7 +415,34 @@ impl Editor {
         let mut entries: Vec<Entry> = Vec::new();
         let mut last = None;
         let mut listed = Vec::new();
+        // Macros 1 to 9, run and renamed, each one line, `1-9`; macro 0 has
+        // its own, with F4 (the user's, 2026-12-27: those run were listed
+        // only once they were made).
+        let (mut runs, mut renames): (Option<usize>, Option<usize>) = (None, None);
         for (key, more, commands) in found {
+            // Renaming macro 0, `r` and a digit: one line here, `r1-9`, and
+            // no menu of its own (the user's, 2026-12-27).
+            let digits = |c: &(&Action, Vec<Key>)| c.1.last().copied();
+            if more
+                && commands
+                    .iter()
+                    .all(|(a, _)| matches!(a, Action::UdkReplace(_)))
+            {
+                let (from, to) = (digits(&commands[0]), commands.last().and_then(digits));
+                let range = match (from, to) {
+                    (Some(a), Some(b)) => format!("{}-{}", key_label(&a), key_label(&b)),
+                    _ => String::new(),
+                };
+                entries.push(Entry {
+                    keys: vec![key],
+                    label: format!("{}{range}", key_label(&key)),
+                    text: self.menu_text(commands[0].0, &commands[0].1),
+                    shortcut: String::new(),
+                    every: Vec::new(),
+                });
+                last = None;
+                continue;
+            }
             if more {
                 let text = self.menu_group(key, &commands);
                 let label = format!("{}…", key_label(&key));
@@ -424,6 +459,34 @@ impl Editor {
                 continue;
             }
             let (action, keys) = &commands[0];
+            if let Action::Udk(1..) | Action::UdkReplace(_) = action {
+                let line = match action {
+                    Action::Udk(_) => &mut runs,
+                    _ => &mut renames,
+                };
+                if let Some(e) = line.and_then(|i| entries.get_mut(i)) {
+                    e.keys.push(key);
+                    e.label = format!("{}-{}", key_label(&e.keys[0]), key_label(&key));
+                    if let Action::Udk(_) = action {
+                        e.text = format!("Run macro {}.", e.label.replace('-', " to "));
+                    }
+                    continue;
+                }
+                *line = Some(entries.len());
+                let text = match action {
+                    Action::Udk(n) => format!("Run macro {n}."),
+                    _ => self.menu_text(action, keys),
+                };
+                entries.push(Entry {
+                    keys: vec![key],
+                    label: key_label(&key),
+                    text,
+                    shortcut: String::new(),
+                    every: Vec::new(),
+                });
+                last = None;
+                continue;
+            }
             // Keys in a row for one command share a line, if they're short.
             if last == Some(*action)
                 && let Some(e) = entries.last_mut()
@@ -442,11 +505,7 @@ impl Editor {
             }
             listed.push(*action);
             last = Some(*action);
-            let mut text = self.menu_text(action, keys);
-            // Nine commands share a description, "Run macro 1 to 9."
-            if let Action::Udk(n) | Action::UdkReplace(n) = action {
-                text = text.replace("1 to 9", &n.to_string());
-            }
+            let text = self.menu_text(action, keys);
             // A macro that opens a menu (the Editing menu's key, in the
             // Zilch menu's) leads to it, as a menu of its own does.
             if let Some(opens) = self.opens_menu(action) {
@@ -664,6 +723,13 @@ impl Editor {
             return;
         }
         if let Some(e) = self.menu.as_ref().and_then(|m| m.entries.get(entry)) {
+            // Macros 1 to 9's line: which one is the next key (the user's,
+            // 2026-12-27), as after `r`.
+            if e.keys.len() > 1 && e.keys.iter().all(|k| matches!(k, Key::Char('1'..='9'))) {
+                self.menu = None;
+                self.message = "Run which macro, 1 to 9?".into();
+                return;
+            }
             self.input.push_back(Input::Key(e.keys[0], Origin::Typed));
             self.process_input();
         }

@@ -16,7 +16,6 @@
 %menu <MenuClick> Zilch
 %menu <NameClick>k Marks
 %menu <C-A-x> Macros
-%menu <C-A-x>r Rename macro 0
 %menu <C-A-e> Editing
 %menu <C-A-e>d Delete
 %menu <C-A-e>l Lines

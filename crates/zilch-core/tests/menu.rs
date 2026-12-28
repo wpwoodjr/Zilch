@@ -136,21 +136,37 @@ fn menus_lead_to_menus() {
         "{}",
         h.screen()
     );
-    // Macros that aren't there aren't listed.
-    assert!(!h.screen().contains("Run macro"));
-    row_of(&h, "r…");
+    // Macros 1 to 9 on one line, there or not, and renaming them (until
+    // 2026-12-27 those that weren't there weren't listed, and renaming was
+    // a menu of nine).
+    row_of(&h, "1-9 Run macro 1 to 9");
+    row_of(&h, "r1-9 Rename macro 0 to macro 1 to 9");
     h.keys("[");
     assert!(!is_up(&h));
-    h.keys("x<C-A-x>]<C-A-x>");
-    h.keys("r");
+    h.keys("x<C-A-x>]<C-A-x>r");
+    // No menu after `r`: only a digit.
+    assert!(!is_up(&h));
+    assert_eq!(h.message(), "Rename macro 0 to which, 1 to 9?");
+    h.keys("2");
+    // Typed, it's run.
+    h.keys("<C-A-x>2");
+    assert!(!is_up(&h));
+    // Picked, its line asks which, as `r` does.
+    h.keys("<C-A-x>");
+    let row = row_of(&h, "1-9 Run macro 1 to 9");
+    h.click(row, 40);
+    assert!(!is_up(&h));
+    assert_eq!(h.message(), "Run which macro, 1 to 9?");
+    let text = h.text();
+    h.keys("2");
+    assert_eq!(h.text(), format!("x{text}"));
+    // The Editing menu's Delete leads to its own.
+    h.keys("<C-A-e>d");
     assert!(
-        h.screen().contains("─ Rename macro 0 (Ctrl+Alt+X r) ─"),
+        h.screen().contains("─ Delete (Ctrl+Alt+E d) ─"),
         "{}",
         h.screen()
     );
-    h.keys("<Down><Down>^M");
-    h.keys("<C-A-x>");
-    row_of(&h, "2 Run macro 2");
 }
 
 #[test]
@@ -493,15 +509,10 @@ fn left_goes_back_a_level() {
     assert!(!is_up(&h));
 
     // A macro being remembered forgets the key too.
-    h.keys("<C-A-x>[<C-A-x>");
-    h.keys("r<Left>");
-    assert!(
-        h.screen().contains("─ Macros (Ctrl+Alt+X) ─"),
-        "{}",
-        h.screen()
-    );
-    h.keys("<Left><Left><C-A-e>");
-    h.keys("m<Left><Esc><C-A-w>h<C-A-x>]");
+    h.keys("<C-A-x>[<C-A-e>");
+    h.keys("m<Left>");
+    assert_eq!(title(&h).as_deref(), Some("Editing (Ctrl+Alt+E)"));
+    h.keys("<Left><C-A-w>h<C-A-x>]");
     assert_eq!(windows(&h), 2);
     h.keys("<F4>");
     assert_eq!(windows(&h), 3, "{}", h.message());
@@ -2584,8 +2595,8 @@ fn the_marks_menu() {
 }
 
 /// `Ctrl+Alt+X` (`x` in control mode) is the macros' menu, with what does
-/// the same thing every time, for a macro to use; macros 1 to 9 once they
-/// exist. The Zilch menu hasn't it.
+/// the same thing every time, for a macro to use; macros 1 to 9 on one
+/// line, run and renamed. The Zilch menu hasn't it.
 #[test]
 fn the_macros_menu() {
     let mut h = new_set("b.txt");
@@ -2597,17 +2608,15 @@ fn the_macros_menu() {
     h.keys("<Esc><C-A-x>");
     assert_eq!(
         popped_up(&h),
-        Some(("Macros (Ctrl+Alt+X)".into(), "[]0rwghjkesc".into()))
+        Some(("Macros (Ctrl+Alt+X)".into(), "[]01rwghjkesc".into()))
     );
+    // Renaming has no menu of its own.
     h.keys("r");
-    assert_eq!(
-        popped_up(&h),
-        Some(("Rename macro 0 (Ctrl+Alt+X r)".into(), "123456789".into()))
-    );
+    assert_eq!(popped_up(&h), None);
     // Remember a key, rename it macro 2, and run it from the menu.
     h.keys("<Esc><C-A-x>[<C-A-x>j<C-A-x>]<C-A-x>r2");
     h.keys("<C-A-x>");
-    assert_eq!(popped_up(&h).unwrap().1, "[]02rwghjkesc");
+    assert_eq!(popped_up(&h).unwrap().1, "[]01rwghjkesc");
     h.keys("2");
     assert_eq!(h.cursor(), (0, 2));
 }

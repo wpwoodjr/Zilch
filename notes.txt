@@ -57,7 +57,6 @@
 - why is it that Home and End work in keys-mac but not in keys-mac-settings?
   - should enable them somehow so could have ctrl-home and ctrl-end too
   - otherwise bind alt-h to ctrl-home and alt-e to ctrl-end in control/readonly/insert/view mode?
-- Menus should show all entries but inapplicable ones grayed out
 
 ## Maybe someday
 
@@ -229,6 +228,7 @@
 - the wheel scrolls the current and other windows while the find box (or any question) is open, the box staying; in its window, up and down or sideways, without moving the cursor, which stays on the match; if that's out of sight, the next key only brings the window back as it was, and the key after acts (2026-12-27)
 - highlighting stopped (the whole window) where the find box took rows above the text, as when scrolling brought long lines under it (2026-12-27)
 - should find/replace remain up when switching windows and panes? so you can switch back and forth? - no
+- Menus should show all entries but inapplicable ones grayed out: on the backlog (42); meanwhile macros 1 to 9 are one line in the Macros menu, 1-9, there or not, and renaming is one line, r1-9, with no menu of its own; picking either line asks which macro (2026-12-27)
 
 ### Indenting
 
