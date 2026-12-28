@@ -1220,146 +1220,6 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn tilde_is_the_home_folder() {
-        use super::home;
-        use std::path::PathBuf;
-        let Some(dir) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) else {
-            return;
-        };
-        let dir = PathBuf::from(dir);
-        assert_eq!(home("~/x/y"), dir.join("x/y"));
-        assert_eq!(home("~"), dir.join(""));
-        assert_eq!(home("~x"), PathBuf::from("~x"));
-        assert_eq!(home("a/~/b"), PathBuf::from("a/~/b"));
-    }
-
-    #[test]
-    fn window_lines_are_a_number() {
-        assert_eq!(super::lines(Some("1".into())), Ok(1));
-        assert_eq!(super::lines(Some("10".into())), Ok(10));
-        for bad in [None, Some("0"), Some("-1"), Some("a.txt"), Some("")] {
-            assert!(super::lines(bad.map(String::from)).is_err());
-        }
-        let o = super::parse_args(words("--window-lines 10 a.txt --window-lines 5")).unwrap();
-        assert_eq!((o.window_lines, o.files), (5, words("a.txt")));
-        assert_eq!(
-            super::write_defaults(&o.saveable),
-            "--window-lines 10\n--window-lines 5\n"
-        );
-    }
-
-    fn words(s: &str) -> Vec<String> {
-        s.split_whitespace().map(String::from).collect()
-    }
-
-    /// The defaults file: an option a line, with its value after it.
-    #[test]
-    fn defaults_are_read_and_written() {
-        let text =
-            "# mine\n\n--bindings new\n--no-mouse\n  --macros   m.json \n--session /a b/s.zil\n";
-        assert_eq!(
-            super::read_defaults(text),
-            [
-                "--bindings",
-                "new",
-                "--no-mouse",
-                "--macros",
-                "m.json",
-                "--session",
-                "/a b/s.zil"
-            ]
-        );
-        let options = super::parse_args(words("--bindings default --readonly --no-mouse")).unwrap();
-        let text = super::write_defaults(&options.saveable);
-        assert_eq!(text, "--bindings default\n--readonly\n--no-mouse\n");
-        assert_eq!(
-            super::read_defaults(&text),
-            words("--bindings default --readonly --no-mouse")
-        );
-        // Files are saved with their full paths.
-        let options = super::parse_args(words("--macros m.json --bindings mine.md")).unwrap();
-        let text = super::write_defaults(&options.saveable);
-        let here = std::env::current_dir().unwrap();
-        let full = |f: &str| here.join(f).to_string_lossy().into_owned();
-        assert_eq!(
-            text,
-            format!(
-                "--macros {}\n--bindings {}\n",
-                full("m.json"),
-                full("mine.md")
-            )
-        );
-        // Not saved: files, and what's only for one run.
-        // --initial-edit-mode, with = or without, saved as given.
-        for given in ["--initial-edit-mode=insert", "--initial-edit-mode insert"] {
-            let options = super::parse_args(words(given)).unwrap();
-            assert_eq!(options.initial_edit_mode.as_deref(), Some("insert"));
-            let text = super::write_defaults(&options.saveable);
-            assert_eq!(text, "--initial-edit-mode insert\n");
-        }
-        // After --, a file's name with = in it is a file.
-        let options = super::parse_args(words("-- --a=b")).unwrap();
-        assert_eq!(options.files, ["--a=b"]);
-        let options = super::parse_args(words("--recover a.txt --readonly")).unwrap();
-        assert_eq!(options.saveable, [("--readonly".to_string(), None)]);
-        assert_eq!(options.files, ["a.txt"]);
-    }
-
-    /// The help gives each setting's default, and says which are saved.
-    #[test]
-    fn the_help_gives_the_defaults() {
-        let own = super::usage("the page keys", "F1 or Alt+?", &[]);
-        assert!(!own.contains("DEFAULT_"), "{own}");
-        assert!(
-            own.contains("start Zilch and press F1 or Alt+?.\n"),
-            "{own}"
-        );
-        assert!(
-            own.contains("\n\n        Default/Current: --mouse\n"),
-            "{own}"
-        );
-        assert!(own.contains("Default/Current: --no-readonly\n"), "{own}");
-        let saved = super::usage(
-            "the page keys",
-            "F1 or Alt+?",
-            &words("--no-mouse --no-popup-menu"),
-        );
-        assert!(saved.contains("Default: --mouse\n        Current: --no-mouse\n"));
-        assert!(
-            saved.contains("Default: --popup-menu\n        Current: --no-popup-menu\n"),
-            "{saved}"
-        );
-        assert!(saved.lines().all(|l| l.chars().count() <= 80), "{saved}");
-    }
-
-    /// Options given come after those saved, and override them.
-    #[test]
-    fn options_given_override_the_defaults() {
-        let saved = "--readonly --no-mouse --no-popup-menu --no-cross-lines --no-session";
-        let o = super::parse_args(words(saved)).unwrap();
-        assert!(o.readonly && !o.mouse && !o.cross_lines && o.session.is_none());
-        assert!(!o.menus);
-        let given = " --no-readonly --mouse --popup-menu --cross-lines --session s.zil";
-        let o = super::parse_args(words(&(saved.to_string() + given))).unwrap();
-        assert!(!o.readonly && o.mouse && o.cross_lines);
-        assert_eq!(o.session, Some("s.zil".into()));
-        assert!(o.menus);
-        assert!(super::parse_args(words("--defaults")).is_err());
-    }
-
-    #[test]
-    fn base64() {
-        assert_eq!(super::base64(b""), "");
-        assert_eq!(super::base64(b"f"), "Zg==");
-        assert_eq!(super::base64(b"fo"), "Zm8=");
-        assert_eq!(super::base64(b"foo"), "Zm9v");
-        assert_eq!(super::base64("é".as_bytes()), "w6k=");
-    }
-}
-
 /// How a file is on disk, for the core to notice it changing outside: when
 /// it was last modified and its size.
 fn file_stamp(path: &std::path::Path) -> io::Result<FileStamp> {
@@ -1656,5 +1516,145 @@ impl Screen {
             cursor::Show
         )?;
         out.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn tilde_is_the_home_folder() {
+        use super::home;
+        use std::path::PathBuf;
+        let Some(dir) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) else {
+            return;
+        };
+        let dir = PathBuf::from(dir);
+        assert_eq!(home("~/x/y"), dir.join("x/y"));
+        assert_eq!(home("~"), dir.join(""));
+        assert_eq!(home("~x"), PathBuf::from("~x"));
+        assert_eq!(home("a/~/b"), PathBuf::from("a/~/b"));
+    }
+
+    #[test]
+    fn window_lines_are_a_number() {
+        assert_eq!(super::lines(Some("1".into())), Ok(1));
+        assert_eq!(super::lines(Some("10".into())), Ok(10));
+        for bad in [None, Some("0"), Some("-1"), Some("a.txt"), Some("")] {
+            assert!(super::lines(bad.map(String::from)).is_err());
+        }
+        let o = super::parse_args(words("--window-lines 10 a.txt --window-lines 5")).unwrap();
+        assert_eq!((o.window_lines, o.files), (5, words("a.txt")));
+        assert_eq!(
+            super::write_defaults(&o.saveable),
+            "--window-lines 10\n--window-lines 5\n"
+        );
+    }
+
+    fn words(s: &str) -> Vec<String> {
+        s.split_whitespace().map(String::from).collect()
+    }
+
+    /// The defaults file: an option a line, with its value after it.
+    #[test]
+    fn defaults_are_read_and_written() {
+        let text =
+            "# mine\n\n--bindings new\n--no-mouse\n  --macros   m.json \n--session /a b/s.zil\n";
+        assert_eq!(
+            super::read_defaults(text),
+            [
+                "--bindings",
+                "new",
+                "--no-mouse",
+                "--macros",
+                "m.json",
+                "--session",
+                "/a b/s.zil"
+            ]
+        );
+        let options = super::parse_args(words("--bindings default --readonly --no-mouse")).unwrap();
+        let text = super::write_defaults(&options.saveable);
+        assert_eq!(text, "--bindings default\n--readonly\n--no-mouse\n");
+        assert_eq!(
+            super::read_defaults(&text),
+            words("--bindings default --readonly --no-mouse")
+        );
+        // Files are saved with their full paths.
+        let options = super::parse_args(words("--macros m.json --bindings mine.md")).unwrap();
+        let text = super::write_defaults(&options.saveable);
+        let here = std::env::current_dir().unwrap();
+        let full = |f: &str| here.join(f).to_string_lossy().into_owned();
+        assert_eq!(
+            text,
+            format!(
+                "--macros {}\n--bindings {}\n",
+                full("m.json"),
+                full("mine.md")
+            )
+        );
+        // Not saved: files, and what's only for one run.
+        // --initial-edit-mode, with = or without, saved as given.
+        for given in ["--initial-edit-mode=insert", "--initial-edit-mode insert"] {
+            let options = super::parse_args(words(given)).unwrap();
+            assert_eq!(options.initial_edit_mode.as_deref(), Some("insert"));
+            let text = super::write_defaults(&options.saveable);
+            assert_eq!(text, "--initial-edit-mode insert\n");
+        }
+        // After --, a file's name with = in it is a file.
+        let options = super::parse_args(words("-- --a=b")).unwrap();
+        assert_eq!(options.files, ["--a=b"]);
+        let options = super::parse_args(words("--recover a.txt --readonly")).unwrap();
+        assert_eq!(options.saveable, [("--readonly".to_string(), None)]);
+        assert_eq!(options.files, ["a.txt"]);
+    }
+
+    /// The help gives each setting's default, and says which are saved.
+    #[test]
+    fn the_help_gives_the_defaults() {
+        let own = super::usage("the page keys", "F1 or Alt+?", &[]);
+        assert!(!own.contains("DEFAULT_"), "{own}");
+        assert!(
+            own.contains("start Zilch and press F1 or Alt+?.\n"),
+            "{own}"
+        );
+        assert!(
+            own.contains("\n\n        Default/Current: --mouse\n"),
+            "{own}"
+        );
+        assert!(own.contains("Default/Current: --no-readonly\n"), "{own}");
+        let saved = super::usage(
+            "the page keys",
+            "F1 or Alt+?",
+            &words("--no-mouse --no-popup-menu"),
+        );
+        assert!(saved.contains("Default: --mouse\n        Current: --no-mouse\n"));
+        assert!(
+            saved.contains("Default: --popup-menu\n        Current: --no-popup-menu\n"),
+            "{saved}"
+        );
+        assert!(saved.lines().all(|l| l.chars().count() <= 80), "{saved}");
+    }
+
+    /// Options given come after those saved, and override them.
+    #[test]
+    fn options_given_override_the_defaults() {
+        let saved = "--readonly --no-mouse --no-popup-menu --no-cross-lines --no-session";
+        let o = super::parse_args(words(saved)).unwrap();
+        assert!(o.readonly && !o.mouse && !o.cross_lines && o.session.is_none());
+        assert!(!o.menus);
+        let given = " --no-readonly --mouse --popup-menu --cross-lines --session s.zil";
+        let o = super::parse_args(words(&(saved.to_string() + given))).unwrap();
+        assert!(!o.readonly && o.mouse && o.cross_lines);
+        assert_eq!(o.session, Some("s.zil".into()));
+        assert!(o.menus);
+        assert!(super::parse_args(words("--defaults")).is_err());
+    }
+
+    #[test]
+    fn base64() {
+        assert_eq!(super::base64(b""), "");
+        assert_eq!(super::base64(b"f"), "Zg==");
+        assert_eq!(super::base64(b"fo"), "Zm8=");
+        assert_eq!(super::base64(b"foo"), "Zm9v");
+        assert_eq!(super::base64("é".as_bytes()), "w6k=");
     }
 }
