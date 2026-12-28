@@ -458,15 +458,15 @@ fn clicking_a_divider_goes_to_its_window_s_last_pane() {
 #[test]
 fn each_pane_has_its_own_r_and_star() {
     use zilch_core::Style;
-    let mut h = editing(&harness::numbered_lines(40));
+    let mut h = Harness::new(80, 20, &harness::numbered_lines(40));
+    h.editor.set_min_pane_columns(10);
     let split = button(&h, 18, '│');
     h.click(18, split);
     h.keys("h");
     let line = h.screen().lines().nth(18).unwrap().to_string();
     assert!(line.starts_with(" C   *   test.txt "), "{line}");
     assert!(
-        // The window's buttons, with ≡, leave no room for its name.
-        line[line.find('┴').unwrap()..].starts_with("┴ C   *   "),
+        line[line.find('┴').unwrap()..].starts_with("┴ C   *   test.txt "),
         "{line}"
     );
     // What a button at the left pane's columns and the right's says, and
@@ -481,7 +481,7 @@ fn each_pane_has_its_own_r_and_star() {
         );
         (span.text, bright)
     };
-    let both = |h: &Harness, col: u16| (button(h, col), button(h, 31 + col));
+    let both = |h: &Harness, col: u16| (button(h, col), button(h, 41 + col));
     let c = (" C ".to_string(), true);
     let r = (" R ".to_string(), true);
     let star = |lit| (" * ".to_string(), lit);
@@ -489,16 +489,58 @@ fn each_pane_has_its_own_r_and_star() {
     assert_eq!(both(&h, 4), (star(false), star(false)));
     // The left pane's `C`, from the right pane: the left one is current, and
     // the buffer readonly, which both show.
-    assert_eq!(h.cursor().0, 32);
+    assert_eq!(h.cursor().0, 42);
     h.click(18, 1);
     assert_eq!(h.cursor().0, 0);
     assert_eq!(both(&h, 0), (r.clone(), r.clone()));
-    h.click(18, 32);
-    assert_eq!(h.cursor().0, 32);
+    h.click(18, 42);
+    assert_eq!(h.cursor().0, 42);
     assert_eq!(both(&h, 0), (c.clone(), c));
     // Changed: both `*`s are bright.
     h.keys("`x<Esc>");
     assert_eq!(both(&h, 4), (star(true), star(true)));
+}
+
+/// A narrow pane shows its name first, as a pane can show a buffer of its
+/// own, then its own `×`, then its `│`, and only then its `R` and `*`; but
+/// the current one keeps its mode's letter, before the name (the user's,
+/// 2026-12-28: the `R` and `*` came first, and narrow panes lost their
+/// names, `│` and `×`).
+#[test]
+fn a_narrow_pane_shows_its_name_then_its_close_button() {
+    let mut h = Harness::new(100, 20, &harness::numbered_lines(40));
+    h.editor.set_min_pane_columns(4);
+    let own_split = |h: &Harness| h.rows()[18].chars().position(|c| c == '│').unwrap() as u16;
+    for _ in 0..3 {
+        let split = own_split(&h);
+        h.click(18, split);
+        h.keys("h");
+    }
+    // Panes of 11 columns, 12 (the current one, with its letter and no room
+    // for its `×`), 23 and the rest.
+    let line = h.rows()[18].clone();
+    assert!(
+        line.starts_with("test.t    × ┴ C   test.t ┴ C   *   test.t   │   × ┴"),
+        "{line}"
+    );
+    // The `×` closes its own pane, the next one having its columns.
+    let close = line.chars().position(|c| c == '×').unwrap() as u16;
+    h.click(18, close);
+    assert!(
+        h.rows()[18].starts_with("<C> test.tx        │   × ┴ C   *   test.t   │   × ┴"),
+        "{}",
+        h.rows()[18]
+    );
+    // The current pane at the right, under the window's buttons, keeps its
+    // letter, and some of its name.
+    let mut h = editing(&harness::numbered_lines(40));
+    let split = button(&h, 18, '│');
+    h.click(18, split);
+    h.keys("h");
+    let line = h.rows()[18].clone();
+    assert!(line.contains("┴ C   tes   ≡"), "{line}");
+    h.click(18, 1);
+    assert!(h.rows()[18].contains("┴ test.tx   ≡"), "{}", h.rows()[18]);
 }
 
 #[test]

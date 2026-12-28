@@ -24,6 +24,12 @@ fn editing(name: &str, text: &str) -> Harness {
     h
 }
 
+/// How many previews beside their files there are: a narrow one shows its
+/// name before its `R`, unless it's current.
+fn previews_shown(screen: &str) -> usize {
+    screen.matches("┴ R   Pre").count() + screen.matches("┴ Preview").count()
+}
+
 /// The text on screen with kind `k` in row `row`.
 fn styled(h: &Harness, row: usize, k: Kind) -> String {
     styled_from(h, 0, row, k)
@@ -236,7 +242,7 @@ fn several_previews() {
     h.keys("bp");
     h.keys("^Ob.md^Mbppp");
     let screen = h.screen();
-    assert_eq!(screen.matches("┴ R   Pre").count(), 2, "{screen}");
+    assert_eq!(previews_shown(&screen), 2, "{screen}");
     // Each follows its own source.
     h.keys("<Right><Right>`Big <Esc>");
     h.tick(zilch_core::preview::PAUSE);
@@ -435,7 +441,7 @@ fn a_preview_follows_its_own_window_only() {
     // It has its own preview, though the first is still open, and that
     // follows it.
     h.keys("bp");
-    assert_eq!(h.screen().matches("┴ R   Pre").count(), 2);
+    assert_eq!(previews_shown(&h.screen()), 2);
     let row = h.cursor().1;
     h.keys("pp");
     assert!(h.cursor().1.abs_diff(row) <= 2);
@@ -454,7 +460,7 @@ fn a_preview_follows_its_own_window_only() {
     assert_eq!(h.rows()[bar + 1..28].to_vec(), below);
     // Closing one leaves the other.
     h.keys("bp");
-    assert_eq!(h.screen().matches("┴ R   Pre").count(), 1);
+    assert_eq!(previews_shown(&h.screen()), 1);
 }
 
 /// Typing in one window above what another's preview shows doesn't shift it.
@@ -494,9 +500,9 @@ fn xp_leaves_other_windows_previews_alone() {
     assert_eq!(h.rows()[..bar], before);
     h.keys("bp");
     assert_eq!(h.rows()[..bar], before);
-    assert_eq!(h.screen().matches("┴ R   Pre").count(), 1);
+    assert_eq!(previews_shown(&h.screen()), 1);
     h.keys("bp");
-    assert_eq!(h.screen().matches("┴ R   Pre").count(), 0);
+    assert_eq!(previews_shown(&h.screen()), 0);
     assert_eq!(h.rows()[..bar], before);
 }
 
@@ -542,11 +548,11 @@ fn an_extra_preview_goes_when_its_closed() {
     };
     // Split with its window, it shares the buffer.
     h.keys("bpwh");
-    assert_eq!(h.screen().matches("┴ R   Pre").count(), 2);
+    assert_eq!(previews_shown(&h.screen()), 2);
     assert_eq!(previews(&mut h), 1);
     // The file's pane closed below, that preview has the whole width.
     h.keys("pppd");
-    assert_eq!(h.screen().matches("┴ R   Pre").count(), 1);
+    assert_eq!(previews_shown(&h.screen()), 1);
     assert_eq!(previews(&mut h), 2);
     h.keys("pd");
     assert_eq!(h.mode_line_rows().len(), 1);
@@ -607,7 +613,8 @@ fn the_wheel_over_the_file_scrolls_its_preview() {
 /// The right-hand pane's rows.
 fn preview_rows(h: &Harness) -> Vec<String> {
     let row = |r: &String| r.chars().skip(32).collect::<String>().trim().to_string();
-    h.rows()[..19].iter().map(row).collect()
+    // The text, not the mode line, which shows which pane is current.
+    h.rows()[..18].iter().map(row).collect()
 }
 
 /// Laid out again on one page, for an edit, a preview keeps its place on the

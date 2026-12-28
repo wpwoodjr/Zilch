@@ -3981,25 +3981,38 @@ impl Editor {
             }
             let room = right.min(end) - x;
             let used = |head: &[Part]| head.iter().map(|t| t.0.width()).sum::<usize>();
-            // Its own buttons if there's room for them and a little of the
-            // name; the `R` and `*` go first.
-            let own = match buttons && p != rightmost && room >= own.len() * 4 + 4 {
-                true => own.as_slice(),
-                false => &[],
+            // In a narrow pane, the current one's `R`, with the mode's
+            // letter, first; then a little of the name (a pane can show a
+            // buffer of its own), then its own `×`, then its `│`, then the
+            // `R` and `*` (the user's, 2026-12-28: they went first, and the
+            // `│` and `×` with the name).
+            let full = self.pane_name(p, panes.len());
+            let some = cut(&full, full.width().min(4));
+            let letter = buttons && p == self.current;
+            let least = used(&self.pane_head_with(p, letter, false, &some));
+            let own: &[(char, Area)] = match buttons && p != rightmost {
+                true if room >= least + own.len() * 4 => &own,
+                true if room >= least + 4 => {
+                    let close = own.iter().position(|(_, area)| *area == Area::Close);
+                    close.map_or(&[], |i| &own[i..=i])
+                }
+                _ => &[],
             };
             let room = room - own.len() * 4;
-            let mut head = self.pane_head(p, buttons, "");
+            let star = buttons && used(&self.pane_head(p, true, &some)) <= room;
+            let r = star || letter && used(&self.pane_head_with(p, true, false, "")) <= room;
+            let head_with = |name: &str| self.pane_head_with(p, r, star, name);
+            let mut head = head_with("");
             // As much of the name as fits, or of the head.
             while used(&head) > room && !head.is_empty() {
                 head.remove(0);
             }
-            let full = self.pane_name(p, panes.len());
             let mut fits = room - used(&head);
-            head = self.pane_head(p, buttons, &cut(&full, fits));
+            head = head_with(&cut(&full, fits));
             // Less of the name for a `*` after it.
             while used(&head) > room && fits > 0 {
                 fits -= 1;
-                head = self.pane_head(p, buttons, &cut(&full, fits));
+                head = head_with(&cut(&full, fits));
             }
             while used(&head) > room && !head.is_empty() {
                 head.remove(0);
@@ -4078,6 +4091,13 @@ impl Editor {
     /// A pane's part of the mode line before the gap: the `R` and `*`
     /// buttons (if `buttons`), its map's mark, and `name`.
     fn pane_head(&self, p: WindowId, buttons: bool, name: &str) -> Vec<Part> {
+        self.pane_head_with(p, buttons, buttons, name)
+    }
+
+    /// The same, with the `R` button (`r`, the mode's letter on it) and the
+    /// `*` one (`star`) chosen apart.
+    fn pane_head_with(&self, p: WindowId, r: bool, star: bool, name: &str) -> Vec<Part> {
+        let buttons = r || star;
         let b = self.windows[p].buffer;
         let buffer = &self.buffers[b];
         let map = self.bindings.settings(self.map_of(b));
@@ -4085,9 +4105,9 @@ impl Editor {
         // The map's mark, in the place of the R button or on it.
         let mark = map.indicator.as_str();
         let short = (mark.width() == 1).then(|| mark.chars().next()).flatten();
-        let r = buttons && self.has_button(b, Area::Readonly);
+        let r = r && self.has_button(b, Area::Readonly);
         // A preview can't be changed.
-        let star = buttons && self.has_button(b, Area::Modified) && buffer.preview.is_none();
+        let star = star && self.has_button(b, Area::Modified) && buffer.preview.is_none();
         let mut parts = Vec::new();
         let mut text = String::new();
         if r {

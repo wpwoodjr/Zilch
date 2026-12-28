@@ -16,7 +16,6 @@
 
 ### Merging the binding sets
 
-- No need to leave control mode on ^V, ^X, ^D, move line?  Others?
 - templates - how to use them?
 - indenting leftovers - needed?
 - ogz screen and half screen commands
