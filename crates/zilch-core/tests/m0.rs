@@ -303,7 +303,8 @@ fn mode_n_switches_key_maps_and_mode_0_is_control() {
 /// does what it says.
 #[test]
 fn the_bindings_readmes_example_works() {
-    let readme = include_str!("../../../bindings/README.md");
+    // As checked out on Windows, with CRLF line ends.
+    let readme = include_str!("../../../bindings/README.md").replace("\r\n", "\n");
     let example = readme
         .split("```markdown\n")
         .nth(1)

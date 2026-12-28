@@ -221,7 +221,7 @@ pub fn calc_mult(e: &mut Editor) -> CommandResult {
 
 /// `/`: an error if X is (nearly) 0.
 pub fn calc_divide(e: &mut Editor) -> CommandResult {
-    binary(e, |y, x| (x.abs() >= 1e-10).then(|| y / x))
+    binary(e, |y, x| (x.abs() >= 1e-10).then_some(y / x))
 }
 
 /// `i`: 1/X.
