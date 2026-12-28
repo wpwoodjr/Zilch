@@ -10,9 +10,20 @@
 //! or end instead of moving. The head is kept apart from the cursor because
 //! scrolling, which keeps the cursor in the window, mustn't change it.
 
+use crate::buffer::BufferId;
 use crate::commands::{CommandError, CommandResult};
-use crate::editor::Editor;
+use crate::editor::{Editor, Pending};
+use crate::requests::Request;
 use crate::window::WindowId;
+
+/// What `^V` does once the system clipboard has been read.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum AfterClipboard {
+    /// `paste_copied`, in that buffer, that many times.
+    Paste { buffer: BufferId, count: usize },
+    /// `pr_paste_copied`.
+    Prompt,
+}
 
 fn count(n: usize, what: &str) -> String {
     let s = if n == 1 { "" } else { "s" };
@@ -493,11 +504,68 @@ impl Editor {
         Ok(())
     }
 
-    /// `paste_copied`: what Zilch last copied (`Save`), at the cursor, or a
-    /// copied line above the cursor's line. Unless the system clipboard may
-    /// hold something newer, which only the terminal's paste can bring. With
-    /// a count, that many times, as one undo step.
+    /// Where the front end can read the system clipboard, `^V` reads it
+    /// first (the user's, 2026-12-28).
+    pub fn set_clipboard_readable(&mut self, can: bool) {
+        self.clipboard_readable = can;
+    }
+
+    /// `^V`: reads the system clipboard first where it can be read, then
+    /// does `then`.
+    pub(crate) fn read_clipboard_then(&mut self, then: AfterClipboard) -> CommandResult {
+        if !self.clipboard_readable {
+            return self.after_clipboard(then);
+        }
+        let id = self.new_request_id();
+        self.request(Request::ReadClipboard { id });
+        self.pending.insert(id, Pending::ReadClipboard(then));
+        Ok(())
+    }
+
+    /// The system clipboard read: text that isn't Zilch's own last copy
+    /// was copied elsewhere since, and becomes `Save`, as a copy in Zilch
+    /// would. Read or not, then `^V` goes on.
+    pub(crate) fn clipboard_read(&mut self, then: AfterClipboard, text: Option<String>) {
+        if let Some(text) = text {
+            // It's known now what's there.
+            self.clipboard_stale = false;
+            let text = text.replace("\r\n", "\n").replace('\r', "\n");
+            if !text.is_empty() && self.named_buffer("Save").ok().as_ref() != Some(&text) {
+                self.set_named_buffer("Save", &text);
+                self.save_is_line = false;
+            }
+        }
+        if let Err(e) = self.after_clipboard(then) {
+            self.fail(e);
+        }
+    }
+
+    fn after_clipboard(&mut self, then: AfterClipboard) -> CommandResult {
+        match then {
+            AfterClipboard::Paste { buffer, count } if buffer == self.buffer_id() => {
+                self.paste_save(count)
+            }
+            AfterClipboard::Paste { .. } => Ok(()),
+            AfterClipboard::Prompt => crate::region::pr_paste_save(self),
+        }
+    }
+
+    /// `paste_copied`: what was last copied, at the cursor, or a copied line
+    /// above the cursor's line, with a count that many times, as one undo
+    /// step. Where the system clipboard can be read, what's on it, which
+    /// may have been copied elsewhere.
     pub(crate) fn paste_copied(&mut self) -> CommandResult {
+        let then = AfterClipboard::Paste {
+            buffer: self.buffer_id(),
+            count: self.count_arg(),
+        };
+        self.read_clipboard_then(then)
+    }
+
+    /// `Save` at the cursor, or a copied line above the cursor's line.
+    /// Unless the system clipboard may hold something newer, which only the
+    /// terminal's paste can bring.
+    fn paste_save(&mut self, count: usize) -> CommandResult {
         if self.clipboard_stale {
             return Err(CommandError::msg(
                 "You may have copied something since: use the terminal's paste (Ctrl+Shift+V, or Cmd+V on a Mac).",
@@ -507,7 +575,6 @@ impl Editor {
         if text.is_empty() {
             return Err(CommandError::msg("Nothing has been copied."));
         }
-        let count = self.count_arg();
         if count == 0 {
             return Ok(());
         }

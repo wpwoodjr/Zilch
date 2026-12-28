@@ -94,9 +94,14 @@ pub fn toggle_buffer_case(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-/// New, `default`'s `^V` at a prompt: `Save`, as `pr_paste` puts text in. A
-/// whole line copied, with nothing selected, goes without its line break.
+/// New, `default`'s `^V` at a prompt: `Save`, as `pr_paste` puts text in,
+/// or where it can be read, the system clipboard. A whole line copied, with
+/// nothing selected, goes without its line break.
 pub fn pr_paste_copied(e: &mut Editor) -> CommandResult {
+    e.read_clipboard_then(crate::selection::AfterClipboard::Prompt)
+}
+
+pub(crate) fn pr_paste_save(e: &mut Editor) -> CommandResult {
     let text = e.named_buffer("Save")?;
     let text = match e.save_is_line {
         true => text.strip_suffix('\n').unwrap_or(&text),

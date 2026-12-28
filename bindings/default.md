@@ -200,7 +200,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{end_selection_or_close <Esc>}} | In readonly mode, help and the buffer list, end the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
 %mode control insert readonly view
 
-`^C` copies the selection, or with nothing selected the line, to the system clipboard as well as for `^V`; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste. Writing the selection to a file and changing its case are in the name's Marks menu, `Ctrl+Alt+B` `k`.
+`^C` copies the selection, or with nothing selected the line, to the system clipboard as well as for `^V`; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what was copied, a copied line above the cursor's line: where Zilch can read the system clipboard (on Windows, on a Mac, and on Linux with wl-clipboard, `xclip` or `xsel`, but not over ssh), what's on it, copied here or elsewhere; otherwise what Zilch copied, and after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste. Writing the selection to a file and changing its case are in the name's Marks menu, `Ctrl+Alt+B` `k`.
 
 | | |
 |---|---|

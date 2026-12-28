@@ -105,8 +105,8 @@ A selection runs from where it began to where it was last extended, highlighted.
 | `end_selection_or_close` | End the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
 | `copy` | Copy the selection, or with nothing selected the cursor's line (with a count, that many lines), to `Save` and the system clipboard. |
 | `cut` | Cut the selection, or the line (with a count, that many lines): copy it, then delete it. Lines cut one straight after another are collected, to put back together. |
-| `paste_copied` | Put in what was last copied (`Save`) at the cursor, or a copied line above the cursor's line, as many times as the count; after `clipboard_may_be_stale`, say to use the terminal's paste instead. |
-| `clipboard_may_be_stale` | Note that something else may be on the system clipboard (for `<FocusLost>`), until Zilch copies again. |
+| `paste_copied` | Put in what was last copied at the cursor, or a copied line above the cursor's line, as many times as the count: what's on the system clipboard, where Zilch can read it (on Windows, on a Mac, and on Linux with wl-clipboard, `xclip` or `xsel`, but not over ssh), else `Save`, what Zilch copied; then after `clipboard_may_be_stale`, say to use the terminal's paste instead. |
+| `clipboard_may_be_stale` | Note that something else may be on the system clipboard (for `<FocusLost>`), until Zilch copies again, for where Zilch can't read it. |
 | `check_changed_files` | Look now for files changed outside Zilch (for `<FocusGained>`); while the terminal hasn't focus, Zilch doesn't look. |
 
 ## Regions
@@ -273,7 +273,7 @@ Zilch uses key map 3 while it asks a question; these commands work only there.
 | `pr_previous_line` | Recall an earlier answer. |
 | `pr_next_line` | Recall a later answer. |
 | `pr_copy_or_abort` | Copy what's selected in the answer, or with nothing selected cancel the question. |
-| `pr_paste_copied` | Put in the saved text, without its line breaks unless it's to search for or replace. |
+| `pr_paste_copied` | Put in what was last copied, as `paste_copied` does, without its line breaks unless it's to search for or replace. |
 | `pr_special_character` | Type the next key as it is. |
 | `pr_complete` | Complete the answer: with the file or answer selected in the list, or else the first that begins what's typed, a folder then being listed. Where several can be named, select the file instead, or unselect it, as Ctrl+click does, the next name starting after it. Without a list, type a tab. |
 | `pr_undo` | Take back the last change to the answer: characters typed in a row are one. |

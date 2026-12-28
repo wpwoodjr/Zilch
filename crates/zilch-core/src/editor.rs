@@ -107,6 +107,8 @@ pub(crate) enum Pending {
     ListFolder {
         path: String,
     },
+    /// New: reading the system clipboard for `^V`.
+    ReadClipboard(crate::selection::AfterClipboard),
     /// `wv` or `wc` answered with wildcards or several names: listing their
     /// folders, the last of `folders` now, to open what they name.
     OpenNamed {
@@ -300,6 +302,9 @@ pub struct Editor {
     /// Something else may be on the system clipboard since Zilch last put
     /// text there (`clipboard_may_be_stale`).
     pub(crate) clipboard_stale: bool,
+    /// The front end can read the system clipboard, for `^V`
+    /// (`set_clipboard_readable`).
+    pub(crate) clipboard_readable: bool,
     /// The modifiers held at the press.
     pub(crate) drag_mods: crate::keys::Mods,
     /// While the button is held after a drag across text: when `<Drag>`
@@ -477,6 +482,7 @@ impl Editor {
             recent: (None, None),
             cut_lines: 0,
             clipboard_stale: false,
+            clipboard_readable: false,
             drag_repeat: None,
             drag_scrolled: None,
             pointer: None,
@@ -1247,6 +1253,7 @@ impl Editor {
                 return;
             }
             Response::FolderListed { id, result } => (id, Outcome::Listed(result)),
+            Response::ClipboardRead { id, text } => (id, Outcome::Clipboard(text)),
             Response::CommandOutput { id, text } => {
                 self.command_output(id, &text);
                 self.update_shown();
@@ -2224,6 +2231,9 @@ impl Editor {
             }
             (Pending::Reload { buffer, path }, Outcome::Read(result)) => {
                 self.reload_from_outside(buffer, &path, result);
+            }
+            (Pending::ReadClipboard(then), Outcome::Clipboard(text)) => {
+                self.clipboard_read(then, text);
             }
             (Pending::InsertFrom { buffer, path }, Outcome::Read(result)) => {
                 if let Err(e) = self.read_into(buffer, &path, result, true) {
@@ -4163,6 +4173,7 @@ enum Outcome {
     Read(Result<Vec<u8>, IoError>),
     Written(Result<(), IoError>),
     Listed(Result<Vec<FolderEntry>, IoError>),
+    Clipboard(Option<String>),
 }
 
 /// How far a line slid `old` columns left slides to show column `col` in

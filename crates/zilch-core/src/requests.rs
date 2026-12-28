@@ -85,6 +85,12 @@ pub enum Request {
     },
     /// Put text on the system clipboard (plan 3.10). No answer.
     SetClipboard(String),
+    /// New: what's on the system clipboard, for `^V`, where
+    /// [`Editor::set_clipboard_readable`](crate::Editor::set_clipboard_readable)
+    /// said it can be read. Answer with [`Response::ClipboardRead`].
+    ReadClipboard {
+        id: RequestId,
+    },
     /// Clear and repaint the whole screen.
     Redraw,
     Bell,
@@ -112,6 +118,12 @@ pub enum Response {
     FolderListed {
         id: RequestId,
         result: Result<Vec<FolderEntry>, IoError>,
+    },
+    /// The system clipboard's text, or `None` if it couldn't be read or
+    /// holds no text.
+    ClipboardRead {
+        id: RequestId,
+        text: Option<String>,
     },
     CommandOutput {
         id: RequestId,

@@ -7,6 +7,13 @@
 - should release include a build
 - new README.md with brief history, highlighted features list, and main differences from original, how to get it running
 
+### Testing on other devices
+
+- run terminal tests
+- run clipboard tests
+- test ctrl-alt-> and <
+- test alt-shift-> and <
+
 ### Merging the binding sets
 
 - No need to leave control mode on ^V, ^X, ^D, move line?  Others?
@@ -34,10 +41,6 @@
 - How to open a new page with another file?  EG open README.md in its own page?
 - wildcard matches should have a way to open them on same page
 - git diff and plain diff as a preview?
-
-### Questions rather than building
-
-- test system paste and focus events, make sure all working
 
 ### To be chunked
 
@@ -259,6 +262,7 @@
 ### Questions rather than building
 
 - what is not using an event now to implement an action/command? - answered (2026-12-27): now events, <FocusGained> (check_changed_files, which looks at once for files changed outside; was built in) and <Resize> (new, after the windows are fitted; unbound in default); still built in, as housekeeping or the menus' and find box's own: fitting the windows to a resize, pausing the file checks while the terminal hasn't focus, the timers (checkpoints, the preview and highlighting catching up, the file checks, scrolling during a drag), an open menu's keys and clicks, the find box's buttons and the first key after its wheel scroll, clicks in a question's list of answers, a menu key closing a question, and how undo steps group
+- test system paste and focus events, make sure all working - done (2026-12-28), on the Pixel's Linux Terminal: the terminal's paste works in control and insert modes and the find box; Zilch's ^C didn't reach other apps, as the terminal ignores OSC 52 and its Linux machine's clipboard (wl-clipboard) isn't shared with Android's; focus isn't reported, so ^V couldn't tell its copy might be stale, and a file changed outside is noticed by the 5-second check. Now Zilch uses the system's clipboard tools too, but over ssh (wl-copy/wl-paste, xclip, xsel, pbcopy/pbpaste, Windows' own), and ^V reads what's there: copying works both ways between Zilch, Claude Code and the Linux machine's other programs; Android apps still need the terminal's paste, and the terminal's own selection, as in the shell, needs --no-mouse in Zilch
 
 ### Earlier
 

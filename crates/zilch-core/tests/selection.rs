@@ -430,6 +430,52 @@ fn after_losing_focus_paste_says_to_use_the_terminals() {
     assert_eq!((h.message().as_str(), h.bells), ("", 0));
 }
 
+/// Where the front end can read the system clipboard, `^V` puts in what's
+/// on it, copied in Zilch or elsewhere, losing focus or not, and at a
+/// prompt too; Zilch's own copy of a line still goes above the line (the
+/// user's, 2026-12-28).
+#[test]
+fn paste_reads_the_system_clipboard_where_it_can() {
+    let mut h = with_default("one\ntwo\n");
+    h.editor.set_clipboard_readable(true);
+    h.keys("^C<Down>^V");
+    assert_eq!(h.text(), "one\none\ntwo\n");
+    // Copied elsewhere: at the cursor, its line breaks Zilch's.
+    h.clipboard = Some("x\r\ny".into());
+    h.editor.handle_focus(false);
+    h.keys("<C-End>^V");
+    assert_eq!(
+        (h.text(), h.message()),
+        ("one\none\ntwo\nx\ny".into(), "".into())
+    );
+    // With a count, as one undo step.
+    h.clipboard = Some("ab".into());
+    h.keys("<A-3>^V");
+    assert_eq!(h.text(), "one\none\ntwo\nx\nyababab");
+    h.keys("^Z");
+    assert_eq!(h.text(), "one\none\ntwo\nx\ny");
+    // At a prompt.
+    h.clipboard = Some("two".into());
+    h.keys("<C-Home>^F^V");
+    assert!(h.rows()[0].contains(" two "), "{}", h.screen());
+    h.keys("<Enter><Esc>");
+    assert_eq!(
+        h.editor.cursor_position(),
+        "one\none\ntwo".len(),
+        "{}",
+        h.screen()
+    );
+    // Unreadable, it's as before: after losing focus, the terminal's paste.
+    h.clipboard = None;
+    h.editor.handle_focus(false);
+    h.keys("^V");
+    assert!(
+        h.message().contains("use the terminal's paste"),
+        "{}",
+        h.message()
+    );
+}
+
 /// A selection is marks 1 and 2, so selecting between them gets it back
 /// once it's ended.
 #[test]

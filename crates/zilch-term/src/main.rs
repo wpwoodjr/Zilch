@@ -1,6 +1,7 @@
 //! `zilch`: the terminal front end (architecture-plan.md section 4).
 
 mod checkpoint;
+mod clipboard;
 mod files;
 mod input;
 mod keytest;
@@ -844,6 +845,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
     events.take_answers()?;
     editor.set_cross_lines(options.cross_lines);
     editor.set_shell_in_log(cfg!(unix));
+    editor.set_clipboard_readable(clipboard::start());
     editor.set_readonly_files(options.readonly);
     editor.set_window_lines(options.window_lines);
     editor.set_menus_pop_up(options.menus);
@@ -1187,11 +1189,16 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                 }
                 Request::SetClipboard(text) => {
                     // OSC 52, which most modern terminals accept (tmux needs
-                    // `set -g set-clipboard on`).
+                    // `set -g set-clipboard on`), and the system's tools.
                     queue!(
                         out,
                         Print(format!("\x1b]52;c;{}\x07", base64(text.as_bytes())))
                     )?;
+                    clipboard::copy(text);
+                }
+                Request::ReadClipboard { id } => {
+                    let text = clipboard::paste();
+                    editor.handle_response(Response::ClipboardRead { id, text });
                 }
             }
         }

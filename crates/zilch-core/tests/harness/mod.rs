@@ -220,6 +220,13 @@ impl Harness {
                     Request::Redraw => self.redraws += 1,
                     Request::Exit => self.exited = true,
                     Request::SetClipboard(t) => self.clipboard = Some(t),
+                    // The system clipboard, which a test sets as if another
+                    // program had copied to it.
+                    Request::ReadClipboard { id } => {
+                        let text = self.clipboard.clone();
+                        self.editor
+                            .handle_response(Response::ClipboardRead { id, text });
+                    }
                     Request::WriteCheckpoint { path, bytes } => {
                         self.checkpoints.insert(path, bytes);
                     }

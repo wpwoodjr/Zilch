@@ -5,14 +5,17 @@
 - Keys come by: control characters and escape sequences
 - Bindings: default
 
-Keys `default` uses: 113 work, of 134 tried (there are 134).
-Other keys: 108 work, of 202 tried (there are 202).
+Keys `default` uses: 114 work, of 138 tried (there are 138).
+Other keys: 107 work, of 198 tried (there are 198).
 
 These it uses don't work here:
 
 - Ctrl+_ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away)
 - Ctrl+/ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away)
 - Alt+W sends nothing (In the find box, whether only whole words match)
+- Alt+. sends nothing (Forward to a procedure, with the comments above it)
+- Ctrl+Alt+, arrives as Alt+, (Back to a procedure, with the comments above it)
+- Ctrl+Alt+. arrives as Alt+. (Forward to a procedure, with the comments above it)
 - Ctrl+Shift+K sends nothing (Delete the line)
 - Ctrl+Shift+Z sends nothing (Redo)
 - Shift+Page Up sends nothing (Up a window's height)
@@ -86,7 +89,7 @@ These it uses don't work here:
 | Alt+Shift+E | works |  | Enlarge the window by one line, as dragging its mode line down would, squashing others to their mode lines if it must |
 | Alt+Shift+N | works |  | Go to the window below, or the top one from the bottom, to the pane last used in it |
 | Alt+Shift+P | works |  | Go to the window above, or the bottom one from the top, to the pane last used in it |
-| Alt+Shift+S | works |  | Shrink the window by one line, giving it back where it came from |
+| Alt+Shift+S | works |  | Shrink the window by one line, giving it to the window below |
 
 ## Keys `default` uses: Alt with a digit or symbol
 
@@ -105,6 +108,8 @@ These it uses don't work here:
 | Alt+- | works |  | Previous page |
 | Alt+= | works |  | Save the current location |
 | Alt+] | works |  | Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between |
+| Alt+, | works |  | Back to a procedure, with the comments above it |
+| Alt+. | sends nothing |  | Forward to a procedure, with the comments above it |
 | Alt+/ | works |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
 | Alt+` | works |  | Go to the Session log window, where your shell is running, or from there close it and go back; the shell keeps running |
 | Alt+! | works |  | Write checkpoints |
@@ -128,6 +133,8 @@ These it uses don't work here:
 | Ctrl+Alt+W | works |  | Opens a menu: This window |
 | Ctrl+Alt+X | works |  | Macros |
 | Ctrl+Alt+Z | works |  | Opens a menu: Zilch |
+| Ctrl+Alt+, | arrives as Alt+, | Char(',') with Alt | Back to a procedure, with the comments above it |
+| Ctrl+Alt+. | arrives as Alt+. | Char('.') with Alt | Forward to a procedure, with the comments above it |
 
 ## Keys `default` uses: Ctrl+Shift with a character
 
@@ -292,8 +299,6 @@ These it uses don't work here:
 | Alt+\ | works |  |  |
 | Alt+; | works |  |  |
 | Alt+' | arrives as Alt+` | Char('`') with Alt |  |
-| Alt+, | works |  |  |
-| Alt+. | sends nothing |  |  |
 | Alt+@ | works |  |  |
 | Alt+$ | works |  |  |
 | Alt+% | works |  |  |
@@ -344,8 +349,6 @@ These it uses don't work here:
 | Ctrl+Alt+\ | arrives as Alt+\ | Char('\\') with Alt |  |
 | Ctrl+Alt+; | arrives as Alt+; | Char(';') with Alt |  |
 | Ctrl+Alt+' | arrives as Alt+` | Char('`') with Alt |  |
-| Ctrl+Alt+, | arrives as Alt+, | Char(',') with Alt |  |
-| Ctrl+Alt+. | arrives as Alt+. | Char('.') with Alt |  |
 | Ctrl+Alt+/ | arrives as Alt+/ | Char('/') with Alt |  |
 | Ctrl+Alt+` | arrives as Alt+` | Char('`') with Alt |  |
 
@@ -452,9 +455,3 @@ These it uses don't work here:
 | Ctrl+F10 | works |  |  |
 | Ctrl+F11 | works |  |  |
 | Ctrl+F12 | works |  |  |
-
-## The last things received
-
-- asked for The terminal losing focus, after 0 ms: FocusGained
-- asked for The terminal losing focus, after 45343 ms: Char(' ')
-- asked for The terminal gaining focus, after 12559 ms: Char(' ')
