@@ -3,24 +3,22 @@
 - System: linux aarch64
 - Terminal: xterm-256color
 - Keys come by: control characters and escape sequences
-- Bindings: new
+- Bindings: default
 
-Keys `new` uses: 107 work, of 128 tried (there are 128).
-Other keys: 114 work, of 170 tried (there are 170).
+Keys `default` uses: 113 work, of 134 tried (there are 134).
+Other keys: 108 work, of 202 tried (there are 202).
 
 These it uses don't work here:
 
-- Ctrl+Space sends nothing (In a keyboard macro: you type the answer)
 - Ctrl+_ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away)
 - Ctrl+/ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away)
 - Alt+W sends nothing (In the find box, whether only whole words match)
 - Ctrl+Shift+K sends nothing (Delete the line)
 - Ctrl+Shift+Z sends nothing (Redo)
-- Ctrl+Shift+2 arrives as Ctrl+Space (In a keyboard macro: you type the answer)
 - Shift+Page Up sends nothing (Up a window's height)
 - Shift+Page Down sends nothing (Down a window's height)
-- Shift+Backspace arrives as Backspace (Delete the previous character)
-- Shift+Enter arrives as Enter (End the line and start a new one with the same indentation, a step more after an opening bracket or the like)
+- Shift+Backspace arrives as Backspace (Delete the previous character and enter insert mode)
+- Shift+Enter arrives as Enter (Insert mode, starting a new line)
 - Ctrl+Backspace arrives as Ctrl+H (Delete the previous word)
 - Alt+Up arrives as Ctrl+Up (Move the line, or the selection's lines, above the line before)
 - Alt+Down arrives as Ctrl+Down (Move the line, or the selection's lines, below the line after)
@@ -29,46 +27,51 @@ These it uses don't work here:
 - Alt+Page Up arrives as Page Up (Previous page)
 - Alt+Page Down arrives as Page Down (Next page)
 - Ctrl+Shift+Left sends nothing (Back a word)
-- Ctrl+Alt+Enter arrives as Alt+Enter (In the find box, replace every match, or every one in the selection)
-- Shift+Space sends nothing (Up a window's height)
+- Ctrl+Alt+Enter arrives as Alt+Enter (In the find box's replace field, replace every match, or every one in the selection)
+- Shift+Space sends nothing (Insert mode, typing a space)
+- The terminal losing focus sends nothing (So ^V won't put in an old copy)
+- The terminal gaining focus sends nothing (Look at once for files changed outside Zilch)
 
-## Keys `new` uses: Ctrl with a character
+## Keys `default` uses: Ctrl with a character
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Ctrl+A | works |  | Select the whole file, the cursor staying where it is |
 | Ctrl+C | works |  | Copy the selection, or with nothing selected the cursor's line |
 | Ctrl+D | works |  | Delete the line |
-| Ctrl+E | works |  | End of the answer |
 | Ctrl+F | works |  | Open the find box at the top of the window, searching forward as you type; in it, the next match, and the way is forward |
 | Ctrl+G | works |  | Go to a line by its number |
 | Ctrl+H | works |  | Delete the previous word |
 | Ctrl+J | works |  | Go to the Session log window, where your shell is running, or from there close it and go back; the shell keeps running |
-| Ctrl+K | works |  | Delete to the end of the line, leaving the line break |
+| Ctrl+K | works |  | Delete to the end of the line, leaving the line break, without keeping it to put back |
 | Ctrl+L | works |  | Redraw the screen |
 | Ctrl+O | works |  | Visit a file in a new window, or several: after a comma, on the same page; after a space, on a new one |
 | Ctrl+P | works |  | List the buffers, to go to one |
 | Ctrl+Q | works |  | Exit Zilch, asking whether to save the file if it's changed, or if others are, whether to save them all |
 | Ctrl+R | works |  | Open the find box, looking back from the cursor |
 | Ctrl+S | works |  | Save the current file |
-| Ctrl+U | works |  | Delete back to the start |
+| Ctrl+U | works |  | Delete back to the start of the line, without keeping it to put back |
 | Ctrl+V | works |  | Put in what was copied: at the cursor, or a copied line above the cursor's line |
 | Ctrl+X | works |  | Cut the selection, or the line |
 | Ctrl+Y | works |  | Redo |
 | Ctrl+Z | works |  | Undo |
-| Ctrl+Space | sends nothing |  | In a keyboard macro: you type the answer |
+| Ctrl+\ | works |  | Delete spaces and tabs around the cursor and enter insert mode |
 | Ctrl+] | works |  | To the bracket that matches the one at the cursor, or just before it; inside brackets, to the one that closes them |
 | Ctrl+_ | sends nothing |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
 | Ctrl+/ | sends nothing |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
 
-## Keys `new` uses: Alt with a letter
+## Keys `default` uses: Alt with a letter
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Alt+B | works |  | Back a word |
 | Alt+C | works |  | In the find box, whether capitals count |
+| Alt+E | works |  | The very end of the file |
 | Alt+F | works |  | Forward a word |
+| Alt+H | works |  | Top of the file |
 | Alt+L | works |  | In the find box, whether it looks only in the selection it opened with |
+| Alt+M | works |  | Start of the line, or its end if already there |
+| Alt+N | works |  | In the find box, go to the next match the way it's going, leaving this one as it is |
 | Alt+O | works |  | In the find box, whether only whole words match |
 | Alt+P | works |  | In the find box, whether what replaces a match takes its case |
 | Alt+Q | works |  | Save all modified files and exit, asking first about the text here if it's changed and has no file |
@@ -76,7 +79,7 @@ These it uses don't work here:
 | Alt+W | sends nothing |  | In the find box, whether only whole words match |
 | Alt+X | works |  | In the find box, whether it's a regular expression |
 
-## Keys `new` uses: Alt+Shift with a letter
+## Keys `default` uses: Alt+Shift with a letter
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
@@ -85,7 +88,7 @@ These it uses don't work here:
 | Alt+Shift+P | works |  | Go to the window above, or the bottom one from the top, to the pane last used in it |
 | Alt+Shift+S | works |  | Shrink the window by one line, giving it back where it came from |
 
-## Keys `new` uses: Alt with a digit or symbol
+## Keys `default` uses: Alt with a digit or symbol
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
@@ -115,25 +118,25 @@ These it uses don't work here:
 | Alt+> | works |  | Forward to a procedure, with the comments above it |
 | Alt+? | works |  | The help screen: every key and what it does |
 
-## Keys `new` uses: Ctrl+Alt with a character
+## Keys `default` uses: Ctrl+Alt with a character
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
+| Ctrl+Alt+B | works |  | Opens a menu: This file |
 | Ctrl+Alt+E | works |  | Editing |
-| Ctrl+Alt+F | works |  | Opens a menu: This file |
 | Ctrl+Alt+P | works |  | Opens a menu: This pane |
 | Ctrl+Alt+W | works |  | Opens a menu: This window |
+| Ctrl+Alt+X | works |  | Macros |
 | Ctrl+Alt+Z | works |  | Opens a menu: Zilch |
 
-## Keys `new` uses: Ctrl+Shift with a character
+## Keys `default` uses: Ctrl+Shift with a character
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Ctrl+Shift+K | sends nothing |  | Delete the line |
 | Ctrl+Shift+Z | sends nothing |  | Redo |
-| Ctrl+Shift+2 | arrives as Ctrl+Space | Char(' ') with Control | In a keyboard macro: you type the answer |
 
-## Keys `new` uses: Arrows, Home, End and the like
+## Keys `default` uses: Arrows, Home, End and the like
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
@@ -145,10 +148,11 @@ These it uses don't work here:
 | End | works |  | End of the line; in a line that wraps, the end of the cursor's row first |
 | Page Up | works |  | Up a window's height |
 | Page Down | works |  | Down a window's height |
-| Delete | works |  | Delete the next character |
-| Backspace | works |  | Delete the previous character |
-| Enter | works |  | End the line and start a new one with the same indentation, a step more after an opening bracket or the like |
-| Tab | works |  | Before the line's text, to where the lines above say it should start; else the next tab stop |
+| Insert | works |  | Insert mode |
+| Delete | works |  | Delete the next character and enter insert mode |
+| Backspace | works |  | Delete the previous character and enter insert mode |
+| Enter | works |  | Insert mode, starting a new line |
+| Tab | works |  | Say which key goes to insert mode, to type |
 | Shift+Up | works |  | Up a line, staying in the same column; on the first line, to its start |
 | Shift+Down | works |  | Down a line, staying in the same column; on the last line, to its end |
 | Shift+Left | works |  | Back one character |
@@ -157,8 +161,8 @@ These it uses don't work here:
 | Shift+End | works |  | End of the line; in a line that wraps, the end of the cursor's row first |
 | Shift+Page Up | sends nothing |  | Up a window's height |
 | Shift+Page Down | sends nothing |  | Down a window's height |
-| Shift+Backspace | arrives as Backspace | Backspace | Delete the previous character |
-| Shift+Enter | arrives as Enter | Enter | End the line and start a new one with the same indentation, a step more after an opening bracket or the like |
+| Shift+Backspace | arrives as Backspace | Backspace | Delete the previous character and enter insert mode |
+| Shift+Enter | arrives as Enter | Enter | Insert mode, starting a new line |
 | Shift+Tab | works |  | Exdent the line by 2, the cursor staying where it is in the text |
 | Ctrl+Up | works |  | Scroll the text down one line |
 | Ctrl+Down | works |  | Scroll the text up one line |
@@ -176,7 +180,7 @@ These it uses don't work here:
 | Alt+Page Down | arrives as Page Down | PageDown | Next page |
 | Alt+Delete | works |  | Delete the next word |
 | Alt+Backspace | works |  | Delete the previous word |
-| Alt+Enter | works |  | In the find box, replace every match, or every one in the selection |
+| Alt+Enter | works |  | In the find box's replace field, replace every match, or every one in the selection |
 | Ctrl+Shift+Up | works |  | Back to a procedure, with the comments above it |
 | Ctrl+Shift+Down | works |  | Forward to a procedure, with the comments above it |
 | Ctrl+Shift+Left | sends nothing |  | Back a word |
@@ -189,27 +193,52 @@ These it uses don't work here:
 | Alt+Shift+Right | works |  | Forward a word |
 | Ctrl+Alt+Left | works |  | In a file whose lines don't wrap, scroll every line a screen to the left, the cursor coming along if it would leave what's shown |
 | Ctrl+Alt+Right | works |  | In a file whose lines don't wrap, scroll every line a screen to the right, no further than the longest line shown needs, the cursor coming along if it would leave what's shown |
-| Ctrl+Alt+Enter | arrives as Alt+Enter | Enter with Alt | In the find box, replace every match, or every one in the selection |
-| Shift+Space | sends nothing |  | Up a window's height |
+| Ctrl+Alt+Enter | arrives as Alt+Enter | Enter with Alt | In the find box's replace field, replace every match, or every one in the selection |
+| Shift+Space | sends nothing |  | Insert mode, typing a space |
 
-## Keys `new` uses: Function keys
+## Keys `default` uses: Function keys
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | F1 | works |  | The help screen: every key and what it does |
-| F3 | works |  | Search again, forward or backward as the last search went |
+| F3 | works |  | Search again, forward or backward as the last search went; with lines selected, only in them, from their start |
 | F4 | works |  | Run the remembered keys, macro 0 |
+
+## Keys `default` uses: The terminal's focus
+
+| Key | | Terminal sent | Used for |
+|---|---|---|---|
+| The terminal losing focus | sends nothing |  | So ^V won't put in an old copy |
+| The terminal gaining focus | sends nothing |  | Look at once for files changed outside Zilch |
 
 ## Other keys: Ctrl with a character
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Ctrl+B | works |  |  |
+| Ctrl+E | works |  |  |
 | Ctrl+N | works |  |  |
 | Ctrl+T | works |  |  |
 | Ctrl+W | works |  |  |
-| Ctrl+\ | works |  |  |
+| Ctrl+Space | sends nothing |  |  |
 | Ctrl+^ | sends nothing |  |  |
+| Ctrl+1 | sends nothing |  |  |
+| Ctrl+2 | sends nothing |  |  |
+| Ctrl+3 | sends nothing |  |  |
+| Ctrl+4 | arrives as Ctrl+\ | Char('4') with Control |  |
+| Ctrl+5 | arrives as Ctrl+] | Char('5') with Control |  |
+| Ctrl+6 | arrives as Ctrl+^ | Char('6') with Control |  |
+| Ctrl+7 | arrives as Ctrl+_ | Char('7') with Control |  |
+| Ctrl+8 | sends nothing |  |  |
+| Ctrl+9 | sends nothing |  |  |
+| Ctrl+0 | sends nothing |  |  |
+| Ctrl+- | sends nothing |  |  |
+| Ctrl+= | sends nothing |  |  |
+| Ctrl+; | sends nothing |  |  |
+| Ctrl+' | sends nothing |  |  |
+| Ctrl+, | sends nothing |  |  |
+| Ctrl+. | sends nothing |  |  |
+| Ctrl+` | sends nothing |  |  |
 
 ## Other keys: Alt with a letter
 
@@ -217,14 +246,10 @@ These it uses don't work here:
 |---|---|---|---|
 | Alt+A | works |  |  |
 | Alt+D | sends nothing |  |  |
-| Alt+E | works |  |  |
 | Alt+G | works |  |  |
-| Alt+H | works |  |  |
 | Alt+I | sends nothing |  |  |
 | Alt+J | works |  |  |
 | Alt+K | sends nothing |  |  |
-| Alt+M | works |  |  |
-| Alt+N | works |  |  |
 | Alt+S | sends nothing |  |  |
 | Alt+T | sends nothing |  |  |
 | Alt+U | works |  |  |
@@ -286,9 +311,9 @@ These it uses don't work here:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Ctrl+Alt+A | works |  |  |
-| Ctrl+Alt+B | works |  |  |
 | Ctrl+Alt+C | works |  |  |
 | Ctrl+Alt+D | works |  |  |
+| Ctrl+Alt+F | works |  |  |
 | Ctrl+Alt+G | works |  |  |
 | Ctrl+Alt+H | works |  |  |
 | Ctrl+Alt+J | works |  |  |
@@ -302,8 +327,27 @@ These it uses don't work here:
 | Ctrl+Alt+T | works |  |  |
 | Ctrl+Alt+U | works |  |  |
 | Ctrl+Alt+V | works |  |  |
-| Ctrl+Alt+X | works |  |  |
 | Ctrl+Alt+Y | works |  |  |
+| Ctrl+Alt+1 | arrives as Alt+1 | Char('1') with Alt |  |
+| Ctrl+Alt+2 | arrives as Alt+2 | Char('2') with Alt |  |
+| Ctrl+Alt+3 | arrives as Alt+3 | Char('3') with Alt |  |
+| Ctrl+Alt+4 | arrives as Alt+4 | Char('4') with Alt |  |
+| Ctrl+Alt+5 | arrives as Alt+5 | Char('5') with Alt |  |
+| Ctrl+Alt+6 | arrives as Alt+6 | Char('6') with Alt |  |
+| Ctrl+Alt+7 | arrives as Alt+7 | Char('7') with Alt |  |
+| Ctrl+Alt+8 | arrives as Alt+8 | Char('8') with Alt |  |
+| Ctrl+Alt+9 | arrives as Alt+9 | Char('9') with Alt |  |
+| Ctrl+Alt+0 | sends nothing |  |  |
+| Ctrl+Alt+- | sends nothing |  |  |
+| Ctrl+Alt+= | sends nothing |  |  |
+| Ctrl+Alt+] | arrives as Alt+] | Char(']') with Alt |  |
+| Ctrl+Alt+\ | arrives as Alt+\ | Char('\\') with Alt |  |
+| Ctrl+Alt+; | arrives as Alt+; | Char(';') with Alt |  |
+| Ctrl+Alt+' | arrives as Alt+` | Char('`') with Alt |  |
+| Ctrl+Alt+, | arrives as Alt+, | Char(',') with Alt |  |
+| Ctrl+Alt+. | arrives as Alt+. | Char('.') with Alt |  |
+| Ctrl+Alt+/ | arrives as Alt+/ | Char('/') with Alt |  |
+| Ctrl+Alt+` | arrives as Alt+` | Char('`') with Alt |  |
 
 ## Other keys: Ctrl+Shift with a character
 
@@ -339,7 +383,6 @@ These it uses don't work here:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Alt+Space | sends nothing |  |  |
-| Insert | works |  |  |
 | Shift+Insert | arrives as a paste | Paste |  |
 | Shift+Delete | works |  |  |
 | Ctrl+Page Up | works |  |  |
@@ -409,3 +452,9 @@ These it uses don't work here:
 | Ctrl+F10 | works |  |  |
 | Ctrl+F11 | works |  |  |
 | Ctrl+F12 | works |  |  |
+
+## The last things received
+
+- asked for The terminal losing focus, after 0 ms: FocusGained
+- asked for The terminal losing focus, after 45343 ms: Char(' ')
+- asked for The terminal gaining focus, after 12559 ms: Char(' ')

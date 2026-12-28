@@ -288,7 +288,7 @@ impl Editor {
     /// as that's often a window on its way to being squashed, kept a line as
     /// it's current (the user's, 2026-12-28).
     pub(crate) fn note_open_sizes(&mut self) {
-        if self.dragging_a_bar() {
+        if self.dragging_a_bar() || self.sizing_run.is_some() {
             return;
         }
         for lead in self.window_order.clone() {
@@ -301,6 +301,47 @@ impl Editor {
                 if win.width > 1 {
                     win.last_width = win.width;
                 }
+            }
+        }
+    }
+
+    /// A command about to run: `we`, `ws`, `pe` and `ps` one after another
+    /// (a count's repeats among them) are one run, as a drag is, so heights
+    /// on the way, such as a pushed window's last lines, aren't noted; any
+    /// other command, or a press of a mouse button, ends it (the user's,
+    /// 2026-12-28).
+    pub(crate) fn note_sizing_run(&mut self, command: &str) {
+        let current = self.current;
+        match command {
+            "enlarge_window" | "enlarge_pane" => {
+                self.sizing_run.get_or_insert(None);
+            }
+            "shrink_window" => self.sizing_run = Some(Some((Axis::Rows, self.row_of(current)))),
+            "shrink_pane" => {
+                let lead = self.row_of(current);
+                self.sizing_run = Some(Some((Axis::Columns(lead), current)));
+            }
+            _ => self.end_sizing_run(),
+        }
+    }
+
+    /// The end of a run of `we`, `ws`, `pe` and `ps`: the sizes are noted,
+    /// and that of the window or pane `ws` or `ps` shrank even at one line or
+    /// column, as the user chose it.
+    pub(crate) fn end_sizing_run(&mut self) {
+        let Some(shrunk) = self.sizing_run.take() else {
+            return;
+        };
+        self.note_open_sizes();
+        if let Some((ax, w)) = shrunk
+            && self.windows.contains_key(w)
+        {
+            let size = self.size_of(ax, w);
+            let win = &mut self.windows[w];
+            match ax {
+                Axis::Rows if size > 0 => win.last_height = size,
+                Axis::Columns(_) if size > 0 => win.last_width = size,
+                _ => {}
             }
         }
     }

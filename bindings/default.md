@@ -63,22 +63,22 @@ Windows takes Ctrl+Alt with a key to be AltGr, the right-hand Alt key, on keyboa
 
 ## Control mode
 
-Files and buffers start in control mode, `C` on the mode line (`zilch --initial-edit-mode insert` starts them in insert mode). Its keys move, select, delete and the rest as in insert mode, `I`, but don't type: instead the letters open the menus, as the `Ctrl+Alt` keys do, `w` this window's, `p` this pane's, `b` this file's (for buffer), `e` Editing and `z` Zilch's, and `x` the Macros menu; digits are a repeat count, as `Alt` with a digit is everywhere, and `q` exits, as `^Q` does. Esc, `i` (as in Vim), `` ` `` or Insert goes to insert mode, to type (Esc ends a selection first, as it does in insert mode); so do Space, Enter, Backspace and Delete, typing a space or a line break, or deleting. Esc in insert mode comes back, once nothing is selected. Readonly mode has the menus' letters too.
+Files and buffers start in control mode, `C` on the mode line (`zilch --initial-edit-mode insert` starts them in insert mode). Its keys move, select, delete and the rest as in insert mode, `I`, but don't type: instead the letters open the menus, as the `Ctrl+Alt` keys do, `w` this window's, `p` this pane's, `b` this file's (for buffer), `e` Editing and `z` Zilch's, and `x` the Macros menu; digits are a repeat count, as `Alt` with a digit is everywhere, and `q` exits, as `^Q` does. Esc, `` ` `` or Insert goes to insert mode, to type (Esc ends a selection first, as it does in insert mode); so do Space, Enter, Backspace and Delete, typing a space or a line break, or deleting. Esc in insert mode comes back, once nothing is selected. Readonly mode has the menus' letters too.
 
 %mode control
 
 | | |
 |---|---|
 | {{end_selection_or_enter_insert_mode <Esc>}} | |
-| {{enter_insert_mode i ` <Insert>}} | |
+| {{enter_insert_mode ` <Insert>}} | |
 | {{macro <Space> <S-Space> = <Insert><Space>}} | Insert mode, typing a space. |
 | {{macro <Enter> <S-Enter> = <Insert><Enter>}} | Insert mode, starting a new line. |
 | {{delete_and_enter_insert_mode <Backspace> <S-Backspace>}} | |
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
-| {{repeat_count 0-9}} | A repeat count for the next command, as `Alt` with a digit is everywhere. |
 | {{exit q}} | Exit Zilch, as `^Q` does. |
-| {{say_control_mode \42 \44-) \54 \56-/ :-< \76 \100-A C-D F-H J-L N-O R-V Y [-] _ a c-d f-h j-l n-o r-v y {-~ <NonASCII> <Tab>\|Typing}} | |
+| {{say_control_mode \42 \44-) \54 \56-/ :-< \76 \100-A C-D F-L N-O R-V Y [-] _ a c-d f-l n-o r-v y {-~ <NonASCII> <Tab>\|Typing}} | |
 %mode control readonly view
+| {{repeat_count 0-9}} | A repeat count for the next command, as `Alt` with a digit is everywhere. |
 | {{macro w = <C-A-w>}} | This window's menu. |
 | {{macro p = <C-A-p>}} | This pane's menu. |
 | {{macro b = <C-A-b>}} | This file's menu (`b` for buffer). |
@@ -304,14 +304,14 @@ A buffer holds a file, or other text. Most of what's done with them is in the me
 
 ## Readonly mode
 
-For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Enter` closes them, except that in a preview `Enter` goes to that place in the file, and in the buffer list `Enter`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode. In a file, the name's menu (`Ctrl+Alt+B`) has `r` to make it readonly or writable, as a click on the mode's letter does: on `C` or `I` it makes it readonly, and on the `R` writable again, back in the mode it came from. A file that started readonly goes to the mode files start in. Esc doesn't leave readonly mode. The letters open the menus here as in control mode.
+For looking without changing: help, previews and the buffer list are in it. `q`, Esc or `Enter` closes them, except that in a preview `Enter` goes to that place in the file, and in the buffer list `Enter`, or a double-click, goes to that buffer, in the window already showing it, on any page, or else a new one. It has the keys above and below that don't change the text; the buffer list and help leave out those that make no sense in them, for another file or buffer in their window, the buffer list, a preview, the language and leaving readonly mode. In a file, the name's menu (`Ctrl+Alt+B`) has `r` to make it readonly or writable, as a click on the mode's letter does: on `C` or `I` it makes it readonly, and on the `R` writable again, back in the mode it came from. A file that started readonly goes to the mode files start in. Esc doesn't leave readonly mode. The letters open the menus here as in control mode, and digits are a repeat count.
 
 %mode control insert
 
 | | |
 |---|---|
 %mode readonly view
-| {{say_readonly \42 \44-) \54 \56-< \76 \100-A C-D F-L N-O R-V Y [-] _-a c-d f-l n-o r-v y {-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^\ ^D <C-S-k> ^K ^U ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+| {{say_readonly \42 \44-) \54 \56-/ :-< \76 \100-A C-D F-L N-O R-V Y [-] _-a c-d f-l n-o r-v y {-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^\ ^D <C-S-k> ^K ^U ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
 %mode readonly
 %mode readonly view
 | {{close_view_or_exit q}} | |

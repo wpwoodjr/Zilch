@@ -132,7 +132,7 @@ fn the_original_s_single_keys() {
             h.keys("br");
         }
     }
-    h.keys("i<C-Home><A-m>");
+    h.keys("`<C-Home><A-m>");
     assert_eq!(h.cursor(), (7, 0));
     h.keys("x");
     assert_eq!(h.text(), "one twox\nthree\n");
@@ -206,8 +206,11 @@ fn files_start_in_control_mode() {
     h.keys("<End><C-Backspace>");
     assert_eq!((h.text(), letter(&h)), ("one \n".into(), " C ".into()));
     h.keys("^Z");
-    // Esc, i, ` and Insert go to insert mode, and Esc comes back.
-    for key in ["<Esc>", "i", "I", "`", "<Insert>"] {
+    // Esc, ` and Insert go to insert mode, and Esc comes back; `i` doesn't
+    // (the user's, 2026-12-28).
+    h.keys("i");
+    assert_eq!((h.text(), letter(&h)), ("one two\n".into(), " C ".into()));
+    for key in ["<Esc>", "`", "<Insert>"] {
         h.keys(key);
         assert_eq!(letter(&h), " I ", "{key}");
         assert_eq!(h.editor.cursor_shape(), CursorShape::BlinkingBar);
@@ -326,7 +329,7 @@ fn readonly_goes_back_where_it_came_from() {
     for (keys, after) in [
         ("br", " R "),
         ("br", " C "),
-        ("i<C-A-b>r", " R "),
+        ("`<C-A-b>r", " R "),
         ("br", " I "),
     ] {
         h.keys(keys);
@@ -524,6 +527,22 @@ fn macros_are_remembered_with_either_prefix() {
         h.keys("<A-2><F4>");
         assert_eq!(h.text(), "ababab", "{menu}");
     }
+}
+
+/// Digits are a repeat count in readonly mode and help, as in control mode
+/// (the user's, 2026-12-28).
+#[test]
+fn digits_are_a_count_in_readonly_mode_and_help() {
+    let mut h = open("a.txt", "one\ntwo\nthree\nfour\nfive\n");
+    h.keys("<C-A-b>r");
+    h.keys("3<Down>");
+    assert_eq!(h.cursor().1, 3);
+    assert_eq!(h.message(), "");
+    h.keys("<F1>");
+    let row = h.cursor().1;
+    h.keys("4<Down>");
+    assert_eq!(h.cursor().1, row + 4, "{}", h.screen());
+    assert!(h.screen().contains("Zilch keys"));
 }
 
 #[test]

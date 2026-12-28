@@ -1188,8 +1188,7 @@ fn a_window_pushed_to_one_line_opens_as_it_was_before() {
         (vec![5, 15, 17, 22], "b".into())
     );
     // Made one line high in it, by its own mode line: it stays so, until
-    // it's left and gone into again. (By `ws` a line at a time, each height
-    // above one is noted on the way, so it opens to two.)
+    // it's left and gone into again.
     let mut h = four_files();
     h.keys("<A-P>");
     h.tick(1000);
@@ -1200,6 +1199,29 @@ fn a_window_pushed_to_one_line_opens_as_it_was_before() {
     // Its five lines from b, above, first.
     h.keys("<A-P><A-N>");
     assert_eq!(h.mode_line_rows(), [5, 7, 13, 22]);
+    // By `ws`, as a count or one at a time: that's the size chosen, so it
+    // stays one line high gone into again, and opens so after it's squashed.
+    for keys in ["4<A-S>", "<A-S><A-S><A-S><A-S>"] {
+        let mut h = four_files();
+        h.keys("<A-P>");
+        h.keys(keys);
+        assert_eq!(h.mode_line_rows(), [5, 11, 13, 22], "{keys}");
+        h.keys("<A-P><A-N>");
+        assert_eq!(h.mode_line_rows(), [5, 11, 13, 22], "{keys}");
+        h.keys("<A-P>");
+        h.tick(1000);
+        drag_bar(&mut h, 11, 12);
+        assert_eq!(h.mode_line_rows(), [5, 12, 13, 22], "{keys}");
+        h.keys("<A-N>");
+        assert_eq!(h.mode_line_rows(), [5, 11, 13, 22], "{keys}");
+    }
+    // A run of `we` pushing d to nothing, a line at a time: d opens to the
+    // four lines it had before the run, not those it had on the way.
+    let mut h = four_files();
+    h.keys("<A-P>6<A-E>");
+    assert_eq!(h.mode_line_rows(), [5, 9, 21, 22]);
+    h.keys("<A-N>");
+    assert_eq!(h.mode_line_rows(), [5, 9, 17, 22]);
     // Squashed from another window.
     let mut h = four_files();
     h.keys("<A-P>");

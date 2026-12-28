@@ -176,7 +176,7 @@ fn round_trip(h: &Harness, width: u16, height: u16) -> Harness {
 #[test]
 fn a_session_keeps_each_file_s_mode() {
     let mut h = two_files();
-    h.keys("wvb.txt^M<A-P>i");
+    h.keys("wvb.txt^M<A-P>`");
     let mut n = round_trip(&h, 40, 12);
     n.editor.set_initial_edit_mode("insert").unwrap();
     let letters = |n: &Harness| {

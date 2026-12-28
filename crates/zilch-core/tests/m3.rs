@@ -74,9 +74,9 @@ fn a_low_window_splits_with_lines_from_the_others() {
                 h.keys("pd");
                 let what = format!("{lines} {above} {other}");
                 assert_eq!(h.mode_line_rows().len(), before.len(), "{what}");
-                // The upper half, gone into with one line, opened to the two
-                // the window last had.
-                let opened = usize::from(other == "wp");
+                // The upper half, gone into with one line, opened to what
+                // `ws` made the window, two lines or one.
+                let opened = usize::from(other == "wp" && lines == 2);
                 assert_eq!(current_height(&h), 3 + opened, "{what}");
             }
         }

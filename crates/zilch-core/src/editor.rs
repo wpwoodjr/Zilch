@@ -279,6 +279,10 @@ pub struct Editor {
     /// The pane last seen as current (`open_current_window`), to know when
     /// another is gone into.
     pub(crate) entered: Option<WindowId>,
+    /// New: a run of `we`, `ws`, `pe` and `ps` going on, with the window
+    /// (`Axis::Rows`) or pane `ws` or `ps` last shrank; sizes are noted when
+    /// it ends (sizes.rs).
+    pub(crate) sizing_run: Option<Option<(crate::sizes::Axis, WindowId)>>,
     /// New: the pane whose divider the button went down on, and whether
     /// it's moved since.
     pub(crate) pressed_divider: Option<(WindowId, bool)>,
@@ -465,6 +469,7 @@ impl Editor {
             pressed_mode_line: None,
             peeked: None,
             entered: None,
+            sizing_run: None,
             pressed_divider: None,
             drag_mods: crate::keys::Mods(0),
             save_is_line: false,
@@ -1790,6 +1795,7 @@ impl Editor {
         if !crate::mappings::KEEPS_CANCEL.contains(&cmd.name) {
             self.forget_cancel();
         }
+        self.note_sizing_run(cmd.name);
         if select.is_some() {
             self.begin_selecting();
             self.selecting = true;

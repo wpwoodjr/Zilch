@@ -201,6 +201,7 @@ impl Editor {
         // A new press, if its release was lost, isn't.
         if m.kind == MouseKind::Press {
             self.mouse_shift = None;
+            self.end_sizing_run();
         }
         if let Some((from, by)) = self.mouse_shift {
             if m.row >= from {
