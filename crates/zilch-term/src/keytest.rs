@@ -52,6 +52,7 @@ enum Group {
     CtrlShift,
     Named,
     Function,
+    Focus,
 }
 
 impl Group {
@@ -65,6 +66,7 @@ impl Group {
             Group::CtrlShift => "Ctrl+Shift with a character",
             Group::Named => "Arrows, Home, End and the like",
             Group::Function => "Function keys",
+            Group::Focus => "The terminal's focus",
         }
     }
 }
@@ -74,6 +76,7 @@ fn group(key: Key) -> Group {
         Key::Char('\r' | '\t' | '\x7f' | '\x1b') => Group::Named,
         Key::Char(_) => Group::Ctrl,
         Key::Named(Named::F(_)) | Key::Mod(_, Base::Named(Named::F(_))) => Group::Function,
+        Key::Named(Named::FocusGained | Named::FocusLost) => Group::Focus,
         Key::Named(_) | Key::Mod(_, Base::Named(_)) => Group::Named,
         Key::Mod(_, Base::Char('\r' | '\t' | '\x7f' | '\x1b' | ' ')) => Group::Named,
         Key::Mod(m, Base::Char(c)) if m.has(Mods::CTRL) => {
@@ -90,6 +93,11 @@ fn group(key: Key) -> Group {
             _ => Group::AltSymbol,
         },
     }
+}
+
+/// Whether it's the terminal's focus, which is switched, not pressed.
+fn is_focus(key: Key) -> bool {
+    group(key) == Group::Focus
 }
 
 /// A key as you'd press it: `Ctrl+A`, where help says `^A`.
@@ -129,6 +137,12 @@ fn candidates() -> Vec<Key> {
     for c in "1234567890-=[]\\;',./`!@#$%^&*()_+{}|:\"<>?~ ".chars() {
         add(A, Base::Char(c));
     }
+    // Ctrl and Ctrl+Alt with the unshifted digits and symbols (not `[`:
+    // Ctrl+[ is Esc); those that are control characters (Ctrl+\) once.
+    for c in "1234567890-=]\\;',./`".chars() {
+        add(C, Base::Char(c));
+        add(C | A, Base::Char(c));
+    }
     let named = [
         Base::Named(Named::Up),
         Base::Named(Named::Down),
@@ -158,6 +172,8 @@ fn candidates() -> Vec<Key> {
             add(mods, Base::Named(Named::F(n)));
         }
     }
+    // Losing focus first, as switching away does.
+    keys.extend([Named::FocusLost, Named::FocusGained].map(Key::Named));
     keys
 }
 
@@ -258,6 +274,15 @@ impl Test {
             self.at += 1;
         } else {
             self.find_next(self.at + 1);
+        }
+    }
+
+    /// The terminal reported its focus changing: the answer, if that's
+    /// what's asked for; else it's only in the log (switching away for a
+    /// moment while keys are asked for).
+    fn focus(&mut self, key: Key) {
+        if self.items.get(self.at).is_some_and(|i| i.key == key) {
+            self.answer(Outcome::Works);
         }
     }
 
@@ -462,7 +487,16 @@ impl Test {
                 false,
             ),
             (String::new(), false),
-            (format!("Press {}", item.name), true),
+            (
+                match is_focus(item.key) {
+                    true => format!(
+                        "Switch to another window or app, then come back: {}",
+                        item.name
+                    ),
+                    false => format!("Press {}", item.name),
+                },
+                true,
+            ),
             (item.used.clone().unwrap_or_default(), false),
             (String::new(), false),
             (note.next().unwrap_or_default().into(), false),
@@ -663,6 +697,17 @@ fn ask(
                     return Ok(());
                 }
             }
+            Event::FocusGained | Event::FocusLost => {
+                let named = match event {
+                    Event::FocusGained => Named::FocusGained,
+                    _ => Named::FocusLost,
+                };
+                test.focus(Key::Named(named));
+                save(test)?;
+                if test.finished() {
+                    return Ok(());
+                }
+            }
             Event::Paste(_) => {
                 test.answer(Outcome::Other("a paste".into(), "Paste".into()));
                 save(test)?;
@@ -842,14 +887,54 @@ mod tests {
         assert!(t.lines(80, 24).pop().unwrap().0.contains("Tab: next group"));
     }
 
+    /// Focus answers only when it's asked for, losing it then gaining it;
+    /// while keys are asked for, switching away is only logged.
+    #[test]
+    fn focus_is_asked_for_by_switching_away_and_back() {
+        let mut t = test();
+        let lost = Key::Named(Named::FocusLost);
+        let gained = Key::Named(Named::FocusGained);
+        t.focus(lost);
+        assert!(t.items.iter().all(|i| i.outcome.is_none()));
+        t.at = t.items.iter().position(|i| i.key == lost).unwrap();
+        assert_eq!(t.items[t.at + 1].key, gained);
+        let screen = t.lines(80, 24);
+        assert_eq!(
+            screen[2].0,
+            "Switch to another window or app, then come back: The terminal losing focus"
+        );
+        t.focus(lost);
+        assert_eq!(t.items[t.at].key, gained);
+        // Switching away again before coming back.
+        t.focus(lost);
+        assert_eq!(t.items[t.at].key, gained);
+        t.focus(gained);
+        let outcome = |k| t.items.iter().find(|i| i.key == k).unwrap().outcome.clone();
+        assert_eq!(outcome(lost), Some(Outcome::Works));
+        assert_eq!(outcome(gained), Some(Outcome::Works));
+        // Where the terminal doesn't say, Space: sends nothing.
+        let mut t = test();
+        t.at = t.items.iter().position(|i| i.key == lost).unwrap();
+        press(&mut t, KeyCode::Char(' '), NONE);
+        assert_eq!(t.items[t.at - 1].outcome, Some(Outcome::Nothing));
+        assert!(
+            t.report()
+                .contains("| The terminal losing focus | sends nothing |")
+        );
+    }
+
     #[test]
     fn going_on_past_a_key_that_did_nothing_is_pointed_out() {
         let mut t = test();
         t.at = t.items.iter().position(|i| i.name == "Alt+.").unwrap();
         press(&mut t, KeyCode::Char('/'), ALT);
+        // Backspace as crossterm names it: Delete on a Mac, as its key says.
+        let back = KeyCode::Backspace;
         assert_eq!(
             t.note,
-            "Alt+. arrives as Alt+/\nIf it did nothing and you went on: Backspace, then Space."
+            format!(
+                "Alt+. arrives as Alt+/\nIf it did nothing and you went on: {back}, then Space."
+            )
         );
         let lines = t.lines(80, 24);
         assert!(

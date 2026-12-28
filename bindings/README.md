@@ -28,8 +28,9 @@ it.
 Terminals and systems keep some keys for themselves, and send others as
 something else. `zilch --test-keys FILE` finds out which: it asks for each
 key in turn, those the bindings use first (with `--bindings NAME`, that
-set's), and keeps the results in FILE, with a list of the keys the bindings
-use that don't work there.
+set's), and whether the terminal says when it loses and gains focus (you
+switch to another window and back), and keeps the results in FILE, with a
+list of the keys the bindings use that don't work there.
 
 ## What you can bind
 
@@ -52,7 +53,10 @@ place. Most go in table rows, with the description after them:
 - Keys typed one after another are written together: `{{visit_file wv}}` is
   `w` then `v`.
 - An empty description is filled in from `reference.md`. A row of several
-  commands gets one only if they share it there, as `udk_1` to `udk_9` do.
+  commands gets one only if they share it there.
+- `udk_N` and `udk_replace_N` take the macro's number from the digit their
+  keys end in, so a range binds macros 1 to 9 at once:
+  `{{udk_N <C-A-x>1-9}}`. (`udk_3` binds one.)
 - `\|` and a label show the label instead of the keys, for keys that read
   badly: `{{in_self_insert \40-~ <NonASCII>\|Any character}}`.
 

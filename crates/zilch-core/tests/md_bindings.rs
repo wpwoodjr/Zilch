@@ -109,6 +109,7 @@ fn problems_are_errors_at_the_top_of_help() {
 | {{visit_file wv}} | |
 
 %mode sideways
+| {{udk_N q}} | |
 ";
     let h = with("mine.md", source, "");
     let errors = h.editor.binding_warnings().join("\n");
@@ -121,6 +122,7 @@ fn problems_are_errors_at_the_top_of_help() {
         "mine.md:12: unknown key <Escape> for undo",
         "mine.md:13: `w` for split_window begins a longer key sequence, so it's never reached",
         "mine.md:16: unknown mode: sideways",
+        "mine.md:17: udk_N needs keys that end in a digit",
     ] {
         assert!(errors.contains(e), "{e}\nnot in\n{errors}");
     }

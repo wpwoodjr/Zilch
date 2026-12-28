@@ -184,6 +184,10 @@ pub enum Action {
     UdkReplace(u8),
 }
 
+/// `udk_N` and `udk_replace_N` written with `N`: the macro is the digit the
+/// keys end in, so that a range binds all of them (`udk_N <C-A-x>1-9`).
+const FROM_KEY: u8 = u8::MAX;
+
 /// A key in a binding: exact, or matching either case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct BindKey {
@@ -448,6 +452,11 @@ impl Bindings {
     /// keyboard macro (`macro_x`, `macro_N`): a built-in command if `known`
     /// says so, `udk_N`, `udk_replace_N` or `mode_N`.
     pub fn action_named(name: &str, known: KnownFn) -> Option<Action> {
+        match name {
+            "udk_N" => return Some(Action::Udk(FROM_KEY)),
+            "udk_replace_N" => return Some(Action::UdkReplace(FROM_KEY)),
+            _ => {}
+        }
         let number = |prefix: &str| name.strip_prefix(prefix)?.parse::<u8>().ok();
         if let Some(n) = number("udk_replace_").filter(|&n| n < 10) {
             return Some(Action::UdkReplace(n));
@@ -476,15 +485,15 @@ impl Bindings {
             let expanded = expand_ranges(&parse_keys(alternative, true));
             let ranged = expanded.len() > 1;
             for keys in expanded {
-                if keys.is_empty() {
+                let typed: Vec<Key> = keys.iter().map(|k| k.key).collect();
+                let Some(action) = action.for_keys(&typed) else {
                     continue;
-                }
+                };
                 self.modes
                     .entry(mode)
                     .or_default()
                     .bind(&keys, action.clone());
-                let typed: Vec<Key> = keys.iter().map(|k| k.key).collect();
-                self.log.push((mode, typed.clone(), action.clone()));
+                self.log.push((mode, typed.clone(), action));
                 bound.push((typed, ranged));
             }
         }
@@ -523,9 +532,31 @@ impl Action {
             Action::Command(n) => n.clone(),
             Action::Macro(n) => format!("macro_{n}"),
             Action::SwitchMode(n) => format!("mode_{n}"),
+            Action::Udk(FROM_KEY) => "udk_N".into(),
+            Action::UdkReplace(FROM_KEY) => "udk_replace_N".into(),
             Action::Udk(n) => format!("udk_{n}"),
             Action::UdkReplace(n) => format!("udk_replace_{n}"),
         }
+    }
+
+    /// What it is for keys bound to it: `udk_N` the macro of the digit
+    /// they end in (none if they don't); anything else itself.
+    pub(crate) fn for_keys(&self, keys: &[Key]) -> Option<Action> {
+        let digit = || match keys.last()? {
+            Key::Char(c) => c.to_digit(10).map(|d| d as u8),
+            _ => None,
+        };
+        match *self {
+            Action::Udk(FROM_KEY) => digit().map(Action::Udk),
+            Action::UdkReplace(FROM_KEY) => digit().map(Action::UdkReplace),
+            _ if keys.is_empty() => None,
+            _ => Some(self.clone()),
+        }
+    }
+
+    /// Whether it's `udk_N` or `udk_replace_N`, the digit from the keys.
+    pub(crate) fn is_from_key(&self) -> bool {
+        matches!(self, Action::Udk(FROM_KEY) | Action::UdkReplace(FROM_KEY))
     }
 }
 

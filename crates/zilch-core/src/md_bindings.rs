@@ -85,6 +85,18 @@ fn parse_reference(text: &str) -> Vec<RefSection> {
     sections
 }
 
+/// Whether a row's `udk_N` or `udk_replace_N` stands for `name`, the
+/// same with a digit (`udk_3`).
+fn stands_for(row: &str, name: &str) -> bool {
+    let Some(prefix) = row.strip_suffix('N') else {
+        return false;
+    };
+    matches!(row, "udk_N" | "udk_replace_N")
+        && name
+            .strip_prefix(prefix)
+            .is_some_and(|d| d.len() == 1 && d.as_bytes()[0].is_ascii_digit())
+}
+
 /// A command's description in the reference.
 pub fn description(name: &str) -> Option<String> {
     // `select_` with a movement: the movement's, extending the selection.
@@ -297,6 +309,9 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                         let seqs = b.bind_written(mode, keys, action);
                         bound.push((rows.len(), mode, modes.len() > 1, action.clone(), seqs));
                     }
+                    if action.is_from_key() && bound.last().is_some_and(|b| b.4.is_empty()) {
+                        error(format!("{name} needs keys that end in a digit"));
+                    }
                     row.ok = true;
                 }
             }
@@ -345,7 +360,7 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
         for (seq, ranged) in seqs {
             match b.lookup(mode, &seq) {
                 // A key written twice in one row is shown once.
-                Lookup::Found(a) if *a == action => {
+                Lookup::Found(a) if Some(a) == action.for_keys(&seq).as_ref() => {
                     if !live_modes.contains(&mode) {
                         live_modes.push(mode);
                     }
@@ -600,16 +615,18 @@ impl BindingsFile {
         let folded = |k: &[Key]| k.iter().map(|k| k.folded()).collect::<Vec<_>>();
         let keys = folded(keys);
         self.rows.iter().find(|r| {
-            (r.name == name || r.name == "macro") && r.live.iter().any(|l| folded(l) == keys)
+            (r.name == name || r.name == "macro" || stands_for(&r.name, name))
+                && r.live.iter().any(|l| folded(l) == keys)
         })
     }
 
     /// What a command's row says it does, or the reference where the row
     /// leaves that to it, without Markdown's markup.
     pub fn describe(&self, name: &str, keys: &[Key]) -> Option<String> {
-        let line = self.source.lines().nth(self.row_for(name, keys)?.line)?;
+        let row = self.row_for(name, keys)?;
+        let line = self.source.lines().nth(row.line)?;
         let text = if last_cell_empty(line) {
-            description(name)?
+            description(name).or_else(|| description(&row.name))?
         } else {
             let cells = line.trim().strip_suffix('|')?;
             cells[cells.rfind('|')? + 1..].trim().to_string()
@@ -759,9 +776,9 @@ mod tests {
     #[test]
     fn the_reference_lists_every_command_once() {
         let mut want: Vec<String> = COMMANDS.iter().map(|c| c.name.to_string()).collect();
-        for p in ["udk_", "udk_replace_", "mode_"] {
-            want.extend((0..10).map(|n| format!("{p}{n}")));
-        }
+        // udk_N and udk_replace_N stand for 1 to 9.
+        want.extend(["udk_0", "udk_N", "udk_replace_0", "udk_replace_N"].map(String::from));
+        want.extend((0..10).map(|n| format!("mode_{n}")));
         want.push("mode_10".to_string());
         // The pattern `select_` with a movement, in one row.
         want.push("select_".to_string());
@@ -845,8 +862,10 @@ mod tests {
         assert_eq!(fill_description("Not a row", &["next_line"]), None);
         // Commands that share a description, and ones that don't.
         assert_eq!(
-            fill_description("| `x1` `x2` | |", &["udk_1", "udk_2"]).as_deref(),
-            Some("| `x1` `x2` | Run macro 1 to 9. |")
+            fill_description("| `x1` `x2` | |", &["mode_3", "mode_6"]).as_deref(),
+            Some(
+                "| `x1` `x2` | Nothing: prompts and the calculator start only from their own commands. |"
+            )
         );
         assert_eq!(
             fill_description("| `<` `>` | |", &["set_mark1", "set_mark2"]),

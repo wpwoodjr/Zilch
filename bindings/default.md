@@ -194,10 +194,10 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_goto_end_of_file <C-S-End>}} | |
 | {{select_to_matching_bracket <A-]>}} | |
 | {{select_all ^A}} | |
-%mode readonly view
-| {{end_selection_or_close <Esc>}} | |
 %mode insert
-| {{end_selection_or_exit_insert_mode <Esc>}} | |
+| {{end_selection_or_exit_insert_mode <Esc>}} | In insert mode, end the selection; with nothing selected, go back to control mode, or to a template's next part. |
+%mode readonly view
+| {{end_selection_or_close <Esc>}} | In readonly mode, help and the buffer list, end the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
 %mode control insert readonly view
 
 `^C` copies the selection, or with nothing selected the line, to the system clipboard as well as for `^V`; `^X` cuts it, and several `^X` in a row with nothing selected collect the lines. `^V` puts in what Zilch copied, a copied line above the cursor's line; but after you've switched to another program, where you may have copied something else, it says to use the terminal's paste (`Ctrl+Shift+V`), which comes in as a paste. Writing the selection to a file and changing its case are in the name's Marks menu, `Ctrl+Alt+B` `k`.
@@ -336,8 +336,8 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{start_remembering <C-A-x>[}} | Start remembering keys. |
 | {{stop_remembering <C-A-x>]}} | Stop remembering keys. |
 | {{udk_0 <C-A-x>0}} | Run the remembered keys, macro 0. |
-| {{udk_1 <C-A-x>1}} {{udk_2 <C-A-x>2}} {{udk_3 <C-A-x>3}} {{udk_4 <C-A-x>4}} {{udk_5 <C-A-x>5}} {{udk_6 <C-A-x>6}} {{udk_7 <C-A-x>7}} {{udk_8 <C-A-x>8}} {{udk_9 <C-A-x>9}} | |
-| {{udk_replace_1 <C-A-x>r1}} {{udk_replace_2 <C-A-x>r2}} {{udk_replace_3 <C-A-x>r3}} {{udk_replace_4 <C-A-x>r4}} {{udk_replace_5 <C-A-x>r5}} {{udk_replace_6 <C-A-x>r6}} {{udk_replace_7 <C-A-x>r7}} {{udk_replace_8 <C-A-x>r8}} {{udk_replace_9 <C-A-x>r9}} | Rename macro 0 to macro 1 to 9. |
+| {{udk_N <C-A-x>1-9}} | |
+| {{udk_replace_N <C-A-x>r1-9}} | Rename macro 0 to macro 1 to 9. |
 | {{write_macros <C-A-x>w}} | Save the macros to a file. |
 | {{read_macros <C-A-x>g}} | Get the macros from a file. |
 | {{beginning_of_line <C-A-x>h}} | Start of the line. |

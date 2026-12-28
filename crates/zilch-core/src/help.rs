@@ -24,6 +24,8 @@ impl Editor {
         let mut add = |key: Key, text: String| {
             let typed = match key {
                 Key::Char(c) => c.is_control() && c != '\x1b',
+                // Focus is reported much as keys are: the key test asks for it.
+                Key::Named(Named::FocusGained | Named::FocusLost) => true,
                 Key::Named(n) => !n.is_event() && !matches!(n, Named::Mouse(..)),
                 Key::Mod(_, Base::Named(n)) => !matches!(n, Named::Mouse(..)),
                 Key::Mod(..) => true,

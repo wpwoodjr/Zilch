@@ -2,19 +2,15 @@
 
 ## To-do
 
-### Marks, search and clipboard
+### Release
 
-- what is fallout from search not setting the marks?  confusing b/c user thinks since they are selected they are marked? It is nice tho in macros to set mark, then search, then mark 2 and delete or cut or something.  That would require commands in default binding for handling marks and deleting between them, cutting, etc.
-- should undo also restore the Save buffer?
-- should write selection go in the edit...select menu too?  Or should all the mark 1/2 stuff go there?
+- new README.md with brief history, highlighted features list, and main differences from original
 
 ### Key audit and the bindings files
 
 - look at keys which have >1 binding like ?
 - lots of stuff is not bound
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs (f & v) etc
-- udk_0 - udk_9 - these are specified individually in the bindings file, could use a shortcut
-- don't keep switching modes within a binding section so that help reads well
 
 ### Merging the binding sets
 
@@ -24,7 +20,7 @@
 
 ### Help and documentation
 
-- Check help wording
+- review of help to make it less of a huge list, at least at beginning
 - o/p examples a=b=(c-d)/4+3.14159 10x
 - how to enter non-ascii chars
 
@@ -87,11 +83,17 @@
 - ^A etc just use system clipboard (paste buffer), no need for local clipboard? - needed (2026-12-27): ^C and ^X put the text in Save and on the system clipboard (OSC 52), but a terminal program can't read the clipboard back (off or missing in most terminals), so ^V puts in Save, what Zilch copied; anything else comes in by the terminal's paste (the <Paste> key), and after the terminal loses focus ^V says to use that; Save also knows a whole line was copied, for ^V to put it above the line. (The original's ^A, putting Save in, went with og-zilch; ^A is select all.)
 - what to do with kill buffer in default bindings?
   in new (2026-12-26): none; ^K and ^U are plain deletes, to the line's end and back to its start (undo brings them back), as new has no key to put a kill back; og-zilch and default left as they are, as they may go; then (2026-12-27) the kill buffer went from the core altogether, with og-zilch's commands (backlog 41)
+- what is fallout from search not setting the marks?  confusing b/c user thinks since they are selected they are marked? It is nice tho in macros to set mark, then search, then mark 2 and delete or cut or something.  That would require commands in default binding for handling marks and deleting between them, cutting, etc. - kept so (2026-12-27): a find selects the match without moving the marks, so the macro works: bk1, ^F..., bk2, bkm, ^X (tried); while the match is selected everything acts on it (^X ^C typing Backspace bk^), as commands take the selection before the marks; only once it's ended does bkm give the old marks, not the match (F3 finds it again); a find that set the marks would break mark-search-mark
+- should write selection go in the edit...select menu too?  Or should all the mark 1/2 stuff go there? - no (2026-12-27): the Select menu (es) is for the editing keys' selecting; the marks stay in the file's menu, the Marks menu bk (1 2 m s w ^), as help's and the buffer list's menus have it as k too, and write selection writes a file
+- should undo also restore the Save buffer? - no (2026-12-27): Save is Zilch's clipboard, and undo doesn't put a clipboard back in other editors (undoing a cut leaves the cut text to paste); ^C and ^X also copy to the system clipboard, which undo couldn't put back, so the two would differ
 
 ### Key audit and the bindings files
 
 - why are ^D, ^A, ^E etc bound in readonly mode? - kept (2026-12-27): the editing keys (^D ^K ^U ^Z ^Y ^X ^V, typing, Backspace, Delete) run say_readonly there, saying how to leave readonly mode rather than "isn't bound"; ^A is select all, which changes nothing; ^E is bound nowhere now
 - generally every key binding should be in a menu - done (2026-12-27): of default's 213 commands with keys, those in no menu are the plain keys (arrows, Home, End, pages, Backspace, Delete, Enter, Tab, Esc and Shift with them), the mouse's, the find box's, the calculator's and questions' keys, <Paste> and focus, and q in help; the two left out went in: ^U as eds (Delete menu) and m / Alt+M as emm (Move menu)
+- udk_0 - udk_9 - these are specified individually in the bindings file, could use a shortcut - done (2026-12-27): udk_N and udk_replace_N, with N itself, take the macro from the digit the keys end in, so default has {{udk_N <C-A-x>1-9}} and {{udk_replace_N <C-A-x>r1-9}} instead of nine each; udk_3 still names one
+- don't keep switching modes within a binding section so that help reads well - done (2026-12-27): help hides the %mode lines and runs the rows together, so switching doesn't show, except where a key has a row in two modes: Esc in Selecting showed twice with different descriptions, so each now says where it applies (insert mode; readonly mode, help and the buffer list); the R click and the name menu's r pairs read as toggles and stay
+- test-keys doesn't ask for ctrl+alt+.or , / ?  (any punctuations keys?) - done (2026-12-27): it asked for Alt with digits and symbols, but Ctrl and Ctrl+Alt only with letters (and Ctrl's control characters); now Ctrl and Ctrl+Alt with 1-0 and - = ] \ ; ' , . / ` too (not [, as Ctrl+[ is Esc): 335 keys in all
 
 ### Prompts
 
