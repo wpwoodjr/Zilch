@@ -257,6 +257,7 @@ commands! {
     "delete_line", Argument, crate::lines::delete_line;
     "paste_copied", Argument, Editor::paste_copied;
     "clipboard_may_be_stale", Ignore, Editor::clipboard_may_be_stale;
+    "check_changed_files", Ignore, Editor::check_changed_files;
     // New: map 5.
     "enter_readonly_mode", Ignore, |e| e.enter_readonly();
     "exit_readonly_mode", Ignore, |e| e.exit_readonly();

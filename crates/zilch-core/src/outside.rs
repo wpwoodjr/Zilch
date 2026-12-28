@@ -10,6 +10,7 @@
 //! come at all from some places (WSL's `/mnt`, network drives).
 
 use crate::buffer::{BufferId, LoadState, Outside};
+use crate::commands::CommandResult;
 use crate::editor::{Editor, Pending, Then};
 use crate::encoding;
 use crate::requests::{FileStamp, IoError, IoErrorKind, Request, RequestId};
@@ -103,12 +104,18 @@ impl Editor {
         self.outside.due = Some(self.now);
     }
 
-    /// The terminal gained or lost focus.
+    /// The terminal gained or lost focus: while it hasn't focus, no
+    /// looking (`<FocusGained>` looks at once, by `check_changed_files`).
     pub(crate) fn focus_changed(&mut self, gained: bool) {
         self.outside.focused = gained;
-        if gained {
-            self.check_files_soon();
-        }
+    }
+
+    /// `check_changed_files`: looks now for files changed outside Zilch
+    /// (for `<FocusGained>`), rather than at the next time it would.
+    pub(crate) fn check_changed_files(&mut self) -> CommandResult {
+        self.check_files_soon();
+        self.check_files_due();
+        Ok(())
     }
 
     /// Before saving buffer `b`: whether its file needs looking at first,

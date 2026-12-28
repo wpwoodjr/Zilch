@@ -1210,6 +1210,7 @@ impl Editor {
         self.fit_windows();
         self.update_shown();
         self.place_menu();
+        self.fire(Named::Resize);
     }
 
     pub fn handle_response(&mut self, response: Response) {

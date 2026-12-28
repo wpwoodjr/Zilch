@@ -76,6 +76,9 @@ pub enum Named {
     /// the terminal reports it (you may have copied something elsewhere).
     FocusGained,
     FocusLost,
+    /// Not a real key: the terminal resized, after the windows are fitted
+    /// to it (which is built in).
+    Resize,
     /// Not keys: the mouse (`<Click>`, `<ModeLineDrag>`), with where it
     /// happened kept for the command bound to it.
     Mouse(Area, Gesture),
@@ -235,6 +238,7 @@ impl Named {
                 | Named::EnterWindow
                 | Named::FocusGained
                 | Named::FocusLost
+                | Named::Resize
         )
     }
 }
@@ -424,6 +428,7 @@ impl Key {
             "enterwindow" => Named::EnterWindow,
             "focusgained" => Named::FocusGained,
             "focuslost" => Named::FocusLost,
+            "resize" => Named::Resize,
             _ => {
                 if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
                     return (1..=24).contains(&n).then_some(Key::Named(Named::F(n)));

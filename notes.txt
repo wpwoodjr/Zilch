@@ -15,7 +15,6 @@
 - Alt-Shift-< and > don't match very well with Ctrl-Shift-up and down select for fns/paragraphs (f & v) etc
 - udk_0 - udk_9 - these are specified individually in the bindings file, could use a shortcut
 - don't keep switching modes within a binding section so that help reads well
-- generally every key binding should be in a menu
 
 ### Merging the binding sets
 
@@ -46,7 +45,6 @@
 
 ### Questions rather than building
 
-- what is not using an event now to implement an action/command?
 - need to test system paste and focus events
 
 ### To be chunked
@@ -93,6 +91,7 @@
 ### Key audit and the bindings files
 
 - why are ^D, ^A, ^E etc bound in readonly mode? - kept (2026-12-27): the editing keys (^D ^K ^U ^Z ^Y ^X ^V, typing, Backspace, Delete) run say_readonly there, saying how to leave readonly mode rather than "isn't bound"; ^A is select all, which changes nothing; ^E is bound nowhere now
+- generally every key binding should be in a menu - done (2026-12-27): of default's 213 commands with keys, those in no menu are the plain keys (arrows, Home, End, pages, Backspace, Delete, Enter, Tab, Esc and Shift with them), the mouse's, the find box's, the calculator's and questions' keys, <Paste> and focus, and q in help; the two left out went in: ^U as eds (Delete menu) and m / Alt+M as emm (Move menu)
 
 ### Prompts
 
@@ -255,6 +254,10 @@
 - Alt+Page Up/Down go through pages in new, for App Lab and Windows Terminal, where Alt++ and Alt+- send nothing
 - the start-up message and --help name every pair of page keys the set binds
 - 2 finger scroll on the phone scrolled the top window: its terminal says every scroll is at row 1, column 1 (testfiles/mouse-test.sh shows it), so a scroll there scrolls the current window
+
+### Questions rather than building
+
+- what is not using an event now to implement an action/command? - answered (2026-12-27): now events, <FocusGained> (check_changed_files, which looks at once for files changed outside; was built in) and <Resize> (new, after the windows are fitted; unbound in default); still built in, as housekeeping or the menus' and find box's own: fitting the windows to a resize, pausing the file checks while the terminal hasn't focus, the timers (checkpoints, the preview and highlighting catching up, the file checks, scrolling during a drag), an open menu's keys and clicks, the find box's buttons and the first key after its wheel scroll, clicks in a question's list of answers, a menu key closing a question, and how undo steps group
 
 ### Earlier
 

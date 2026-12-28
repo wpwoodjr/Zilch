@@ -211,6 +211,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{paste <Paste>\|The terminal's paste}} | |
 %mode control insert readonly view prompt calc
 | {{clipboard_may_be_stale <FocusLost>\|The terminal losing focus}} | So `^V` won't put in an old copy. |
+| {{check_changed_files <FocusGained>\|The terminal gaining focus}} | Look at once for files changed outside Zilch. |
 
 ## Finding and replacing
 
@@ -241,6 +242,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{delete_next_word <C-A-e>df}} | The word after the cursor. |
 | {{delete_line <C-A-e>dl}} | The line, or the selection's lines. |
 | {{delete_to_end_of_line <C-A-e>de}} | To the end of the line. |
+| {{delete_to_beginning_of_line <C-A-e>ds}} | Back to the start of the line. |
 | {{delete_white_space <C-A-e>dw}} | The spaces and tabs around the cursor. |
 | {{toggle_comment <C-A-e>lc}} | Make the lines comments, or not. |
 | {{move_lines_up <C-A-e>lu}} | Move the lines up. |
@@ -254,6 +256,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{goto_end_of_file <C-A-e>me}} | To the end of the file. |
 | {{goto_line <C-A-e>mg}} | To a line, by its number. |
 | {{goto_matching_bracket <C-A-e>m]}} | To the matching bracket. |
+| {{ends_of_line <C-A-e>mm}} | To the start of the line, or its end from there. |
 | {{scroll_one_line_down <C-A-e>md}} | Scroll the text down a line. |
 | {{scroll_one_line_up <C-A-e>mu}} | Scroll the text up a line. |
 | {{scroll_screen_left <C-A-e>ml}} | Scroll a screen to the left. |

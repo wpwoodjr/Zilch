@@ -98,6 +98,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "goto_matching_bracket",
     "copy",
     "clipboard_may_be_stale",
+    "check_changed_files",
     // They end it themselves; undo may select again what it brings back.
     "undo",
     "redo",

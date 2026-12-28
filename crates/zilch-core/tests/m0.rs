@@ -460,6 +460,18 @@ fn without_cross_lines_delete_stops_at_the_line_end() {
     assert_eq!(h.text(), "ab\ncd\n");
 }
 
+/// New: `<Resize>` comes after the windows are fitted to the new size;
+/// `default` leaves it unbound, so a resize says nothing.
+#[test]
+fn a_resize_is_an_event() {
+    let mut h = ten_rows("x\n");
+    h.editor.handle_resize(40, 12);
+    assert_eq!((h.message().as_str(), h.bells), ("", 0));
+    h.bind(&["display_window_status <Resize>"]);
+    h.editor.handle_resize(40, 14);
+    assert!(h.message().contains("Line: 1/2"), "{}", h.message());
+}
+
 /// New: an unbound key says so, as well as ringing the bell, which many
 /// terminals don't sound.
 #[test]

@@ -98,7 +98,8 @@ doesn't read it, and help leaves it out. It can go between a table's rows:
 | `<NonASCII>` | Any character beyond ASCII without a binding of its own |
 | `<Paste>` | Text pasted from the system (`paste`, `pr_paste`); where it isn't bound, a paste does nothing |
 | `<LeaveWindow>` `<EnterWindow>` | Sent on moving to another window or buffer (see Modes) |
-| `<FocusGained>` `<FocusLost>` | The terminal's window gaining or losing focus, where the terminal reports it (`default` binds `<FocusLost>` to `clipboard_may_be_stale`) |
+| `<FocusGained>` `<FocusLost>` | The terminal's window gaining or losing focus, where the terminal reports it (`default` binds `<FocusLost>` to `clipboard_may_be_stale` and `<FocusGained>` to `check_changed_files`) |
+| `<Resize>` | The terminal resizing, after Zilch fits its windows to the new size (`default` leaves it unbound) |
 | `<Click>` `<DoubleClick>` `<TripleClick>` `<MiddleClick>` `<RightClick>` `<Drag>` `<Release>` `<WheelUp>` `<WheelDown>` | The mouse on text; after `ModeLine` or `MessageLine` (`<ModeLineDrag>`), on those, and after `Menu`, `Split`, `SplitPane`, `Equalize`, `Maximise`, `Close`, `Readonly` or `Modified`, on the `≡`, `—`, `│`, `=`, `+` and `×` at the end of a mode line, after `Divider` on the `│` between panes, the `R` and `*` before the buffer's name, each a button there if its click is bound (a press on one is always a click); with `S-`, `C-` or `A-` if held (`<S-Click>`). Only the mouse commands (`move_to_pointer`…) use where it happened |
 | `a-z` | A range: one binding for each key from `a` to `z` (or `<A-0>-<A-9>`) |
 
