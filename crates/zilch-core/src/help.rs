@@ -219,6 +219,7 @@ pub fn key_label(key: &Key) -> String {
                 Area::LeftDollar => format!("$ at the left {g}"),
                 Area::RightDollar => format!("$ at the right {g}"),
                 Area::ScrollMarker => format!("scroll marker {g}"),
+                Area::SideMarker => format!("sideways marker {g}"),
             };
             let mut c = s.chars();
             c.next()

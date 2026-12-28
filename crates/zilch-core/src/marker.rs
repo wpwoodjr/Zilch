@@ -9,6 +9,15 @@
 //! as easy to take hold of in a big file. It goes by lines, or in a file
 //! that wraps by characters, which follow its rows more closely: a few
 //! long lines are thousands of rows (`testfiles/long-line.txt`).
+//!
+//! New: the sideways marker (the user's, 2026-12-28), four columns in the
+//! blank stretch of a pane's part of its mode line, between the name and
+//! the buttons, so it covers nothing; there where lines don't wrap and one
+//! on screen is cut off, or they're scrolled sideways, and the stretch is
+//! long enough for it to move in. It goes by the widest line on screen.
+//! Dragged sideways it scrolls the lines; up or down, the mode line moves,
+//! as from anywhere else on it: the first cell the pointer goes to says
+//! which. A click on it is a click on the mode line.
 
 use crate::commands::CommandResult;
 use crate::editor::Editor;
@@ -18,6 +27,12 @@ use crate::window::WindowId;
 /// How many rows high it is, where the window has room for it to have
 /// three places or more (at the start, between, at the end).
 const ROWS: usize = 2;
+
+/// How many columns wide the sideways marker is.
+pub(crate) const SIDE_COLUMNS: usize = 4;
+
+/// The least room it's shown in: twice its width.
+pub(crate) const SIDE_TRACK: usize = 2 * SIDE_COLUMNS;
 
 impl Editor {
     /// Where the marker is in window or pane `w`: the row it starts at, and
@@ -74,6 +89,90 @@ impl Editor {
             }
         };
         Some((at, rows))
+    }
+
+    /// Where pane `w`'s sideways marker is in a stretch of `track` columns
+    /// on its mode line: the column it starts at. None where lines wrap, or
+    /// all on screen show whole and they aren't scrolled, or the stretch is
+    /// too short.
+    pub(crate) fn side_marker(&self, w: WindowId, track: usize) -> Option<usize> {
+        let (now, most) = self.sideways_range(w)?;
+        if track < SIDE_TRACK {
+            return None;
+        }
+        let span = track - SIDE_COLUMNS;
+        Some(match now {
+            0 => 0,
+            _ if now >= most => span,
+            _ => ((now * span + most / 2) / most).clamp(1, span - 1),
+        })
+    }
+
+    /// How far pane `w` is scrolled sideways and how far it can be, if
+    /// there's anything to the side: lines don't wrap, and one on screen is
+    /// cut off, or they're scrolled.
+    fn sideways_range(&self, w: WindowId) -> Option<(usize, usize)> {
+        let win = &self.windows[w];
+        if self.buffers[win.buffer].wrap {
+            return None;
+        }
+        let (most, longest) = self.sideways_room(w);
+        let now = win.hscroll;
+        let cut = longest >= self.text_width(w);
+        let most = most.max(now);
+        (most > 0 && (now > 0 || cut)).then_some((now, most))
+    }
+
+    /// Whether column `col` of the mode line at `line` in the window order
+    /// is on a pane's sideways marker, which pane's, and how far along it.
+    pub(crate) fn on_side_marker(&self, line: usize, col: usize) -> Option<(WindowId, usize)> {
+        let &w = self.window_order.get(line)?;
+        let (_, tracks) = self.mode_line_parts(w, self.width as usize);
+        tracks.into_iter().find_map(|(pane, from, track)| {
+            let start = from + self.side_marker(pane, track)?;
+            (start..start + SIDE_COLUMNS)
+                .contains(&col)
+                .then_some((pane, col - start))
+        })
+    }
+
+    /// `drag_side_marker`: the pane's lines scrolled sideways so its marker
+    /// is where the pointer is, keeping hold of it where it was taken; at
+    /// the left, they aren't scrolled, at the right, as far as they go. The
+    /// cursor's line keeps the cursor in view, as the wheel's sideways
+    /// scroll does.
+    pub(crate) fn drag_side_marker(&mut self) -> CommandResult {
+        let Some(Drag::SideMarker {
+            pane, grab, line, ..
+        }) = self.drag
+        else {
+            return Ok(());
+        };
+        let col = self.pointer.map_or(0, |p| p.col);
+        let Some(&w) = self.window_order.get(line) else {
+            return Ok(());
+        };
+        let (_, tracks) = self.mode_line_parts(w, self.width as usize);
+        let Some((_, from, track)) = tracks.into_iter().find(|t| t.0 == pane) else {
+            return Ok(());
+        };
+        let Some((now, most)) = self.sideways_range(pane) else {
+            return Ok(());
+        };
+        let span = track - SIDE_COLUMNS;
+        let at = col.saturating_sub(from + grab).min(span);
+        let to = match at == span {
+            true => most,
+            false => (at * most + span / 2) / span,
+        };
+        let (right, columns) = (to > now, to.abs_diff(now));
+        if self.find_window() == Some(pane) {
+            self.note_find_scroll(pane);
+            self.scroll_sideways_only(pane, right, columns);
+        } else {
+            self.scroll_sideways(pane, right, columns);
+        }
+        Ok(())
     }
 
     /// How far through its file window `w` is, and how far it can be: by

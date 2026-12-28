@@ -3915,6 +3915,16 @@ impl Editor {
     /// `≡`, `—`, `│`, `=`, `+` (or `-`) and `×`. Each button is a block of
     /// three columns, the symbol in the middle, after a gap.
     pub(crate) fn mode_line_layout(&self, w: WindowId, width: usize) -> Vec<Part> {
+        self.mode_line_parts(w, width).0
+    }
+
+    /// The same, and where each pane's sideways marker can go (marker.rs):
+    /// the pane, the column its stretch starts at and how long it is.
+    pub(crate) fn mode_line_parts(
+        &self,
+        w: WindowId,
+        width: usize,
+    ) -> (Vec<Part>, Vec<(WindowId, usize, usize)>) {
         let lead = self.row_of(w);
         let panes = self.panes_of(lead);
         // The window's buttons are its current pane's map's.
@@ -3977,7 +3987,7 @@ impl Editor {
         });
         let Some((buttons, ends, _)) = chosen else {
             let name = self.pane_name(lead, panes.len());
-            return vec![(cut(&name, width), None, lead)];
+            return (vec![(cut(&name, width), None, lead)], Vec::new());
         };
         let end = width - ends.len() * 4;
         // The window's `│` and `×` are its rightmost pane's, and the others
@@ -3989,6 +3999,7 @@ impl Editor {
             .copied()
             .collect();
         let mut parts: Vec<Part> = Vec::new();
+        let mut tracks = Vec::new();
         for (n, &(p, x, right)) in places.iter().enumerate() {
             if x >= end {
                 break;
@@ -4044,9 +4055,23 @@ impl Editor {
             } else {
                 String::new()
             };
-            let gap = " ".repeat(left - format.width());
+            let gap = left - format.width();
             parts.extend(head);
-            parts.push((gap + &format, None, p));
+            // New: the sideways marker, in the gap, a column from the name
+            // and the encoding (marker.rs).
+            let from = 1 + parts.iter().map(|t| t.0.width()).sum::<usize>();
+            let track = gap.saturating_sub(1 + usize::from(!format.is_empty()));
+            match self.side_marker(p, track) {
+                Some(at) => {
+                    let after = gap - 1 - at - crate::marker::SIDE_COLUMNS;
+                    let marker = " ".repeat(crate::marker::SIDE_COLUMNS);
+                    tracks.push((p, from, track));
+                    parts.push((" ".repeat(1 + at), None, p));
+                    parts.push((marker, Some(Area::SideMarker), p));
+                    parts.push((" ".repeat(after) + &format, None, p));
+                }
+                None => parts.push((" ".repeat(gap) + &format, None, p)),
+            }
             for &(c, area) in own {
                 parts.push((" ".into(), None, p));
                 parts.push((format!(" {c} "), Some(area), p));
@@ -4075,7 +4100,7 @@ impl Editor {
             parts.push((" ".into(), None, under));
             parts.push((format!(" {c} "), Some(area), owner));
         }
-        parts
+        (parts, tracks)
     }
 
     /// A window's rightmost pane not squashed to nothing, whose the `│` and

@@ -106,6 +106,16 @@ pub(crate) enum Drag {
     Divider(WindowId),
     /// New: a pane's scroll marker, taken hold of `grab` rows down it.
     ScrollMarker { pane: WindowId, grab: usize },
+    /// New: a pane's sideways marker, on the mode line at `line` in the
+    /// window order, taken hold of `grab` columns along it; `sideways` once
+    /// the pointer's first move says whether it scrolls the lines, or moves
+    /// the mode line.
+    SideMarker {
+        pane: WindowId,
+        grab: usize,
+        line: usize,
+        sideways: Option<bool>,
+    },
 }
 
 /// A row of a window: the text it shows, from `start` to `end`, after
@@ -375,11 +385,19 @@ impl Editor {
                             Some(Drag::ScrollMarker { pane, grab })
                         }
                         (Some(window), Some(_), _) => Some(Drag::Text { window }),
-                        (_, _, Some(i)) => Some(Drag::ModeLine(i)),
+                        (_, _, Some(i)) => match self.side_marker_taken(i, col) {
+                            Some((pane, grab)) => Some(Drag::SideMarker {
+                                pane,
+                                grab,
+                                line: i,
+                                sideways: None,
+                            }),
+                            None => Some(Drag::ModeLine(i)),
+                        },
                         _ => None,
                     };
                     self.drag_start = match self.drag {
-                        Some(Drag::ModeLine(_)) => Some(DragStart {
+                        Some(Drag::ModeLine(_) | Drag::SideMarker { .. }) => Some(DragStart {
                             sizes: self.sizes_to_put_back(),
                             widths: Vec::new(),
                             current: self.current,
@@ -426,6 +444,41 @@ impl Editor {
                     pointer.window = self.window_order.get(i).copied();
                     Some((Area::ModeLine, Gesture::Drag))
                 }
+                // Along its mode line, the lines scroll; up or down from
+                // it, the mode line moves, as from anywhere else on it.
+                Some(Drag::SideMarker {
+                    pane,
+                    grab,
+                    line,
+                    sideways,
+                }) if self.windows.contains_key(pane) => {
+                    let along = self.window_order.get(line).is_some_and(|&w| {
+                        let (top, height) = self.rows_of(w);
+                        row == top + height
+                    });
+                    match sideways.unwrap_or(along) {
+                        true => {
+                            self.drag = Some(Drag::SideMarker {
+                                pane,
+                                grab,
+                                line,
+                                sideways: Some(true),
+                            });
+                            // Not a click on the mode line.
+                            if let Some((_, dragged)) = &mut self.pressed_mode_line {
+                                *dragged = true;
+                            }
+                            pointer.window = Some(pane);
+                            Some((Area::SideMarker, Gesture::Drag))
+                        }
+                        false => {
+                            self.drag = Some(Drag::ModeLine(line));
+                            pointer.mode_line = Some(line);
+                            pointer.window = self.window_order.get(line).copied();
+                            Some((Area::ModeLine, Gesture::Drag))
+                        }
+                    }
+                }
                 Some(Drag::Divider(pane)) if self.windows.contains_key(pane) => {
                     pointer.window = Some(pane);
                     if let Some((_, moved)) = &mut self.pressed_divider {
@@ -459,6 +512,20 @@ impl Editor {
                 Some(Drag::ScrollMarker { pane, .. }) => {
                     pointer.window = Some(pane);
                     Some((Area::ScrollMarker, Gesture::Release))
+                }
+                Some(Drag::SideMarker {
+                    pane,
+                    sideways: Some(true),
+                    ..
+                }) => {
+                    pointer.window = Some(pane);
+                    Some((Area::SideMarker, Gesture::Release))
+                }
+                // Let go without moving: a click on the mode line.
+                Some(Drag::SideMarker { line, .. }) => {
+                    pointer.mode_line = Some(line);
+                    pointer.window = self.window_order.get(line).copied();
+                    Some((Area::ModeLine, Gesture::Release))
                 }
                 None => None,
             },
@@ -629,6 +696,8 @@ impl Editor {
                     return Area::ModeLine;
                 };
                 match area {
+                    // A press on it is on the mode line (`side_marker_taken`).
+                    Area::SideMarker => return Area::ModeLine,
                     Area::Name if !self.names_are_buttons(pane) => return Area::ModeLine,
                     // New: these are a pane's own.
                     Area::Readonly
@@ -645,6 +714,16 @@ impl Editor {
             }
             None => Area::MessageLine,
         }
+    }
+
+    /// The pane whose sideways marker is at column `col` of the mode line at
+    /// `line` in the window order, and how far along it, if its map binds a
+    /// drag of it.
+    fn side_marker_taken(&self, line: usize, col: usize) -> Option<(WindowId, usize)> {
+        let (pane, grab) = self.on_side_marker(line, col)?;
+        let drag = Key::Named(Named::Mouse(Area::SideMarker, Gesture::Drag));
+        let map = self.map_of(self.windows[pane].buffer);
+        (self.bindings.lookup(map, &[drag]) != Lookup::Unbound).then_some((pane, grab))
     }
 
     /// New: the `$` at `row` and `col`, at a line's left or right edge in
@@ -754,7 +833,7 @@ impl Editor {
         }
         // A press on a mode line may be to drag it, which doesn't change the
         // window: a click is known when the button's let go.
-        if let Some(Drag::ModeLine(i)) = self.drag
+        if let Some(Drag::ModeLine(i) | Drag::SideMarker { line: i, .. }) = self.drag
             && self.window_order.get(i) == Some(&self.row_of(w))
         {
             self.pressed_mode_line = Some((w, false));

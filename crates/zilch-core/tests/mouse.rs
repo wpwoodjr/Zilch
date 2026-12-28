@@ -2535,3 +2535,80 @@ fn the_scroll_marker_goes_by_characters_where_lines_wrap() {
     assert!((1300..1700).contains(&n), "{}", h.screen());
     assert_eq!(marker_rows(&h), [2, 3]);
 }
+
+/// Where the sideways marker is on the mode line at `row`: the four blank
+/// columns in a button's shade.
+fn side_marker_at(h: &Harness, row: usize) -> Option<usize> {
+    let frame = h.editor.render();
+    let spans = &frame.rows[row].spans;
+    spans
+        .iter()
+        .find(|s| {
+            matches!(s.style, Style::ModeLineButton | Style::OtherModeLineButton)
+                && s.text == "    "
+        })
+        .map(|s| s.col as usize)
+}
+
+/// A sideways marker in the blank stretch of a pane's mode line shows how
+/// far its lines are scrolled sideways, by the widest on screen; dragged
+/// along it scrolls them, dragged up or down it's the mode line (the
+/// user's, 2026-12-28).
+#[test]
+fn the_sideways_marker_shows_and_drags_how_far_the_lines_are_scrolled() {
+    let line: String = (0..10).map(|i| format!("{i}abcdefgh,")).collect();
+    let code = |width, text: &str| {
+        let mut h = Harness::empty(width, 12);
+        h.files.insert("a.rs".into(), text.as_bytes().to_vec());
+        h.open("a.rs");
+        h
+    };
+    let mut h = code(60, &format!("{line}\n").repeat(30));
+    // Between the name (to column 13) and the buttons (from 40), a column
+    // from the name: at the start of its stretch.
+    assert_eq!(side_marker_at(&h, 10), Some(15));
+    // Dragged to the end of its stretch: as far as the lines go.
+    h.mouse(Press, 10, 16);
+    h.mouse(Drag, 10, 50);
+    h.mouse(Release, 10, 50);
+    assert!(h.rows()[0].ends_with("9abcdefgh,"), "{}", h.screen());
+    assert_eq!(side_marker_at(&h, 10), Some(36));
+    // Taken by its second column to halfway.
+    h.mouse(Press, 10, 37);
+    h.mouse(Drag, 10, 26);
+    h.mouse(Release, 10, 26);
+    assert_eq!(side_marker_at(&h, 10), Some(25));
+    assert!(h.rows()[0].starts_with('$'), "{}", h.screen());
+    assert!(!h.rows()[0].ends_with("9abcdefgh,"), "{}", h.screen());
+    // And back to the start.
+    h.mouse(Press, 10, 26);
+    h.mouse(Drag, 10, 2);
+    h.mouse(Release, 10, 2);
+    assert!(h.rows()[0].starts_with("0abcdefgh,"), "{}", h.screen());
+    assert_eq!(side_marker_at(&h, 10), Some(15));
+
+    // With two windows: a click on the marker is a click on the mode line,
+    // which goes into its window; up or down from it moves the mode line.
+    h.keys("wh");
+    let top = h.cursor().1;
+    let (other, line) = if top < 5 { (10, 6) } else { (5, 0) };
+    assert_eq!(side_marker_at(&h, other), Some(15));
+    h.click(other as u16, 16);
+    assert_eq!(h.cursor().1, line);
+    // Not a double-click.
+    h.tick(1000);
+    h.mouse(Press, 5, 16);
+    h.mouse(Drag, 3, 16);
+    h.mouse(Release, 3, 16);
+    assert!(h.rows()[3].contains("a.rs"), "{}", h.screen());
+    assert!(h.rows()[0].starts_with("0abcdefgh,"), "{}", h.screen());
+
+    // None where everything shows, where lines wrap, or where the stretch
+    // is too short for it to move in.
+    let short = code(60, "short\n");
+    assert_eq!(side_marker_at(&short, 10), None);
+    let wraps = Harness::new(60, 12, &format!("{line}\n").repeat(30));
+    assert_eq!(side_marker_at(&wraps, 10), None);
+    let narrow = code(40, &format!("{line}\n").repeat(30));
+    assert_eq!(side_marker_at(&narrow, 10), None);
+}

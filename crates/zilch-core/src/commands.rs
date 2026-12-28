@@ -225,6 +225,7 @@ commands! {
     "scroll_down_at_pointer", Ignore, |e| e.scroll_at_pointer(true);
     // New: the scroll marker in a pane's last column (marker.rs).
     "drag_scroll_marker", Ignore, |e| e.drag_scroll_marker();
+    "drag_side_marker", Ignore, |e| e.drag_side_marker();
     // New: sideways, in a buffer that doesn't wrap.
     "scroll_left_at_pointer", Ignore, |e| e.scroll_sideways_at_pointer(false);
     "scroll_right_at_pointer", Ignore, |e| e.scroll_sideways_at_pointer(true);

@@ -28,7 +28,6 @@
 
 ### The screen, the mode line and the menus
 
-- scroll bar left/right?
 - a subtle highlight in gutter for changed rows since last save?
 
 ### Previews and pages
@@ -265,6 +264,7 @@
 
 - panes that are too small don't show | and X controls - done (2026-12-28): a narrow pane shows 4 columns of its name first (a pane can show a buffer of its own), then its own ×, then its │, and only then its R and *, the name getting the rest; the current pane keeps its R, with the mode's letter, before the name; before, R and * came first, and a pane of less than 12 columns lost its name, │ and ×
 - scroll bar up/down - done (2026-12-28): a scroll marker in each pane's last column, two rows (one in windows of 2 to 5 rows, none in one of 1), not in proportion, so as easy to take hold of in a big file; at the place down the column that matches the window's top line, or where lines wrap its top character (long-line.txt), at the top or bottom only when the start or end shows; a background only, so the $ or text there shows; only the marker is dragged, through the whole file, the cursor staying in the window; let go unmoved it's a click on what's under it ($ slides the lines); not there when the whole file shows. No toggle yet
+- scroll bar left/right? - done (2026-12-28): a sideways marker, four columns in the blank stretch of each pane's mode line between the name and the buttons, so it covers nothing; hidden if the stretch is under 8 columns; there only where lines don't wrap and one on screen is cut off or they're scrolled; placed by how far the lines are scrolled, by the widest line on screen; dragged along it scrolls the lines sideways, dragged up or down it moves the mode line (the first move decides); a click on it is a click on the mode line
 - how does Zilch display the end of file?  Is there a marker like ~ - answered (2026-12-28), left as it is: no marker, the rows past the end are blank, as in VS Code, nano and Emacs (vi shows ~); with line numbers on, the numbers stop at the last line (a file ending in a line break numbers the empty line after it too). Also: a line exactly as wide as the window shows a $ in code and wraps its last character in text, as the last column is kept for the cursor after a line's end and for the $, as in the original (sc_fill_window); left so, as showing it would make the screen jump as the cursor reaches its end
 
 ### Earlier

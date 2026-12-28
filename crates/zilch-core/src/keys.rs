@@ -114,6 +114,9 @@ pub enum Area {
     /// New: the scroll marker in a pane's last column (marker.rs), where
     /// the map binds a drag of it (else it's the text).
     ScrollMarker,
+    /// New: the sideways marker on a pane's mode line (marker.rs), where
+    /// the map binds a drag of it (else it's the mode line).
+    SideMarker,
 }
 
 impl Area {
@@ -165,7 +168,7 @@ impl Gesture {
     }
 }
 
-const AREAS: [(Area, &str); 16] = [
+const AREAS: [(Area, &str); 17] = [
     (Area::ModeLine, "ModeLine"),
     (Area::MessageLine, "MessageLine"),
     (Area::Menu, "Menu"),
@@ -181,6 +184,7 @@ const AREAS: [(Area, &str); 16] = [
     (Area::LeftDollar, "LeftDollar"),
     (Area::RightDollar, "RightDollar"),
     (Area::ScrollMarker, "ScrollMarker"),
+    (Area::SideMarker, "SideMarker"),
     (Area::Text, ""),
 ];
 

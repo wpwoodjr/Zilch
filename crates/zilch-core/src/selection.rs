@@ -45,6 +45,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "scroll_up_at_pointer",
     "scroll_down_at_pointer",
     "drag_scroll_marker",
+    "drag_side_marker",
     "scroll_left_at_pointer",
     "scroll_right_at_pointer",
     "scroll_screen_left",

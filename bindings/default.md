@@ -446,6 +446,7 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{move_mode_line <ModeLineDrag>}} | |
 | {{move_divider <DividerDrag>}} | |
 | {{drag_scroll_marker <ScrollMarkerDrag>\|Dragging the scroll marker}} | |
+| {{drag_side_marker <SideMarkerDrag>\|Dragging the sideways marker}} | |
 // The wheel at questions too, the find box's among them.
 %mode control insert readonly view prompt
 | {{scroll_up_at_pointer <WheelUp> <ModeLineWheelUp>}} | |

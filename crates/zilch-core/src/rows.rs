@@ -492,11 +492,25 @@ impl Editor {
         right: bool,
         columns: usize,
     ) -> bool {
-        let win = &self.windows[w];
-        let buffer = &self.buffers[win.buffer];
-        if buffer.wrap {
+        if self.buffers[self.windows[w].buffer].wrap {
             return false;
         }
+        let (most, _) = self.sideways_room(w);
+        let now = self.windows[w].hscroll;
+        let to = match right {
+            true => now.saturating_add(columns).min(most.max(now)),
+            false => now.saturating_sub(columns),
+        };
+        let win = &mut self.windows[w];
+        (win.hscroll, win.slide) = (to, to);
+        to != now
+    }
+
+    /// How far window `w` can scroll sideways, by the lines it shows: till
+    /// the widest's end is halfway across; and how wide that is.
+    pub(crate) fn sideways_room(&self, w: WindowId) -> (usize, usize) {
+        let win = &self.windows[w];
+        let buffer = &self.buffers[win.buffer];
         let text = &buffer.text;
         let first = text.line_of(buffer.pos(win.top));
         let last = (first + win.height).min(text.line_count());
@@ -505,15 +519,7 @@ impl Editor {
             .max()
             .unwrap_or(0);
         let room = self.text_width(w).saturating_sub(2).max(1);
-        let most = longest.saturating_sub(room / 2);
-        let now = win.hscroll;
-        let to = match right {
-            true => now.saturating_add(columns).min(most.max(now)),
-            false => now.saturating_sub(columns),
-        };
-        let win = &mut self.windows[w];
-        (win.hscroll, win.slide) = (to, to);
-        to != now
+        (longest.saturating_sub(room / 2), longest)
     }
 
     /// The cursor of window `w` to the nearest column shown at its sideways
