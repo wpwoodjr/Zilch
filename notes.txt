@@ -32,10 +32,9 @@
 
 ### Previews and pages
 
-- should clicking in the preview move the cursor in source, the way clicking in source moves cursor in preview?  Then we wouldn't need return?  Hmm scrolling source also moves preview if source is current window...
-- preview window should return to source buffer when you enter insert mode?  Right now it returns when you hit enter...
 - How to open a new page with another file?  EG open README.md in its own page?
 - wildcard matches should have a way to open them on same page
+
 - git diff and plain diff as a preview?
 
 ### To be chunked
@@ -139,6 +138,7 @@
 ### Sessions
 
 - sessions: saved on exit if a window on any page shows a file or its preview; not stdin, nor a buffer with no file; unchanged files and --readonly don't matter; zilch FILE saves too, replacing the last
+- a window scrolled partway into a wrapped paragraph comes back on the same row after a restart (top_column; it came back at the paragraph's start) - done (2026-12-28)
 
 ### Menus and readonly mode
 
@@ -266,6 +266,10 @@
 - scroll bar up/down - done (2026-12-28): a scroll marker in each pane's last column, two rows (one in windows of 2 to 5 rows, none in one of 1), not in proportion, so as easy to take hold of in a big file; at the place down the column that matches the window's top line, or where lines wrap its top character (long-line.txt), at the top or bottom only when the start or end shows; a background only, so the $ or text there shows; only the marker is dragged, through the whole file, the cursor staying in the window; let go unmoved it's a click on what's under it ($ slides the lines); not there when the whole file shows. No toggle yet
 - scroll bar left/right? - done (2026-12-28): a sideways marker, four columns in the blank stretch of each pane's mode line between the name and the buttons, so it covers nothing; hidden if the stretch is under 8 columns; there only where lines don't wrap and one on screen is cut off or they're scrolled; placed by how far the lines are scrolled, by the widest line on screen; dragged along it scrolls the lines sideways, dragged up or down it moves the mode line (the first move decides); a click on it is a click on the mode line
 - how does Zilch display the end of file?  Is there a marker like ~ - answered (2026-12-28), left as it is: no marker, the rows past the end are blank, as in VS Code, nano and Emacs (vi shows ~); with line numbers on, the numbers stop at the last line (a file ending in a line break numbers the empty line after it too). Also: a line exactly as wide as the window shows a $ in code and wraps its last character in text, as the last column is kept for the cursor after a line's end and for the $, as in the original (sc_fill_window); left so, as showing it would make the screen jump as the cursor reaches its end
+
+### Previews and pages
+
+- should clicking in the preview move the cursor in source, while keeping the active window as the preview?  Or should source just scroll with preview? - done (2026-12-28): the source follows the preview as closely as the preview follows the source, whichever is current: when the preview's cursor moves (keys, a click, the wheel) the source's cursor goes to the same place, lined up straight across; when the preview only scrolls, the source scrolls to keep its cursor across; so Return only switches to the source, and closing the preview leaves the source where it was read. A cursor at the end of a preview line goes to the end of the source's line (it was one character short), and one on a blank line to the blank line between the same two paragraphs (it went to the last character before). Double-click left as it is (selects a word)
 
 ### Earlier
 

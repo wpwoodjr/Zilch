@@ -3306,6 +3306,7 @@ impl Editor {
             self.place_window(w);
         }
         self.align_previews();
+        self.lead_sources();
     }
 
     /// The windows and their mode lines, and the cursor (column, row).

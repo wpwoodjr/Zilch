@@ -83,6 +83,9 @@ pub struct Following {
     /// From a session, and not drawn since: it stays where it was, going
     /// with the source's window only once that moves.
     pub(crate) restored: bool,
+    /// New: the source's `edits`, and its own cursor and top line, when it
+    /// last led the source, or was moved to go with it (`lead_sources`).
+    led: Option<(u64, usize, usize)>,
 }
 
 /// What makes a buffer a preview.
@@ -147,6 +150,41 @@ impl Preview {
     /// Where the character at `pos` came from in the source.
     fn source_pos(&self, pos: usize) -> usize {
         self.map.get(pos).or(self.map.last()).copied().unwrap_or(0)
+    }
+
+    /// Where a cursor at `pos` in the preview, laid out as `shown`, goes in
+    /// the source: at a line's end, just after the character before it,
+    /// whatever the line break came from (it went a character short of the
+    /// end of a line, the user's, 2026-12-28); on an empty line, the first
+    /// empty line in the `source` between what's shown before and after
+    /// it, else the end of what's before (it went to the last character
+    /// before); else as [`Self::source_pos`].
+    fn source_cursor(
+        &self,
+        shown: &crate::text::Text,
+        source: &crate::text::Text,
+        pos: usize,
+    ) -> usize {
+        let break_at = |p: usize| shown.char_at(p).is_none_or(|c| c == '\n');
+        if !break_at(pos) {
+            return self.source_pos(pos);
+        }
+        let Some(before) = (0..pos).rev().find(|&p| !break_at(p)) else {
+            return self.source_pos(pos);
+        };
+        let end = self.map.get(before).map_or(0, |&s| s + 1).min(source.len());
+        if before + 1 == pos {
+            return end;
+        }
+        // An empty line.
+        let next = (pos..shown.len()).find(|&p| !break_at(p));
+        let next = next.and_then(|p| self.map.get(p)).copied();
+        let last = next.map_or(source.line_count(), |s| source.line_of(s));
+        let empty = (source.line_of(end) + 1..last).find(|&l| {
+            let start = source.line_start(l);
+            source.eol(start) == start
+        });
+        empty.map_or(end, |l| source.line_start(l))
     }
 
     /// The same, and how far on it is in the preview from the first that came
@@ -645,10 +683,81 @@ impl Editor {
                     self.align_preview(w, dot, row.unwrap_or(0), height);
                     self.windows[w].following.aligned = now;
                     self.windows[w].following.opened = None;
+                    // Moved to go with the source: not to lead it back.
+                    let (win, buffer) = (&self.windows[w], &self.buffers[b]);
+                    let own = (buffer.pos(win.dot), buffer.pos(win.top));
+                    self.windows[w].following.led = Some((edits, own.0, own.1));
                 }
             }
             self.note_places(w, source);
         }
+    }
+
+    /// New (the user's, 2026-12-28): each preview leads its source as the
+    /// source leads it, whichever window is current. When its cursor
+    /// moves, the source's window it goes with has its cursor at the same
+    /// place, scrolled so that it's straight across from the preview's,
+    /// give or take an eighth of the window; when it only scrolls, the
+    /// source's window scrolls to keep its cursor across from the
+    /// preview's. Not where the source has just moved it, or the first time
+    /// it's seen.
+    pub(crate) fn lead_sources(&mut self) {
+        for w in self.all_windows() {
+            self.lead_source(w);
+        }
+    }
+
+    fn lead_source(&mut self, w: WindowId) {
+        let b = self.windows[w].buffer;
+        let Some(source) = self.preview_source(b) else {
+            return;
+        };
+        let edits = self.buffers[source].edits;
+        let built = self.buffers[b].preview.as_ref().and_then(|p| p.built);
+        if built.is_none_or(|(e, _)| e != edits) {
+            return;
+        }
+        let (dot, top, height) = {
+            let (win, buffer) = (&self.windows[w], &self.buffers[b]);
+            (buffer.pos(win.dot), buffer.pos(win.top), win.height)
+        };
+        let now = Some((edits, dot, top));
+        let was = std::mem::replace(&mut self.windows[w].following.led, now);
+        if was.is_none() || was == now {
+            return;
+        }
+        // The one it followed last first.
+        let followed = self.windows[w].following.followed;
+        let mut with: Vec<WindowId> = (self.all_windows().into_iter())
+            .filter(|&x| self.follows(w, x))
+            .collect();
+        with.sort_by_key(|&x| !followed.is_some_and(|(f, _, _)| f == x));
+        let Some(&x) = with.first() else {
+            return;
+        };
+        let Some(p) = self.buffers[b].preview.as_ref() else {
+            return;
+        };
+        let text = &self.buffers[source];
+        // Only scrolled: the source's cursor stays.
+        let at_followed = was.is_some_and(|(e, d, _)| (e, d) == (edits, dot));
+        let pos = match at_followed {
+            true => text.pos(self.windows[x].dot),
+            false => p.source_cursor(&self.buffers[b].text, &text.text, dot),
+        };
+        let row = self.rows_down(self.view(w), top, dot, height).unwrap_or(0);
+        let d = self.windows[x].dot;
+        self.buffers[source].set_pos(d, pos);
+        self.align_window(x, pos, row, height);
+        // So the source doesn't lead it back, nor its scrolling scroll it.
+        let (win, text) = (&self.windows[x], &self.buffers[source]);
+        let (dot, top, height) = (text.pos(win.dot), text.pos(win.top), win.height);
+        let following = &mut self.windows[w].following;
+        if !at_followed {
+            following.followed = Some((x, edits, dot));
+        }
+        following.aligned = Some((x, edits, dot, top, height));
+        self.scrolled_source(w, source);
     }
 
     /// A source preview window `w` goes with that's been scrolled since this
@@ -675,6 +784,22 @@ impl Editor {
     /// about as far down it as `row` is in a window of `of` rows. Its own
     /// cursor stays in view.
     fn align_preview(&mut self, w: WindowId, cursor: usize, row: usize, of: usize) {
+        let buffer = &self.buffers[self.windows[w].buffer];
+        let Some((p, source)) = buffer
+            .preview
+            .as_ref()
+            .zip(self.preview_source(self.windows[w].buffer))
+        else {
+            return;
+        };
+        let pos = p.pos_for_cursor(self.buffers[source].text.bol(cursor), cursor);
+        self.align_window(w, pos, row, of);
+    }
+
+    /// Scrolls window `w` so that `pos` is about as far down it as `row` is
+    /// in a window of `of` rows, give or take an eighth of it. Its own
+    /// cursor stays in view.
+    fn align_window(&mut self, w: WindowId, pos: usize, row: usize, of: usize) {
         let (v, win) = (self.view(w), &self.windows[w]);
         if win.height == 0 || win.width == 0 || of == 0 {
             return;
@@ -682,10 +807,6 @@ impl Editor {
         let height = win.height;
         let row = row * height / of;
         let buffer = &self.buffers[win.buffer];
-        let Some((p, source)) = buffer.preview.as_ref().zip(self.preview_source(win.buffer)) else {
-            return;
-        };
-        let pos = p.pos_for_cursor(self.buffers[source].text.bol(cursor), cursor);
         let (dot, top) = (buffer.pos(win.dot), buffer.pos(win.top));
         let now = self.rows_down(v, top, pos, height);
         if now.is_some_and(|n| n.abs_diff(row) <= height / 8) {
@@ -750,7 +871,11 @@ impl Editor {
         let back = followed.filter(|&(_, edits, cursor)| {
             edits == text.edits && p.pos_for_cursor(text.text.bol(cursor), cursor) == self.dot()
         });
-        let pos = back.map_or_else(|| p.source_pos(self.dot()), |(_, _, cursor)| cursor);
+        let shown = &self.buffers[b].text;
+        let pos = back.map_or_else(
+            || p.source_cursor(shown, &text.text, self.dot()),
+            |(_, _, c)| c,
+        );
         // New: the ones it goes with first, and of those the one it followed
         // last.
         let mut showing = self.windows_showing(source);
@@ -759,6 +884,11 @@ impl Editor {
             (!self.follows(self.current, w), !last)
         });
         match showing.first() {
+            // One it leads is already there (`lead_sources`).
+            Some(&w) if self.follows(self.current, w) => {
+                self.current = w;
+                return Ok(());
+            }
             Some(&w) => self.current = w,
             None => self.show_buffer(self.current, source),
         }

@@ -140,6 +140,10 @@ pub struct SessionWindow {
     pub cursor: Place,
     /// The first line shown.
     pub top: usize,
+    /// New: how many characters into that line, for a line that wraps
+    /// (until 2026-12-28 a window came back at the start of its top line).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub top_column: usize,
     /// New: the columns it's scrolled sideways.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub sideways: usize,
@@ -182,6 +186,10 @@ pub struct SessionPane {
     pub smallest: usize,
     pub cursor: Place,
     pub top: usize,
+    /// New: how many characters into that line, for a line that wraps
+    /// (until 2026-12-28 a window came back at the start of its top line).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub top_column: usize,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub sideways: usize,
     /// For a preview, the cursor and the top as places in its file: line and
@@ -238,6 +246,7 @@ pub struct SavedLocation {
 pub struct WindowPlaces {
     pub cursor: Place,
     pub top: usize,
+    pub top_column: usize,
     pub earlier_tops: Vec<usize>,
     /// For a preview ([`SessionWindow::in_source`]).
     pub in_source: Option<[[usize; 3]; 2]>,
@@ -335,6 +344,7 @@ impl Editor {
                         smallest: self.windows[p].min_width,
                         cursor: pp.cursor,
                         top: pp.top,
+                        top_column: pp.top_column,
                         sideways: self.windows[p].hscroll,
                         in_source: pp.in_source,
                     }
@@ -349,6 +359,7 @@ impl Editor {
                     smallest_width: if with_panes { win.min_width } else { 0 },
                     cursor: places.cursor,
                     top: places.top,
+                    top_column: places.top_column,
                     sideways: win.hscroll,
                     earlier_tops: places.earlier_tops,
                     in_source: places.in_source,
@@ -471,6 +482,7 @@ impl Editor {
                 win.restore = Some(WindowPlaces {
                     cursor: sw.cursor,
                     top: sw.top,
+                    top_column: sw.top_column,
                     earlier_tops: sw.earlier_tops.clone(),
                     in_source: sw.in_source,
                 });
@@ -556,6 +568,10 @@ impl Editor {
             None => WindowPlaces {
                 cursor: place_of(&b.text, b.pos(win.dot)),
                 top: line(win.top),
+                top_column: {
+                    let top = b.pos(win.top);
+                    top - b.text.bol(top)
+                },
                 earlier_tops: match win.shrunk_from.split_last() {
                     // Not if it's been scrolled since.
                     Some((&last, tops)) if b.pos(last) == b.pos(win.top) => {
@@ -591,6 +607,7 @@ impl Editor {
             win.restore = Some(WindowPlaces {
                 cursor: sp.cursor,
                 top: sp.top,
+                top_column: sp.top_column,
                 earlier_tops: Vec::new(),
                 in_source: sp.in_source,
             });
@@ -655,10 +672,14 @@ impl Editor {
                     });
                     (d, t)
                 }
-                _ => (
-                    pos_of(&buffer.text, r.cursor),
-                    line_start_of(&buffer.text, r.top),
-                ),
+                _ => {
+                    // Into its line as far as it was, at the start of the
+                    // row that's in now.
+                    let start = line_start_of(&buffer.text, r.top);
+                    let t = (start + r.top_column).min(buffer.text.eol(start));
+                    let t = self.row_at(self.view(w), t).start;
+                    (pos_of(&buffer.text, r.cursor), t)
+                }
             };
             let buffer = &mut self.buffers[b];
             buffer.set_pos(dot, d);

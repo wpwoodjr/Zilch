@@ -125,8 +125,8 @@ fn xp_opens_a_preview_beside() {
     assert_eq!(h.text(), DOC);
 }
 
-/// It opens at the cursor's place, wherever that is, and closing it leaves
-/// the source's cursor where it was.
+/// It opens at the cursor's place, wherever that is; the source follows its
+/// cursor, so closing it leaves the source's cursor where the preview's was.
 #[test]
 fn a_preview_opens_at_the_cursor() {
     let long: String = (1..=30).map(|i| format!("Paragraph {i}.\n\n")).collect();
@@ -138,7 +138,8 @@ fn a_preview_opens_at_the_cursor() {
     assert!(col > 30, "{col}");
     assert!(h.columns(32, 60)[row as usize].starts_with("Paragraph 20."));
     h.keys("xjxjbp");
-    assert_eq!(h.editor.cursor_position(), dot);
+    // Two lines on: "Paragraph 21.", 15 characters after "Paragraph 20.".
+    assert_eq!(h.editor.cursor_position(), dot + 15);
 }
 
 /// The preview waits for a pause of 150 ms in the changes.
@@ -412,14 +413,16 @@ fn what_is_typed_shows_in_the_preview() {
     assert!(at.is_some_and(|a| a.abs_diff(row) <= 2), "{right:?}");
 }
 
+/// On a blank line, the blank line in the source between the same two (it
+/// went to the last character of the one before, the user's, 2026-12-28).
 #[test]
-fn return_on_a_blank_line_goes_to_the_text_before_it() {
+fn return_on_a_blank_line_goes_to_the_blank_line_in_the_source() {
     let mut h = editing("r.md", DOC);
     h.keys("bp");
     // The blank line after "Some bold text."
     h.click(4, 32);
     h.keys("^M");
-    assert_eq!(h.cursor().1, 2);
+    assert_eq!(h.cursor(), (0, 3), "{}", h.screen());
 }
 
 /// A preview goes with the panes of its own window only: the same file in
@@ -581,14 +584,15 @@ fn the_wheel_over_the_file_scrolls_its_preview() {
         "{left:?} {right:?}"
     );
     assert!(h.cursor().0 >= 32, "still in the preview");
-    // The preview's own wheel leaves the file alone, and stays.
+    // The preview's own wheel takes its cursor along, and the file follows
+    // it; and it stays.
     h.tick(500);
     h.mouse(ScrollDown, 3, 45);
     h.mouse(ScrollDown, 3, 45);
-    assert_eq!(h.columns(0, 30)[..18], left[..18]);
-    let scrolled = h.columns(32, 60);
+    assert_ne!(h.columns(0, 30)[..18], left[..18]);
+    let scrolled = (h.columns(0, 30), h.columns(32, 60));
     h.tick(1000);
-    assert_eq!(h.columns(32, 60), scrolled);
+    assert_eq!((h.columns(0, 30), h.columns(32, 60)), scrolled);
     // From another window.
     h.keys("wh<A-N>pp");
     h.files.insert("b.txt".into(), b"b\n".to_vec());
@@ -637,8 +641,8 @@ fn a_preview_keeps_its_place_on_another_page() {
     assert_eq!((preview_rows(&n), n.cursor()), there);
 }
 
-/// One scrolled by itself is still there after a restart, until the cursor
-/// moves in the file.
+/// One scrolled is still there after a restart, and so is its source, which
+/// followed it, partway into a paragraph.
 #[test]
 fn a_restored_preview_stays_where_it_was_scrolled() {
     use zilch_core::MouseKind::ScrollDown;
@@ -646,16 +650,24 @@ fn a_restored_preview_stays_where_it_was_scrolled() {
     h.keys("bp");
     let start = preview_rows(&h);
     h.keys("pp");
+    let unscrolled = h.columns(0, 30);
     for _ in 0..10 {
         h.mouse(ScrollDown, 3, 45);
     }
-    let scrolled = preview_rows(&h);
-    assert_ne!(scrolled, start);
+    // The source went with it.
+    assert_ne!(preview_rows(&h), start);
+    assert_ne!(h.columns(0, 30), unscrolled);
+    // And then the source a little, into a paragraph.
+    h.tick(1000);
+    h.mouse(ScrollDown, 3, 5);
+    h.mouse(ScrollDown, 3, 5);
+    let file = h.columns(0, 30);
+    assert!(file[0].starts_with("words"), "{}", h.screen());
+    let (scrolled, cursor) = (preview_rows(&h), h.cursor());
     let mut n = restarted(&h, &["r.md"]);
     n.tick(1000);
-    assert_eq!((preview_rows(&n), n.cursor()), (scrolled, (0, 0)));
-    n.keys("<Right>");
-    assert_eq!(preview_rows(&n), start);
+    assert_eq!((preview_rows(&n), n.cursor()), (scrolled, cursor));
+    assert_eq!(n.columns(0, 30), file);
 }
 
 /// A session's preview comes back at the same place in its file on a screen
@@ -717,4 +729,90 @@ fn a_preview_closes_when_its_file_grows_too_big() {
         "r.md is too big to preview now: over 15 MB, so its preview closed."
     );
     assert!(h.rows()[..5].iter().all(|r| !r.contains('│')));
+}
+
+/// New: the source follows the preview's cursor, as the preview follows
+/// the source's: at the same place, straight across from it, give or take
+/// an eighth of the window, the preview staying current (the user's,
+/// 2026-12-28).
+#[test]
+fn the_source_follows_the_previews_cursor() {
+    use zilch_core::MouseKind::{ScrollDown, ScrollUp};
+    let long: String = (1..=60).map(|i| format!("Paragraph {i}.\n\n")).collect();
+    let mut h = editing("r.md", &long);
+    h.keys("bp");
+    let across = |h: &Harness, text: &str| {
+        let row = h.cursor().1 as usize;
+        assert!(h.columns(32, 60)[row].starts_with(text), "{}", h.screen());
+        let left = h.columns(0, 30);
+        let at = left.iter().position(|r| r.starts_with(text));
+        assert!(
+            at.is_some_and(|at| at.abs_diff(row) <= 2),
+            "{text}: {}",
+            h.screen()
+        );
+        assert!(h.cursor().0 > 30, "still in the preview");
+    };
+    // By keys.
+    h.keys("40xj");
+    across(&h, "Paragraph 21.");
+    // By a click.
+    let row = h.cursor().1 - 4;
+    h.click(row, 40);
+    across(&h, "Paragraph 19.");
+    // Scrolled, its cursor staying: the source scrolls to keep its own
+    // across from it.
+    let row = h.cursor().1;
+    h.tick(1000);
+    h.mouse(ScrollDown, 3, 45);
+    h.mouse(ScrollDown, 3, 45);
+    assert_eq!(h.cursor().1, row - 6);
+    across(&h, "Paragraph 19.");
+    // Return goes into the source, already there.
+    h.keys("^M");
+    let (col, row) = h.cursor();
+    assert!(col < 30);
+    assert!(h.columns(0, 30)[row as usize].starts_with("Paragraph 19."));
+    // The wheel over the preview, with the source current: the source
+    // scrolls with it.
+    h.tick(1000);
+    h.mouse(ScrollUp, 3, 45);
+    h.mouse(ScrollUp, 3, 45);
+    let (col, row) = h.cursor();
+    assert!(col < 30);
+    assert!(h.columns(0, 30)[row as usize].starts_with("Paragraph 19."));
+    let right = h.columns(32, 60);
+    let at = right.iter().position(|r| r.starts_with("Paragraph 19."));
+    assert!(
+        at.is_some_and(|at| at.abs_diff(row as usize) <= 2),
+        "{}",
+        h.screen()
+    );
+}
+
+/// Return at the end of a line in the preview goes to the end of its line in
+/// the source, not a character short of it; on an empty line, to the empty
+/// line between the same two in the source (the user's, 2026-12-28).
+#[test]
+fn return_at_the_end_of_a_preview_line_goes_to_its_end() {
+    let mut h = editing("r.md", "Paragraph 1.\n\n# A heading\n\nLast one\n");
+    h.keys("bp<End>^M");
+    assert_eq!(h.editor.cursor_position(), "Paragraph 1.".len());
+    // Back into the preview, on the heading.
+    let row = h
+        .columns(32, 60)
+        .iter()
+        .position(|r| r.starts_with("A heading"));
+    h.click(row.unwrap() as u16, 34);
+    assert!(h.cursor().0 > 30);
+    h.keys("<End>^M");
+    assert_eq!(
+        h.editor.cursor_position(),
+        "Paragraph 1.\n\n# A heading".len()
+    );
+    // On an empty line: the empty line between them in the source.
+    h.click(1, 34);
+    assert!(h.cursor().0 > 30);
+    h.keys("^M");
+    assert_eq!(h.editor.cursor_position(), "Paragraph 1.\n".len());
 }
