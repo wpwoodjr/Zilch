@@ -36,7 +36,9 @@
 - How to open a new page with another file?  EG open README.md in its own page?
 - wildcard matches should have a way to open them on same page
 
-- git diff and plain diff as a preview?
+#### diffs
+
+- git diff and plain diff as a preview
   - I confused it by running diff on the diff buffer to another file
   - bc lists Diff as the other buffer name, confusing
   - would be cool to be able to switch diff
@@ -49,7 +51,6 @@
     - file vs other file
   - might have option where diff didn't update after saving until you redid the diff?  So you could see all changes since you started the session?
   - default to green on left / red on right? Remember decision
-  - support diffs on same source file in different windows
   - may want 1/8 window back for markdown
 
 ### To be chunked
@@ -285,6 +286,11 @@
 ### Previews and pages
 
 - should clicking in the preview move the cursor in source, while keeping the active window as the preview?  Or should source just scroll with preview? - done (2026-12-28): the source follows the preview as closely as the preview follows the source, whichever is current: when the preview's cursor moves (keys, a click, the wheel) the source's cursor goes to the same place, lined up straight across; when the preview only scrolls, the source scrolls to keep its cursor across; so Return only switches to the source, and closing the preview leaves the source where it was read. A cursor at the end of a preview line goes to the end of the source's line (it was one character short), and one on a blank line to the blank line between the same two paragraphs (it went to the last character before). Double-click left as it is (selects a word)
+
+#### diffs
+
+- git diff and plain diff as a preview
+- support diffs on same source file in different windows - done (2026-12-29): each window's diff has its own view, inline or side by side (`bt`), and the file shows only the green of the diff beside it, so one window can compare with the saved file and another with another file, one inline and one side by side; sessions keep each window's view
 
 ### Earlier
 

@@ -428,17 +428,17 @@ fn a_small_screen_scrolls_it() {
     let mut h = Harness::new(44, 10, "one\n");
     h.keys("<C-A-z>");
     // Not over its button, the mode line: it scrolls instead.
-    assert!(h.rows()[0].contains("(1–6 of 10)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(1–6 of 11)"), "{}", h.screen());
     h.keys("<End>");
-    assert!(h.rows()[0].contains("(7–10 of 10)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(7–11 of 11)"), "{}", h.screen());
     row_of(&h, "Save all modified files");
     // The page keys go by as much as shows.
     h.keys("<PageUp>");
-    assert!(h.rows()[9].starts_with("Go to a page"), "{}", h.screen());
+    assert!(h.rows()[9].starts_with("Editing"), "{}", h.screen());
     h.keys("<PageUp><PageUp>");
     assert!(h.rows()[9].starts_with("Line numbers"), "{}", h.screen());
     h.keys("<PageDown>");
-    assert!(h.rows()[9].starts_with("Redraw"), "{}", h.screen());
+    assert!(h.rows()[9].starts_with("The calculator"), "{}", h.screen());
     for row in 0..10 {
         h.mouse(Move, row, 43);
     }
@@ -446,7 +446,7 @@ fn a_small_screen_scrolls_it() {
     for _ in 0..7 {
         h.mouse(ScrollDown, 5, 5);
     }
-    assert!(h.rows()[0].contains("(7–10 of 10)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(7–11 of 11)"), "{}", h.screen());
     // No room at all.
     h.editor.handle_resize(3, 2);
     h.screen();
@@ -2200,7 +2200,7 @@ fn menus_start_on_what_a_second_click_does() {
     };
     let row = h.mode_line_rows()[0] as u16;
     let cursor = h.cursor();
-    for (key, first) in [("<Down>", 'n'), ("<Up>", 'x'), ("<End>", 'x')] {
+    for (key, first) in [("<Down>", 'n'), ("<Up>", 'q'), ("<End>", 'q')] {
         press_button(&mut h, 0, '≡');
         assert!(popped_up(&h).is_some());
         assert_eq!(
@@ -2574,7 +2574,8 @@ fn the_marks_menu() {
         .insert("b.txt".into(), b"one\ntwo\nthree\n".to_vec());
     h.keys("<C-A-b>v<C-A-z>");
     assert!(popped_up(&h).unwrap().1.starts_with("n+"));
-    assert!(popped_up(&h).unwrap().1.contains("#ecr?qx"));
+    // Editing and Macros, then the rest; exit on `q`.
+    assert!(popped_up(&h).unwrap().1.contains("#excr?sq"));
     h.keys("<Esc><C-A-b>k");
     assert_eq!(
         popped_up(&h),
@@ -2603,8 +2604,11 @@ fn the_macros_menu() {
     h.files
         .insert("b.txt".into(), b"one\ntwo\nthree\n".to_vec());
     h.keys("<C-A-b>v<C-A-z>");
+    // In the Zilch menu, on `x` (the user's, 2026-12-29), as from its key.
     let keys = popped_up(&h).unwrap().1;
-    assert!(keys.contains("#ecr?q") && !keys.contains('m'), "{keys}");
+    assert!(keys.contains("#excr?sq") && !keys.contains('m'), "{keys}");
+    h.keys("x");
+    assert_eq!(popped_up(&h).unwrap().0, "Macros (Ctrl+Alt+X)");
     h.keys("<Esc><C-A-x>");
     assert_eq!(
         popped_up(&h),

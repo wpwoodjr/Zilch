@@ -472,11 +472,13 @@ The `≡` on a mode line has a menu of what's useful with the mouse in hand, for
 | {{switch_to_page <MenuClick>\#}} | Go to a page by number. |
 // The Editing menu, Ctrl+Alt+E, from here too.
 | {{macro <MenuClick>e = <C-A-e>}} | Editing. |
+// And the Macros menu, Ctrl+Alt+X, which has no button of its own.
+| {{macro <MenuClick>x = <C-A-x>}} | Macros. |
 | {{enter_calc_mode <MenuClick>c}} | The calculator. |
 | {{redraw <MenuClick>r}} | Redraw the screen. |
 | {{help <MenuClick>?}} | The help screen: every key and what it does. |
-| {{write_all_modified_files_and_exit <MenuClick>q}} | Save all modified files and exit. |
-| {{exit <MenuClick>x}} | Exit Zilch, asking about changed files. |
+| {{write_all_modified_files_and_exit <MenuClick>s}} | Save all modified files and exit. |
+| {{exit <MenuClick>q}} | Exit Zilch, asking about changed files. |
 
 ## Miscellaneous
 
