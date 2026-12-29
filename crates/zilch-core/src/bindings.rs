@@ -185,7 +185,7 @@ pub enum Action {
 }
 
 /// `udk_N` and `udk_replace_N` written with `N`: the macro is the digit the
-/// keys end in, so that a range binds all of them (`udk_N <C-A-x>1-9`).
+/// keys end in, so that a range binds all of them (`udk_N <MenuClick>x1-9`).
 const FROM_KEY: u8 = u8::MAX;
 
 /// A key in a binding: exact, or matching either case.
@@ -256,6 +256,9 @@ pub struct Bindings {
     /// What keys that begin longer sequences are for, in their menus
     /// (`%menu`).
     pub menu_names: Vec<(Vec<Key>, String)>,
+    /// Where each `%menu` line was among the bindings (how many came before
+    /// it): a menu's entry for a menu within it is there.
+    pub menu_places: Vec<(Vec<Key>, usize)>,
     /// Keys that are a click on a button of the current pane's mode line
     /// (`%click`), and the click.
     pub key_clicks: Vec<(Key, Key)>,
@@ -274,6 +277,7 @@ impl Default for Bindings {
             log: Vec::new(),
             defined: Vec::new(),
             menu_names: Vec::new(),
+            menu_places: Vec::new(),
             key_clicks: Vec::new(),
         }
     }
@@ -404,6 +408,42 @@ impl Bindings {
         let keys = folded(keys);
         let named = self.menu_names.iter().find(|(k, _)| folded(k) == keys);
         named.map(|(_, name)| name.as_str())
+    }
+
+    /// Where an entry for `keys` goes in its menu in `mode`: where their
+    /// `%menu` line is, or else where the first binding they begin is.
+    pub fn place_of(&self, mode: Mode, keys: &[Key]) -> usize {
+        let same = |(a, b): (&Key, &Key)| a == b || a.folded() == b.folded();
+        let begins = |k: &[Key]| k.len() >= keys.len() && k.iter().zip(keys).all(same);
+        let bound = self
+            .log
+            .iter()
+            .position(|(m, k, _)| *m == mode && begins(k));
+        let named = self
+            .menu_places
+            .iter()
+            .filter(|(k, _)| k.len() == keys.len() && begins(k));
+        let named = named.map(|&(_, at)| at).min();
+        named.or(bound).unwrap_or(usize::MAX)
+    }
+
+    /// The keys that are a click, as typed: its `%click` key, or the keys
+    /// of a macro that's only the click, in a menu a click opens (`Alt+Z w`
+    /// for the window's `—`, from `<MenuClick>w`), with that click's key.
+    pub fn keys_for_click(&self, click: Key) -> Option<Vec<Key>> {
+        if let Some(key) = self.key_for_click(click) {
+            return Some(vec![key]);
+        }
+        self.log.iter().find_map(|(_, keys, action)| {
+            let Action::Macro(n) = action else {
+                return None;
+            };
+            if self.macros.get(n)?.as_slice() != [click] {
+                return None;
+            }
+            let key = self.key_for_click(*keys.first()?)?;
+            Some([&[key], &keys[1..]].concat())
+        })
     }
 
     /// What can follow `prefix` in `mode`, in the order the file binds them:

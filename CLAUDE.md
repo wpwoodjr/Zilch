@@ -85,11 +85,11 @@ Keep tests quick: one that makes many editors can usually reuse a few.
 ## Zilch's keys trip up test writing
 
 - A file starts in control mode, where letters don't type: `w` `p` `b`
-  `e` `z` `x` open menus (as `Ctrl+Alt` with them; `x` is Macros), `q`
+  `e` `z` `x` open menus (as `Alt+Z` with them, Zilch's menu, which has
+  every other; `z` is `Alt+Z` itself, `x` is Macros), `q`
   exits, and digits are a repeat count. So `xj` is the start of the next
   line, `wh` splits the window, `ba` saves as. Esc or `` ` `` go to insert mode.
 - In insert mode Esc ends a selection first, then goes back to control
-  mode; `` ` `` types itself. In insert mode, menus need their `Ctrl+Alt`
-  keys (`<C-A-x>j`).
+  mode; `` ` `` types itself. In insert mode, menus need `Alt+Z` (`<A-z>xj`).
 - A click on a mode line's `│` or `—` opens the pane or window menu: `h`
   after it splits.

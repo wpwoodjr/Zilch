@@ -96,7 +96,7 @@ fn a_click_ends_it_and_each_window_has_its_own() {
     assert_eq!(selected(&h), "");
     // Two windows on one buffer: rows 0-3 and 5-7. The lower one is
     // current; a click in the upper one leaves its selection.
-    h.keys("<C-A-w>h");
+    h.keys("<A-z>wh");
     h.keys("<S-Right><S-Right><S-Right>");
     assert_eq!(selected(&h), "lin");
     h.click(1, 0);
@@ -486,7 +486,7 @@ fn a_selection_sets_the_marks() {
     // Left goes to its start, ending it; the marks stay.
     h.keys("<Left>");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("", (4, 0)));
-    h.keys("<C-A-b>km");
+    h.keys("<A-z>bkm");
     assert_eq!(selected(&h), "two");
 }
 
@@ -563,11 +563,11 @@ fn backspace_in_control_mode_deletes_a_selection() {
 #[test]
 fn a_search_selects_the_match() {
     let mut h = Harness::new(40, 10, "one two three two\n");
-    h.keys("<C-A-b>k1^Ftwo<Esc>");
+    h.keys("<A-z>bk1^Ftwo<Esc>");
     assert_eq!((selected(&h).as_str(), h.cursor()), ("two", (7, 0)));
     // The marks are where they were: mark 1, then the search, then mark 2
     // from the end of the match.
-    h.keys("<C-A-b>k2<C-A-b>km");
+    h.keys("<A-z>bk2<A-z>bkm");
     assert_eq!(selected(&h), "one two");
     // Searching again moves the selection on.
     h.keys("<F3>");
@@ -623,8 +623,8 @@ fn tab_and_shift_tab_indent_the_selected_lines() {
 #[test]
 fn change_case_acts_on_the_selection_and_keeps_it() {
     let mut h = Harness::new(40, 10, "One Two three\n");
-    h.keys("<C-A-b>^");
-    h.keys("^Ftwo<Esc><C-A-b>k^");
+    h.keys("<A-z>b^");
+    h.keys("^Ftwo<Esc><A-z>bk^");
     assert_eq!(h.text(), "One TWO three\n");
     assert_eq!(selected(&h), "TWO");
     h.keys("^C");

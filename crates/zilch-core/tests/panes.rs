@@ -714,31 +714,31 @@ fn a_narrow_pane_is_left_alone_by_a_split() {
 fn panes_are_sized_from_the_keyboard() {
     let long = format!("{}\nshort\n", "x".repeat(40));
     let mut h = editing(&long);
-    h.keys("<C-A-p>h");
+    h.keys("<A-z>ph");
     let at = dividers(&h, 0)[0];
     // In the right pane: a column wider, then narrower.
-    h.keys("<C-A-p>e");
+    h.keys("<A-z>pe");
     assert_eq!(dividers(&h, 0), [at - 1]);
-    h.keys("<C-A-p>s<C-A-p>s");
+    h.keys("<A-z>ps<A-z>ps");
     assert_eq!(dividers(&h, 0), [at + 1]);
-    h.keys("<C-A-p>q");
+    h.keys("<A-z>pq");
     assert_eq!(dividers(&h, 0), [at]);
     // Fitted: the 40 columns, the blank one before them, and one for the
     // cursor after the line.
-    h.keys("<C-A-p>f");
+    h.keys("<A-z>pf");
     assert_eq!(dividers(&h, 0), [60 - 42 - 1]);
-    h.keys("<C-A-p>q");
+    h.keys("<A-z>pq");
     // Kept: the left pane, at its width, isn't pushed narrower.
-    h.keys("<C-A-p>p<C-A-p>#");
+    h.keys("<A-z>pp<A-z>p#");
     assert!(
         h.message()
             .starts_with("Pane width will not be pushed below")
     );
-    h.keys("<C-A-p>n<C-A-p>e");
+    h.keys("<A-z>pn<A-z>pe");
     assert_eq!(dividers(&h, 0), [at]);
     assert_eq!(h.message(), "Can't enlarge pane!");
     // With no other pane, they say so.
-    h.keys("<C-A-p>o<C-A-p>e");
+    h.keys("<A-z>po<A-z>pe");
     assert_eq!(h.message(), "No other pane!");
 }
 
@@ -747,7 +747,7 @@ fn panes_are_sized_from_the_keyboard() {
 #[test]
 fn windows_and_panes_are_stepped_through_apart() {
     let mut h = editing(&harness::numbered_lines(40));
-    h.keys("<C-A-w>h<A-P><C-A-p>h");
+    h.keys("<A-z>wh<A-P><A-z>ph");
     // The top window's right pane; down and back up, to it again.
     let right = h.cursor();
     h.keys("<A-N>");
@@ -757,11 +757,11 @@ fn windows_and_panes_are_stepped_through_apart() {
     h.keys("<A-P><A-P>");
     assert_eq!(h.cursor(), right);
     // Between the panes, round.
-    h.keys("<C-A-p>n");
+    h.keys("<A-z>pn");
     assert_eq!(h.cursor().0, 0);
-    h.keys("<C-A-p>n");
+    h.keys("<A-z>pn");
     assert_eq!(h.cursor(), right);
-    h.keys("<C-A-p>p<A-N><A-P>");
+    h.keys("<A-z>pp<A-N><A-P>");
     assert_eq!(h.cursor().0, 0);
 }
 

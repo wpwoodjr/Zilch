@@ -135,6 +135,9 @@ pub struct BindingsFile {
     /// Lines that aren't shown in help (directives and comments), from 0.
     hidden: Vec<usize>,
     pub errors: Vec<String>,
+    /// The keys that type a button's click, where some do (`Alt+Z` the
+    /// `≡`'s): help writes its rows' keys with them.
+    typed_clicks: Vec<(Key, Vec<Key>)>,
 }
 
 /// Loads a bindings file in Markdown into fresh bindings: nothing else is
@@ -209,6 +212,7 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                     } else if parsed.is_empty() || name.trim().is_empty() {
                         error("%menu needs keys and a name: %menu <A-x> Macros".into());
                     } else {
+                        b.menu_places.push((parsed.clone(), b.log.len()));
                         b.menu_names.push((parsed, name.trim().to_string()));
                     }
                 }
@@ -426,12 +430,24 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
         None => {}
     }
     b.warnings = errors.clone();
+    let mut typed_clicks: Vec<(Key, Vec<Key>)> = Vec::new();
+    for r in &rows {
+        for &k in r.live.iter().filter_map(|l| l.first()) {
+            if k.is_mouse()
+                && !typed_clicks.iter().any(|(c, _)| *c == k)
+                && let Some(keys) = b.keys_for_click(k)
+            {
+                typed_clicks.push((k, keys));
+            }
+        }
+    }
     let f = BindingsFile {
         file: file.to_string(),
         source: source.to_string(),
         rows,
         hidden,
         errors,
+        typed_clicks,
     };
     (b, f)
 }
@@ -610,6 +626,19 @@ impl BindingsFile {
         out
     }
 
+    /// Sequences as they're typed: one that begins with a button's click
+    /// begins with the keys for it, where some type it (`Alt+Z e u`).
+    fn typed(&self, live: &[Vec<Key>]) -> Vec<Vec<Key>> {
+        let typed = |keys: &Vec<Key>| {
+            let first = keys.first()?;
+            let (_, by) = self.typed_clicks.iter().find(|(c, _)| c == first)?;
+            Some([by.as_slice(), &keys[1..]].concat())
+        };
+        live.iter()
+            .map(|k| typed(k).unwrap_or_else(|| k.clone()))
+            .collect()
+    }
+
     /// The row binding `keys` to a command, as it can have several.
     fn row_for(&self, name: &str, keys: &[Key]) -> Option<&Row> {
         let folded = |k: &[Key]| k.iter().map(|k| k.folded()).collect::<Vec<_>>();
@@ -659,7 +688,7 @@ impl BindingsFile {
                 out.push_str(&line[at..r.range.start]);
                 match &r.label {
                     Some(l) => out.push_str(l),
-                    None => out.push_str(&keys_text(&r.live)),
+                    None => out.push_str(&keys_text(&self.typed(&r.live))),
                 }
                 at = r.range.end;
             }

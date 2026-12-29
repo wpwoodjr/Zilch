@@ -165,7 +165,7 @@ fn tab_inserts_a_tab() {
 fn movement_in_insert_mode_stays_in_insert_mode() {
     // KEY1.BND in_previous_character etc.; WOOD/VT.BND arrows.
     let mut h = ten_rows("one two\nthree\n");
-    h.keys("<Esc><C-Right><C-Right>x<C-Left><C-Left>y<C-A-x>j<Right>z<Right><Down><Up><Left>");
+    h.keys("<Esc><C-Right><C-Right>x<C-Left><C-Left>y<A-z>xj<Right>z<Right><Down><Up><Left>");
     assert_eq!(h.text(), "yone twox\ntzhree\n");
     assert!(mode_line(&h).starts_with("<I>"));
     h.keys("<End>!<PageDown>");
@@ -479,7 +479,7 @@ fn alt_q_writes_everything_and_exits() {
 #[test]
 fn write_all_modified_files() {
     let mut h = ten_rows("abc\n");
-    h.keys("`x<Esc>be");
+    h.keys("`x<Esc>zm");
     assert_eq!(h.files["test.txt"], b"xabc\n");
     assert!(!h.exited);
     // FILEIO.RAT:152-174.

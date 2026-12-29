@@ -56,7 +56,7 @@ place. Most go in table rows, with the description after them:
   commands gets one only if they share it there.
 - `udk_N` and `udk_replace_N` take the macro's number from the digit their
   keys end in, so a range binds macros 1 to 9 at once:
-  `{{udk_N <C-A-x>1-9}}`. (`udk_3` binds one.)
+  `{{udk_N <MenuClick>x1-9}}`. (`udk_3` binds one.)
 - `\|` and a label show the label instead of the keys, for keys that read
   badly: `{{in_self_insert \40-~ <NonASCII>\|Any character}}`.
 
@@ -183,7 +183,7 @@ A line `%define N NAME SETTINGS` says what map N is like:
 | `insert=split` (or `nosplit`) | While inserting, the rest of the line shows on the next row, as the original's insert mode did |
 | `exit=previous` or `exit=NAME` | Where `end_selection_or_exit_insert_mode`, `exit_insert_mode_without_popping_mappings` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
 | `cursor=block`, `bar`, `underline` or `default` | The terminal's cursor in this map, where the terminal can change it (`default`: its own); `blinking-block`, `blinking-bar` and `blinking-underline` blink |
-| `menu` | After a key that begins longer sequences, such as `Ctrl+Alt+E` in `default`, a menu of the keys that can follow pops up at once (with `zilch --no-popup-menu` they open only when asked for, by a click), with what the file's rows or the reference say they do (none unless given). While it's up, the arrows, Home, End, the page keys, Enter and Esc are the menu's: the page keys move by as much as shows (to the end or the top of a menu that isn't scrolled), Right goes into the menu an entry leads to, or across a column, Left goes back a level, or closes it at the first. It starts with nothing selected, so Enter does nothing, unless its key or click again does something: then that's the first entry, selected. A key that doesn't go on with those typed but begins longer sequences itself switches to its menu. In such a map, choosing a language (`change_mappings`) shows a menu of them too, at once: typing selects the first one that begins so |
+| `menu` | After a key that begins longer sequences, such as `Alt+Z` in `default`, a menu of the keys that can follow pops up at once (with `zilch --no-popup-menu` they open only when asked for, by a click), with what the file's rows or the reference say they do (none unless given). While it's up, the arrows, Home, End, the page keys, Enter and Esc are the menu's: the page keys move by as much as shows (to the end or the top of a menu that isn't scrolled), Right goes into the menu an entry leads to, or across a column, Left goes back a level, or closes it at the first. It starts with nothing selected, so Enter does nothing, unless its key or click again does something: then that's the first entry, selected. A key that doesn't go on with those typed but begins longer sequences itself switches to its menu. In such a map, choosing a language (`change_mappings`) shows a menu of them too, at once: typing selects the first one that begins so |
 
 What a line doesn't say is the first of each: write, no indicator,
 `insert=nosplit`, `exit=previous`, `cursor=default`. A map
@@ -245,7 +245,8 @@ they share, or else the headings they're under; a `%menu` line gives it a
 name instead, which its own menu has as its title, followed by the keys that
 open it. In such a named menu, and a button's, each entry also shows a key
 that does the same without the menu, if there is one (`default`'s Editing menu,
-`Ctrl+Alt+E`, is made this way); the key that opens it, typed again, closes it:
+`Alt+Z e`, is made this way); the key that opens it, typed again, closes it.
+A menu within a menu is where its `%menu` line is among the bindings:
 
 ```
 %menu <C-A-e> Editing

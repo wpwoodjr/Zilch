@@ -222,7 +222,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `start_remembering` | Start remembering keys. |
 | `stop_remembering` | Stop remembering keys. |
 | `udk_0` | Run the remembered keys. |
-| `udk_N` | Run macro 1 to 9: the digit the keys end in, so that a range binds them all (`udk_N <C-A-x>1-9`); `udk_3` names one. |
+| `udk_N` | Run macro 1 to 9: the digit the keys end in, so that a range binds them all (`udk_N <MenuClick>x1-9`); `udk_3` names one. |
 | `udk_replace_N` | Rename macro 0, the remembered keys, to macro 1 to 9, the digit the keys end in, as `udk_N`: they're moved, not copied. |
 | `udk_replace_0` | Nothing: macro 0 is the remembered keys already. |
 | `write_macros` | Write all the macros to a file (an empty answer for `~/.config/zilch/macros.json`, read at start-up). |

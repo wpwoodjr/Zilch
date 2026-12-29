@@ -65,7 +65,7 @@ fn dragging_selects_and_sets_marks_1_and_2() {
     let mut h = Harness::new(40, 10, "one two three\nfour\n");
     // How much is between the marks, copied.
     let marked = |h: &mut Harness| {
-        h.keys("<C-A-b>km^C");
+        h.keys("<A-z>bkm^C");
         let saved = h.editor.buffer_text("Save").unwrap_or_default();
         saved.chars().count()
     };
@@ -108,9 +108,9 @@ fn dragging_selects_and_sets_marks_1_and_2() {
 #[test]
 fn a_click_leaves_the_marks_alone() {
     let mut h = Harness::new(40, 10, "one two three\n");
-    h.keys("<C-A-b>k1");
+    h.keys("<A-z>bk1");
     h.click(0, 8);
-    h.keys("<C-A-b>km");
+    h.keys("<A-z>bkm");
     assert_eq!(h.message(), "Both marks must be set!");
 }
 
@@ -2032,7 +2032,7 @@ fn a_window_shrinks_itself_below_its_minimum() {
 fn mode_lines_have_buttons() {
     let mode_rows = |h: &Harness| h.mode_line_rows();
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
-    h.keys("<C-A-w>h<C-A-w>h");
+    h.keys("<A-z>wh<A-z>wh");
     let start = mode_rows(&h);
     assert_eq!(start.len(), 3);
     let (top, middle) = (start[0] as u16, start[1] as u16);
@@ -2116,7 +2116,7 @@ fn mode_lines_have_buttons() {
     // — splits the window it's on when clicked twice (once is its menu); its
     // menu's = evens them all out.
     let mut h = Harness::new(60, 24, &"line\n".repeat(40));
-    h.keys("<C-A-w>h");
+    h.keys("<A-z>wh");
     let start = mode_rows(&h);
     let bar = h.rows()[start[0]].clone();
     let col = |c: char| bar.chars().position(|x| x == c).unwrap() as u16;

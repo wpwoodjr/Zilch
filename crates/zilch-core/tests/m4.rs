@@ -213,7 +213,7 @@ fn a_session_restores_pages_windows_and_places() {
     assert_eq!(mode_lines(&n), [(5, "a.txt".into()), (10, "b.txt".into())]);
     assert_eq!(n.cursor(), (2, 7));
     // The marks in a.txt, and the saved location in b.txt.
-    n.keys("wp<C-A-b>km^X");
+    n.keys("wp<A-z>bkm^X");
     assert_eq!(n.text(), "apple\npha\n");
     n.keys("wn<C-Home><A-^>");
     assert_eq!(n.cursor(), (2, 7));
@@ -733,7 +733,7 @@ fn the_log_is_readonly_until_the_user_says_otherwise() {
     finished(&mut h, Some(0));
     assert_eq!(&log_text(&h)[..2], ["$ ls", "two"]);
     // Out of readonly mode, to control mode.
-    h.keys("<A-N><C-A-b>r");
+    h.keys("<A-N><A-z>br");
     let bar_now = bar(&h);
     let name = bar_now.trim_start_matches("<C> ");
     assert!(name.starts_with("Session log"), "{}", bar(&h));
@@ -939,7 +939,7 @@ fn a_fitted_log_gives_back_its_lines() {
     wrote(&mut h, &"output\r\n".repeat(50));
     wrote(&mut h, "$ ");
     let opened = h.mode_line_rows();
-    h.keys("<C-A-w>f<C-Home><C-A-w>f<C-End>");
+    h.keys("<A-z>wf<C-Home><A-z>wf<C-End>");
     assert_ne!(h.mode_line_rows(), opened, "{}", h.screen());
     h.keys("exit^M");
     shell_ended(&mut h);
@@ -1000,7 +1000,7 @@ fn visiting_the_log_starts_a_shell() {
 
     // By name, in a new window.
     let mut h = editor();
-    h.keys("<C-A-w>b\"Session log\"^M");
+    h.keys("<A-z>wb\"Session log\"^M");
     assert_eq!(names(&h), ["a.txt", "Session"]);
     wrote(&mut h, "$ ");
     h.keys("exit^M");
@@ -1008,7 +1008,7 @@ fn visiting_the_log_starts_a_shell() {
     assert_eq!(names(&h), ["a.txt"]);
     // In place of the file in a window, which closes all the same.
     h.log_shell = None;
-    h.keys("<C-A-w>h<C-A-w>xSession log^M");
+    h.keys("<A-z>wh<A-z>wxSession log^M");
     assert!(h.log_shell.is_some());
     assert_eq!(names(&h), ["a.txt", "Session"]);
     h.keys("exit^M");
@@ -1016,13 +1016,13 @@ fn visiting_the_log_starts_a_shell() {
     assert_eq!(names(&h), ["a.txt"]);
     // In the only one, which can't: the log stays, to read.
     h.log_shell = None;
-    h.keys("<C-A-w>xSession log^M");
+    h.keys("<A-z>wxSession log^M");
     assert_eq!(names(&h), ["Session"]);
     h.keys("exit^M");
     shell_ended(&mut h);
     assert_eq!(names(&h), ["Session"]);
     assert_eq!(h.message(), "The shell has ended; ^J starts another.");
-    h.keys("<C-A-w>xa.txt^M");
+    h.keys("<A-z>wxa.txt^M");
 
     // From the buffer list.
     h.log_shell = None;
@@ -1135,7 +1135,7 @@ fn closing_the_log_goes_to_its_neighbour() {
     assert!(rows[..b].iter().any(|r| r.starts_with('z')), "{rows:?}");
 
     let mut h = with_shell();
-    h.keys("<A-P><C-A-p>d");
+    h.keys("<A-P><A-z>pd");
     assert_eq!(mode_lines(&h).len(), 1);
     h.keys("exit^M");
     shell_ended(&mut h);
@@ -1167,7 +1167,7 @@ fn ctrl_j_goes_to_the_log_and_back() {
     assert!(h.rows()[0].starts_with('z'), "{}", h.screen());
     // Alone on its page it stays, and the page with it.
     let mut h = with_shell();
-    h.keys("<C-A-w>o<A-#>1^M<C-A-w>xa.txt^M^J");
+    h.keys("<A-z>wo<A-#>1^M<A-z>wxa.txt^M^J");
     assert_eq!(names(&h), ["a.txt", "Session"]);
     h.keys("<A-#>0^M^J");
     assert_eq!(names(&h), ["Session"]);
@@ -1177,7 +1177,7 @@ fn ctrl_j_goes_to_the_log_and_back() {
     assert_eq!(names(&h), ["a.txt"]);
     // As the only window there is too, and starts another shell.
     let mut h = with_shell();
-    h.keys("ec<C-A-w>o^J");
+    h.keys("ec<A-z>wo^J");
     assert_eq!(
         (names(&h), row(&h)),
         (vec!["Session".into()], "$ ec".into())
@@ -1206,9 +1206,9 @@ fn the_prompt_stays_at_the_bottom() {
         wrote(&mut h, &format!("x\r\n{n}\r\n$ "));
     }
     assert_eq!(h.cursor().1 + 1, bar(&h));
-    h.keys("<C-A-w>f");
+    h.keys("<A-z>wf");
     assert_eq!((h.cursor().1 + 1, row(&h)), (bar(&h), "$".into()));
-    h.keys("<C-A-w>q");
+    h.keys("<A-z>wq");
     assert_eq!(h.cursor().1 + 1, bar(&h));
     h.keys("<C-Home>");
     assert!(h.cursor().1 + 1 < bar(&h));
@@ -1284,7 +1284,7 @@ fn readonly_files_are_listed_and_restored() {
     n.keys("`");
     assert_eq!(
         n.message(),
-        "a.txt is in readonly mode; Ctrl+Alt+B r leaves it."
+        "a.txt is in readonly mode; Alt+Z b r leaves it."
     );
     // Leaving readonly goes back to control mode.
     n.keys("br`z<Esc>");
@@ -1312,7 +1312,7 @@ fn readonly_files_start_so_when_asked() {
     h.keys("`");
     assert_eq!(
         h.message(),
-        "a.txt is in readonly mode; Ctrl+Alt+B r leaves it."
+        "a.txt is in readonly mode; Alt+Z b r leaves it."
     );
     // b.txt taken out of readonly mode, for the session.
     h.keys("wnbr`z<Esc>");
@@ -1430,7 +1430,7 @@ fn space_pages_down_in_readonly_mode() {
     let text = harness::numbered_lines(100);
     let by = |keys: &str| {
         let mut h = Harness::new(40, 12, &text);
-        h.keys("<C-A-b>r");
+        h.keys("<A-z>br");
         h.keys(keys);
         assert_eq!(h.text(), text);
         assert_eq!(h.message(), "");
@@ -1524,7 +1524,7 @@ fn a_file_beside_the_buffer_list_has_its_own_keys() {
     assert!(!h.exited);
     // Showing another file in the list's place isn't one of its keys.
     let mut h = start();
-    h.keys("<C-A-w>c");
+    h.keys("<A-z>wc");
     let m = h.message();
     let said = m.ends_with(" isn't bound to anything.") || m.starts_with("Can't be changed;");
     assert!(said, "{m}");
@@ -1579,22 +1579,17 @@ fn the_buffer_list_has_its_own_menu() {
         h.tick(5000);
         h.screen()
     };
-    // Its own menu has what's about every file; the Zilch menu's entries
-    // all have a place.
-    let (file, list) = (menu("", "<C-A-b>"), menu("^P", "<C-A-b>"));
+    // Its own menu has what's for every buffer.
+    let (file, list) = (menu("", "<A-z>b"), menu("^P", "<A-z>b"));
     assert!(list.contains("This buffer list"), "{list}");
-    for text in [
-        "Save every modified file",
-        "Wrap long lines",
-        "List the buffers",
-    ] {
+    for text in ["Wrap long lines", "List the buffers"] {
         assert!(file.contains(text) && list.contains(text), "{text} {list}");
     }
     for text in ["Revert", "Make this file"] {
         assert!(file.contains(text), "{text} {file}");
         assert!(!list.contains(text), "{text} {list}");
     }
-    let (file, list) = (menu("", "<C-A-z>"), menu("^P", "<C-A-z>"));
+    let (file, list) = (menu("", "<A-z>"), menu("^P", "<A-z>"));
     for text in ["calculator", "Redraw"] {
         assert!(file.contains(text) && list.contains(text), "{text} {list}");
     }

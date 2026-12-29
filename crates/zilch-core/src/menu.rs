@@ -84,6 +84,20 @@ pub(crate) struct Menu {
     choices: Option<Choices>,
 }
 
+/// A menu's entry that opened another menu: Left from that one's first level
+/// goes back to it, with the entry selected (the user's, 2026-12-29).
+#[derive(Debug)]
+pub(crate) struct MenuFrom {
+    /// The keys of the entry, the menu's and its own.
+    keys: Vec<Key>,
+    /// The first key of the menu it opened, once a click's (`%click`).
+    opened: Key,
+    /// Where the click that opened the first menu was.
+    clicked: Option<(usize, usize)>,
+    /// In a macro being remembered, how much there was with the entry's key.
+    recorded: Option<usize>,
+}
+
 /// A menu of the answers to the question at the prompt, which stays there:
 /// what's typed goes in it, and selects the first answer it begins.
 #[derive(Debug)]
@@ -160,7 +174,9 @@ impl Editor {
             self.recorded_before = rec.len();
             rec.extend(self.prefix.iter().map(|&k| Input::Key(k, Origin::Typed)));
         }
-        if self.bindings.settings(self.mode).menu {
+        // With `--no-popup-menu`, only from a click, or a menu that's up.
+        let wanted = self.menus_pop_up || self.clicked.is_some() || self.menu_from.is_some();
+        if self.bindings.settings(self.mode).menu && wanted {
             // A button's menu, from its key in the macro, by the button.
             let button = match self.prefix.first() {
                 Some(&Key::Named(Named::Mouse(area, _))) => self.button_place(area),
@@ -179,8 +195,55 @@ impl Editor {
         if let Some(rec) = &mut self.recording {
             rec.truncate(self.recorded_before);
         }
+        self.menu_from = None;
         self.prefix.clear();
         self.prefix_changed(false);
+    }
+
+    /// For the action the keys typed (`Alt+Z w`) are bound to: if they're a
+    /// menu's entry and it's a macro that opens a menu, the way back.
+    pub(crate) fn menu_entry_opens(&self, action: &Action) -> Option<MenuFrom> {
+        if self.prefix.len() < 2 || !self.menu_of_keys_up() {
+            return None;
+        }
+        self.opens_menu(action)?;
+        let Action::Macro(n) = action else {
+            return None;
+        };
+        let first = *self.bindings.macros.get(n)?.first()?;
+        Some(MenuFrom {
+            keys: self.prefix.clone(),
+            opened: self.bindings.click_for(first).unwrap_or(first),
+            clicked: self.menu.as_ref().and_then(|m| m.clicked),
+            recorded: self.recording.as_ref().map(Vec::len),
+        })
+    }
+
+    /// Left from the first level of a menu an entry opened: back to the
+    /// entry's menu, with the entry selected, as if its key hadn't been typed.
+    fn menu_return(&mut self) -> bool {
+        let Some(from) = self
+            .menu_from
+            .take_if(|f| self.prefix.first() == Some(&f.opened))
+        else {
+            return false;
+        };
+        let Some((&key, menu)) = from.keys.split_last() else {
+            return false;
+        };
+        if let (Some(rec), Some(n)) = (&mut self.recording, from.recorded) {
+            rec.truncate(n.saturating_sub(1));
+        }
+        self.prefix = menu.to_vec();
+        self.prefix_typed = true;
+        self.prefix_changed(false);
+        self.open_menu(from.clicked);
+        if let Some(menu) = &mut self.menu {
+            let from = |e: &Entry| e.keys.iter().any(|k| k.folded() == key.folded());
+            menu.selected = menu.entries.iter().position(from).unwrap_or(0);
+            menu.unselected = false;
+        }
+        true
     }
 
     /// Whether a menu of keys is up, not a prompt's list of answers.
@@ -211,9 +274,9 @@ impl Editor {
                 let name = name.replace("{file}", self.file_or_buffer());
                 // With the keys that open it too: the click's, then any
                 // after it, for a menu within it.
-                match self.bindings.key_for_click(self.prefix[0]) {
-                    Some(key) => {
-                        let keys = [&[key], &self.prefix[1..]].concat();
+                match self.bindings.keys_for_click(self.prefix[0]) {
+                    Some(keys) => {
+                        let keys = [&keys, &self.prefix[1..]].concat();
                         format!("{name} ({})", sequence(&keys))
                     }
                     None => name,
@@ -420,6 +483,13 @@ impl Editor {
                 None => found.push((key, !rest.is_empty(), vec![command])),
             }
         }
+        // A menu within it where its `%menu` line puts it (the Zilch menu's
+        // Editing and Macros, after the buttons' menus).
+        let place = |key: Key| {
+            let keys = [self.prefix.as_slice(), &[key]].concat();
+            self.bindings.place_of(self.mode, &keys)
+        };
+        found.sort_by_key(|&(key, _, _)| place(key));
         let mut entries: Vec<Entry> = Vec::new();
         let mut last = None;
         let mut listed = Vec::new();
@@ -521,9 +591,10 @@ impl Editor {
                     keys: vec![key],
                     label: format!("{}…", key_label(&key)),
                     text,
-                    // On the message line: too wide for the column.
+                    // On the message line: too wide for the column. Not a
+                    // button's click (`Alt+Z w`, the `—`'s), which is no key.
                     shortcut: String::new(),
-                    every: vec![opens],
+                    every: opens.into_iter().collect(),
                 });
                 continue;
             }
@@ -539,13 +610,18 @@ impl Editor {
         entries
     }
 
-    /// The keys a macro types, if they open a menu.
-    fn opens_menu(&self, action: &Action) -> Option<String> {
+    /// If a macro opens a menu, by its keys or the click they are
+    /// (`%click`), the keys to say for it: none for a click.
+    fn opens_menu(&self, action: &Action) -> Option<Option<String>> {
         let Action::Macro(n) = action else {
             return None;
         };
-        let body = self.bindings.macros.get(n)?;
-        (self.bindings.lookup(self.mode, body) == Lookup::Prefix).then(|| sequence(body))
+        let b = &self.bindings;
+        let body = b.macros.get(n)?;
+        let clicked: Vec<Key> = body.iter().map(|&k| b.click_for(k).unwrap_or(k)).collect();
+        let opens = |keys: &[Key]| b.lookup(self.mode, keys) == Lookup::Prefix;
+        let said = (!body.first().is_some_and(Key::is_mouse)).then(|| sequence(body));
+        (opens(body) || opens(&clicked)).then_some(said)
     }
 
     /// The keys bound to the action that are typed and don't open a menu
@@ -638,7 +714,7 @@ impl Editor {
             Key::Named(Named::Left) if at < rows => {
                 if self.prefix.len() > 1 {
                     self.menu_back();
-                } else {
+                } else if !self.menu_return() {
                     self.cancel_prefix();
                 }
             }
@@ -1101,7 +1177,7 @@ impl Editor {
             }
         } else if menu.choices.is_some() {
             ""
-        } else if self.prefix.len() > 1 {
+        } else if self.prefix.len() > 1 || self.menu_from.is_some() {
             " Left goes back, Esc closes "
         } else {
             " Arrows and Enter pick, Esc or Left closes "

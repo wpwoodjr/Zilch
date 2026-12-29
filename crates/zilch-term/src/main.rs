@@ -101,7 +101,7 @@ Options:
   --popup-menu
   --no-popup-menu
         Whether command menus pop up by themselves, at once after a key such
-        as Ctrl+Alt+B, in bindings that have them (default), or open only when
+        as Alt+Z, in bindings that have them (default), or open only when
         asked for (eg. ≡).
 
         DEFAULT_POPUP_MENU

@@ -66,33 +66,34 @@ fn esc_in_control_mode_ends_the_selection_first() {
     h.keys("<Esc>y");
     assert_eq!(h.message(), "Control mode: Esc to type.");
     // The Macros menu's c goes to control mode keeping it.
-    h.keys("i<S-Left><C-A-x>c");
+    h.keys("i<S-Left><A-z>xc");
     assert_eq!((letter(&h).as_str(), h.text().as_str()), (" C ", " c\n"));
     h.keys("^X");
     assert_eq!(h.text(), "c\n");
     // From control mode it stays there: a macro's way there from anywhere.
-    h.keys("<S-Right><C-A-x>c");
+    h.keys("<S-Right><A-z>xc");
     assert_eq!(letter(&h), " C ");
     assert_eq!(h.message(), "");
     h.keys("^X");
     assert_eq!(h.text(), "\n");
     // From readonly mode, whichever mode it came from, keeping it too.
     for from in ["", "i"] {
-        h.keys(&format!("`ab<Esc><C-Home>{from}<S-Right><C-A-b>r"));
+        h.keys(&format!("`ab<Esc><C-Home>{from}<S-Right><A-z>br"));
         assert_eq!(letter(&h), " R ", "{from}");
-        h.keys("<C-A-x>c");
+        h.keys("<A-z>xc");
         assert_eq!(letter(&h), " C ", "{from}");
         h.keys("^X");
         assert_eq!(h.text().trim_end(), "b", "{from}");
         h.keys("^X");
-        h.keys("<C-A-x>c<C-A-x>c");
+        h.keys("<A-z>xc<A-z>xc");
         assert_eq!(letter(&h), " C ", "{from}");
     }
 }
 
 /// The original's single keys for what has no menu letter, in control mode
-/// and readonly mode: pages, the remembered place, ends of line (and Alt+M
-/// in insert mode), help, checkpoints; w% says where the cursor is.
+/// and readonly mode: pages, the remembered place, help, checkpoints; w%
+/// says where the cursor is. The ends of the line are Alt+M, in insert mode
+/// too: `m` went (the user's, 2026-12-29).
 #[test]
 fn the_original_s_single_keys() {
     let mut h = open("a.txt", "one two\nthree\n");
@@ -108,8 +109,10 @@ fn the_original_s_single_keys() {
     h.keys("<Esc>");
     for readonly in ["", "br"] {
         h.keys(&format!("<C-Home>{readonly}m"));
+        assert_eq!(h.cursor(), (0, 0), "{readonly}");
+        h.keys("<A-m>");
         assert_eq!(h.cursor(), (7, 0), "{readonly}");
-        h.keys("m");
+        h.keys("<A-m>");
         assert_eq!(h.cursor(), (0, 0), "{readonly}");
         // Remember here, go elsewhere, swap, and back.
         h.keys("=<Down>*");
@@ -193,7 +196,7 @@ fn files_start_in_control_mode() {
     let mut h = start();
     assert_eq!(letter(&h), " C ");
     assert_eq!(h.editor.cursor_shape(), CursorShape::Default);
-    for key in ["y", "Y", "}", "<Tab>"] {
+    for key in ["y", "Y", "m", "M", "}", "<Tab>"] {
         h.keys(key);
         assert_eq!(h.message(), "Control mode: Esc to type.", "{key}");
         assert_eq!(h.text(), "one two\n", "{key}");
@@ -254,12 +257,12 @@ fn letters_open_the_menus() {
     h.open("a.txt");
     for readonly in [false, true] {
         for (key, title) in [
-            ("w", "This window (Ctrl+Alt+W)"),
-            ("p", "This pane (Ctrl+Alt+P)"),
-            ("b", "This file (Ctrl+Alt+B)"),
-            ("e", "Editing (Ctrl+Alt+E)"),
-            ("z", "Zilch (Ctrl+Alt+Z)"),
-            ("x", "Macros (Ctrl+Alt+X)"),
+            ("w", "This window (Alt+Z w)"),
+            ("p", "This pane (Alt+Z p)"),
+            ("b", "This file (Alt+Z b)"),
+            ("e", "Editing (Alt+Z e)"),
+            ("z", "Zilch (Alt+Z)"),
+            ("x", "Macros (Alt+Z x)"),
         ] {
             h.keys(key);
             assert!(
@@ -270,13 +273,13 @@ fn letters_open_the_menus() {
             h.keys("<Esc>");
             assert!(!h.screen().contains(title), "{key} {readonly}");
         }
-        h.keys("<C-A-b>r");
+        h.keys("<A-z>br");
     }
     // Esc in readonly mode stays there.
-    h.keys("<C-A-b>r<Esc>");
+    h.keys("<A-z>br<Esc>");
     assert_eq!(letter(&h), " R ");
     // In insert mode they type.
-    h.keys("<C-A-b>r<Esc>wpbezm");
+    h.keys("<A-z>br<Esc>wpbezm");
     assert_eq!(h.text(), "wpbezmone\n");
 }
 
@@ -287,7 +290,7 @@ fn a_count_before_a_menu_letter_is_for_its_pick() {
     let mut h = Harness::new(60, 20, &harness::numbered_lines(20));
     h.keys("10xj");
     assert_eq!(h.cursor(), (0, 10));
-    h.keys("3<C-A-x>k");
+    h.keys("3<A-z>xk");
     assert_eq!(h.cursor(), (0, 7));
 }
 
@@ -329,7 +332,7 @@ fn readonly_goes_back_where_it_came_from() {
     for (keys, after) in [
         ("br", " R "),
         ("br", " C "),
-        ("`<C-A-b>r", " R "),
+        ("`<A-z>br", " R "),
         ("br", " I "),
     ] {
         h.keys(keys);
@@ -345,7 +348,7 @@ fn readonly_goes_back_where_it_came_from() {
     // Files and new buffers start in it.
     let mut h = start(Some("insert"), false);
     assert_eq!(letter(&h), " I ");
-    h.keys("x<C-A-w>bnotes^M");
+    h.keys("x<A-z>wbnotes^M");
     assert_eq!((letter(&h), h.text()), (" I ".into(), String::new()));
     // Only one of the bindings' maps a buffer can be in.
     for name in ["typing", "prompt", "overstrike", "change"] {
@@ -462,10 +465,10 @@ fn lines_move_with_alt_and_shift_too() {
         h.keys(&format!("<C-Home><S-Down><S-Down>{down}"));
         assert_eq!(h.text(), "three\ntwo\none\n", "{down}");
         assert_eq!(selected(&h).replace('\n', ""), "twoone", "{down}");
-        h.keys(&format!("<C-A-b>r{down}"));
+        h.keys(&format!("<A-z>br{down}"));
         assert_eq!(
             h.message(),
-            "a.txt is in readonly mode; Ctrl+Alt+B r leaves it."
+            "a.txt is in readonly mode; Alt+Z b r leaves it."
         );
         assert_eq!(h.text(), "three\ntwo\none\n");
     }
@@ -497,7 +500,7 @@ fn headings_and_paragraphs_are_selected_to() {
     assert_eq!(h.rows()[0], "# Two");
     // Text goes by paragraphs, and it's only looking, so readonly too.
     let mut h = open("a.txt", "one\ntwo\n\nthree\n");
-    h.keys("<C-A-b>r<C-S-Down>");
+    h.keys("<A-z>br<C-S-Down>");
     assert_eq!(selected(&h), "onetwo");
 }
 
@@ -523,7 +526,7 @@ fn counts_are_digits_with_alt() {
 fn macros_are_remembered_with_either_prefix() {
     for menu in [false, true] {
         let mut h = open("a.txt", "");
-        h.keys("<C-A-x>[ab<C-A-x>");
+        h.keys("<A-z>x[ab<A-z>x");
         // Or with its menu up, moving in it first.
         if menu {
             h.keys("<Down>");
@@ -540,7 +543,7 @@ fn macros_are_remembered_with_either_prefix() {
 #[test]
 fn digits_are_a_count_in_readonly_mode_and_help() {
     let mut h = open("a.txt", "one\ntwo\nthree\nfour\nfive\n");
-    h.keys("<C-A-b>r");
+    h.keys("<A-z>br");
     h.keys("3<Down>");
     assert_eq!(h.cursor().1, 3);
     assert_eq!(h.message(), "");
@@ -554,7 +557,7 @@ fn digits_are_a_count_in_readonly_mode_and_help() {
 #[test]
 fn readonly_and_help() {
     let mut h = open("a.txt", "one\ntwo\n");
-    h.keys("<C-A-b>r");
+    h.keys("<A-z>br");
     assert!(h.rows().join("\n").contains("<R>"), "{}", h.screen());
     // Only the key for it takes a file out of readonly mode; the typing and
     // editing keys say which it is.
@@ -575,17 +578,17 @@ fn readonly_and_help() {
         h.keys(key);
         assert_eq!(
             h.message(),
-            "a.txt is in readonly mode; Ctrl+Alt+B r leaves it."
+            "a.txt is in readonly mode; Alt+Z b r leaves it."
         );
         assert!(h.rows().join("\n").contains("<R>"), "{}", h.screen());
     }
     h.paste("x");
     assert_eq!(
         h.message(),
-        "a.txt is in readonly mode; Ctrl+Alt+B r leaves it."
+        "a.txt is in readonly mode; Alt+Z b r leaves it."
     );
     // Out of it, back to insert mode, where it came from.
-    h.keys("<C-A-b>r");
+    h.keys("<A-z>br");
     assert!(h.rows().join("\n").contains("<I>"), "{}", h.screen());
     h.keys("q");
     assert_eq!(h.text(), "qone\ntwo\n");
@@ -670,7 +673,7 @@ fn esc_closes_help_lists_and_previews() {
     );
     h.keys("<Esc>");
     let rows = h.rows();
-    h.keys("<C-A-b>py");
+    h.keys("<A-z>bpy");
     assert_eq!(
         h.message(),
         "Enter goes to this place in the file; q or Esc closes the preview."
@@ -678,10 +681,10 @@ fn esc_closes_help_lists_and_previews() {
     h.keys("<Esc>");
     assert_eq!(h.rows()[..10], rows[..10]);
     // A file stays in readonly mode.
-    h.keys("<Esc><C-A-b>r<Esc>y");
+    h.keys("<Esc><A-z>br<Esc>y");
     assert_eq!(
         h.message(),
-        "a.md is in readonly mode; Ctrl+Alt+B r leaves it."
+        "a.md is in readonly mode; Alt+Z b r leaves it."
     );
     assert_eq!(h.text(), "# one\n");
 }
@@ -690,7 +693,7 @@ fn esc_closes_help_lists_and_previews() {
 /// them, asking about the file as it would from there.
 #[test]
 fn exit_exits_from_help_lists_and_previews() {
-    for key in ["<F1>", "^P", "<C-A-b>p"] {
+    for key in ["<F1>", "^P", "<A-z>bp"] {
         let mut h = open("a.md", "# one\n");
         h.keys(key);
         h.keys("^Q");
@@ -709,9 +712,9 @@ fn exit_exits_from_help_lists_and_previews() {
     }
     // Text with no file yet is asked about from its preview too.
     let mut h = open("a.md", "# one\n");
-    h.keys("<C-A-w>bnotes<Enter><Esc>");
+    h.keys("<A-z>wbnotes<Enter><Esc>");
     h.keys("two");
-    h.keys("<C-A-b>mmarkdown<Enter><C-A-b>p^Q");
+    h.keys("<A-z>bmmarkdown<Enter><A-z>bp^Q");
     assert!(!h.exited);
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());
 }
@@ -720,7 +723,7 @@ fn exit_exits_from_help_lists_and_previews() {
 /// the buffer list too.
 #[test]
 fn alt_q_writes_everything_and_exits() {
-    for key in ["", "<F1>", "^P", "<C-A-b>r"] {
+    for key in ["", "<F1>", "^P", "<A-z>br"] {
         let mut h = open("a.md", "one\n");
         h.files.insert("b.md".into(), b"two\n".to_vec());
         h.keys("x^Ob.md<Enter><Esc>y");
@@ -739,7 +742,7 @@ fn writing_everything_asks_about_text_with_no_file() {
     for key in ["", "<F1>"] {
         let start = || {
             let mut h = open("a.md", "one\n");
-            h.keys("x<C-A-w>bnotes<Enter><Esc>two");
+            h.keys("x<A-z>wbnotes<Enter><Esc>two");
             h.keys(key);
             h.keys("<A-q>");
             assert!(!h.exited, "{key}");
@@ -761,7 +764,7 @@ fn writing_everything_asks_about_text_with_no_file() {
     }
     // Not if it isn't the current one.
     let mut h = open("a.md", "one\n");
-    h.keys("<C-A-w>bnotes<Enter>two<A-P><A-q>");
+    h.keys("<A-z>wbnotes<Enter>two<A-P><A-q>");
     assert!(h.exited, "{}", h.screen());
 }
 
@@ -780,7 +783,7 @@ fn leaving_readonly_after_changing_bindings() {
     let mut h = Harness::empty(60, 12);
     h.files.insert("a.txt".into(), b"one\n".to_vec());
     h.open("a.txt");
-    h.keys("<C-A-b>r");
+    h.keys("<A-z>br");
     let session = h.editor.session().expect("session");
     // A set of one's own, with no readonly map.
     let mine = "%define 0 control\n%define 1 insert exit=control\n%mode control\n\
@@ -807,18 +810,18 @@ fn q_closes_help_lists_and_previews() {
         h.keys("q");
         assert!(h.screen().contains("# one"), "{show}: {}", h.screen());
     }
-    h.keys("<C-A-b>p");
+    h.keys("<A-z>bp");
     assert_ne!(h.rows()[..10], before[..10]);
     h.keys("q");
     assert_eq!(h.rows()[..10], before[..10]);
-    h.keys("<C-A-b>p<Enter>");
+    h.keys("<A-z>bp<Enter>");
     assert_eq!(h.text(), "# one\n", "the file's window");
     assert_ne!(h.rows()[..10], before[..10], "still open");
     // The key for leaving readonly mode is only for files.
-    h.keys("<C-A-p>n<C-A-b>r");
+    h.keys("<A-z>pn<A-z>br");
     assert!(h.message().contains(" the preview."), "{}", h.message());
     assert_ne!(h.rows()[..10], before[..10], "still open");
-    h.keys("q<A-?><C-A-b>r");
+    h.keys("q<A-?><A-z>br");
     // The r after a key that opens no menu in help says how to close it.
     let m = h.message();
     let said = m.ends_with(" isn't bound to anything.") || m.ends_with(" closes help.");
@@ -909,7 +912,7 @@ fn ctrl_c_cancels_a_prompt() {
 
 /// New: `^]` in `default` goes from a bracket to its match and back, passing
 /// over brackets in strings and comments; from inside brackets, to the one
-/// that closes them; `Ctrl+Alt+E s ]` selects the same way.
+/// that closes them; `Alt+Z e s ]` selects the same way.
 /// A macro run is one undo step, and undoing it puts back the selection as
 /// it was when it began: none, if the macro made the ones it deleted.
 #[test]
@@ -917,7 +920,7 @@ fn undoing_a_macro_selects_what_was_selected_before_it() {
     let mut h = open("a.txt", "aa X1 bb\ncc X2 dd\nee X3 ff\n");
     let source = zilch_core::md_bindings::built_in("default").unwrap();
     h.editor.load_markdown_bindings("default", source);
-    h.keys("<C-A-x>[^FX<Esc><S-Right><Backspace><C-A-x>]");
+    h.keys("<A-z>x[^FX<Esc><S-Right><Backspace><A-z>x]");
     assert_eq!(h.text(), "aa  bb\ncc X2 dd\nee X3 ff\n");
     h.keys("<A-2><F4>");
     assert_eq!(h.text(), "aa  bb\ncc  dd\nee  ff\n");
@@ -925,7 +928,7 @@ fn undoing_a_macro_selects_what_was_selected_before_it() {
     assert_eq!(h.text(), "aa  bb\ncc X2 dd\nee X3 ff\n");
     assert_eq!(selected(&h), "");
     // One that deletes the selection it started with selects it again.
-    h.keys("<C-Home><S-Right><C-A-x>[<Backspace><C-A-x>]");
+    h.keys("<C-Home><S-Right><A-z>x[<Backspace><A-z>x]");
     assert_eq!(h.text(), "a  bb\ncc X2 dd\nee X3 ff\n");
     h.keys("^Z<C-Home><S-Right><S-Right><F4>");
     assert_eq!(h.text(), "  bb\ncc X2 dd\nee X3 ff\n");
@@ -965,7 +968,7 @@ fn the_matching_bracket() {
     assert_eq!(h.message(), "Not inside brackets.");
     // Selecting, both brackets included.
     go(&mut h, paren);
-    h.keys("<C-A-e>s]");
+    h.keys("<A-z>es]");
     assert_eq!(selected(&h), "(a[1])");
     h.keys("<Left>");
     go(&mut h, paren);
@@ -973,7 +976,7 @@ fn the_matching_bracket() {
     assert_eq!(selected(&h), "(a[1])");
     h.keys("<Left>");
     go(&mut h, code.find("a[").unwrap() + 2);
-    h.keys("<C-A-e>m]");
+    h.keys("<A-z>em]");
     assert_eq!(at(&h), code.find("1]").unwrap() + 1);
 
     // In a comment, its own brackets match.
@@ -1239,21 +1242,21 @@ fn the_marks_follow_the_current_window_s_selection() {
     // the marks takes.
     let mut h = start();
     h.keys("<S-Right><S-Right><S-Right>wh<Down><Down><S-Right><S-Right><S-Right><S-Right>");
-    h.keys("<A-P><Down><C-A-b>km^X");
+    h.keys("<A-P><Down><A-z>bkm^X");
     assert_eq!(h.text(), " two\nthree\nfour five\n");
     // A match leaves them where they were: none here.
     let mut h = start();
-    h.keys("^Ftwo<Esc>wh<A-P><Down><C-A-b>km");
+    h.keys("^Ftwo<Esc>wh<A-P><Down><A-z>bkm");
     assert_eq!(h.message(), "Both marks must be set!");
     assert_eq!(h.text(), "one two\nthree\nfour five\n");
     // Going back by a click, which ends the selection there: as going in,
     // then the click. Select between the marks brings it back.
     let mut h = start();
-    h.keys("<S-Right><S-Right><S-Right><C-A-w>h");
+    h.keys("<S-Right><S-Right><S-Right><A-z>wh");
     h.keys("<Down><Down><S-Right><S-Right><S-Right><S-Right>");
     h.click(1, 2);
     assert_eq!(h.cursor(), (2, 1));
-    h.keys("<C-A-b>km");
+    h.keys("<A-z>bkm");
     let row = &h.editor.render().rows[0];
     let on = row
         .spans
@@ -1419,7 +1422,7 @@ fn ctrl_c_copies_in_an_answer_or_cancels() {
 #[test]
 fn an_answer_is_edited_in_readonly_mode_too() {
     let mut h = open("a.txt", "one\ntwo\n");
-    h.keys("<C-A-b>r^G23<Backspace><S-Home>");
+    h.keys("<A-z>br^G23<Backspace><S-Home>");
     assert_eq!(asked(&h), "Line number? 2");
     assert_eq!(selected(&h), "2");
     h.keys("<Enter>");
@@ -1505,7 +1508,7 @@ fn a_click_in_a_long_answer() {
 #[test]
 fn a_question_has_the_bar_cursor() {
     let mut h = open("a.txt", "one\n");
-    h.keys("<C-A-b>r");
+    h.keys("<A-z>br");
     assert_eq!(h.editor.cursor_shape(), CursorShape::Default);
     h.keys("^G");
     assert_eq!(h.editor.cursor_shape(), CursorShape::BlinkingBar);

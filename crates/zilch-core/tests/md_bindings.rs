@@ -598,13 +598,13 @@ fn return_in_readonly_mode_leaves_views() {
     assert!(!h.screen().contains("Save file"));
 }
 
-/// `Ctrl+Alt+B r` puts a file in readonly mode and takes it out again, to
+/// `Alt+Z b r` puts a file in readonly mode and takes it out again, to
 /// control mode; `q`, which closes help, exits Zilch in a file, as in
 /// less, asking about changes; in help it only closes that.
 #[test]
 fn readonly_mode_from_the_file_menu() {
     let mut h = Harness::new(40, 12, "one\n");
-    h.keys("<C-A-b>r");
+    h.keys("<A-z>br");
     assert!(
         h.rows().iter().any(|r| r.starts_with("<R> test.txt")),
         "{:?}",
@@ -613,13 +613,13 @@ fn readonly_mode_from_the_file_menu() {
     h.keys("`");
     assert_eq!(
         h.message(),
-        "test.txt is in readonly mode; Ctrl+Alt+B r leaves it."
+        "test.txt is in readonly mode; Alt+Z b r leaves it."
     );
-    h.keys("<C-A-b>r<Esc>a<Esc>");
+    h.keys("<A-z>br<Esc>a<Esc>");
     assert_eq!(h.text(), "aone\n");
-    h.keys("<C-A-b>r<C-A-b>r<Esc>b<Esc>");
+    h.keys("<A-z>br<A-z>br<Esc>b<Esc>");
     assert_eq!(h.text(), "abone\n");
-    h.keys("<C-A-b>r<F1>q");
+    h.keys("<A-z>br<F1>q");
     assert!(!h.exited);
     h.keys("q");
     assert!(h.screen().contains("Save file [Y/n]?"), "{}", h.screen());

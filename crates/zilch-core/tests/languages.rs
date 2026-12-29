@@ -266,7 +266,7 @@ fn the_language_changes_in_readonly_mode() {
     // menu says so, and the others' names have no menu.
     for view in ["bp", "^P", "<F1>"] {
         let mut h = editing("a.md", "# One\n");
-        h.keys(&format!("{view}<C-A-b>m"));
+        h.keys(&format!("{view}<A-z>bm"));
         if view == "bp" {
             let says = "The language of a.md preview can't be changed.";
             assert_eq!(h.message(), says);

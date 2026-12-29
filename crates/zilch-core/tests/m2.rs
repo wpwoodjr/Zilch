@@ -215,7 +215,7 @@ fn a_copied_line_goes_in_without_its_break() {
     // Esc leaves the match selected, so from the top.
     h.keys("<Esc><C-Home><S-Down><S-Right>^C^F<Backspace>^V");
     assert!(top(&h).contains("ine>t "), "{}", top(&h));
-    h.keys("<Esc><C-A-b>m");
+    h.keys("<Esc><A-z>bm");
     h.paste("x\ny");
     assert!(bottom(&h).ends_with(" xy"), "{}", bottom(&h));
 }
@@ -323,7 +323,7 @@ fn keyboard_macros_can_be_renamed() {
 #[test]
 fn control_bracket_ends_a_macro_in_insert_mode() {
     let mut h = ten_rows("\n");
-    h.keys("x[`ab<C-A-x>]<Esc><F4>");
+    h.keys("x[`ab<A-z>x]<Esc><F4>");
     assert_eq!(h.text(), "abab\n");
 }
 
@@ -400,9 +400,9 @@ fn an_error_stops_a_macro() {
 #[test]
 fn a_macro_says_it_stopped() {
     let mut h = ten_rows("one\ntwo\nthree\n");
-    h.keys("<Esc><C-A-x>[y<Down><C-A-x>]");
+    h.keys("<Esc><A-z>x[y<Down><A-z>x]");
     assert_eq!(h.text(), "yone\ntwo\nthree\n");
-    h.keys("<C-A-b>r<F4>");
+    h.keys("<A-z>br<F4>");
     assert!(
         h.message().starts_with("The macro stopped: ") && h.message().contains("readonly"),
         "{}",

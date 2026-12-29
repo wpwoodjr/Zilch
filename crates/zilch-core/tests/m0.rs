@@ -482,8 +482,8 @@ fn an_unbound_key_says_so() {
         (h.message().as_str(), h.bells),
         ("F12 isn't bound to anything.", 1)
     );
-    h.keys("<C-A-e>z");
-    assert_eq!(h.message(), "Ctrl+Alt+E z isn't bound to anything.");
+    h.keys("<A-z>ez");
+    assert_eq!(h.message(), "Alt+Z e z isn't bound to anything.");
     h.keys("`^N");
     assert_eq!(h.message(), "^N isn't bound to anything.");
     h.keys("<Esc>");
@@ -506,7 +506,7 @@ fn a_paste_does_what_its_mode_binds() {
     assert_eq!((h.text().as_str(), h.bells), ("abcdef\nxyz\n", 1));
     assert_eq!(
         h.message(),
-        "test.txt is in readonly mode; Ctrl+Alt+B r leaves it."
+        "test.txt is in readonly mode; Alt+Z b r leaves it."
     );
     // Control mode: put in, not run as commands, as one undo step.
     h.keys("br");

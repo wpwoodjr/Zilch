@@ -243,6 +243,9 @@ pub struct Editor {
     pub(crate) recording: Option<Vec<Input>>,
     /// How much of that came before the keys of the current command.
     pub(crate) recorded_before: usize,
+    /// The menu whose entry opened the one that's up, for Left to go back
+    /// to (`Alt+Z w`, the window's menu from Zilch's).
+    pub(crate) menu_from: Option<crate::menu::MenuFrom>,
     /// Keyboard macros 0-9; 0 is the one last defined (`MACRO.RAT`).
     pub(crate) keyboard_macros: [Option<Rc<[Input]>>; 10],
     /// The languages, from mapping files; 0 is plain text.
@@ -447,6 +450,7 @@ impl Editor {
             from_macro: false,
             clicked: None,
             recorded_before: 0,
+            menu_from: None,
             last_key: Key::Char('\0'),
             pasted: String::new(),
             read_next: None,
@@ -861,7 +865,8 @@ impl Editor {
         let mode = self.map_of(self.windows[self.current].buffer);
         let typed = |command| -> Vec<String> {
             let all = self.bindings.all_keys_for(mode, command);
-            let keys = all.filter(|k| !k.first().is_some_and(Key::is_mouse));
+            // Keys of their own, not a menu's (`Ctrl+Alt+E m +`) nor a click's.
+            let keys = all.filter(|k| k.len() == 1 && !k[0].is_mouse());
             keys.map(crate::help::sequence).collect()
         };
         let (next, previous) = (typed("next_page"), typed("previous_page"));
@@ -898,11 +903,11 @@ impl Editor {
     pub(crate) fn key_text(&self, mode: Mode, command: &str) -> Option<String> {
         let keys = self.bindings.keys_for(mode, command)?;
         // Only clicks: one in a menu a key opens (`%click`) is said as that
-        // key, Ctrl+Alt+B r, rather than the click.
+        // key, Alt+Z b r, rather than the click.
         if keys.first().is_some_and(Key::is_mouse) {
             let typed = self.bindings.all_keys_for(mode, command).find_map(|keys| {
-                let key = self.bindings.key_for_click(*keys.first()?)?;
-                Some([&[key], &keys[1..]].concat())
+                let key = self.bindings.keys_for_click(*keys.first()?)?;
+                Some([&key, &keys[1..]].concat())
             });
             if let Some(typed) = typed {
                 return Some(crate::help::sequence(&typed));
@@ -1583,6 +1588,7 @@ impl Editor {
         };
         // In the find box, the keys that find in the text step through it.
         let action = self.find_keys(&self.prefix).or(action);
+        self.menu_from = action.as_ref().and_then(|a| self.menu_entry_opens(a));
         let keys = std::mem::take(&mut self.prefix);
         self.prefix_changed(false);
         let Some(action) = action else {
@@ -1592,7 +1598,12 @@ impl Editor {
             } else {
                 // New: the original only rang the bell (`KEY1.BND:19-21`),
                 // which many terminals don't sound.
-                let keys = crate::help::sequence(&keys);
+                // A button's click as its key (`Alt+Z e z`).
+                let typed = keys.first().and_then(|&k| self.bindings.keys_for_click(k));
+                let keys = match typed {
+                    Some(typed) => crate::help::sequence(&[&typed, &keys[1..]].concat()),
+                    None => crate::help::sequence(&keys),
+                };
                 self.fail(CommandError::msg(format!(
                     "{keys} isn't bound to anything."
                 )));

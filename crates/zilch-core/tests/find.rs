@@ -315,7 +315,7 @@ fn the_selection_it_looks_in_lasts_in_another_window() {
             .count()
     };
     let mut h = open("foo\nfoo a\nfoo b\nfoo\n");
-    h.keys("<C-A-w>s<Down><S-Down><S-Down>^Ffoo<Esc>");
+    h.keys("<A-z>ws<Down><S-Down><S-Down>^Ffoo<Esc>");
     assert_eq!(scoped(&h), 2);
     h.keys("<A-N>");
     assert_eq!(scoped(&h), 2);
@@ -538,7 +538,7 @@ fn it_takes_as_few_rows_as_leave_no_text_under_it() {
 #[test]
 fn a_macro_that_replaces_in_the_box_undoes_in_one_step() {
     let mut h = open("a a\na a\n");
-    h.keys("<C-A-x>[!^Fa<Tab>b<A-Enter><Esc><C-A-x>]");
+    h.keys("<A-z>x[!^Fa<Tab>b<A-Enter><Esc><A-z>x]");
     assert_eq!(h.text(), "!b b\nb b\n");
     h.keys("^Z^Z");
     assert_eq!(h.text(), "a a\na a\n");
@@ -704,9 +704,9 @@ fn a_macro_asks_what_to_find() {
         .insert("a.txt".into(), b"foo one\nfoo two\nfoo three\n".to_vec());
     h.open("a.txt");
     h.keys("<Esc>");
-    h.keys(r"<C-A-x>[^F\\@two");
+    h.keys(r"<A-z>x[^F\\@two");
     assert!(h.rows()[0].contains(" two "), "{}", h.rows()[0]);
-    h.keys("<Enter><Esc>X<C-A-x>]");
+    h.keys("<Enter><Esc>X<A-z>x]");
     assert_eq!(h.text(), "foo one\nfoo X\nfoo three\n");
     h.keys("<F4>");
     assert!(h.rows()[0].contains(" Find "), "{}", h.rows()[0]);
@@ -946,7 +946,7 @@ fn the_wheel_scrolls_while_the_box_is_open() {
     assert_ne!(h.editor.cursor_position(), at);
     // Another window scrolls, the box staying open in its own.
     let mut h = Harness::new(100, 30, &text);
-    h.keys("<C-A-w>h^Ffoo");
+    h.keys("<A-z>wh^Ffoo");
     let other = h.mode_line_rows()[0] + 3;
     assert_eq!(h.rows()[other], "foo 3");
     h.mouse(ScrollDown, other as u16, 10);
