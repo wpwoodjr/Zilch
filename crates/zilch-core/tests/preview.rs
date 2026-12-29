@@ -1076,6 +1076,109 @@ fn tinted_left(h: &Harness, row: usize) -> String {
         .collect()
 }
 
+/// Each row's change mark in column `col`: `g` green, `r` red, `y` yellow,
+/// `m` the scroll marker, `.` none.
+fn marks(h: &Harness, col: u16) -> String {
+    let rows = h.editor.render().rows;
+    let rows = &rows[..rows.len().saturating_sub(2)];
+    (rows.iter())
+        .map(|row| {
+            let span = row.spans.iter().find(|s| {
+                let width = s.text.chars().count() as u16;
+                s.col <= col && col < s.col + width.max(1)
+            });
+            match span.map(|s| s.style) {
+                Some(Style::ChangeMark(Tint::Added, _)) => 'g',
+                Some(Style::ChangeMark(Tint::Removed, _)) => 'r',
+                Some(Style::ChangeMark(Tint::Changed, _)) => 'y',
+                Some(Style::ScrollMarker(_)) => 'm',
+                _ => '.',
+            }
+        })
+        .collect()
+}
+
+/// A hundred lines, the 20th changed, the 50th taken out, one put in
+/// after the 80th; the file as it was.
+fn changed_hundred() -> Harness {
+    let line = |i: usize| format!("line {i}\n");
+    let mut text = String::new();
+    for i in 1..=100 {
+        match i {
+            20 => text.push_str("line 20 changed\n"),
+            50 => {}
+            80 => text.push_str("line 80\nput in\n"),
+            _ => text.push_str(&line(i)),
+        }
+    }
+    let mut h = editing("a.txt", &text);
+    let file: String = (1..=100).map(line).collect();
+    h.files.insert("a.txt".into(), file.into_bytes());
+    h
+}
+
+/// New: where a diff's changes are in the whole file, in its pane's last
+/// column, under the scroll marker; side by side, in the file's too (the
+/// user's, 2026-12-29).
+#[test]
+fn the_last_column_marks_where_the_changes_are() {
+    let mut h = changed_hundred();
+    h.keys("bdd");
+    // Inline: the diff's, yellow where a line changed, red where one was
+    // taken out, green where one was put in; the file's, none.
+    assert_eq!(marks(&h, 59), "mm.y....r.....g...", "{}", h.screen());
+    assert_eq!(marks(&h, 29), "mm................");
+    // Side by side, the file's too.
+    h.keys("bdt");
+    assert_eq!(marks(&h, 59), "mm.y....r.....g...", "{}", h.screen());
+    assert_eq!(marks(&h, 29), "mm.y....r.....g...", "{}", h.screen());
+    // The marker goes over them.
+    h.keys("^M<C-End>");
+    assert_eq!(marks(&h, 29), "...y....r.....g.mm", "{}", h.screen());
+    // With the whole file on screen, none: the tints show.
+    let mut small = editing("b.txt", "one\ntwo\n");
+    small.files.insert("b.txt".into(), b"one\n".to_vec());
+    small.keys("bdd");
+    assert_eq!(marks(&small, 59), "..................");
+}
+
+/// `bdn` and `bdp` go to the next and the previous change, from the file
+/// or the diff (the user's, 2026-12-29).
+#[test]
+fn keys_go_from_change_to_change() {
+    let mut h = changed_hundred();
+    h.keys("bdd^M");
+    let line = |h: &Harness| {
+        let at = h.editor.cursor_position();
+        h.text().chars().take(at).filter(|&c| c == '\n').count()
+    };
+    assert_eq!(line(&h), 0);
+    // From the file: the line changed, the line after the one taken out,
+    // and the one put in.
+    for want in [19, 49, 79] {
+        h.keys("bdn");
+        assert_eq!(line(&h), want, "{}", h.screen());
+    }
+    h.keys("bdn");
+    assert_eq!(h.message(), "No more changes below.");
+    assert_eq!(line(&h), 79);
+    h.keys("bdp");
+    assert_eq!(line(&h), 49);
+    // A count goes that many.
+    h.keys("2bdp");
+    assert_eq!(h.message(), "No more changes above.");
+    assert_eq!(line(&h), 19);
+    // From the diff, by its own lines: the line taken out, shown there.
+    h.keys("pnbdn");
+    let at = h.editor.cursor_position();
+    let rest: String = h.text().chars().skip(at).take(9).collect();
+    assert_eq!(rest, "- line 50", "{}", h.screen());
+    // Without a diff, it says how to open one.
+    h.keys("bdd");
+    h.keys("bdn");
+    assert!(h.message().contains("no diff open"), "{}", h.message());
+}
+
 /// `bdt`: side by side, the file as it was beside the buffer, which shows
 /// what it puts in (the user's, 2026-12-28).
 #[test]

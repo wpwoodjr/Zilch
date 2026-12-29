@@ -43,11 +43,14 @@ pub struct Shades {
     /// Line numbers, comments and markup, on the background.
     pub quiet: Rgb,
     /// New: behind what a diff shows added, and taken out: the background
-    /// a little green, or red; and of the 256 colours.
+    /// a little green, or red; and of the 256 colours. And yellow, for its
+    /// change marks where a run of changes does both.
     pub added: Rgb,
     pub removed: Rgb,
+    pub changed: Rgb,
     pub added_256: u8,
     pub removed_256: u8,
+    pub changed_256: u8,
 }
 
 impl Rgb {
@@ -106,12 +109,17 @@ impl Rgb {
     /// of all is a grey for a faint one (a quarter to green, on black, is
     /// grey 233), further on until it isn't the background's.
     fn tint(self, to: Rgb) -> (Rgb, u8) {
+        self.tint_at(to, 5)
+    }
+
+    /// The same, `twentieths` of the way.
+    fn tint_at(self, to: Rgb, twentieths: u8) -> (Rgb, u8) {
         let own = [self.nearest(), self.nearest_in_cube()];
-        let of_256 = (5..=20)
+        let of_256 = (twentieths..=20)
             .map(|i| self.towards(to, f64::from(i) / 20.0).nearest_in_cube())
             .find(|i| !own.contains(i))
             .unwrap_or_else(|| to.nearest_in_cube());
-        (self.towards(to, 0.25), of_256)
+        (self.towards(to, f64::from(twentieths) / 20.0), of_256)
     }
 
     /// The nearest of the 256 colours: the 6 by 6 by 6 cube and the greys.
@@ -173,6 +181,9 @@ impl Shades {
             .until(&[text], back, reads.min(4.0));
         let (added, added_256) = back.tint(Rgb(0, 170, 0));
         let (removed, removed_256) = back.tint(Rgb(220, 0, 0));
+        // Yellow, for change marks, half way: a quarter is a dull olive on
+        // a dark background, which looks grey (the user's, 2026-12-29).
+        let (changed, changed_256) = back.tint_at(Rgb(240, 200, 0), 10);
         Shades {
             bar,
             other_bar,
@@ -185,8 +196,10 @@ impl Shades {
             quiet,
             added,
             removed,
+            changed,
             added_256,
             removed_256,
+            changed_256,
         }
     }
 }
@@ -287,6 +300,12 @@ mod tests {
                 let (r, g, _) = cube(i);
                 assert!(if red { r > g } else { g > r }, "{back:06x}: {i}");
             }
+            // Yellow: red and green over blue.
+            let i = s.changed_256;
+            assert!((16..232).contains(&i), "{back:06x}: {i} is a grey");
+            assert_ne!(i, rgb(back).nearest(), "{back:06x}");
+            let (r, g, b) = cube(i);
+            assert!(r > b && g > b, "{back:06x}: {i}");
         }
         // On black, a quarter to green would be grey 233: the cube's green.
         assert_eq!(Shades::of(rgb(0xffffff), rgb(0), None).added_256, 22);

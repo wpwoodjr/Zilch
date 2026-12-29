@@ -69,6 +69,10 @@ pub enum Style {
     /// New: what a diff (`diff.rs`) shows as changed, tinted behind the
     /// text, of its kind if it has one.
     Diff(Tint, Option<Kind>),
+    /// New: where a diff's changes are in the whole file, in a pane's last
+    /// column (marker.rs), behind the text there, of its kind if it has
+    /// one: green put in, red taken out, yellow both.
+    ChangeMark(Tint, Option<Kind>),
 }
 
 /// A diff's tints: sorted ranges of characters that don't overlap.
@@ -83,6 +87,10 @@ pub enum Tint {
     Removed,
     /// Words taken out of a line, struck through.
     Deleted,
+    /// New: a run of changes that both takes out and puts in, as the
+    /// marks in the last column show it (`Style::ChangeMark`): yellow, as
+    /// `~ ` is.
+    Changed,
 }
 
 /// What a piece of text is, as syntax highlighting or a preview sees it.
@@ -493,6 +501,17 @@ fn cells_to_row(cells: &[Cell]) -> Row {
 /// stays, of its kind; a selection, a match or a wide character there keeps
 /// its own look.
 pub(crate) fn mark_scroll(row: &mut Row, col: usize) {
+    mark_cell(row, col, Style::ScrollMarker);
+}
+
+/// New: a diff's change mark behind the cell at `col` (marker.rs), as the
+/// scroll marker is, which goes over it.
+pub(crate) fn mark_change(row: &mut Row, col: usize, tint: Tint) {
+    mark_cell(row, col, |k| Style::ChangeMark(tint, k));
+}
+
+/// The cell at `col` in `marked`'s style, of its text's kind.
+fn mark_cell(row: &mut Row, col: usize, marked: impl Fn(Option<Kind>) -> Style) {
     let mut here = None;
     for span in &row.spans {
         let mut at = span.col as usize;
@@ -509,11 +528,9 @@ pub(crate) fn mark_scroll(row: &mut Row, col: usize) {
     }
     let (text, style) = here.unwrap_or_else(|| (" ".into(), Style::Text));
     let style = match style {
-        Style::Text | Style::Truncated | Style::Escape | Style::SearchScope(None) => {
-            Style::ScrollMarker(None)
-        }
-        Style::Kind(k) | Style::SearchScope(Some(k)) => Style::ScrollMarker(Some(k)),
-        Style::Diff(_, k) => Style::ScrollMarker(k),
+        Style::Text | Style::Truncated | Style::Escape | Style::SearchScope(None) => marked(None),
+        Style::Kind(k) | Style::SearchScope(Some(k)) => marked(Some(k)),
+        Style::Diff(_, k) | Style::ChangeMark(_, k) => marked(k),
         _ => return,
     };
     let piece = Row {

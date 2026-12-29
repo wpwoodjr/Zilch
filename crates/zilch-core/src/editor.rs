@@ -3549,6 +3549,15 @@ impl Editor {
             }
             rows.push(row);
         }
+        // Where a diff's changes are, under the marker (the user's,
+        // 2026-12-29).
+        if marker.is_some() {
+            for (row, mark) in rows.iter_mut().zip(self.change_marks(w)) {
+                if let Some(tint) = mark {
+                    crate::screen::mark_change(row, width - 1, tint);
+                }
+            }
+        }
         if let Some((at, n)) = marker {
             for row in rows.iter_mut().skip(at).take(n) {
                 crate::screen::mark_scroll(row, width - 1);

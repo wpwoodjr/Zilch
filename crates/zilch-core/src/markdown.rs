@@ -29,6 +29,8 @@ pub struct Layout {
     pub source: Vec<usize>,
     /// New: a diff's tints (`diff.rs`), as `styles` are; none here.
     pub tints: Vec<(Range<usize>, crate::screen::Tint)>,
+    /// New: a diff's runs of changes (`diff.rs`); none here.
+    pub hunks: Vec<crate::diff::Hunk>,
 }
 
 /// One character of the result.

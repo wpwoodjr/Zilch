@@ -106,6 +106,8 @@ pub struct Preview {
     diff: Option<Diff>,
     /// A diff's tints, behind its text's kinds.
     tints: Vec<(std::ops::Range<usize>, crate::screen::Tint)>,
+    /// New: a diff's runs of changes, in it and in its source.
+    hunks: Vec<crate::diff::Hunk>,
 }
 
 /// What a diff preview compares its buffer with (`diff.rs`).
@@ -375,6 +377,20 @@ impl Editor {
             .collect()
     }
 
+    /// New: the runs of changes of the diff in window `w`, or beside it,
+    /// as ranges of `w`'s buffer, and whether they're tinted there (in the
+    /// diff, or the file beside one side by side).
+    pub(crate) fn hunks_in(&self, w: WindowId) -> Option<(crate::screen::Tints, bool)> {
+        let d = self.windows[self.diff_window_for(w)?].buffer;
+        let p = self.buffers[d].preview.as_ref()?;
+        let own = self.windows[w].buffer == d;
+        let hunks = p.hunks.iter().map(|h| match own {
+            true => (h.diff.clone(), h.tint),
+            false => (h.buffer.clone(), h.tint),
+        });
+        Some((hunks.collect(), own || self.is_side_by_side(d)))
+    }
+
     /// The diff in window `here`, or beside it, following it.
     pub(crate) fn diff_window_for(&self, here: WindowId) -> Option<WindowId> {
         match self.is_diff_window(here) {
@@ -545,6 +561,7 @@ impl Editor {
             extra: false,
             diff: None,
             tints: Vec::new(),
+            hunks: Vec::new(),
         }));
         let b = self.add_buffer(buffer);
         // Laid out to the width already; a table too wide is cut off
@@ -716,7 +733,7 @@ impl Editor {
         let (mode, previous_mode) = (from.mode, from.previous_mode);
         let p = from.preview.as_ref().expect("a preview");
         let (built, map, base) = (p.built, p.map.clone(), p.diff.clone());
-        let tints = p.tints.clone();
+        let (tints, hunks) = (p.tints.clone(), p.hunks.clone());
         let win = &self.windows[w];
         let (dot, top) = (from.pos(win.dot), from.pos(win.top));
         for id in [win.dot, win.top] {
@@ -727,7 +744,7 @@ impl Editor {
         (to.styles, to.mode, to.previous_mode) = (styles, mode, previous_mode);
         if let Some(p) = &mut to.preview {
             (p.built, p.map, p.waiting, p.diff) = (built, map, None, base);
-            p.tints = tints;
+            (p.tints, p.hunks) = (tints, hunks);
         }
         let (dot, top) = (to.new_position(dot), to.new_position(top));
         let win = &mut self.windows[w];
@@ -881,6 +898,7 @@ impl Editor {
                 let p = buffer.preview.as_mut().expect("a preview");
                 p.map = layout.source;
                 p.tints = layout.tints;
+                p.hunks = layout.hunks;
                 p.built = Some((edits, width));
                 if let (Some(base), Some(d)) = (base_now, &mut p.diff) {
                     d.base = Some(base);
@@ -1355,6 +1373,45 @@ pub(crate) fn toggle_diff_view(e: &mut Editor) -> CommandResult {
     diff.split = !diff.split;
     p.built = None;
     e.lay_out_previews(false);
+    Ok(())
+}
+
+/// New: `next_change` (`bdn`) and `previous_change` (`bdp`): the cursor to
+/// the start of the next or the previous run of changes of the diff here,
+/// or beside this file, by lines (the user's, 2026-12-29). One that only
+/// takes out is, in the file, at the line after it.
+pub(crate) fn next_change(e: &mut Editor) -> CommandResult {
+    go_to_change(e, true)
+}
+
+pub(crate) fn previous_change(e: &mut Editor) -> CommandResult {
+    go_to_change(e, false)
+}
+
+fn go_to_change(e: &mut Editor, forward: bool) -> CommandResult {
+    let Some((hunks, _)) = e.hunks_in(e.current) else {
+        let name = e.buffers[e.buffer_id()].name.clone();
+        return Err(CommandError::msg(format!(
+            "{name} has no diff open beside it: the Diff menu, bd, opens one."
+        )));
+    };
+    if hunks.is_empty() {
+        return Err(CommandError::msg("No changes."));
+    }
+    let text = &e.buffers[e.buffer_id()].text;
+    let line = |pos: usize| text.line_of(pos.min(text.len()));
+    let here = line(e.dot());
+    let mut starts = hunks.iter().map(|(r, _)| r.start.min(text.len()));
+    let to = match forward {
+        true => starts.find(|&s| line(s) > here),
+        false => starts.rev().find(|&s| line(s) < here),
+    };
+    let Some(to) = to else {
+        let which = if forward { "below" } else { "above" };
+        return Err(CommandError::msg(format!("No more changes {which}.")));
+    };
+    let to = text.line_start(line(to));
+    e.set_dot(to);
     Ok(())
 }
 

@@ -375,6 +375,8 @@ commands! {
     "diff_with_file", Ignore, crate::preview::diff_command;
     "compare_with_file", Ignore, crate::preview::compare_command;
     "diff_with_git", Ignore, crate::preview::git_command;
+    "next_change", Repeat, crate::preview::next_change;
+    "previous_change", Repeat, crate::preview::previous_change;
     "toggle_diff_view", Ignore, crate::preview::toggle_diff_view;
     "calc_exit", Ignore, calc::calc_exit;
     "calc_clear", Ignore, calc::calc_clear;

@@ -10,6 +10,13 @@
 //! that wraps by characters, which follow its rows more closely: a few
 //! long lines are thousands of rows (`testfiles/long-line.txt`).
 //!
+//! New: a diff's change marks (the user's, 2026-12-29), as VS Code's
+//! ruler shows them: in the last column of a diff's pane, or of the file
+//! beside one side by side, each row is tinted where the whole file has a
+//! run of changes, green where it puts in, red where it takes out, yellow
+//! both, as far down as the marker would be there, under the marker.
+//! They're there only when it is, as the tints show otherwise.
+//!
 //! New: the sideways marker (the user's, 2026-12-28), four columns in the
 //! blank stretch of a pane's part of its mode line, between the name and
 //! the buttons, so it covers nothing; there where lines don't wrap and one
@@ -22,6 +29,7 @@
 use crate::commands::CommandResult;
 use crate::editor::Editor;
 use crate::mouse::{Drag, Segment};
+use crate::screen::Tint;
 use crate::window::WindowId;
 
 /// How many rows high it is, where the window has room for it to have
@@ -89,6 +97,43 @@ impl Editor {
             }
         };
         Some((at, rows))
+    }
+
+    /// Each row of window `w`'s change marks: where its diff's runs of
+    /// changes are in the whole file, by lines, or by characters where they
+    /// wrap; a row with more than one kind yellow. Empty where it has none.
+    pub(crate) fn change_marks(&self, w: WindowId) -> Vec<Option<Tint>> {
+        let Some((hunks, true)) = self.hunks_in(w) else {
+            return Vec::new();
+        };
+        let win = &self.windows[w];
+        if win.height == 0 {
+            return Vec::new();
+        }
+        let buffer = &self.buffers[win.buffer];
+        let text = &buffer.text;
+        let measure = |pos: usize| match buffer.wrap {
+            true => pos.min(text.len()),
+            false => text.line_of(pos.min(text.len())),
+        };
+        let most = match buffer.wrap {
+            true => text.len(),
+            false => text.line_count(),
+        }
+        .max(1);
+        let height = win.height;
+        let row = |pos: usize| (measure(pos) * height / most).min(height.saturating_sub(1));
+        let mut marks = vec![None; height];
+        for (r, tint) in hunks {
+            let last = r.end.saturating_sub(1).max(r.start);
+            for mark in &mut marks[row(r.start)..=row(last)] {
+                *mark = match *mark {
+                    Some(t) if t != tint => Some(Tint::Changed),
+                    _ => Some(tint),
+                };
+            }
+        }
+        marks
     }
 
     /// Where pane `w`'s sideways marker is in a stretch of `track` columns

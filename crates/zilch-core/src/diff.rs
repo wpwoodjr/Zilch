@@ -45,6 +45,18 @@ pub const ALIKE: f64 = 0.5;
 /// pairing compares each with each.
 const MOST_PAIRS: usize = 10_000;
 
+/// New: a run of changes between lines that are the same (the user's,
+/// 2026-12-29, for the marks in the last column and going from one to the
+/// next): where it is in the diff's text and in the buffer's, and whether
+/// it puts lines in, takes them out or both. One that only takes out is
+/// empty in the buffer, at the start of the line after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hunk {
+    pub diff: Range<usize>,
+    pub buffer: Range<usize>,
+    pub tint: Tint,
+}
+
 /// Lays out `text` against `base`, line by line, with the kinds of each
 /// (by character, as a highlighting engine gives them).
 pub fn layout(base: &str, text: &str, base_kinds: &Kinds, kinds: &Kinds) -> Layout {
@@ -81,6 +93,7 @@ fn write(
         kinds: Vec::new(),
         tints: Vec::new(),
         put_in: Vec::new(),
+        hunks: Vec::new(),
     };
     // A run of lines taken out and put in, between those the same.
     let mut run: Option<(Range<usize>, Range<usize>)> = None;
@@ -204,6 +217,7 @@ struct Writer<'a> {
     tints: Vec<Option<Tint>>,
     /// Side by side, where in the buffer what's put in is.
     put_in: Vec<(Range<usize>, Tint)>,
+    hunks: Vec<Hunk>,
 }
 
 impl Writer<'_> {
@@ -295,6 +309,22 @@ impl Writer<'_> {
 
     /// A run of the file's lines `old` replaced by the buffer's `new`.
     fn changes(&mut self, old: Range<usize>, new: Range<usize>) {
+        let (diff, buffer) = (self.source.len(), self.new.starts[new.start]);
+        self.write_changes(old.clone(), new.clone());
+        let tint = match (old.is_empty(), new.is_empty()) {
+            (true, _) => Tint::Added,
+            (_, true) => Tint::Removed,
+            _ => Tint::Changed,
+        };
+        self.hunks.push(Hunk {
+            diff: diff..self.source.len(),
+            buffer: buffer..self.new.starts[new.end],
+            tint,
+        });
+    }
+
+    /// Writes them, as `changes` notes them.
+    fn write_changes(&mut self, old: Range<usize>, new: Range<usize>) {
         // Each new line with the first old one left that's alike.
         let mut pairs = Vec::new();
         if old.len() * new.len() <= MOST_PAIRS {
@@ -390,6 +420,7 @@ impl Writer<'_> {
             styles: runs(&self.kinds),
             source: self.source,
             tints: runs(&self.tints),
+            hunks: self.hunks,
         };
         (layout, self.put_in)
     }

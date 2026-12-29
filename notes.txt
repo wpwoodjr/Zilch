@@ -20,6 +20,10 @@
 - indenting leftovers - needed?
 - ogz screen and half screen commands
 - decide whether to keep Alt-X
+- get rid of ctrl-alt- P N E S
+- add alt-shift- H E M
+- z / alt-z 0-9
+- ^S puts back control mode?
 
 ### Help and documentation
 
@@ -43,11 +47,12 @@
   - bc lists Diff as the other buffer name, confusing
   - would be cool to be able to switch diff
     - compare x on left to y on right, switch
-  - scroll bar shows where diffs are
   - might have option where diff didn't update after saving until you redid the diff?  So you could see all changes since you started the session?
   - default to green on left / red on right? Remember decision
   - may want 1/8 window back for markdown
   - bug in side-by-side term comparisons Ctrl+Alt+1 highlighting
+  - how to reload the current git diff after a commit
+    - hmmm it did that when I typed line above after a commit
 
 ### To be chunked
 
@@ -289,6 +294,7 @@
 - git diff and plain diff as a preview
 - support diffs on same source file in different windows - done (2026-12-29): each window's diff has its own view, inline or side by side (`bt`), and the file shows only the green of the diff beside it, so one window can compare with the saved file and another with another file, one inline and one side by side; sessions keep each window's view
 - need a diff menu under buffer menu? git diff, specify offset from top, file vs saved file, file vs other file - done (2026-12-29): the Diff menu, bd: bdd the saved file, bdc another file, bdg git's, asking how many commits back from HEAD (Enter for HEAD), bdt side by side
+- scroll bar shows where diffs are - done (2026-12-29): a diff's pane, and the file's beside one side by side, mark where the changes are in the whole file in their last column, under the scroll marker: green put in, red taken out, yellow both; bdn and bdp go to the next and previous change
 
 ### Earlier
 

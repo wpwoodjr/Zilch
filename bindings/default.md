@@ -380,6 +380,8 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{diff_with_file <NameClick>dd}} | Compare this file with the saved one, beside it, in a pane, and go to it, or close it: every line, `-` before those taken out, `+` before those added, and `~` before those changed, the words taken out struck through; what's changed is tinted green or red, behind the language's colours. It follows the file as a preview does, and compares again once it's saved. `bdt` shows it side by side. |
 | {{compare_with_file <NameClick>dc}} | Compare this file with another, beside it, as with the saved one: `+` before what this one has that the other doesn't. With a file open here, as it is, changes and all; else as it's saved, read again once this one is saved. From a diff, the diff's file, in its place. |
 | {{diff_with_git <NameClick>dg}} | Compare this file with git's, as it was a number of commits back from HEAD (Enter for HEAD itself), beside it, as with the saved one: `+` before what this one has that git's doesn't. It's read again once this one is saved. |
+| {{next_change <NameClick>dn}} | To the next change. |
+| {{previous_change <NameClick>dp}} | To the previous change. |
 | {{toggle_diff_view <NameClick>dt}} | Show the diff here or beside this file side by side, or inline again: side by side, the file as it was, with what's taken out tinted red, level with this one, which shows what it adds tinted green. |
 | {{change_mappings <NameClick>m}} | Change the {file}'s mapping: its language. |
 // Help and the buffer list have these, and what's about every file.

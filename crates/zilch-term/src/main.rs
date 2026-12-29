@@ -1391,11 +1391,13 @@ fn look(style: Style) -> Option<ContentStyle> {
             }
             // A diff's changes: the background a little green or red,
             // behind the text's colours; words taken out struck through.
-            Style::Diff(t, k) => {
+            // Change marks the same, yellow where they do both.
+            Style::Diff(t, k) | Style::ChangeMark(t, k) => {
                 let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
                 let (back, of_256) = match t {
                     Tint::Added => (shades.added, shades.added_256),
                     Tint::Removed | Tint::Deleted => (shades.removed, shades.removed_256),
+                    Tint::Changed => (shades.changed, shades.changed_256),
                 };
                 let back = match truecolor() {
                     true => colour(back),
@@ -1472,6 +1474,21 @@ fn look(style: Style) -> Option<ContentStyle> {
                 (false, _) => s.with(Color::Red),
             };
             struck(tinted, t)
+        }
+        // Change marks: the same, and a dark gold (136) where they do both,
+        // as 58, the cube's dark yellow, looks grey;
+        // with 16, only a column, so behind the text: dark green, red or
+        // yellow.
+        Style::ChangeMark(t, k) => {
+            let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
+            text.on(match (has_256_colours(), t) {
+                (true, Tint::Added) => Color::AnsiValue(22),
+                (true, Tint::Changed) => Color::AnsiValue(136),
+                (true, _) => Color::AnsiValue(52),
+                (false, Tint::Added) => Color::DarkGreen,
+                (false, Tint::Changed) => Color::DarkYellow,
+                (false, _) => Color::DarkRed,
+            })
         }
         // The scroll marker: the other windows' buttons' grey (239), a step
         // from the dividers; with 16, the dark grey.
