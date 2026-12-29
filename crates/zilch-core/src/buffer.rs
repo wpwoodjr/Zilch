@@ -109,6 +109,10 @@ pub struct Buffer {
     /// changing outside; none if it hasn't been, or it's no file.
     pub disk: Option<crate::requests::FileStamp>,
     pub outside: Outside,
+    /// New: what each diff of it side by side (`bt`), by its buffer, shows
+    /// it puts in, to tint in the windows beside that diff: sorted ranges,
+    /// moved by each edit as positions are, till the diff's laid out again.
+    pub diff_tints: Vec<(BufferId, crate::screen::Tints)>,
 }
 
 /// Checkpoint bookkeeping (plan section 1, "Checkpoints").
@@ -151,6 +155,7 @@ impl Buffer {
             previous_mode: None,
             disk: None,
             outside: Outside::Same,
+            diff_tints: Vec::new(),
             wrap: false,
             preview: None,
             highlighter: None,
@@ -226,6 +231,7 @@ impl Buffer {
     pub fn set_text(&mut self, text: &str, format: FileFormat) {
         self.edits += 1;
         self.styles.clear();
+        self.diff_tints.clear();
         self.checkpoint.edits = self.edits;
         self.checkpoint.due = None;
         self.text = Text::new(text);
@@ -423,6 +429,14 @@ impl Buffer {
                         *p += n;
                     }
                 }
+                // A diff's tints too: what's typed inside one is in it.
+                for (r, _) in self.diff_tints.iter_mut().flat_map(|(_, t)| t) {
+                    for p in [&mut r.start, &mut r.end] {
+                        if *p > at {
+                            *p += n;
+                        }
+                    }
+                }
             }
             Edit::Delete {
                 at: start,
@@ -430,12 +444,20 @@ impl Buffer {
             } => {
                 let end = start + text.chars().count();
                 self.text.remove(start..end);
-                for p in self.positions.values_mut() {
+                let moved = |p: &mut usize| {
                     if *p >= end {
                         *p -= end - start;
                     } else if *p > start {
                         *p = start;
                     }
+                };
+                self.positions.values_mut().for_each(moved);
+                for (_, tints) in &mut self.diff_tints {
+                    for (r, _) in tints.iter_mut() {
+                        moved(&mut r.start);
+                        moved(&mut r.end);
+                    }
+                    tints.retain(|(r, _)| !r.is_empty());
                 }
             }
             Edit::Replace { ref places, undo } => {
@@ -447,6 +469,8 @@ impl Buffer {
                 };
                 self.text.replace_places(places());
                 self.move_positions(places());
+                // Till the diff's laid out again.
+                self.diff_tints.clear();
             }
         }
         if let Some(h) = &mut self.highlighter {
@@ -486,6 +510,30 @@ impl Buffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A diff's tints in the buffer move as positions do: typed inside one,
+    /// or at its start, is in it (what's typed is put in), and one deleted
+    /// goes.
+    #[test]
+    fn diff_tints_follow_edits() {
+        use crate::screen::Tint::Added;
+        let mut b = Buffer::new("t", None);
+        b.set_text("ab cd ef", FileFormat::default());
+        let d = BufferId::default();
+        b.diff_tints = vec![(d, vec![(3..5, Added), (6..8, Added)])];
+        let tints = |b: &Buffer| b.diff_tints[0].1.clone();
+        let insert = |b: &mut Buffer, at: usize, text: &str| {
+            let text = text.into();
+            b.apply(&Change::Insert { at, text }, 0);
+        };
+        insert(&mut b, 3, "X");
+        assert_eq!(tints(&b), [(3..6, Added), (7..9, Added)]);
+        insert(&mut b, 5, "Y");
+        assert_eq!(tints(&b), [(3..7, Added), (8..10, Added)]);
+        b.apply(&Change::Delete { start: 7, end: 10 }, 0);
+        assert_eq!(b.text.to_string(), "ab XcYd");
+        assert_eq!(tints(&b), [(3..7, Added)]);
+    }
 
     #[test]
     fn positions_follow_edits() {

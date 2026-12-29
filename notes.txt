@@ -19,6 +19,7 @@
 - templates - how to use them?
 - indenting leftovers - needed?
 - ogz screen and half screen commands
+- Alt-Z wn etc
 
 ### Help and documentation
 
@@ -36,6 +37,20 @@
 - wildcard matches should have a way to open them on same page
 
 - git diff and plain diff as a preview?
+  - I confused it by running diff on the diff buffer to another file
+  - bc lists Diff as the other buffer name, confusing
+  - would be cool to be able to switch diff
+    - compare x on left to y on right, switch
+  - scroll bar shows where diffs are
+  - need a diff menu under buffer menu?
+    - git diff
+      - specify offset from top
+    - file vs saved file
+    - file vs other file
+  - might have option where diff didn't update after saving until you redid the diff?  So you could see all changes since you started the session?
+  - default to green on left / red on right? Remember decision
+  - support diffs on same source file in different windows
+  - may want 1/8 window back for markdown
 
 ### To be chunked
 

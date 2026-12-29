@@ -390,6 +390,8 @@ impl Editor {
             let left_out = match action.name().as_str() {
                 "preview" => !self.can_preview(),
                 "diff_with_file" => self.buffers[self.buffer_id()].path.is_none(),
+                // With a diff here or beside it.
+                "toggle_diff_view" => self.diff_window_for(self.current).is_none(),
                 // Not of help, nor another text built in.
                 "compare_with_file" => {
                     let b = self.buffer_id();

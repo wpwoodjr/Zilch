@@ -166,7 +166,13 @@ fn a_preview_opens_at_the_cursor() {
 fn the_preview_changes_when_typing_pauses() {
     let mut h = editing("r.md", DOC);
     h.keys("bpppxjxj`");
-    let shown = |h: &Harness| h.columns(32, 60)[3].clone();
+    // The paragraph's row, wherever following has put it.
+    let shown = |h: &Harness| {
+        let rows = h.columns(32, 60);
+        rows.into_iter()
+            .find(|r| r.contains("bold text."))
+            .unwrap_or_default()
+    };
     h.tick(1000);
     h.keys("Ver");
     assert_eq!(h.editor.next_wakeup(), Some(1150));
@@ -192,17 +198,18 @@ fn a_preview_is_up_to_date_when_you_go_into_it() {
     let mut h = editing("r.md", DOC);
     h.keys("bpppxjxj`Very <Esc>");
     let source = h.editor.cursor_position();
-    assert_eq!(h.columns(32, 60)[3], "Some bold text.");
+    // Level with the file's cursor, on row 2.
+    assert_eq!(h.columns(32, 60)[2], "Some bold text.", "{}", h.screen());
     h.keys("pn");
-    assert_eq!(h.columns(32, 60)[3], "Very Some bold text.");
-    assert_eq!(h.cursor().1, 3);
+    assert_eq!(h.columns(32, 60)[2], "Very Some bold text.");
+    assert_eq!(h.cursor().1, 2);
     assert!(h.editor.next_wakeup().is_none_or(|t| t > 10_000));
     h.keys("^M");
     assert_eq!(h.editor.cursor_position(), source);
     // Closed, changed, and opened again.
     h.keys("bp`Oh <Esc>bp");
     assert!(
-        h.columns(32, 60)[3].contains("Oh "),
+        h.columns(32, 60).iter().any(|r| r.contains("Very Oh ")),
         "{:?}",
         h.columns(32, 60)
     );
@@ -844,7 +851,8 @@ fn a_diff_shows_the_buffer_against_its_file() {
     let mut h = editing("a.txt", "one\ntwo\nthree\n");
     h.keys("<C-End>`four<Esc><C-Home>xj`2<Esc>");
     assert_eq!(h.text(), "one\n2two\nthree\nfour");
-    h.keys("bd");
+    // From the first line, so the diff starts at its own.
+    h.keys("<C-Home>bd");
     assert!(h.cursor().0 > 30, "in the diff: {}", h.screen());
     assert_eq!(
         h.columns(32, 60)[..5],
@@ -999,6 +1007,91 @@ fn a_preview_compares_its_file() {
     assert!(screen.contains("~ # BA"), "{screen}");
     assert!(
         screen.contains(" R   Diff") && screen.contains("┴ Preview"),
+        "{screen}"
+    );
+}
+
+/// The text tinted in the left pane (the file, beside a diff) in row `row`.
+fn tinted_left(h: &Harness, row: usize) -> String {
+    (h.editor.render().rows[row].spans.iter())
+        .filter(|s| matches!(s.style, Style::Diff(Tint::Added, _)) && s.col < 30)
+        .map(|s| s.text.as_str())
+        .collect()
+}
+
+/// `bt`: side by side, the file as it was beside the buffer, which shows
+/// what it puts in (the user's, 2026-12-28).
+#[test]
+fn a_diff_side_by_side() {
+    let mut h = editing("a.rs", "one\nlet x = 12;\nend\nnew\n");
+    h.files
+        .insert("a.rs".into(), b"one\nlet x = 45;\ngone\nend\n".to_vec());
+    h.keys("bdbt");
+    assert_eq!(
+        h.columns(32, 60)[..4],
+        ["one", "let x = 45;", "gone", "end"],
+        "{}",
+        h.screen()
+    );
+    let number = Some(Kind::Number);
+    assert_eq!(tinted(&h, 32, 1, Tint::Removed), [("45".into(), number)]);
+    assert_eq!(tinted(&h, 32, 2, Tint::Removed), [("gone".into(), None)]);
+    assert_eq!(tinted_left(&h, 1), "12");
+    assert_eq!(tinted_left(&h, 3), "new");
+    // Typed before "12": its tint moves with it, till laid out again.
+    h.keys("^M<C-Home><Down>");
+    h.keys(&"<Right>".repeat(8));
+    h.keys("`9<Esc>");
+    assert_eq!(h.text(), "one\nlet x = 912;\nend\nnew\n");
+    h.tick(1000);
+    assert_eq!(tinted_left(&h, 1), "912");
+    // Kept in the session.
+    let mut n = restarted(&h, &["a.rs"]);
+    n.tick(1000);
+    assert_eq!(n.columns(32, 60)[0], "one", "{}", n.screen());
+    // From the file, inline again, its own tints gone.
+    h.keys("bt");
+    assert_eq!(h.columns(32, 60)[0], "  one", "{}", h.screen());
+    assert_eq!(tinted_left(&h, 3), "");
+    // With the diff closed, it says so.
+    h.keys("bd");
+    h.keys("bt");
+    assert!(h.message().contains("no diff open"), "{}", h.message());
+}
+
+/// Diffs of one file in two windows each have their own view, and each
+/// window its own diff's green (the user's, 2026-12-29).
+#[test]
+fn diffs_of_one_file_in_two_windows_are_their_own() {
+    let mut h = Harness::empty(60, 16);
+    h.files
+        .insert("a.txt".into(), b"one\ntwo\nthree\nfour\n".to_vec());
+    h.open("a.txt");
+    h.files
+        .insert("a.txt".into(), b"one\n2\nthree\nfour\n".to_vec());
+    h.files
+        .insert("c.txt".into(), b"one\ntwo\nthree\n".to_vec());
+    // A diff beside each window (`wh` goes to the lower), the upper side
+    // by side.
+    h.keys("whbd^Mwnbd^Mbt");
+    assert_eq!(h.columns(32, 60)[0], "one", "{}", h.screen());
+    assert_eq!(h.columns(32, 60)[8], "  one", "{}", h.screen());
+    assert_eq!(tinted_left(&h, 1), "two");
+    assert_eq!(tinted_left(&h, 9), "", "inline: no green");
+    // The lower with another file, side by side too: each its own green.
+    h.keys("wnbcc.txt\rbt");
+    assert_eq!(h.columns(32, 60)[8..11], ["one", "two", "three"]);
+    assert_eq!(tinted_left(&h, 1), "two");
+    assert_eq!(tinted_left(&h, 3), "");
+    assert_eq!(tinted_left(&h, 9), "");
+    assert_eq!(tinted_left(&h, 11), "four");
+    // Kept in the session, each as it was.
+    h.keys("wnbt");
+    let mut n = restarted(&h, &["a.txt", "c.txt"]);
+    n.tick(1000);
+    let screen = n.screen();
+    assert!(
+        screen.contains("│ one") && screen.contains("│   one"),
         "{screen}"
     );
 }

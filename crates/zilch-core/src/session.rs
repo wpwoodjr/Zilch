@@ -172,6 +172,9 @@ pub struct SessionWindow {
     /// column, and how many characters on in the preview.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_source: Option<[[usize; 3]; 2]>,
+    /// New: a diff shown side by side (`bt`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub side_by_side: bool,
 }
 
 /// A window's pane after its leftmost.
@@ -200,6 +203,9 @@ pub struct SessionPane {
     /// column, and how many characters on in the preview.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_source: Option<[[usize; 3]; 2]>,
+    /// New: a diff shown side by side (`bt`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub side_by_side: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -236,6 +242,9 @@ pub struct SessionBuffer {
     /// readonly is `readonly` above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<String>,
+    /// New: a diff shown side by side (`bt`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub side_by_side: bool,
 }
 
 /// The `=` location: the cursor and the top line of its window.
@@ -351,6 +360,7 @@ impl Editor {
                         top_column: pp.top_column,
                         sideways: self.windows[p].hscroll,
                         in_source: pp.in_source,
+                        side_by_side: self.is_side_by_side(self.windows[p].buffer),
                     }
                 });
                 ws.push(SessionWindow {
@@ -367,6 +377,7 @@ impl Editor {
                     sideways: win.hscroll,
                     earlier_tops: places.earlier_tops,
                     in_source: places.in_source,
+                    side_by_side: self.is_side_by_side(win.buffer),
                     width: if with_panes { win.width } else { 0 },
                     screen_took_columns: if with_panes {
                         pane_squeezes(w)
@@ -417,6 +428,7 @@ impl Editor {
                     map: Some(self.map_of(id))
                         .filter(|&m| !m.is_fixed() && !self.bindings.settings(m).nowrite)
                         .map(|m| self.bindings.settings(m).name),
+                    side_by_side: self.is_side_by_side(id),
                 }
             })
             .collect();
@@ -475,7 +487,7 @@ impl Editor {
         for (k, page) in pages.iter().enumerate() {
             let mut ws = Vec::new();
             for sw in &page.windows {
-                let b = self.session_buffer(&sw.shows, recover);
+                let b = self.session_buffer(&sw.shows, sw.side_by_side, recover);
                 let w = self.new_window(b, sw.height);
                 let win = &mut self.windows[w];
                 win.min_height = match sw.min_height {
@@ -533,10 +545,10 @@ impl Editor {
                 Shows::Buffer(n) => self.buffer_named(n),
                 Shows::Preview(p) => self.buffer_for_file(p).map(|s| self.preview_buffer(s)),
                 Shows::Diff(p) => (self.buffer_for_file(p))
-                    .map(|s| self.diff_buffer(s, crate::preview::With::Own)),
+                    .map(|s| self.diff_buffer(s, crate::preview::With::Own, sb.side_by_side)),
                 Shows::Compare(p, other) => self.buffer_for_file(p).map(|s| {
                     let with = self.with_for(s, other);
-                    self.diff_buffer(s, with)
+                    self.diff_buffer(s, with, sb.side_by_side)
                 }),
             };
             if let Some(b) = found {
@@ -608,7 +620,7 @@ impl Editor {
         }
         let mut panes = Vec::new();
         for sp in &sw.panes {
-            let b = self.session_buffer(&sp.shows, recover);
+            let b = self.session_buffer(&sp.shows, sp.side_by_side, recover);
             let p = self.new_window(b, self.windows[w].height);
             let win = &mut self.windows[p];
             win.width = sp.width;
@@ -642,7 +654,8 @@ impl Editor {
         self.windows[w].panes = panes;
     }
 
-    fn session_buffer(&mut self, shows: &Shows, recover: bool) -> BufferId {
+    /// The buffer for a window's entry: a diff side by side if `split`.
+    fn session_buffer(&mut self, shows: &Shows, split: bool, recover: bool) -> BufferId {
         match shows {
             Shows::File(p) => self.file_buffer(p, recover),
             Shows::Preview(p) => {
@@ -651,12 +664,12 @@ impl Editor {
             }
             Shows::Diff(p) => {
                 let source = self.file_buffer(p, recover);
-                self.diff_buffer(source, crate::preview::With::Own)
+                self.diff_buffer(source, crate::preview::With::Own, split)
             }
             Shows::Compare(p, other) => {
                 let source = self.file_buffer(p, recover);
                 let with = self.with_for(source, other);
-                self.diff_buffer(source, with)
+                self.diff_buffer(source, with, split)
             }
             Shows::Buffer(n) => match self.buffer_named(n) {
                 Some(b) => b,

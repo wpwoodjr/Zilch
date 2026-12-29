@@ -3421,9 +3421,7 @@ impl Editor {
             segments.iter().flatten().next(),
             segments.iter().flatten().last(),
         ) {
-            (Some(first), Some(last)) => {
-                self.tints_in(win.buffer, first.start, last.end.max(first.end) + 1)
-            }
+            (Some(first), Some(last)) => self.tints_in(w, first.start, last.end.max(first.end) + 1),
             _ => Vec::new(),
         };
         let mut next_tint = 0;

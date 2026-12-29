@@ -18,6 +18,12 @@
 //! own (the user's, the same day). Each side is highlighted by itself, so a
 //! change that opens a comment can colour what follows differently.
 //!
+//! Side by side (`bt`, the user's, the same day), as VS Code shows a diff:
+//! the buffer itself, with what it adds tinted green ([`side_by_side`]
+//! gives where), beside the file as it was, with what's taken out tinted
+//! red, no marks, its lines level with the buffer's by following it, as a
+//! preview does, not by blank rows.
+//!
 //! Each character knows where in the buffer it came from, as a Markdown
 //! preview's does (`markdown::Layout`): a line of the buffer's from its own
 //! characters; its two marks, a removed line and a removed word from the
@@ -42,15 +48,39 @@ const MOST_PAIRS: usize = 10_000;
 /// Lays out `text` against `base`, line by line, with the kinds of each
 /// (by character, as a highlighting engine gives them).
 pub fn layout(base: &str, text: &str, base_kinds: &Kinds, kinds: &Kinds) -> Layout {
+    write(base, text, base_kinds, kinds, false).0
+}
+
+/// Side by side: the old side, `base`, laid out as it was, what's taken out
+/// of it tinted, each character from where in `text` it went; and where in
+/// `text` what's put in is, to tint.
+pub fn side_by_side(
+    base: &str,
+    text: &str,
+    base_kinds: &Kinds,
+    kinds: &Kinds,
+) -> (Layout, Vec<(Range<usize>, Tint)>) {
+    write(base, text, base_kinds, kinds, true)
+}
+
+fn write(
+    base: &str,
+    text: &str,
+    base_kinds: &Kinds,
+    kinds: &Kinds,
+    split: bool,
+) -> (Layout, Vec<(Range<usize>, Tint)>) {
     let old = Side::of(base, base_kinds);
     let new = Side::of(text, kinds);
     let mut out = Writer {
         old: &old,
         new: &new,
+        split,
         text: String::new(),
         source: Vec::new(),
         kinds: Vec::new(),
         tints: Vec::new(),
+        put_in: Vec::new(),
     };
     // A run of lines taken out and put in, between those the same.
     let mut run: Option<(Range<usize>, Range<usize>)> = None;
@@ -60,8 +90,8 @@ pub fn layout(base: &str, text: &str, base_kinds: &Kinds, kinds: &Kinds) -> Layo
             if let Some((o, n)) = run.take() {
                 out.changes(o, n);
             }
-            for i in n {
-                out.line(i, "  ", None);
+            for (k, i) in o.zip(n) {
+                out.same(k, i);
             }
             continue;
         }
@@ -165,10 +195,15 @@ fn alike(a: &str, b: &str) -> bool {
 struct Writer<'a> {
     old: &'a Side<'a>,
     new: &'a Side<'a>,
+    /// Side by side: only the old side written, with no marks, and what's
+    /// put in only noted (`put_in`).
+    split: bool,
     text: String,
     source: Vec<usize>,
     kinds: Vec<Option<Kind>>,
     tints: Vec<Option<Tint>>,
+    /// Side by side, where in the buffer what's put in is.
+    put_in: Vec<(Range<usize>, Tint)>,
 }
 
 impl Writer<'_> {
@@ -179,8 +214,50 @@ impl Writer<'_> {
         self.tints.push(tint);
     }
 
-    /// A line's mark, from the character before `start` in the buffer.
+    /// Side by side, `range` of the buffer is put in.
+    fn note_put_in(&mut self, range: Range<usize>) {
+        match self.put_in.last_mut() {
+            _ if range.is_empty() => {}
+            Some((r, _)) if r.end == range.start => r.end = range.end,
+            _ => self.put_in.push((range, Tint::Added)),
+        }
+    }
+
+    /// The file's line `k`, the same as the buffer's line `i`.
+    fn same(&mut self, k: usize, i: usize) {
+        if !self.split {
+            return self.line(i, "  ", None);
+        }
+        // The file's, from the buffer's.
+        let line = self.old.lines[k];
+        let chars = line.strip_suffix('\n').unwrap_or(line).chars();
+        let (from, start) = (self.old.starts[k], self.new.starts[i]);
+        let mut at = start;
+        for (o, c) in (from..).zip(chars) {
+            self.push(c, at, self.old.kind(o), None);
+            at += 1;
+        }
+        self.push('\n', at, None, None);
+    }
+
+    /// The buffer's line `i`, which the file doesn't have.
+    fn added(&mut self, i: usize) {
+        match self.split {
+            true => {
+                let (line, start) = (self.new.lines[i], self.new.starts[i]);
+                let n = line.strip_suffix('\n').unwrap_or(line).chars().count();
+                self.note_put_in(start..start + n);
+            }
+            false => self.line(i, "+ ", Some(Kind::Added)),
+        }
+    }
+
+    /// A line's mark, from the character before `start` in the buffer; none
+    /// side by side.
     fn mark(&mut self, mark: &str, start: usize, kind: Option<Kind>) {
+        if self.split {
+            return;
+        }
         for c in mark.chars() {
             self.push(c, start.saturating_sub(1), kind, None);
         }
@@ -239,7 +316,7 @@ impl Writer<'_> {
                 self.removed(line, n);
             }
             for i in n..j {
-                self.line(i, "+ ", Some(Kind::Added));
+                self.added(i);
             }
             if paired {
                 self.changed(k, j);
@@ -274,14 +351,29 @@ impl Writer<'_> {
                 DiffOp::Replace { .. } => (true, true),
             };
             if taken {
-                // Taken out: from the character before.
+                // Taken out: from the character before; side by side, only
+                // tinted, as nothing put in is beside it.
                 let from = new_at[n.start].saturating_sub(1);
+                let tint = if self.split {
+                    Tint::Removed
+                } else {
+                    Tint::Deleted
+                };
                 let chars = a[o.clone()].iter().flat_map(|p| p.chars());
                 for (at, c) in (old_at[o.start]..).zip(chars) {
-                    self.push(c, from, self.old.kind(at), Some(Tint::Deleted));
+                    self.push(c, from, self.old.kind(at), Some(tint));
                 }
             }
-            if !taken || put {
+            if self.split && put {
+                self.note_put_in(new_at[n.start]..new_at[n.end]);
+            } else if self.split && !taken {
+                // The same: the file's, from the buffer's.
+                let chars = a[o.clone()].iter().flat_map(|p| p.chars());
+                let olds = old_at[o.start]..;
+                for ((at, old), c) in (new_at[n.start]..).zip(olds).zip(chars) {
+                    self.push(c, at, self.old.kind(old), None);
+                }
+            } else if !taken || put {
                 let tint = put.then_some(Tint::Added);
                 let chars = b[n.clone()].iter().flat_map(|p| p.chars());
                 for (at, c) in (new_at[n.start]..).zip(chars) {
@@ -292,13 +384,14 @@ impl Writer<'_> {
         self.push('\n', new_at[b.len()], None, None);
     }
 
-    fn finish(self) -> Layout {
-        Layout {
+    fn finish(self) -> (Layout, Vec<(Range<usize>, Tint)>) {
+        let layout = Layout {
             text: self.text,
             styles: runs(&self.kinds),
             source: self.source,
             tints: runs(&self.tints),
-        }
+        };
+        (layout, self.put_in)
     }
 }
 
@@ -397,6 +490,34 @@ mod tests {
         );
         let l = layout("fn main old\n", "", &base_kinds, &Vec::new());
         assert_eq!(over(&l, &l.styles)[1], ("fn".into(), Kind::Keyword));
+    }
+
+    #[test]
+    fn side_by_side_the_file_as_it_was_and_where_the_buffer_puts_in() {
+        let (l, put_in) = side_by_side(
+            "one\nlet x = 45;\ngone\nend\n",
+            "one\nlet x = 12;\nend\nnew\n",
+            &Vec::new(),
+            &Vec::new(),
+        );
+        assert_eq!(l.text, "one\nlet x = 45;\ngone\nend\n");
+        assert_eq!(
+            over(&l, &l.tints),
+            [("45".into(), Tint::Removed), ("gone".into(), Tint::Removed)]
+        );
+        // In the buffer: "12", and the line "new".
+        let text = "one\nlet x = 12;\nend\nnew\n";
+        let put: Vec<&str> = (put_in.iter()).map(|(r, _)| &text[r.clone()]).collect();
+        assert_eq!(put, ["12", "new"]);
+        // Each character from where it went in the buffer: the same from
+        // themselves, those taken out from the character before.
+        let at = |s: &str| l.text.find(s).unwrap();
+        assert_eq!(l.source[at("let")], 4);
+        assert_eq!(l.source[at(";")], 14);
+        assert_eq!(l.source[at("45")], 11);
+        assert_eq!(l.source[at("gone")], 15);
+        assert_eq!(l.source[at("end")], 16);
+        assert_eq!(l.source.len(), l.text.chars().count());
     }
 
     #[test]

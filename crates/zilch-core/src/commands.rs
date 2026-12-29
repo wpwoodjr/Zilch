@@ -374,6 +374,7 @@ commands! {
     "preview", Ignore, crate::preview::preview_command;
     "diff_with_file", Ignore, crate::preview::diff_command;
     "compare_with_file", Ignore, crate::preview::compare_command;
+    "toggle_diff_view", Ignore, crate::preview::toggle_diff_view;
     "calc_exit", Ignore, calc::calc_exit;
     "calc_clear", Ignore, calc::calc_clear;
     "calc_digit", Ignore, calc::calc_digit;

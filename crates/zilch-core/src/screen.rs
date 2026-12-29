@@ -71,6 +71,9 @@ pub enum Style {
     Diff(Tint, Option<Kind>),
 }
 
+/// A diff's tints: sorted ranges of characters that don't overlap.
+pub type Tints = Vec<(std::ops::Range<usize>, Tint)>;
+
 /// How a diff tints what's changed (`Style::Diff`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tint {

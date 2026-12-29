@@ -115,6 +115,9 @@ struct Diff {
     /// buffer as it was last laid out; None until it's been read.
     base: Option<Rc<str>>,
     with: With,
+    /// New: side by side (`bt`): the file as it was, beside the buffer,
+    /// which shows what it puts in itself.
+    split: bool,
 }
 
 /// New: what a diff compares its source with (`bd`, `bc`).
@@ -254,13 +257,16 @@ impl Editor {
         self.new_preview(name, Source::Buffer(source))
     }
 
-    /// New: the diff buffer of `source`, made if there isn't one, which
-    /// then reads the file to compare with.
-    pub(crate) fn diff_buffer(&mut self, source: BufferId, with: With) -> BufferId {
+    /// New: the diff buffer of `source`, with `with`, side by side if
+    /// `split`, made if there isn't one, which then reads the file to
+    /// compare with.
+    pub(crate) fn diff_buffer(&mut self, source: BufferId, with: With, split: bool) -> BufferId {
         if let Some((id, _)) = self.buffers.iter().find(|(_, b)| {
             b.preview.as_ref().is_some_and(|p| {
                 p.source == Source::Buffer(source)
-                    && p.diff.as_ref().is_some_and(|d| d.with == with)
+                    && p.diff
+                        .as_ref()
+                        .is_some_and(|d| d.with == with && d.split == split)
             })
         }) {
             return id;
@@ -277,6 +283,9 @@ impl Editor {
             None => self.unique_name(&name),
         };
         let d = self.new_diff(name, source, with);
+        if split {
+            self.set_side_by_side(d);
+        }
         self.read_diff_base(d);
         d
     }
@@ -312,27 +321,68 @@ impl Editor {
     fn new_diff(&mut self, name: String, source: BufferId, with: With) -> BufferId {
         let d = self.new_preview(name, Source::Buffer(source));
         if let Some(p) = &mut self.buffers[d].preview {
-            p.diff = Some(Diff { base: None, with });
+            p.diff = Some(Diff {
+                base: None,
+                with,
+                split: false,
+            });
         }
         self.buffers[d].wrap = self.buffers[source].wrap;
         d
     }
 
-    /// A diff buffer's tints from `from` to `until`, if it is one.
+    /// The tints window `w` shows from `from` to `until`: a diff's own, or
+    /// for a buffer with a diff beside it side by side, what that diff
+    /// says it puts in (each window its own diff's, the user's, 2026-12-29).
     pub(crate) fn tints_in(
         &self,
-        b: BufferId,
+        w: WindowId,
         from: usize,
         until: usize,
     ) -> Vec<(std::ops::Range<usize>, crate::screen::Tint)> {
-        let Some(p) = self.buffers[b].preview.as_ref() else {
-            return Vec::new();
+        let b = self.windows[w].buffer;
+        let beside = (self.diff_window_for(w))
+            .map(|d| self.windows[d].buffer)
+            .filter(|&d| self.is_side_by_side(d));
+        let tints = match (self.buffers[b].preview.as_ref(), beside) {
+            (Some(p), _) => &p.tints,
+            (None, Some(d)) => {
+                let of_it = self.buffers[b].diff_tints.iter().find(|(x, _)| *x == d);
+                match of_it {
+                    Some((_, tints)) => tints,
+                    None => return Vec::new(),
+                }
+            }
+            (None, None) => return Vec::new(),
         };
-        let first = p.tints.partition_point(|(r, _)| r.end <= from);
-        (p.tints[first..].iter())
+        let first = tints.partition_point(|(r, _)| r.end <= from);
+        (tints[first..].iter())
             .take_while(|(r, _)| r.start < until)
             .cloned()
             .collect()
+    }
+
+    /// The diff in window `here`, or beside it, following it.
+    pub(crate) fn diff_window_for(&self, here: WindowId) -> Option<WindowId> {
+        match self.is_diff_window(here) {
+            true => Some(here),
+            false => (self.all_windows().into_iter())
+                .find(|&w| self.follows(w, here) && self.is_diff_window(w)),
+        }
+    }
+
+    /// Whether diff buffer `d` is side by side.
+    pub(crate) fn is_side_by_side(&self, d: BufferId) -> bool {
+        let p = self.buffers[d].preview.as_ref();
+        p.and_then(|p| p.diff.as_ref()).is_some_and(|d| d.split)
+    }
+
+    /// Makes diff buffer `d` side by side.
+    fn set_side_by_side(&mut self, d: BufferId) {
+        let p = self.buffers[d].preview.as_mut();
+        if let Some(diff) = p.and_then(|p| p.diff.as_mut()) {
+            diff.split = true;
+        }
     }
 
     /// Whether window `w` shows a diff.
@@ -717,6 +767,8 @@ impl Editor {
             }
             if p.built != Some((edits, width)) {
                 let mut base_now = None;
+                // Side by side, what the source puts in; inline, none.
+                let mut put_in = None;
                 let layout = if let Some(diff) = &p.diff {
                     // New: a diff, once its file's been read; another buffer
                     // as it is, or as it was if it's gone.
@@ -735,7 +787,19 @@ impl Editor {
                     let engine = self.languages[src.language].highlighter.clone();
                     let kinds =
                         |t: &str| engine.as_ref().map(|e| e.highlight(t)).unwrap_or_default();
-                    crate::diff::layout(base, &text, &kinds(base), &kinds(&text))
+                    let (base_kinds, kinds) = (kinds(base), kinds(&text));
+                    match diff.split {
+                        true => {
+                            let (layout, tints) =
+                                crate::diff::side_by_side(base, &text, &base_kinds, &kinds);
+                            put_in = Some((s, tints));
+                            layout
+                        }
+                        false => {
+                            put_in = Some((s, Vec::new()));
+                            crate::diff::layout(base, &text, &base_kinds, &kinds)
+                        }
+                    }
                 } else {
                     // Parsed by the source's highlighter if it parses
                     // Markdown, so it takes its kinds from the same parse;
@@ -800,6 +864,19 @@ impl Editor {
                     let win = &self.windows[w];
                     buffer.set_pos(win.dot, dot);
                     buffer.set_pos(win.top, top);
+                }
+                // Side by side: what the source puts in, by this diff, tinted
+                // in it; of diffs gone, no more.
+                if let Some((s, tints)) = put_in {
+                    let gone: Vec<BufferId> = (self.buffers[s].diff_tints.iter())
+                        .map(|&(d, _)| d)
+                        .filter(|&d| d == b || !self.buffers.contains_key(d))
+                        .collect();
+                    let all = &mut self.buffers[s].diff_tints;
+                    all.retain(|(d, _)| !gone.contains(d));
+                    if !tints.is_empty() {
+                        all.push((b, tints));
+                    }
                 }
                 // From a session: where its windows were.
                 self.place_restored(b);
@@ -891,8 +968,8 @@ impl Editor {
 
     /// Scrolls the previews that go with the current window, once it's been
     /// placed, so that the cursor's line is straight across from it (as far
-    /// down, if they're not the same height), give or take an eighth of the
-    /// window, so they don't shift at every line. Only when the cursor or
+    /// down, if they're not the same height), exactly ([`Self::align_window`]).
+    /// Only when the cursor or
     /// the source's window has moved: a preview scrolled by itself stays
     /// there until then. Also those of a source scrolled while another
     /// window's current, with the mouse's wheel.
@@ -950,7 +1027,7 @@ impl Editor {
     /// source leads it, whichever window is current. When its cursor
     /// moves, the source's window it goes with has its cursor at the same
     /// place, scrolled so that it's straight across from the preview's,
-    /// give or take an eighth of the window; when it only scrolls, the
+    /// exactly; when it only scrolls, the
     /// source's window scrolls to keep its cursor across from the
     /// preview's. Not where the source has just moved it, or the first time
     /// it's seen.
@@ -1052,8 +1129,12 @@ impl Editor {
     }
 
     /// Scrolls window `w` so that `pos` is about as far down it as `row` is
-    /// in a window of `of` rows, give or take an eighth of it. Its own
-    /// cursor stays in view.
+    /// in a window of `of` rows, exactly, for a diff and a Markdown preview
+    /// alike (the user's, 2026-12-29; until then give or take an eighth of
+    /// it, so a preview whose rows aren't its source's moved less: on 11 of
+    /// 30 moves down a document of short parts in a test, against 20).
+    /// Near the start, it can scroll its own first lines off to be level.
+    /// Its own cursor stays in view.
     fn align_window(&mut self, w: WindowId, pos: usize, row: usize, of: usize) {
         let (v, win) = (self.view(w), &self.windows[w]);
         if win.height == 0 || win.width == 0 || of == 0 {
@@ -1064,7 +1145,7 @@ impl Editor {
         let buffer = &self.buffers[win.buffer];
         let (dot, top) = (buffer.pos(win.dot), buffer.pos(win.top));
         let now = self.rows_down(v, top, pos, height);
-        if now.is_some_and(|n| n.abs_diff(row) <= height / 8) {
+        if now == Some(row) {
             return;
         }
         let mut top = self.row_at(v, pos).start;
@@ -1218,8 +1299,35 @@ pub(crate) fn diff_command(e: &mut Editor) -> CommandResult {
     if let Some(w) = all.find(|&w| e.follows(w, e.current) && e.is_diff_window(w)) {
         return close_preview(e, w);
     }
-    let d = e.diff_buffer(b, With::Own);
+    let d = e.diff_buffer(b, With::Own, false);
     open_beside(e, d)
+}
+
+/// New: `toggle_diff_view` (`bt`) shows the diff in this window, or the
+/// one beside it, side by side or inline, as it isn't (the user's,
+/// 2026-12-28).
+pub(crate) fn toggle_diff_view(e: &mut Editor) -> CommandResult {
+    let Some(w) = e.diff_window_for(e.current) else {
+        let name = e.buffers[e.buffer_id()].name.clone();
+        return Err(CommandError::msg(format!(
+            "{name} has no diff open beside it: bd or bc opens one."
+        )));
+    };
+    // Shown in another window too: this one its own, so only it changes.
+    if e.windows_showing(e.windows[w].buffer).len() > 1 {
+        e.own_preview(w);
+    }
+    let d = e.windows[w].buffer;
+    let Some(p) = e.buffers[d].preview.as_mut() else {
+        return Err(CommandError::bell());
+    };
+    let Some(diff) = &mut p.diff else {
+        return Err(CommandError::bell());
+    };
+    diff.split = !diff.split;
+    p.built = None;
+    e.lay_out_previews(false);
+    Ok(())
 }
 
 /// New: `compare_with_file` asks for a file to compare the current buffer
@@ -1283,7 +1391,7 @@ pub(crate) fn compare_answer(e: &mut Editor, source: BufferId, answer: &str) -> 
             None => e.show_buffer(here, source),
         }
     }
-    let d = e.diff_buffer(source, with);
+    let d = e.diff_buffer(source, with, false);
     open_beside(e, d)
 }
 
