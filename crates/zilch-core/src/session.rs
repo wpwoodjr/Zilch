@@ -112,6 +112,10 @@ pub enum Shows {
     Buffer(String),
     /// The preview of a file.
     Preview(String),
+    /// New: the diff of a file's buffer with the file.
+    Diff(String),
+    /// New: the diff of a file's buffer with another file.
+    Compare(String, String),
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -528,6 +532,12 @@ impl Editor {
                 Shows::File(p) => self.buffer_for_file(p),
                 Shows::Buffer(n) => self.buffer_named(n),
                 Shows::Preview(p) => self.buffer_for_file(p).map(|s| self.preview_buffer(s)),
+                Shows::Diff(p) => (self.buffer_for_file(p))
+                    .map(|s| self.diff_buffer(s, crate::preview::With::Own)),
+                Shows::Compare(p, other) => self.buffer_for_file(p).map(|s| {
+                    let with = self.with_for(s, other);
+                    self.diff_buffer(s, with)
+                }),
             };
             if let Some(b) = found {
                 self.buffers[b].restore = Some(Box::new(sb.clone()));
@@ -638,6 +648,15 @@ impl Editor {
             Shows::Preview(p) => {
                 let source = self.file_buffer(p, recover);
                 self.preview_buffer(source)
+            }
+            Shows::Diff(p) => {
+                let source = self.file_buffer(p, recover);
+                self.diff_buffer(source, crate::preview::With::Own)
+            }
+            Shows::Compare(p, other) => {
+                let source = self.file_buffer(p, recover);
+                let with = self.with_for(source, other);
+                self.diff_buffer(source, with)
             }
             Shows::Buffer(n) => match self.buffer_named(n) {
                 Some(b) => b,
@@ -750,8 +769,19 @@ fn shows(e: &Editor, b: &Buffer) -> Shows {
         .preview
         .as_ref()
         .and_then(|p| p.source_buffer().and_then(|s| e.buffers.get(s)));
+    use crate::preview::With;
+    // Another file a diff compares with.
+    let other = match b.preview.as_ref().and_then(|p| p.compared_with()) {
+        Some(With::File(path)) => Some(path.clone()),
+        Some(&With::Buffer(o)) => e.buffers.get(o).and_then(|o| o.path.clone()),
+        _ => None,
+    };
     match (&b.path, source.and_then(|s| s.path.as_ref())) {
         (Some(p), _) => Shows::File(p.clone()),
+        (None, Some(p)) if other.is_some() => Shows::Compare(p.clone(), other.unwrap_or_default()),
+        (None, Some(p)) if b.preview.as_ref().is_some_and(|p| p.is_diff()) => {
+            Shows::Diff(p.clone())
+        }
         (None, Some(p)) => Shows::Preview(p.clone()),
         (None, None) => Shows::Buffer(b.name.clone()),
     }

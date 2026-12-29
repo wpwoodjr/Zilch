@@ -109,6 +109,11 @@ pub(crate) enum Pending {
     },
     /// New: reading the system clipboard for `^V`.
     ReadClipboard(crate::selection::AfterClipboard),
+    /// New: reading the file a diff preview compares its buffer with.
+    DiffBase {
+        diff: BufferId,
+        path: String,
+    },
     /// `wv` or `wc` answered with wildcards or several names: listing their
     /// folders, the last of `folders` now, to open what they name.
     OpenNamed {
@@ -723,6 +728,7 @@ impl Editor {
         let b = self.buffer_id();
         if let Some(p) = &self.buffers[b].preview {
             let what = match () {
+                _ if p.is_diff() => "A diff",
                 _ if p.source_buffer().is_some() => "A preview",
                 _ if self.buffers[b].name == crate::windows::BUFFER_LIST => "The buffer list",
                 _ => "Help",
@@ -913,6 +919,10 @@ impl Editor {
         let key = |command| self.key_text(mode, command);
         let buffer = &self.buffers[b];
         let of_buffer = buffer.preview.as_ref()?.source_buffer().is_some();
+        let what = match buffer.preview.as_ref().is_some_and(|p| p.is_diff()) {
+            true => "diff",
+            false => "preview",
+        };
         let list = buffer.name == crate::windows::BUFFER_LIST;
         let leaves = self.leaving_key(mode);
         let opens = leaves.clone().filter(|_| list);
@@ -920,7 +930,7 @@ impl Editor {
         let parts = if of_buffer {
             [
                 leaves.map(|k| format!("{k} goes to this place in the file")),
-                closes.map(|k| format!("{k} closes the preview")),
+                closes.map(|k| format!("{k} closes the {what}")),
                 None,
             ]
         } else {
@@ -2171,6 +2181,7 @@ impl Editor {
                                 .push(Request::DeleteCheckpoint { path: path.clone() });
                         }
                         self.message = format!("Wrote {path}");
+                        self.refresh_diffs(b);
                         let next = match then {
                             Then::Nothing => Ok(()),
                             Then::ExitCheckAll => self.exit_check_all(),
@@ -2236,9 +2247,14 @@ impl Editor {
                 if let Err(e) = self.revert_into(buffer, &path, result) {
                     self.fail(e);
                 }
+                self.refresh_diffs(buffer);
             }
             (Pending::Reload { buffer, path }, Outcome::Read(result)) => {
                 self.reload_from_outside(buffer, &path, result);
+                self.refresh_diffs(buffer);
+            }
+            (Pending::DiffBase { diff, path }, Outcome::Read(result)) => {
+                self.diff_base_read(diff, &path, result);
             }
             (Pending::ReadClipboard(then), Outcome::Clipboard(text)) => {
                 self.clipboard_read(then, text);
@@ -2790,6 +2806,7 @@ impl Editor {
                 self.visit_buffer_answer(&answer, to)?;
                 self.log_visited()
             }
+            Purpose::CompareWith(b) => crate::preview::compare_answer(self, b, &answer),
             Purpose::ReadFile(b) | Purpose::InsertFile(b) => {
                 if answer.is_empty() {
                     return Err(CommandError::msg("Aborted."));
@@ -3399,6 +3416,17 @@ impl Editor {
             _ => Vec::new(),
         };
         let mut next_replaced = 0;
+        // A diff's tints.
+        let tints = match (
+            segments.iter().flatten().next(),
+            segments.iter().flatten().last(),
+        ) {
+            (Some(first), Some(last)) => {
+                self.tints_in(win.buffer, first.start, last.end.max(first.end) + 1)
+            }
+            _ => Vec::new(),
+        };
+        let mut next_tint = 0;
         let gutter = self.window_gutter(w);
         let numbered = self.gutter(win.buffer) > 0;
         let marker = self.scroll_marker_in(w, &segments);
@@ -3461,6 +3489,7 @@ impl Editor {
                             replaced.get(next_replaced).is_some_and(|&(s, _)| s <= pos);
                         layout.set_replaced(in_replaced);
                         layout.set_kind(kind_at(&kinds, &mut next_kind, pos));
+                        layout.set_tint(kind_at(&tints, &mut next_tint, pos));
                         layout.push_grapheme(g);
                     }
                     col += w;
@@ -4119,12 +4148,13 @@ impl Editor {
     }
 
     /// What a pane's part of the mode line calls it: its buffer's name, or
-    /// `Preview` for a preview beside other panes.
+    /// `Preview` for a preview beside other panes, `Diff` for a diff.
     fn pane_name(&self, p: WindowId, panes: usize) -> String {
         let buffer = &self.buffers[self.windows[p].buffer];
-        match buffer.preview.is_some() && panes > 1 {
-            true => "Preview".into(),
-            false => buffer.name.clone(),
+        match &buffer.preview {
+            Some(d) if d.is_diff() && panes > 1 => "Diff".into(),
+            Some(_) if panes > 1 => "Preview".into(),
+            _ => buffer.name.clone(),
         }
     }
 
@@ -4277,7 +4307,7 @@ pub(crate) fn slide(old: usize, col: usize, end: usize, width: usize) -> usize {
 /// The kind of the character at `pos`, from sorted ranges, moving `next`
 /// on as positions increase. (The insert-mode split line goes back to an
 /// earlier position, so then it starts again.)
-fn kind_at(kinds: &[(Range<usize>, Kind)], next: &mut usize, pos: usize) -> Option<Kind> {
+fn kind_at<T: Copy>(kinds: &[(Range<usize>, T)], next: &mut usize, pos: usize) -> Option<T> {
     if kinds.get(*next).is_some_and(|(r, _)| r.start > pos) {
         *next = kinds.partition_point(|(r, _)| r.end <= pos);
     }

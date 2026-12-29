@@ -94,6 +94,8 @@ pub enum Purpose {
     ReadFile(BufferId),
     /// `wi`: insert a file at the cursor.
     InsertFile(BufferId),
+    /// New: `bc`, the file to compare a buffer with (preview.rs).
+    CompareWith(BufferId),
     /// `#`: the page to go to.
     Page,
     /// `goto_line`: the line to go to.
@@ -133,6 +135,7 @@ impl Purpose {
                 | Purpose::VisitFile { .. }
                 | Purpose::ReadFile(_)
                 | Purpose::InsertFile(_)
+                | Purpose::CompareWith(_)
                 | Purpose::MacroFile { .. }
                 | Purpose::WriteAs { .. }
         )

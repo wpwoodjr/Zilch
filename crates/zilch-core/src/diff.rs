@@ -1,0 +1,426 @@
+//! New: a diff preview's layout (the user's, 2026-12-28). It shows a buffer
+//! against its file on disk: every line of the buffer, with those the file
+//! has that the buffer doesn't put back where they were, `- ` before each,
+//! and `+ ` before each line the file doesn't have, `  ` before the rest,
+//! as `diff -u` marks them, but the whole file rather than parts of it, so
+//! it can go with its source as a preview does.
+//!
+//! A line changed but mostly alike shows once, `~ ` before it, with the
+//! words taken out still in it, struck through, and those put in marked,
+//! as `git diff --word-diff` shows them (the user's, the same day): where
+//! lines are replaced by others, each new line is paired with the first of
+//! the old ones left that's alike ([`ALIKE`]), those skipped over taken
+//! out, and one with none put in.
+//!
+//! The text keeps its language's colours, from the buffer for its lines and
+//! from the file for those taken out, and what's changed is tinted behind
+//! them ([`Tint`]), as GitHub shows a diff; the marks have colours of their
+//! own (the user's, the same day). Each side is highlighted by itself, so a
+//! change that opens a comment can colour what follows differently.
+//!
+//! Each character knows where in the buffer it came from, as a Markdown
+//! preview's does (`markdown::Layout`): a line of the buffer's from its own
+//! characters; its two marks, a removed line and a removed word from the
+//! character before, so that the cursor at a place in the buffer is on its
+//! text in the diff, not on a mark or what was taken out.
+
+use crate::highlight::Kinds;
+use crate::markdown::Layout;
+use crate::screen::{Kind, Tint};
+use similar::{Algorithm, DiffOp, capture_diff_slices};
+use std::ops::Range;
+
+/// How much of two lines, by the characters of their words (not spaces),
+/// must be the same for them to be one line changed, rather than one taken
+/// out and another put in.
+pub const ALIKE: f64 = 0.5;
+
+/// Past this many pairs of lines in one run of changes, they aren't paired:
+/// pairing compares each with each.
+const MOST_PAIRS: usize = 10_000;
+
+/// Lays out `text` against `base`, line by line, with the kinds of each
+/// (by character, as a highlighting engine gives them).
+pub fn layout(base: &str, text: &str, base_kinds: &Kinds, kinds: &Kinds) -> Layout {
+    let old = Side::of(base, base_kinds);
+    let new = Side::of(text, kinds);
+    let mut out = Writer {
+        old: &old,
+        new: &new,
+        text: String::new(),
+        source: Vec::new(),
+        kinds: Vec::new(),
+        tints: Vec::new(),
+    };
+    // A run of lines taken out and put in, between those the same.
+    let mut run: Option<(Range<usize>, Range<usize>)> = None;
+    for op in capture_diff_slices(Algorithm::Myers, &old.lines, &new.lines) {
+        let (o, n) = (op.old_range(), op.new_range());
+        if let DiffOp::Equal { .. } = op {
+            if let Some((o, n)) = run.take() {
+                out.changes(o, n);
+            }
+            for i in n {
+                out.line(i, "  ", None);
+            }
+            continue;
+        }
+        run = Some(match run.take() {
+            Some((ro, rn)) => (ro.start..o.end, rn.start..n.end),
+            None => (o, n),
+        });
+    }
+    if let Some((o, n)) = run {
+        out.changes(o, n);
+    }
+    out.finish()
+}
+
+/// One side of the diff: its lines, where each starts in characters (and
+/// its end), and each character's kind.
+struct Side<'a> {
+    lines: Vec<&'a str>,
+    starts: Vec<usize>,
+    kinds: Vec<Option<Kind>>,
+}
+
+impl<'a> Side<'a> {
+    fn of(text: &'a str, kinds: &Kinds) -> Self {
+        let lines: Vec<&str> = text.split_inclusive('\n').collect();
+        let mut starts = Vec::with_capacity(lines.len() + 1);
+        let mut at = 0;
+        for line in &lines {
+            starts.push(at);
+            at += line.chars().count();
+        }
+        starts.push(at);
+        let mut each = vec![None; at];
+        for (r, k) in kinds {
+            for c in each.get_mut(r.clone()).into_iter().flatten() {
+                *c = Some(*k);
+            }
+        }
+        Side {
+            lines,
+            starts,
+            kinds: each,
+        }
+    }
+
+    fn kind(&self, pos: usize) -> Option<Kind> {
+        self.kinds.get(pos).copied().flatten()
+    }
+}
+
+/// A line's words, spaces and other characters, each its own piece.
+fn pieces(line: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let class = |c: char| match c {
+        c if c.is_alphanumeric() || c == '_' => 0,
+        c if c.is_whitespace() => 1,
+        _ => 2,
+    };
+    let mut chars = line.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let next = chars.peek().map(|&(_, n)| n);
+        // Each character other than a word's or a space's on its own.
+        if class(c) == 2 || next.is_none_or(|n| class(n) != class(c)) {
+            let end = i + c.len_utf8();
+            out.push(&line[start..end]);
+            start = end;
+        }
+    }
+    out
+}
+
+/// Whether two lines are one changed: enough of their words the same.
+fn alike(a: &str, b: &str) -> bool {
+    let (a, b) = (pieces(a.trim_end()), pieces(b.trim_end()));
+    let size = |p: &&str| match p.trim().is_empty() {
+        true => 0,
+        false => p.chars().count(),
+    };
+    let total: usize = a.iter().chain(&b).map(size).sum();
+    if total == 0 {
+        return false;
+    }
+    let same: usize = capture_diff_slices(Algorithm::Myers, &a, &b)
+        .iter()
+        .filter_map(|op| match op {
+            DiffOp::Equal { old_index, len, .. } => Some(
+                a[*old_index..old_index + len]
+                    .iter()
+                    .map(size)
+                    .sum::<usize>(),
+            ),
+            _ => None,
+        })
+        .sum();
+    (2 * same) as f64 / total as f64 >= ALIKE
+}
+
+/// The layout as it's written: each character, where it's from in the
+/// buffer, its kind and its tint.
+struct Writer<'a> {
+    old: &'a Side<'a>,
+    new: &'a Side<'a>,
+    text: String,
+    source: Vec<usize>,
+    kinds: Vec<Option<Kind>>,
+    tints: Vec<Option<Tint>>,
+}
+
+impl Writer<'_> {
+    fn push(&mut self, c: char, from: usize, kind: Option<Kind>, tint: Option<Tint>) {
+        self.text.push(c);
+        self.source.push(from);
+        self.kinds.push(kind);
+        self.tints.push(tint);
+    }
+
+    /// A line's mark, from the character before `start` in the buffer.
+    fn mark(&mut self, mark: &str, start: usize, kind: Option<Kind>) {
+        for c in mark.chars() {
+            self.push(c, start.saturating_sub(1), kind, None);
+        }
+    }
+
+    /// The buffer's line `i`, marked: its characters from themselves, of
+    /// their kinds, tinted as added if `added`.
+    fn line(&mut self, i: usize, mark: &str, added: Option<Kind>) {
+        let start = self.new.starts[i];
+        self.mark(mark, start, added);
+        let line = self.new.lines[i];
+        let content = line.strip_suffix('\n').unwrap_or(line);
+        let tint = added.map(|_| Tint::Added);
+        let mut at = start;
+        for c in content.chars() {
+            self.push(c, at, self.new.kind(at), tint);
+            at += 1;
+        }
+        // Its line break, or for a last line without one, one from its end.
+        self.push('\n', at, None, None);
+    }
+
+    /// The file's line `k`, which the buffer doesn't have, before the
+    /// buffer's line `before`: all from the character before.
+    fn removed(&mut self, k: usize, before: usize) {
+        let from = self.new.starts[before].saturating_sub(1);
+        self.mark("- ", from + 1, Some(Kind::Removed));
+        let line = self.old.lines[k];
+        let chars = line.strip_suffix('\n').unwrap_or(line).chars();
+        for (at, c) in (self.old.starts[k]..).zip(chars) {
+            self.push(c, from, self.old.kind(at), Some(Tint::Removed));
+        }
+        self.push('\n', from, None, None);
+    }
+
+    /// A run of the file's lines `old` replaced by the buffer's `new`.
+    fn changes(&mut self, old: Range<usize>, new: Range<usize>) {
+        // Each new line with the first old one left that's alike.
+        let mut pairs = Vec::new();
+        if old.len() * new.len() <= MOST_PAIRS {
+            let mut next = old.start;
+            for j in new.clone() {
+                let line = self.new.lines[j];
+                if let Some(k) = (next..old.end).find(|&k| alike(self.old.lines[k], line)) {
+                    pairs.push((k, j));
+                    next = k + 1;
+                }
+            }
+        }
+        // Before each, and after the last, those taken out, then those put
+        // in.
+        let (mut o, mut n) = (old.start, new.start);
+        let ends = pairs.iter().map(|&(k, j)| (k, j, true));
+        for (k, j, paired) in ends.chain([(old.end, new.end, false)]) {
+            for line in o..k {
+                self.removed(line, n);
+            }
+            for i in n..j {
+                self.line(i, "+ ", Some(Kind::Added));
+            }
+            if paired {
+                self.changed(k, j);
+            }
+            (o, n) = (k + 1, j + 1);
+        }
+    }
+
+    /// The file's line `k` changed into the buffer's line `j`: the words
+    /// taken out struck through where they were, those put in marked.
+    fn changed(&mut self, k: usize, j: usize) {
+        let start = self.new.starts[j];
+        self.mark("~ ", start, Some(Kind::Changed));
+        let strip = |l: &'_ str| l.strip_suffix('\n').unwrap_or(l).to_string();
+        let (old, new) = (strip(self.old.lines[k]), strip(self.new.lines[j]));
+        let (a, b) = (pieces(&old), pieces(&new));
+        // Where each piece starts, in the file and in the buffer.
+        let starts = |pieces: &[&str], from: usize| {
+            let mut at = vec![from];
+            for p in pieces {
+                at.push(at[at.len() - 1] + p.chars().count());
+            }
+            at
+        };
+        let (old_at, new_at) = (starts(&a, self.old.starts[k]), starts(&b, start));
+        for op in capture_diff_slices(Algorithm::Myers, &a, &b) {
+            let (o, n) = (op.old_range(), op.new_range());
+            let (taken, put) = match op {
+                DiffOp::Equal { .. } => (false, false),
+                DiffOp::Delete { .. } => (true, false),
+                DiffOp::Insert { .. } => (false, true),
+                DiffOp::Replace { .. } => (true, true),
+            };
+            if taken {
+                // Taken out: from the character before.
+                let from = new_at[n.start].saturating_sub(1);
+                let chars = a[o.clone()].iter().flat_map(|p| p.chars());
+                for (at, c) in (old_at[o.start]..).zip(chars) {
+                    self.push(c, from, self.old.kind(at), Some(Tint::Deleted));
+                }
+            }
+            if !taken || put {
+                let tint = put.then_some(Tint::Added);
+                let chars = b[n.clone()].iter().flat_map(|p| p.chars());
+                for (at, c) in (new_at[n.start]..).zip(chars) {
+                    self.push(c, at, self.new.kind(at), tint);
+                }
+            }
+        }
+        self.push('\n', new_at[b.len()], None, None);
+    }
+
+    fn finish(self) -> Layout {
+        Layout {
+            text: self.text,
+            styles: runs(&self.kinds),
+            source: self.source,
+            tints: runs(&self.tints),
+        }
+    }
+}
+
+/// Each run of the same thing, as ranges of characters.
+fn runs<T: Copy + PartialEq>(each: &[Option<T>]) -> Vec<(Range<usize>, T)> {
+    let mut out: Vec<(Range<usize>, T)> = Vec::new();
+    for (i, x) in each.iter().enumerate() {
+        let Some(x) = *x else { continue };
+        match out.last_mut() {
+            Some((r, y)) if r.end == i && *y == x => r.end = i + 1,
+            _ => out.push((i..i + 1, x)),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With no kinds.
+    fn plain(base: &str, text: &str) -> Layout {
+        layout(base, text, &Vec::new(), &Vec::new())
+    }
+
+    /// Each run of `of`, with the text it's over.
+    fn over<T: Copy>(l: &Layout, of: &[(Range<usize>, T)]) -> Vec<(String, T)> {
+        (of.iter())
+            .map(|(r, k)| (l.text.chars().skip(r.start).take(r.len()).collect(), *k))
+            .collect()
+    }
+
+    #[test]
+    fn marks_each_line_and_puts_back_those_taken_out() {
+        let l = plain("one\ntwo\nthree\n", "one\n2\nthree\nfour\n");
+        assert_eq!(l.text, "  one\n- two\n+ 2\n  three\n+ four\n");
+        assert_eq!(
+            over(&l, &l.styles),
+            [
+                ("- ".into(), Kind::Removed),
+                ("+ ".into(), Kind::Added),
+                ("+ ".into(), Kind::Added)
+            ]
+        );
+        assert_eq!(
+            over(&l, &l.tints),
+            [
+                ("two".into(), Tint::Removed),
+                ("2".into(), Tint::Added),
+                ("four".into(), Tint::Added)
+            ]
+        );
+        // "2" is from the buffer's 5th character, its marks and "- two"
+        // from the line break before it.
+        let at = |s: &str| l.text.find(s).unwrap();
+        assert_eq!(l.source[at("2\n")], 4);
+        assert_eq!(l.source[at("+ 2")], 3);
+        assert_eq!(l.source[at("- two")], 3);
+        assert_eq!(l.source.len(), l.text.chars().count());
+    }
+
+    #[test]
+    fn a_line_mostly_alike_shows_once_with_its_changes() {
+        let l = plain("let x = 45;\nend\n", "let x = 12;\nend\n");
+        assert_eq!(l.text, "~ let x = 4512;\n  end\n");
+        assert_eq!(over(&l, &l.styles), [("~ ".into(), Kind::Changed)]);
+        assert_eq!(
+            over(&l, &l.tints),
+            [("45".into(), Tint::Deleted), ("12".into(), Tint::Added)]
+        );
+        // What's taken out is from the character before; what's put in,
+        // from itself.
+        let at = |s: &str| l.text.find(s).unwrap();
+        assert_eq!(l.source[at("45")], 7);
+        assert_eq!(l.source[at("12")], 8);
+        assert_eq!(l.source[at(";")], 10);
+        assert_eq!(l.source.len(), l.text.chars().count());
+    }
+
+    #[test]
+    fn each_side_keeps_its_kinds() {
+        // "fn" a keyword in both; "old" a string in the file, "new" a
+        // number in the buffer.
+        let base_kinds = vec![(0..2, Kind::Keyword), (8..11, Kind::String)];
+        let kinds = vec![(0..2, Kind::Keyword), (8..11, Kind::Number)];
+        let l = layout("fn main old\n", "fn main new\n", &base_kinds, &kinds);
+        assert_eq!(l.text, "~ fn main oldnew\n");
+        assert_eq!(
+            over(&l, &l.styles),
+            [
+                ("~ ".into(), Kind::Changed),
+                ("fn".into(), Kind::Keyword),
+                ("old".into(), Kind::String),
+                ("new".into(), Kind::Number)
+            ]
+        );
+        let l = layout("fn main old\n", "", &base_kinds, &Vec::new());
+        assert_eq!(over(&l, &l.styles)[1], ("fn".into(), Kind::Keyword));
+    }
+
+    #[test]
+    fn lines_are_paired_with_the_first_alike_the_others_taken_out() {
+        let l = plain(
+            "gone entirely\nfn main() {\n",
+            "fn main(args) {\nnew line here\n",
+        );
+        assert_eq!(
+            l.text,
+            "- gone entirely\n~ fn main(args) {\n+ new line here\n"
+        );
+        // Nothing alike: taken out and put in.
+        assert_eq!(plain("abc\n", "xyz\n").text, "- abc\n+ xyz\n");
+        assert!(alike("a b c d", "a b c e"));
+        assert!(!alike("a b c d", "w x y d"));
+    }
+
+    #[test]
+    fn a_last_line_without_a_line_break_and_an_empty_buffer() {
+        let l = plain("a\n", "a\nb");
+        assert_eq!(l.text, "  a\n+ b\n");
+        assert_eq!(l.source.last(), Some(&3));
+        assert_eq!(plain("gone\n", "").text, "- gone\n");
+        assert_eq!(plain("", "").text, "");
+    }
+}

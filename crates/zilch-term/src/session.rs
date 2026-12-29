@@ -101,14 +101,16 @@ fn folders(path: &Path) -> (PathBuf, PathBuf) {
 }
 
 fn map_files(session: &mut Session, f: impl Fn(&str) -> String) {
-    let shows = session
-        .pages
-        .iter_mut()
-        .flat_map(|p| p.windows.iter_mut().map(|w| &mut w.shows))
+    // Windows, their panes, and buffers.
+    let shows = (session.pages.iter_mut())
+        .flat_map(|p| p.windows.iter_mut())
+        .flat_map(|w| std::iter::once(&mut w.shows).chain(w.panes.iter_mut().map(|p| &mut p.shows)))
         .chain(session.buffers.iter_mut().map(|b| &mut b.shows));
     for s in shows {
-        if let Shows::File(p) | Shows::Preview(p) = s {
-            *p = f(p);
+        match s {
+            Shows::File(p) | Shows::Preview(p) | Shows::Diff(p) => *p = f(p),
+            Shows::Compare(p, other) => (*p, *other) = (f(p), f(other)),
+            Shows::Buffer(_) => {}
         }
     }
 }

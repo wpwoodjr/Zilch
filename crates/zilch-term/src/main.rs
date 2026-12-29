@@ -28,7 +28,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use zilch_core::{
     Button, CursorShape, Editor, FileStamp, FolderEntry, Frame, IoError, IoErrorKind, Kind, Mouse,
-    MouseKind, Request, Response, Row, Style,
+    MouseKind, Request, Response, Row, Style, Tint,
 };
 
 const USAGE: &str = "usage: zilch [OPTIONS] [FILE,FILE,... ...]
@@ -1269,13 +1269,18 @@ fn has_256_colours() -> bool {
 
 /// A colour, or the nearest of the 256 if the terminal doesn't say it has
 /// them all.
-fn colour(c: scheme::Rgb) -> Color {
+/// Whether the terminal says it shows every colour (`COLORTERM`), not
+/// only 256.
+fn truecolor() -> bool {
     static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let all = *ALL.get_or_init(|| {
+    *ALL.get_or_init(|| {
         let colorterm = std::env::var("COLORTERM").unwrap_or_default();
         colorterm.contains("truecolor") || colorterm.contains("24bit")
-    });
-    match all {
+    })
+}
+
+fn colour(c: scheme::Rgb) -> Color {
+    match truecolor() {
         true => Color::Rgb {
             r: c.0,
             g: c.1,
@@ -1290,6 +1295,14 @@ fn colour(c: scheme::Rgb) -> Color {
 /// menus are shades of it, if the terminal has said what it is (scheme.rs),
 /// else a grey where it has 256 colours. Colour themes (plan section
 /// 10) would replace this table.
+/// Words a diff shows taken out, struck through.
+fn struck(s: ContentStyle, t: Tint) -> ContentStyle {
+    match t {
+        Tint::Deleted => s.attribute(Attribute::CrossedOut),
+        _ => s,
+    }
+}
+
 fn look(style: Style) -> Option<ContentStyle> {
     let s = ContentStyle::new();
     // The find box as a mode line, where what's typed is a darker field,
@@ -1337,6 +1350,20 @@ fn look(style: Style) -> Option<ContentStyle> {
             Style::ScrollMarker(k) => {
                 let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
                 return Some(text.on(colour(shades.other_button.back)));
+            }
+            // A diff's changes: the background a little green or red,
+            // behind the text's colours; words taken out struck through.
+            Style::Diff(t, k) => {
+                let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
+                let (back, of_256) = match t {
+                    Tint::Added => (shades.added, shades.added_256),
+                    Tint::Removed | Tint::Deleted => (shades.removed, shades.removed_256),
+                };
+                let back = match truecolor() {
+                    true => colour(back),
+                    false => Color::AnsiValue(of_256),
+                };
+                return Some(struck(text.on(back), t));
             }
             Style::MenuKey => {
                 return Some(
@@ -1395,6 +1422,19 @@ fn look(style: Style) -> Option<ContentStyle> {
         // other windows' mode lines, behind the text's own colours; with 16,
         // the dark grey, comments in it the light grey, as they're dark grey
         // too.
+        // A diff's changes: a dark green (22) or red (52) behind the text's
+        // colours; with 16, whose dark green and red would hide text of
+        // those colours, the text green or red instead.
+        Style::Diff(t, k) => {
+            let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
+            let tinted = match (has_256_colours(), t) {
+                (true, Tint::Added) => text.on(Color::AnsiValue(22)),
+                (true, _) => text.on(Color::AnsiValue(52)),
+                (false, Tint::Added) => s.with(Color::Green),
+                (false, _) => s.with(Color::Red),
+            };
+            struck(tinted, t)
+        }
         // The scroll marker: the other windows' buttons' grey (239), a step
         // from the dividers; with 16, the dark grey.
         Style::ScrollMarker(k) => {
@@ -1450,6 +1490,11 @@ fn look(style: Style) -> Option<ContentStyle> {
             Kind::Quote => s.attribute(Attribute::Italic),
             Kind::Strikethrough => s.attribute(Attribute::CrossedOut),
             Kind::Markup => s.with(Color::DarkGrey),
+            // A diff's lines, as git colours them.
+            Kind::Added => s.with(Color::Green),
+            Kind::Removed => s.with(Color::Red),
+            // A changed line's mark.
+            Kind::Changed => s.with(Color::Yellow),
         },
     })
 }

@@ -34,6 +34,9 @@ fn letter(k: Option<Kind>) -> char {
         Some(Kind::Quote) => 'q',
         Some(Kind::Strikethrough) => 'x',
         Some(Kind::Markup) => 'm',
+        Some(Kind::Added) => '+',
+        Some(Kind::Removed) => '-',
+        Some(Kind::Changed) => '~',
     }
 }
 

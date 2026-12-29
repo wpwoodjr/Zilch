@@ -3,7 +3,7 @@
 mod harness;
 
 use harness::Harness;
-use zilch_core::{Kind, Style};
+use zilch_core::{Kind, Style, Tint};
 
 const DOC: &str = "\
 # Title
@@ -43,6 +43,25 @@ fn styled_from(h: &Harness, col: u16, row: usize, k: Kind) -> String {
         .filter(|s| s.style == Style::Kind(k) && s.col >= col)
         .map(|s| s.text.as_str())
         .collect()
+}
+
+/// The text a diff tints `t` in row `row` from column `col` on, each with
+/// its kind.
+fn tinted(h: &Harness, col: u16, row: usize, t: Tint) -> Vec<(String, Option<Kind>)> {
+    let mut out: Vec<(String, Option<Kind>)> = Vec::new();
+    for s in &h.editor.render().rows[row].spans {
+        let Style::Diff(tint, k) = s.style else {
+            continue;
+        };
+        if tint != t || s.col < col {
+            continue;
+        }
+        match out.last_mut() {
+            Some((text, kind)) if *kind == k => text.push_str(&s.text),
+            _ => out.push((s.text.clone(), k)),
+        }
+    }
+    out
 }
 
 #[test]
@@ -815,4 +834,171 @@ fn return_at_the_end_of_a_preview_line_goes_to_its_end() {
     assert!(h.cursor().0 > 30);
     h.keys("^M");
     assert_eq!(h.editor.cursor_position(), "Paragraph 1.\n".len());
+}
+
+/// New: a diff of a buffer with its file, beside it: every line, those taken
+/// out put back with `- `, those added with `+ `; compared again when it's
+/// saved (the user's, 2026-12-28).
+#[test]
+fn a_diff_shows_the_buffer_against_its_file() {
+    let mut h = editing("a.txt", "one\ntwo\nthree\n");
+    h.keys("<C-End>`four<Esc><C-Home>xj`2<Esc>");
+    assert_eq!(h.text(), "one\n2two\nthree\nfour");
+    h.keys("bd");
+    assert!(h.cursor().0 > 30, "in the diff: {}", h.screen());
+    assert_eq!(
+        h.columns(32, 60)[..5],
+        ["  one", "- two", "+ 2two", "  three", "+ four"],
+        "{}",
+        h.screen()
+    );
+    // The marks in their colours, what's changed tinted.
+    assert_eq!(styled_from(&h, 32, 1, Kind::Removed), "- ");
+    assert_eq!(styled_from(&h, 32, 2, Kind::Added), "+ ");
+    assert_eq!(tinted(&h, 32, 1, Tint::Removed), [("two".into(), None)]);
+    assert_eq!(tinted(&h, 32, 2, Tint::Added), [("2two".into(), None)]);
+    // Saved: the same as its file.
+    h.keys("^M^S");
+    assert_eq!(
+        h.columns(32, 60)[..4],
+        ["  one", "  2two", "  three", "  four"],
+        "{}",
+        h.screen()
+    );
+    // It closes as it opened.
+    h.keys("bd");
+    assert!(!h.screen().contains("diff"), "{}", h.screen());
+    // Not of a buffer with no file.
+    let mut none = Harness::empty(60, 20);
+    none.keys("bd");
+    assert!(
+        none.screen().contains("has no file to compare with."),
+        "{}",
+        none.screen()
+    );
+}
+
+/// A session brings a diff back as a diff.
+#[test]
+fn a_restored_diff_is_a_diff() {
+    let mut h = editing("a.txt", "one\ntwo\n");
+    h.keys("bd");
+    let mut n = restarted(&h, &["a.txt"]);
+    n.tick(1000);
+    assert_eq!(n.columns(32, 60)[..2], ["  one", "  two"], "{}", n.screen());
+    assert!(n.screen().contains("┴ R   Dif"), "{}", n.screen());
+}
+
+/// A line changed but mostly alike shows once, `~ ` before it, the words
+/// taken out struck through and those put in marked; the cursor goes with
+/// it (the user's, 2026-12-28).
+#[test]
+fn a_changed_line_shows_once_with_its_changes() {
+    let mut h = editing("a.rs", "let x = 12;\nend\n");
+    // The file, as the diff reads it.
+    h.files
+        .insert("a.rs".into(), b"let x = 45;\nend\n".to_vec());
+    h.keys("bd");
+    assert_eq!(
+        h.columns(32, 60)[..2],
+        ["~ let x = 4512;", "  end"],
+        "{}",
+        h.screen()
+    );
+    assert_eq!(styled_from(&h, 32, 0, Kind::Changed), "~ ");
+    // In Rust's colours, a number, with the old one struck through.
+    let number = Some(Kind::Number);
+    assert_eq!(tinted(&h, 32, 0, Tint::Deleted), [("45".into(), number)]);
+    assert_eq!(tinted(&h, 32, 0, Tint::Added), [("12".into(), number)]);
+    assert_eq!(styled_from(&h, 32, 0, Kind::Keyword), "let");
+    // From the source, the cursor on the ";" is on it in the diff.
+    h.keys("^M<C-Home>");
+    h.keys(&"<Right>".repeat(10));
+    // Into the diff, its cursor where it followed to.
+    h.keys("pn");
+    let (col, row) = h.cursor();
+    assert_eq!((col, row), (32 + 14, 0), "{}", h.screen());
+}
+
+/// `bc` compares the buffer with another file: one not open as it is on
+/// disk (the user's, 2026-12-28).
+#[test]
+fn a_buffer_compares_with_another_file() {
+    let mut h = editing("a.txt", "one\ntwo\n");
+    h.files.insert("b.txt".into(), b"one\n2\n".to_vec());
+    h.keys("bcb.txt\r");
+    assert_eq!(
+        h.columns(32, 60)[..3],
+        ["  one", "- 2", "+ two"],
+        "{}",
+        h.screen()
+    );
+    // From the diff, another in its place.
+    h.files
+        .insert("c.txt".into(), b"one\ntwo\nthree\n".to_vec());
+    h.keys("bcc.txt\r");
+    assert_eq!(
+        h.columns(32, 60)[..3],
+        ["  one", "  two", "- three"],
+        "{}",
+        h.screen()
+    );
+    assert_eq!(h.screen().matches('┴').count(), 1, "{}", h.screen());
+    // Kept in the session, and made again.
+    let mut n = restarted(&h, &["a.txt", "c.txt"]);
+    n.tick(1000);
+    assert_eq!(n.columns(32, 60)[2], "- three", "{}", n.screen());
+    // A file that isn't there: no diff.
+    h.keys("bcnone.txt\r");
+    assert!(
+        h.message().contains("Can't read none.txt"),
+        "{}",
+        h.message()
+    );
+    assert_eq!(h.screen().matches('┴').count(), 0, "{}", h.screen());
+}
+
+/// A file open in Zilch is compared as it is, unsaved changes and all, and
+/// again as it changes.
+#[test]
+fn a_buffer_compares_with_another_as_it_is() {
+    let mut h = editing("b.txt", "one\n2\n");
+    // Changed, not saved.
+    h.keys("<C-End>`3<Esc>");
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.open("a.txt");
+    h.keys("bcb.txt\r");
+    assert_eq!(
+        h.columns(32, 60)[..4],
+        ["  one", "- 2", "- 3", "+ two"],
+        "{}",
+        h.screen()
+    );
+    // b.txt changed again, in the window beside.
+    h.keys("^Mwxb.txt\r<C-Home>xj`x<Esc>wxa.txt\r");
+    h.tick(1000);
+    assert_eq!(
+        h.columns(32, 60)[..4],
+        ["  one", "- x2", "- 3", "+ two"],
+        "{}",
+        h.screen()
+    );
+}
+
+/// From a Markdown preview, `bc` compares its file, beside the file.
+#[test]
+fn a_preview_compares_its_file() {
+    let mut h = editing("a.md", "# A\n");
+    h.files.insert("b.md".into(), b"# B\n".to_vec());
+    h.keys("bp");
+    assert!(h.screen().contains("┴ R   Pre"), "{}", h.screen());
+    h.keys("bcb.md\r");
+    // Its file's diff, the preview still open; with no room beside the
+    // file, in a window below.
+    let screen = h.screen();
+    assert!(screen.contains("~ # BA"), "{screen}");
+    assert!(
+        screen.contains(" R   Diff") && screen.contains("┴ Preview"),
+        "{screen}"
+    );
 }

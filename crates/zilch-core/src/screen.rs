@@ -66,6 +66,20 @@ pub enum Style {
     /// New: the scroll marker in a pane's last column (marker.rs), behind
     /// the text there, of its kind if it has one.
     ScrollMarker(Option<Kind>),
+    /// New: what a diff (`diff.rs`) shows as changed, tinted behind the
+    /// text, of its kind if it has one.
+    Diff(Tint, Option<Kind>),
+}
+
+/// How a diff tints what's changed (`Style::Diff`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tint {
+    /// A line put in, or words put into a line.
+    Added,
+    /// A line taken out.
+    Removed,
+    /// Words taken out of a line, struck through.
+    Deleted,
 }
 
 /// What a piece of text is, as syntax highlighting or a preview sees it.
@@ -95,6 +109,10 @@ pub enum Kind {
     Strikethrough,
     /// The markup of a document, such as Markdown's `#`, `**` and backticks.
     Markup,
+    // New: a diff's marks (`diff.rs`): `+`, `-` and `~`.
+    Added,
+    Removed,
+    Changed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -168,6 +186,8 @@ pub struct LineLayout {
     found: bool,
     /// What the find box replaced.
     replaced: bool,
+    /// New: how a diff tints it.
+    tint: Option<Tint>,
     /// The kind of text pushed next.
     kind: Option<Kind>,
     /// Columns of the line before this row's first (slid off the left), for
@@ -186,6 +206,7 @@ impl LineLayout {
             scoped: false,
             found: false,
             replaced: false,
+            tint: None,
             kind: None,
             offset: 0,
         }
@@ -243,6 +264,11 @@ impl LineLayout {
         self.replaced = on;
     }
 
+    /// How a diff tints what's pushed from now on.
+    pub fn set_tint(&mut self, tint: Option<Tint>) {
+        self.tint = tint;
+    }
+
     /// The kind of the text pushed from now on.
     pub fn set_kind(&mut self, kind: Option<Kind>) {
         self.kind = kind;
@@ -252,12 +278,13 @@ impl LineLayout {
         if self.full {
             return;
         }
-        let style = match (self.selected, self.kind, style) {
-            (true, _, _) => Style::Selected,
-            (false, k, Style::Text) if self.found => Style::Found(k),
-            (false, k, Style::Text) if self.replaced => Style::Replaced(k),
-            (false, k, Style::Text) if self.scoped => Style::SearchScope(k),
-            (false, Some(k), Style::Text) => Style::Kind(k),
+        let style = match (self.selected, self.kind, style, self.tint) {
+            (true, _, _, _) => Style::Selected,
+            (false, k, Style::Text, _) if self.found => Style::Found(k),
+            (false, k, Style::Text, _) if self.replaced => Style::Replaced(k),
+            (false, k, Style::Text, _) if self.scoped => Style::SearchScope(k),
+            (false, k, Style::Text, Some(t)) => Style::Diff(t, k),
+            (false, Some(k), Style::Text, _) => Style::Kind(k),
             _ => style,
         };
         if self.cells.len() + w > self.width {
@@ -483,6 +510,7 @@ pub(crate) fn mark_scroll(row: &mut Row, col: usize) {
             Style::ScrollMarker(None)
         }
         Style::Kind(k) | Style::SearchScope(Some(k)) => Style::ScrollMarker(Some(k)),
+        Style::Diff(_, k) => Style::ScrollMarker(k),
         _ => return,
     };
     let piece = Row {

@@ -372,6 +372,8 @@ commands! {
     // The calculator (CALC.BND).
     "enter_calc_mode", Ignore, calc::enter_calc_mode;
     "preview", Ignore, crate::preview::preview_command;
+    "diff_with_file", Ignore, crate::preview::diff_command;
+    "compare_with_file", Ignore, crate::preview::compare_command;
     "calc_exit", Ignore, calc::calc_exit;
     "calc_clear", Ignore, calc::calc_clear;
     "calc_digit", Ignore, calc::calc_digit;

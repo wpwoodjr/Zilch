@@ -42,6 +42,12 @@ pub struct Shades {
     pub scope: Pair,
     /// Line numbers, comments and markup, on the background.
     pub quiet: Rgb,
+    /// New: behind what a diff shows added, and taken out: the background
+    /// a little green, or red; and of the 256 colours.
+    pub added: Rgb,
+    pub removed: Rgb,
+    pub added_256: u8,
+    pub removed_256: u8,
 }
 
 impl Rgb {
@@ -86,6 +92,26 @@ impl Rgb {
             }
         }
         at
+    }
+
+    /// The nearest of the 6 by 6 by 6 cube's colours, not the greys.
+    fn nearest_in_cube(self) -> u8 {
+        let cube = [0, 95, 135, 175, 215, 255];
+        let near = |c: u8| (0..6).min_by_key(|&i| c.abs_diff(cube[i])).unwrap_or(0) as u8;
+        16 + 36 * near(self.0) + 6 * near(self.1) + near(self.2)
+    }
+
+    /// A tint of this background towards `to`, and the same of the 256
+    /// colours: the nearest of the cube's, keeping its hue, as the nearest
+    /// of all is a grey for a faint one (a quarter to green, on black, is
+    /// grey 233), further on until it isn't the background's.
+    fn tint(self, to: Rgb) -> (Rgb, u8) {
+        let own = [self.nearest(), self.nearest_in_cube()];
+        let of_256 = (5..=20)
+            .map(|i| self.towards(to, f64::from(i) / 20.0).nearest_in_cube())
+            .find(|i| !own.contains(i))
+            .unwrap_or_else(|| to.nearest_in_cube());
+        (self.towards(to, 0.25), of_256)
     }
 
     /// The nearest of the 256 colours: the 6 by 6 by 6 cube and the greys.
@@ -145,6 +171,8 @@ impl Shades {
             .filter(|g| g.contrast(back) <= reads)
             .unwrap_or(back)
             .until(&[text], back, reads.min(4.0));
+        let (added, added_256) = back.tint(Rgb(0, 170, 0));
+        let (removed, removed_256) = back.tint(Rgb(220, 0, 0));
         Shades {
             bar,
             other_bar,
@@ -155,6 +183,10 @@ impl Shades {
             menu: shade(1.0 + (stands_out - 1.0) / 5.0),
             scope: shade(1.0 + (stands_out - 1.0) * 4.0 / 15.0),
             quiet,
+            added,
+            removed,
+            added_256,
+            removed_256,
         }
     }
 }
@@ -239,6 +271,25 @@ mod tests {
 
     fn rgb(hex: u32) -> Rgb {
         Rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+    }
+
+    /// A diff's tints of the 256 colours keep their hue, and aren't the
+    /// background's, on dark and light themes.
+    #[test]
+    fn tints_of_256_colours_show() {
+        // Its red, green and blue, each from 0 to 5.
+        let cube = |i: u8| ((i - 16) / 36, (i - 16) / 6 % 6, (i - 16) % 6);
+        for back in [0x000000, 0x1e1e1e, 0x282a36, 0x002b36, 0xffffff, 0xfdf6e3] {
+            let s = Shades::of(rgb(0xd0d0d0), rgb(back), None);
+            for (i, red) in [(s.added_256, false), (s.removed_256, true)] {
+                assert!((16..232).contains(&i), "{back:06x}: {i} is a grey");
+                assert_ne!(i, rgb(back).nearest(), "{back:06x}");
+                let (r, g, _) = cube(i);
+                assert!(if red { r > g } else { g > r }, "{back:06x}: {i}");
+            }
+        }
+        // On black, a quarter to green would be grey 233: the cube's green.
+        assert_eq!(Shades::of(rgb(0xffffff), rgb(0), None).added_256, 22);
     }
 
     #[test]

@@ -102,9 +102,45 @@ pub struct Preview {
     /// Another of its source's, for a window of a different width: gone once
     /// no window shows it.
     extra: bool,
+    /// New: a diff of its source with its file, not a Markdown preview.
+    diff: Option<Diff>,
+    /// A diff's tints, behind its text's kinds.
+    tints: Vec<(std::ops::Range<usize>, crate::screen::Tint)>,
+}
+
+/// What a diff preview compares its buffer with (`diff.rs`).
+#[derive(Clone, Debug)]
+struct Diff {
+    /// The text it compares with: the file as it is on disk, or another
+    /// buffer as it was last laid out; None until it's been read.
+    base: Option<Rc<str>>,
+    with: With,
+}
+
+/// New: what a diff compares its source with (`bd`, `bc`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum With {
+    /// Its own file, as it's saved.
+    Own,
+    /// Another file, as it is on disk: read when the diff opens, and again
+    /// once its source is saved or read again.
+    File(String),
+    /// Another buffer, as it is, changes and all, laid out again as either
+    /// changes.
+    Buffer(BufferId),
 }
 
 impl Preview {
+    /// Whether it's a diff of its source with its file.
+    pub fn is_diff(&self) -> bool {
+        self.diff.is_some()
+    }
+
+    /// What a diff compares its source with.
+    pub(crate) fn compared_with(&self) -> Option<&With> {
+        self.diff.as_ref().map(|d| &d.with)
+    }
+
     /// The buffer it shows, unless it shows text built in.
     pub fn source_buffer(&self) -> Option<BufferId> {
         match self.source {
@@ -210,12 +246,185 @@ impl Editor {
         if let Some((id, _)) = self.buffers.iter().find(|(_, b)| {
             b.preview
                 .as_ref()
-                .is_some_and(|p| p.source == Source::Buffer(source))
+                .is_some_and(|p| p.source == Source::Buffer(source) && !p.is_diff())
         }) {
             return id;
         }
         let name = self.unique_name(&format!("{} preview", self.buffers[source].name));
         self.new_preview(name, Source::Buffer(source))
+    }
+
+    /// New: the diff buffer of `source`, made if there isn't one, which
+    /// then reads the file to compare with.
+    pub(crate) fn diff_buffer(&mut self, source: BufferId, with: With) -> BufferId {
+        if let Some((id, _)) = self.buffers.iter().find(|(_, b)| {
+            b.preview.as_ref().is_some_and(|p| {
+                p.source == Source::Buffer(source)
+                    && p.diff.as_ref().is_some_and(|d| d.with == with)
+            })
+        }) {
+            return id;
+        }
+        // `NAME diff`, or with another, `NAME diff OTHER`.
+        let other = match &with {
+            With::Own => None,
+            With::File(path) => Some(crate::windows::name_for_path(path).to_string()),
+            &With::Buffer(o) => Some(self.buffers[o].name.clone()),
+        };
+        let name = format!("{} diff", self.buffers[source].name);
+        let name = match other {
+            Some(other) => self.unique_name(&format!("{name} {other}")),
+            None => self.unique_name(&name),
+        };
+        let d = self.new_diff(name, source, with);
+        self.read_diff_base(d);
+        d
+    }
+
+    /// What a diff of `source` with file `path` compares with: the buffer
+    /// that has it, read, if there is one; its own file if it's `source`'s.
+    pub(crate) fn with_for(&self, source: BufferId, path: &str) -> With {
+        let ready = |&o: &BufferId| self.buffers[o].load_state == crate::buffer::LoadState::Ready;
+        match self.buffer_for_file(path) {
+            Some(o) if o == source => With::Own,
+            Some(o) if ready(&o) => With::Buffer(o),
+            _ => With::File(path.to_string()),
+        }
+    }
+
+    /// The edits preview `b` is laid out for once it's up to date: its
+    /// source's, and for a diff with another buffer, that one's too (each
+    /// only goes up, so their sum changes when either does).
+    pub(crate) fn edits_for(&self, b: BufferId) -> Option<u64> {
+        let p = self.buffers.get(b)?.preview.as_ref()?;
+        let mut edits = self.buffers.get(p.source_buffer()?)?.edits;
+        if let Some(Diff {
+            with: With::Buffer(o),
+            ..
+        }) = &p.diff
+        {
+            edits += self.buffers.get(*o).map_or(0, |o| o.edits);
+        }
+        Some(edits)
+    }
+
+    /// A new diff buffer named `name`, of `source`, wrapping as it does.
+    fn new_diff(&mut self, name: String, source: BufferId, with: With) -> BufferId {
+        let d = self.new_preview(name, Source::Buffer(source));
+        if let Some(p) = &mut self.buffers[d].preview {
+            p.diff = Some(Diff { base: None, with });
+        }
+        self.buffers[d].wrap = self.buffers[source].wrap;
+        d
+    }
+
+    /// A diff buffer's tints from `from` to `until`, if it is one.
+    pub(crate) fn tints_in(
+        &self,
+        b: BufferId,
+        from: usize,
+        until: usize,
+    ) -> Vec<(std::ops::Range<usize>, crate::screen::Tint)> {
+        let Some(p) = self.buffers[b].preview.as_ref() else {
+            return Vec::new();
+        };
+        let first = p.tints.partition_point(|(r, _)| r.end <= from);
+        (p.tints[first..].iter())
+            .take_while(|(r, _)| r.start < until)
+            .cloned()
+            .collect()
+    }
+
+    /// Whether window `w` shows a diff.
+    pub(crate) fn is_diff_window(&self, w: WindowId) -> bool {
+        let b = &self.buffers[self.windows[w].buffer];
+        b.preview.as_ref().is_some_and(|p| p.is_diff())
+    }
+
+    /// Reads the file diff buffer `d` compares its source with: its own,
+    /// or another; not another buffer, which is as it is.
+    fn read_diff_base(&mut self, d: BufferId) {
+        let source = self.preview_source(d);
+        let with = self.buffers[d]
+            .preview
+            .as_ref()
+            .and_then(|p| p.diff.as_ref());
+        let path = match with.map(|d| &d.with) {
+            Some(With::Own) => source.and_then(|s| self.buffers[s].path.clone()),
+            Some(With::File(path)) => Some(path.clone()),
+            _ => None,
+        };
+        let Some(path) = path else {
+            return;
+        };
+        let id = self.new_request_id();
+        self.requests.push(crate::requests::Request::ReadFile {
+            id,
+            path: path.clone(),
+        });
+        self.pending
+            .insert(id, crate::editor::Pending::DiffBase { diff: d, path });
+    }
+
+    /// Each diff of `source` reads its file again: it's been written, or
+    /// read again.
+    pub(crate) fn refresh_diffs(&mut self, source: BufferId) {
+        let diffs: Vec<BufferId> = (self.buffers.iter())
+            .filter(|(_, b)| {
+                (b.preview.as_ref())
+                    .is_some_and(|p| p.is_diff() && p.source == Source::Buffer(source))
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for d in diffs {
+            self.read_diff_base(d);
+        }
+    }
+
+    /// The file a diff compares with has been read: laid out again. One
+    /// that isn't there is empty, so it's all added.
+    pub(crate) fn diff_base_read(
+        &mut self,
+        d: BufferId,
+        path: &str,
+        result: Result<Vec<u8>, crate::requests::IoError>,
+    ) {
+        let Some(p) = self.buffers.get_mut(d).and_then(|b| b.preview.as_mut()) else {
+            return;
+        };
+        let Some(diff) = &mut p.diff else {
+            return;
+        };
+        let own = diff.with == With::Own;
+        let base = match result {
+            Ok(bytes) if bytes.len() > MOST_PREVIEWED => {
+                Err(format!("{path} is too big to compare with: over 15 MB."))
+            }
+            Ok(bytes) => Ok(crate::encoding::decode(&bytes).0),
+            // Its own file, not yet written: all of it is added.
+            Err(e) if own && e.kind == crate::requests::IoErrorKind::NotFound => Ok(String::new()),
+            Err(e) => Err(format!("Can't read {path} to compare with: {}", e.message)),
+        };
+        let base = match base {
+            Ok(base) => base,
+            // Another file that can't be read: the diff closes.
+            Err(message) if !own => {
+                for w in self.windows_showing(d) {
+                    if self.windows.contains_key(w) {
+                        let _ = close_preview(self, w);
+                    }
+                }
+                self.message = message;
+                return;
+            }
+            Err(message) => {
+                self.message = message;
+                String::new()
+            }
+        };
+        diff.base = Some(Rc::from(base));
+        p.built = None;
+        self.lay_out_previews(false);
     }
 
     /// The line of the text a preview of text was made from, from 0, that
@@ -256,6 +465,8 @@ impl Editor {
             map: Vec::new(),
             waiting: None,
             extra: false,
+            diff: None,
+            tints: Vec::new(),
         }));
         let b = self.add_buffer(buffer);
         // Laid out to the width already; a table too wide is cut off
@@ -324,7 +535,7 @@ impl Editor {
             return;
         };
         let built = self.buffers[b].preview.as_ref().and_then(|p| p.built);
-        if built.is_none_or(|(edits, _)| edits == self.buffers[source].edits) {
+        if built.is_none_or(|(edits, _)| Some(edits) == self.edits_for(b)) {
             return;
         }
         let current = self.current;
@@ -395,16 +606,26 @@ impl Editor {
         };
         self.end_selection(w);
         self.set_shrunk_from(w, &[]);
-        // One no window shows any more, if there is one.
+        // One no window shows any more, if there is one, of the same kind.
+        let with = (self.buffers[b].preview.as_ref())
+            .and_then(|p| p.diff.as_ref())
+            .map(|d| d.with.clone());
         let unused = self.buffers.iter().find(|(id, x)| {
-            let of_it = x.preview.as_ref().and_then(|p| p.source_buffer()) == Some(source);
+            let of_it = x.preview.as_ref().is_some_and(|p| {
+                p.source_buffer() == Some(source)
+                    && p.diff.as_ref().map(|d| &d.with) == with.as_ref()
+            });
             of_it && self.windows.values().all(|w| w.buffer != *id)
         });
         let own = match unused.map(|(id, _)| id) {
             Some(id) => id,
             None => {
-                let name = format!("{} preview", self.buffers[source].name);
-                let own = self.new_preview(self.unique_name(&name), Source::Buffer(source));
+                let name = self.buffers[b].name.clone();
+                let name = self.unique_name(&name);
+                let own = match with {
+                    Some(with) => self.new_diff(name, source, with),
+                    None => self.new_preview(name, Source::Buffer(source)),
+                };
                 if let Some(p) = &mut self.buffers[own].preview {
                     p.extra = true;
                 }
@@ -416,7 +637,8 @@ impl Editor {
         let (format, styles) = (from.format, from.styles.clone());
         let (mode, previous_mode) = (from.mode, from.previous_mode);
         let p = from.preview.as_ref().expect("a preview");
-        let (built, map) = (p.built, p.map.clone());
+        let (built, map, base) = (p.built, p.map.clone(), p.diff.clone());
+        let tints = p.tints.clone();
         let win = &self.windows[w];
         let (dot, top) = (from.pos(win.dot), from.pos(win.top));
         for id in [win.dot, win.top] {
@@ -426,7 +648,8 @@ impl Editor {
         to.set_text(&text, format);
         (to.styles, to.mode, to.previous_mode) = (styles, mode, previous_mode);
         if let Some(p) = &mut to.preview {
-            (p.built, p.map, p.waiting) = (built, map, None);
+            (p.built, p.map, p.waiting, p.diff) = (built, map, None, base);
+            p.tints = tints;
         }
         let (dot, top) = (to.new_position(dot), to.new_position(top));
         let win = &mut self.windows[w];
@@ -467,7 +690,8 @@ impl Editor {
                 Source::Text(t) => (None, 0, t.clone()),
                 &Source::Buffer(s) => match self.buffers.get(s) {
                     Some(src) if src.load_state == crate::buffer::LoadState::Ready => {
-                        (Some(s), src.edits, Rc::from(""))
+                        let edits = self.edits_for(b).unwrap_or(src.edits);
+                        (Some(s), edits, Rc::from(""))
                     }
                     _ => continue,
                 },
@@ -492,22 +716,45 @@ impl Editor {
                 }
             }
             if p.built != Some((edits, width)) {
-                // Parsed by the source's highlighter if it parses Markdown,
-                // so it takes its kinds from the same parse; else here.
-                let parsed = match source {
-                    Some(s) => {
-                        let src = &self.buffers[s];
-                        src.highlighter
-                            .as_ref()
-                            .and_then(|h| h.borrow_mut().markdown(&src.text))
-                            .unwrap_or_else(|| crate::markdown::parse(&src.text.to_string()))
+                let mut base_now = None;
+                let layout = if let Some(diff) = &p.diff {
+                    // New: a diff, once its file's been read; another buffer
+                    // as it is, or as it was if it's gone.
+                    if let With::Buffer(o) = diff.with
+                        && let Some(o) = self.buffers.get(o)
+                    {
+                        base_now = Some(Rc::from(o.text.to_string()));
                     }
-                    None => crate::markdown::parse(&text),
+                    let (Some(base), Some(s)) = (base_now.as_ref().or(diff.base.as_ref()), source)
+                    else {
+                        continue;
+                    };
+                    // Each side in its language's colours.
+                    let src = &self.buffers[s];
+                    let text = src.text.to_string();
+                    let engine = self.languages[src.language].highlighter.clone();
+                    let kinds =
+                        |t: &str| engine.as_ref().map(|e| e.highlight(t)).unwrap_or_default();
+                    crate::diff::layout(base, &text, &kinds(base), &kinds(&text))
+                } else {
+                    // Parsed by the source's highlighter if it parses
+                    // Markdown, so it takes its kinds from the same parse;
+                    // else here.
+                    let parsed = match source {
+                        Some(s) => {
+                            let src = &self.buffers[s];
+                            src.highlighter
+                                .as_ref()
+                                .and_then(|h| h.borrow_mut().markdown(&src.text))
+                                .unwrap_or_else(|| crate::markdown::parse(&src.text.to_string()))
+                        }
+                        None => crate::markdown::parse(&text),
+                    };
+                    let code = |language: &str, code: &str| {
+                        self.engine_for_fence(language).map(|e| e.highlight(code))
+                    };
+                    crate::markdown::layout_parsed(&parsed, width, &code)
                 };
-                let code = |language: &str, code: &str| {
-                    self.engine_for_fence(language).map(|e| e.highlight(code))
-                };
-                let layout = crate::markdown::layout_parsed(&parsed, width, &code);
                 // On the other pages too.
                 let windows: Vec<WindowId> = self
                     .windows
@@ -541,7 +788,11 @@ impl Editor {
                 buffer.styles = layout.styles;
                 let p = buffer.preview.as_mut().expect("a preview");
                 p.map = layout.source;
+                p.tints = layout.tints;
                 p.built = Some((edits, width));
+                if let (Some(base), Some(d)) = (base_now, &mut p.diff) {
+                    d.base = Some(base);
+                }
                 p.waiting = None;
                 for (&w, places) in windows.iter().zip(places) {
                     let p = buffer.preview.as_ref().expect("a preview");
@@ -651,7 +902,9 @@ impl Editor {
             let Some(source) = self.preview_source(b) else {
                 continue;
             };
-            let edits = self.buffers[source].edits;
+            let Some(edits) = self.edits_for(b) else {
+                continue;
+            };
             let built = self.buffers[b].preview.as_ref().and_then(|p| p.built);
             if built.is_none_or(|(e, _)| e != edits) {
                 continue;
@@ -712,7 +965,9 @@ impl Editor {
         let Some(source) = self.preview_source(b) else {
             return;
         };
-        let edits = self.buffers[source].edits;
+        let Some(edits) = self.edits_for(b) else {
+            return;
+        };
         let built = self.buffers[b].preview.as_ref().and_then(|p| p.built);
         if built.is_none_or(|(e, _)| e != edits) {
             return;
@@ -931,10 +1186,110 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
     }
     // This window's own: another onto the same file can have one too.
     let mut all = e.all_windows().into_iter();
-    if let Some(w) = all.find(|&w| e.follows(w, e.current)) {
+    if let Some(w) = all.find(|&w| e.follows(w, e.current) && !e.is_diff_window(w)) {
         return close_preview(e, w);
     }
     let p = e.preview_buffer(b);
+    open_beside(e, p)
+}
+
+/// New: `diff_with_file` opens a diff of the current buffer with its file
+/// beside it, as `preview` opens a preview, or closes this window's; in a
+/// diff, closes that.
+pub(crate) fn diff_command(e: &mut Editor) -> CommandResult {
+    if e.is_diff_window(e.current) {
+        return close_preview(e, e.current);
+    }
+    let b = e.buffer_id();
+    let buffer = &e.buffers[b];
+    if buffer.path.is_none() {
+        let name = buffer.name.clone();
+        return Err(CommandError::msg(format!(
+            "{name} has no file to compare with."
+        )));
+    }
+    if buffer.text.len_bytes() > MOST_PREVIEWED {
+        let name = buffer.name.clone();
+        return Err(CommandError::msg(format!(
+            "{name} is too big to compare: over 15 MB."
+        )));
+    }
+    let mut all = e.all_windows().into_iter();
+    if let Some(w) = all.find(|&w| e.follows(w, e.current) && e.is_diff_window(w)) {
+        return close_preview(e, w);
+    }
+    let d = e.diff_buffer(b, With::Own);
+    open_beside(e, d)
+}
+
+/// New: `compare_with_file` asks for a file to compare the current buffer
+/// with, in a diff beside it, as `diff_with_file` compares it with its own
+/// (the user's, 2026-12-28). From a diff or a preview, of its buffer; not
+/// of help.
+pub(crate) fn compare_command(e: &mut Editor) -> CommandResult {
+    let b = e.buffer_id();
+    let source = match e.buffers[b].preview {
+        Some(_) => e.preview_source(b).ok_or_else(CommandError::bell)?,
+        None => b,
+    };
+    e.ask(
+        "Compare with file: ",
+        crate::prompt::Purpose::CompareWith(source),
+    );
+    Ok(())
+}
+
+/// The file to compare `source` with: a diff of them opens beside it, in
+/// place of the one there, if there is one.
+pub(crate) fn compare_answer(e: &mut Editor, source: BufferId, answer: &str) -> CommandResult {
+    if answer.is_empty() {
+        return Err(CommandError::msg("Aborted."));
+    }
+    if !e.buffers.contains_key(source) {
+        return Err(CommandError::bell());
+    }
+    let buffer = &e.buffers[source];
+    if buffer.text.len_bytes() > MOST_PREVIEWED {
+        let name = buffer.name.clone();
+        return Err(CommandError::msg(format!(
+            "{name} is too big to compare: over 15 MB."
+        )));
+    }
+    let with = e.with_for(source, answer);
+    if with == With::Own && e.buffers[source].path.is_none() {
+        return Err(CommandError::bell());
+    }
+    // From a diff: the window it's beside; one there takes its place.
+    if e.is_diff_window(e.current) {
+        let diff = e.current;
+        let mut all = e.all_windows().into_iter();
+        let beside = all.find(|&x| e.follows(diff, x) && e.windows[x].buffer == source);
+        close_preview(e, diff)?;
+        if let Some(x) = beside.filter(|&x| e.windows.contains_key(x)) {
+            e.current = x;
+        }
+    } else {
+        let mut all = e.all_windows().into_iter();
+        if let Some(w) = all.find(|&w| e.follows(w, e.current) && e.is_diff_window(w)) {
+            close_preview(e, w)?;
+        }
+    }
+    if e.buffers[e.windows[e.current].buffer].preview.is_some() {
+        // From a preview: the window it's beside, or its source here.
+        let here = e.current;
+        let mut all = e.all_windows().into_iter();
+        match all.find(|&x| e.follows(here, x) && e.windows[x].buffer == source) {
+            Some(x) => e.current = x,
+            None => e.show_buffer(here, source),
+        }
+    }
+    let d = e.diff_buffer(source, with);
+    open_beside(e, d)
+}
+
+/// Shows preview buffer `p` of the current window's buffer beside it, and
+/// goes to it.
+fn open_beside(e: &mut Editor, p: BufferId) -> CommandResult {
     // New: in a pane to the right of the source's, half its width; on a
     // screen too narrow for that, a window below.
     let source_window = e.current;

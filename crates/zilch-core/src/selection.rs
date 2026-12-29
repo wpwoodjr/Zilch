@@ -96,6 +96,8 @@ const KEEPS_SELECTION: &[&str] = &[
     "display_window_status",
     "list_buffers",
     "preview",
+    "diff_with_file",
+    "compare_with_file",
     "start_remembering",
     "stop_remembering",
     "write_macros",

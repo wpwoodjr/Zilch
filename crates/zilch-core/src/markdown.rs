@@ -27,6 +27,8 @@ pub struct Layout {
     /// For each character of `text`, the character in the source it came
     /// from.
     pub source: Vec<usize>,
+    /// New: a diff's tints (`diff.rs`), as `styles` are; none here.
+    pub tints: Vec<(Range<usize>, crate::screen::Tint)>,
 }
 
 /// One character of the result.

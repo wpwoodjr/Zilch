@@ -2143,7 +2143,7 @@ fn a_click_on_the_name_opens_its_menu() {
     h.click(bar(&h), 9);
     assert_eq!(
         popped_up(&h),
-        Some(("This file (Ctrl+Alt+B)".into(), "lsapmwkoi^rve!".into()))
+        Some(("This file (Ctrl+Alt+B)".into(), "lsapdcmwkoi^rve!".into()))
     );
     h.keys("<Esc><C-A-w>cb.txt^M");
     // Room for its menu clear of the mode lines.
@@ -2275,7 +2275,7 @@ fn which_names_have_menus() {
     h.click(row, col);
     assert_eq!(
         popped_up(&h),
-        Some(("This preview (Ctrl+Alt+B)".into(), "lspke!".into()))
+        Some(("This preview (Ctrl+Alt+B)".into(), "lspcke!".into()))
     );
     h.keys("<Esc><C-A-p>cb.txt^M");
     assert!(!h.screen().contains("Preview"), "{}", h.screen());
@@ -2350,7 +2350,8 @@ fn the_name_of_a_buffer_with_no_file() {
     h.keys("<C-A-w>bnotes^Mz<C-A-b>");
     let (title, keys) = popped_up(&h).unwrap();
     assert_eq!(title, "This buffer (Ctrl+Alt+B)");
-    assert!(keys.starts_with("lsmw"), "{keys}");
+    // Compare with another file, but not with its own.
+    assert!(keys.starts_with("lscmw"), "{keys}");
     assert!(h.screen().contains("Save this buffer"), "{}", h.screen());
     assert!(!h.screen().contains("Save this file"));
 }

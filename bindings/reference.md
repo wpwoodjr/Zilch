@@ -202,6 +202,8 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `list_buffers` | List the buffers, to go to one. |
 | `change_mappings` | Change the buffer's language (from its file name or a `#!` first line: Rust, Go, C, C++, JavaScript, TypeScript, Python, Swift, Bash, Markdown, or text). |
 | `preview` | Open a preview of a Markdown file beside it, in its window, and go to it, or close that window's. In the file, it follows the cursor. |
+| `diff_with_file` | Open a diff of the buffer with its file on disk beside it, in its window, and go to it, or close that window's: every line, those the file has that the buffer doesn't put back with `- ` before them, those it doesn't have with `+ `, and one changed but mostly alike once, with `~ `, the words taken out struck through and those put in marked; the text in its language's colours, what's changed tinted green or red behind it. It goes with the buffer as a preview does, and compares again when the buffer's saved or read again. |
+| `compare_with_file` | Ask for a file, and open a diff of the buffer with it beside it, as `diff_with_file` does with its own, in place of one open there: what the buffer has that the file doesn't with `+ `. A file open in a buffer is compared as it is, unsaved changes and all, and again as either changes; one that isn't, as it is on disk, read again when the buffer's saved. From a diff, of its buffer. |
 | `toggle_wrap` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
 | `toggle_line_numbers` | Line numbers on or off. |
 | `next_page` | Next page (each page has its own windows). |

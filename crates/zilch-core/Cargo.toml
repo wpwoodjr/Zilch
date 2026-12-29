@@ -21,6 +21,7 @@ slotmap = "1"
 unicode-segmentation = "1"
 unicode-width = "0.2"
 pulldown-cmark = { version = "0.13.6", default-features = false }
+similar = { version = "3.3.0", default-features = false }
 
 [lints]
 workspace = true

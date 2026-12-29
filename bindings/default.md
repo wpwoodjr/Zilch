@@ -379,6 +379,8 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{write_current_buffer <ModifiedClick> <NameClick>s}} | Save this {file}. |
 | {{write_named_file <NameClick>a}} | Save this file as… |
 | {{preview <NameClick>p}} | Open a preview of a Markdown file beside it, in a pane, and go to it, or close it. In it, `Enter` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. Not of a file over 15 MB, and one open closes if its file grows past that. |
+| {{diff_with_file <NameClick>d}} | Compare this file with the saved one, beside it, in a pane, and go to it, or close it: every line, `-` before those taken out, `+` before those added, and `~` before those changed, the words taken out struck through; what's changed is tinted green or red, behind the language's colours. It follows the file as a preview does, and compares again once it's saved. |
+| {{compare_with_file <NameClick>c}} | Compare this file with another, beside it, as with the saved one: `+` before what this one has that the other doesn't. With a file open here, as it is, changes and all; else as it's saved, read again once this one is saved. From a diff, the diff's file, in its place. |
 | {{change_mappings <NameClick>m}} | Change the {file}'s mapping: its language. |
 // Help and the buffer list have these, and what's about every file.
 %mode view
