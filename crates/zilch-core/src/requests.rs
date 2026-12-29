@@ -13,6 +13,15 @@ pub enum Request {
         id: RequestId,
         path: String,
     },
+    /// New: the file at `path` as git has it `back` commits before HEAD
+    /// (`git show HEAD~BACK:./NAME`, in the file's folder), for a diff with
+    /// it (`bdg`). Answer with [`Response::FileRead`], an error's message
+    /// git's, or that there's no git.
+    ReadGitFile {
+        id: RequestId,
+        path: String,
+        back: usize,
+    },
     /// Write a whole file safely (plan 3.9). Answer with [`Response::FileWritten`].
     WriteFile {
         id: RequestId,

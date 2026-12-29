@@ -2818,6 +2818,7 @@ impl Editor {
                 self.log_visited()
             }
             Purpose::CompareWith(b) => crate::preview::compare_answer(self, b, &answer),
+            Purpose::DiffWithGit(b) => crate::preview::git_answer(self, b, &answer),
             Purpose::ReadFile(b) | Purpose::InsertFile(b) => {
                 if answer.is_empty() {
                     return Err(CommandError::msg("Aborted."));

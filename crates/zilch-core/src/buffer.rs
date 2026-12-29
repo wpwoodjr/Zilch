@@ -109,7 +109,7 @@ pub struct Buffer {
     /// changing outside; none if it hasn't been, or it's no file.
     pub disk: Option<crate::requests::FileStamp>,
     pub outside: Outside,
-    /// New: what each diff of it side by side (`bt`), by its buffer, shows
+    /// New: what each diff of it side by side (`bdt`), by its buffer, shows
     /// it puts in, to tint in the windows beside that diff: sorted ranges,
     /// moved by each edit as positions are, till the diff's laid out again.
     pub diff_tints: Vec<(BufferId, crate::screen::Tints)>,

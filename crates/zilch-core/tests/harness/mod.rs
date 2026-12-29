@@ -28,6 +28,8 @@ pub struct Harness {
     pub clipboard: Option<String>,
     /// Checkpoint files, by the path of the file they belong to.
     pub checkpoints: HashMap<String, Vec<u8>>,
+    /// Files as git has them, by path and commits back from HEAD.
+    pub git: HashMap<(String, usize), Vec<u8>>,
     /// Slices of work run by `resume`.
     pub slices: usize,
     /// When false, requests wait until `answer` is called.
@@ -62,6 +64,7 @@ impl Harness {
             exited: false,
             clipboard: None,
             checkpoints: HashMap::new(),
+            git: HashMap::new(),
             slices: 0,
             answer_immediately: true,
             waiting: Vec::new(),
@@ -329,6 +332,18 @@ impl Harness {
                 };
                 let stamp = self.stamp(&path).ok();
                 Response::FileRead { id, result, stamp }
+            }
+            Request::ReadGitFile { id, path, back } => {
+                let result = self.git.get(&(path.clone(), back)).cloned();
+                let result = result.ok_or(IoError {
+                    kind: IoErrorKind::Other,
+                    message: format!("path '{path}' does not exist in 'HEAD~{back}'"),
+                });
+                Response::FileRead {
+                    id,
+                    result,
+                    stamp: None,
+                }
             }
             Request::ReadCheckpoint { id, path } => {
                 let result = self.checkpoints.get(&path).cloned().ok_or(IoError {

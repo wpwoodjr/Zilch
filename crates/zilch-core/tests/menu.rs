@@ -2208,7 +2208,7 @@ fn a_click_on_the_name_opens_its_menu() {
     h.click(bar(&h), 9);
     assert_eq!(
         popped_up(&h),
-        Some(("This file (Alt+Z b)".into(), "lsapdcmwkoi^rv".into()))
+        Some(("This file (Alt+Z b)".into(), "lsapdmwkoi^rv".into()))
     );
     h.keys("<Esc><A-z>wcb.txt^M");
     // Room for its menu clear of the mode lines.
@@ -2340,7 +2340,7 @@ fn which_names_have_menus() {
     h.click(row, col);
     assert_eq!(
         popped_up(&h),
-        Some(("This preview (Alt+Z b)".into(), "lspck".into()))
+        Some(("This preview (Alt+Z b)".into(), "lspdk".into()))
     );
     h.keys("<Esc><A-z>pcb.txt^M");
     assert!(!h.screen().contains("Preview"), "{}", h.screen());
@@ -2415,10 +2415,15 @@ fn the_name_of_a_buffer_with_no_file() {
     h.keys("<A-z>wbnotes^Mz<A-z>b");
     let (title, keys) = popped_up(&h).unwrap();
     assert_eq!(title, "This buffer (Alt+Z b)");
-    // Compare with another file, but not with its own.
-    assert!(keys.starts_with("lscmw"), "{keys}");
+    assert!(keys.starts_with("lsdmw"), "{keys}");
     assert!(h.screen().contains("Save this buffer"), "{}", h.screen());
     assert!(!h.screen().contains("Save this file"));
+    // Compare with another file, but not with its own, nor git's.
+    h.keys("d");
+    assert_eq!(
+        popped_up(&h).unwrap(),
+        ("Diff (Alt+Z b d)".into(), "c".into())
+    );
 }
 
 /// The name menu's preview entry says whether it opens one or closes it.

@@ -116,6 +116,9 @@ pub enum Shows {
     Diff(String),
     /// New: the diff of a file's buffer with another file.
     Compare(String, String),
+    /// New: the diff of a file's buffer with the file as git has it, this
+    /// many commits back from HEAD.
+    Git(String, usize),
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -172,7 +175,7 @@ pub struct SessionWindow {
     /// column, and how many characters on in the preview.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_source: Option<[[usize; 3]; 2]>,
-    /// New: a diff shown side by side (`bt`).
+    /// New: a diff shown side by side (`bdt`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub side_by_side: bool,
 }
@@ -203,7 +206,7 @@ pub struct SessionPane {
     /// column, and how many characters on in the preview.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_source: Option<[[usize; 3]; 2]>,
-    /// New: a diff shown side by side (`bt`).
+    /// New: a diff shown side by side (`bdt`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub side_by_side: bool,
 }
@@ -242,7 +245,7 @@ pub struct SessionBuffer {
     /// readonly is `readonly` above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<String>,
-    /// New: a diff shown side by side (`bt`).
+    /// New: a diff shown side by side (`bdt`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub side_by_side: bool,
 }
@@ -550,6 +553,9 @@ impl Editor {
                     let with = self.with_for(s, other);
                     self.diff_buffer(s, with, sb.side_by_side)
                 }),
+                &Shows::Git(ref p, back) => self
+                    .buffer_for_file(p)
+                    .map(|s| self.diff_buffer(s, crate::preview::With::Git(back), sb.side_by_side)),
             };
             if let Some(b) = found {
                 self.buffers[b].restore = Some(Box::new(sb.clone()));
@@ -665,6 +671,10 @@ impl Editor {
             Shows::Diff(p) => {
                 let source = self.file_buffer(p, recover);
                 self.diff_buffer(source, crate::preview::With::Own, split)
+            }
+            &Shows::Git(ref p, back) => {
+                let source = self.file_buffer(p, recover);
+                self.diff_buffer(source, crate::preview::With::Git(back), split)
             }
             Shows::Compare(p, other) => {
                 let source = self.file_buffer(p, recover);
@@ -789,8 +799,13 @@ fn shows(e: &Editor, b: &Buffer) -> Shows {
         Some(&With::Buffer(o)) => e.buffers.get(o).and_then(|o| o.path.clone()),
         _ => None,
     };
+    let git = match b.preview.as_ref().and_then(|p| p.compared_with()) {
+        Some(&With::Git(back)) => Some(back),
+        _ => None,
+    };
     match (&b.path, source.and_then(|s| s.path.as_ref())) {
         (Some(p), _) => Shows::File(p.clone()),
+        (None, Some(p)) if git.is_some() => Shows::Git(p.clone(), git.unwrap_or_default()),
         (None, Some(p)) if other.is_some() => Shows::Compare(p.clone(), other.unwrap_or_default()),
         (None, Some(p)) if b.preview.as_ref().is_some_and(|p| p.is_diff()) => {
             Shows::Diff(p.clone())

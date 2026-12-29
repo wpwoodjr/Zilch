@@ -1122,6 +1122,14 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                     });
                     editor.handle_response(Response::FileRead { id, result, stamp });
                 }
+                Request::ReadGitFile { id, path, back } => {
+                    let result = git_show(&home(&path), back);
+                    editor.handle_response(Response::FileRead {
+                        id,
+                        result,
+                        stamp: None,
+                    });
+                }
                 Request::WriteFile { id, path, bytes } => {
                     let p = &home(&path);
                     // The config folder for the macro file may not exist yet.
@@ -1237,6 +1245,36 @@ fn file_stamp(path: &std::path::Path) -> io::Result<FileStamp> {
         modified,
         len: meta.len(),
     })
+}
+
+/// The file at `path` as git has it `back` commits before HEAD: `git show
+/// HEAD~BACK:./NAME`, run in its folder. An error's message is git's first
+/// line, without its `fatal: `.
+fn git_show(path: &Path, back: usize) -> Result<Vec<u8>, IoError> {
+    let other = |message: String| IoError {
+        kind: IoErrorKind::Other,
+        message,
+    };
+    let dir = (path.parent())
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let output = std::process::Command::new("git")
+        .arg("show")
+        .arg(format!("HEAD~{back}:./{name}"))
+        .current_dir(dir)
+        .stdin(std::process::Stdio::null())
+        .output();
+    match output {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(other("git isn't installed".into())),
+        Err(e) => Err(other(e.to_string())),
+        Ok(out) if out.status.success() => Ok(out.stdout),
+        Ok(out) => {
+            let said = String::from_utf8_lossy(&out.stderr);
+            let line = said.lines().next().unwrap_or("git failed").trim();
+            Err(other(line.strip_prefix("fatal: ").unwrap_or(line).into()))
+        }
+    }
 }
 
 fn io_error(e: io::Error) -> IoError {
@@ -1600,6 +1638,25 @@ mod tests {
         assert_eq!(home("~"), dir.join(""));
         assert_eq!(home("~x"), PathBuf::from("~x"));
         assert_eq!(home("a/~/b"), PathBuf::from("a/~/b"));
+    }
+
+    /// `bdg`: a file as git has it, from this checkout, if it is one.
+    #[test]
+    fn git_shows_a_file_as_it_has_it() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let checkout = std::process::Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(dir)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if !checkout {
+            return;
+        }
+        let toml = super::git_show(&dir.join("Cargo.toml"), 0).expect("HEAD's");
+        assert!(String::from_utf8_lossy(&toml).contains("name = \"zilch-term\""));
+        let none = super::git_show(&dir.join("none.txt"), 0).unwrap_err();
+        assert!(none.message.contains("none.txt"), "{}", none.message);
+        assert!(!none.message.starts_with("fatal"), "{}", none.message);
     }
 
     #[test]

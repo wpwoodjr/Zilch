@@ -449,7 +449,7 @@ impl Editor {
             // In the menu a click opens: not the click again, nor a preview
             // of what has none, nor Save as for a buffer with no file or a
             // preview, whose Save asks for a name, nor the language of a
-            // preview, nor a diff of what has no file.
+            // preview, nor a diff of what has no file, nor git's.
             let left_out = match action.name().as_str() {
                 "preview" => !self.can_preview(),
                 "diff_with_file" => self.buffers[self.buffer_id()].path.is_none(),
@@ -459,6 +459,15 @@ impl Editor {
                 "compare_with_file" => {
                     let b = self.buffer_id();
                     self.buffers[b].preview.is_some() && self.preview_source(b).is_none()
+                }
+                // Of a file: this one's, or a diff's or a preview's.
+                "diff_with_git" => {
+                    let b = self.buffer_id();
+                    let source = match self.buffers[b].preview {
+                        Some(_) => self.preview_source(b),
+                        None => Some(b),
+                    };
+                    source.is_none_or(|s| self.buffers[s].path.is_none())
                 }
                 "change_mappings" | "toggle_wrap" => self.in_preview(),
                 // Closing a pane, from a window with others; or a window, where

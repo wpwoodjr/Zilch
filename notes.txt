@@ -44,11 +44,6 @@
   - would be cool to be able to switch diff
     - compare x on left to y on right, switch
   - scroll bar shows where diffs are
-  - need a diff menu under buffer menu?
-    - git diff
-      - specify offset from top
-    - file vs saved file
-    - file vs other file
   - might have option where diff didn't update after saving until you redid the diff?  So you could see all changes since you started the session?
   - default to green on left / red on right? Remember decision
   - may want 1/8 window back for markdown
@@ -293,6 +288,7 @@
 
 - git diff and plain diff as a preview
 - support diffs on same source file in different windows - done (2026-12-29): each window's diff has its own view, inline or side by side (`bt`), and the file shows only the green of the diff beside it, so one window can compare with the saved file and another with another file, one inline and one side by side; sessions keep each window's view
+- need a diff menu under buffer menu? git diff, specify offset from top, file vs saved file, file vs other file - done (2026-12-29): the Diff menu, bd: bdd the saved file, bdc another file, bdg git's, asking how many commits back from HEAD (Enter for HEAD), bdt side by side
 
 ### Earlier
 

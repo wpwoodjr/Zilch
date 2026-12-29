@@ -18,7 +18,7 @@
 //! own (the user's, the same day). Each side is highlighted by itself, so a
 //! change that opens a comment can colour what follows differently.
 //!
-//! Side by side (`bt`, the user's, the same day), as VS Code shows a diff:
+//! Side by side (`bdt`, the user's, the same day), as VS Code shows a diff:
 //! the buffer itself, with what it adds tinted green ([`side_by_side`]
 //! gives where), beside the file as it was, with what's taken out tinted
 //! red, no marks, its lines level with the buffer's by following it, as a

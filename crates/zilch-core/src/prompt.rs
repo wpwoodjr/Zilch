@@ -94,8 +94,11 @@ pub enum Purpose {
     ReadFile(BufferId),
     /// `wi`: insert a file at the cursor.
     InsertFile(BufferId),
-    /// New: `bc`, the file to compare a buffer with (preview.rs).
+    /// New: `bdc`, the file to compare a buffer with (preview.rs).
     CompareWith(BufferId),
+    /// New: `bdg`, how many commits back from HEAD to compare a buffer with
+    /// its file as git has it (preview.rs).
+    DiffWithGit(BufferId),
     /// `#`: the page to go to.
     Page,
     /// `goto_line`: the line to go to.

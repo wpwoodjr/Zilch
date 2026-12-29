@@ -115,12 +115,12 @@ struct Diff {
     /// buffer as it was last laid out; None until it's been read.
     base: Option<Rc<str>>,
     with: With,
-    /// New: side by side (`bt`): the file as it was, beside the buffer,
+    /// New: side by side (`bdt`): the file as it was, beside the buffer,
     /// which shows what it puts in itself.
     split: bool,
 }
 
-/// New: what a diff compares its source with (`bd`, `bc`).
+/// New: what a diff compares its source with (`bdd`, `bdc`, `bdg`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum With {
     /// Its own file, as it's saved.
@@ -131,6 +131,18 @@ pub(crate) enum With {
     /// Another buffer, as it is, changes and all, laid out again as either
     /// changes.
     Buffer(BufferId),
+    /// New: its own file as git has it, this many commits back from HEAD
+    /// (`bdg`; the user's, 2026-12-29): read when the diff opens, and again
+    /// once its source is saved or read again.
+    Git(usize),
+}
+
+/// New: the commit `back` commits before HEAD, as git names it.
+pub(crate) fn git_revision(back: usize) -> String {
+    match back {
+        0 => "HEAD".into(),
+        _ => format!("HEAD~{back}"),
+    }
 }
 
 impl Preview {
@@ -276,6 +288,7 @@ impl Editor {
             With::Own => None,
             With::File(path) => Some(crate::windows::name_for_path(path).to_string()),
             &With::Buffer(o) => Some(self.buffers[o].name.clone()),
+            &With::Git(back) => Some(git_revision(back)),
         };
         let name = format!("{} diff", self.buffers[source].name);
         let name = match other {
@@ -392,26 +405,41 @@ impl Editor {
     }
 
     /// Reads the file diff buffer `d` compares its source with: its own,
-    /// or another; not another buffer, which is as it is.
+    /// or another, or its own as git has it; not another buffer, which is
+    /// as it is.
     fn read_diff_base(&mut self, d: BufferId) {
         let source = self.preview_source(d);
         let with = self.buffers[d]
             .preview
             .as_ref()
             .and_then(|p| p.diff.as_ref());
-        let path = match with.map(|d| &d.with) {
-            Some(With::Own) => source.and_then(|s| self.buffers[s].path.clone()),
-            Some(With::File(path)) => Some(path.clone()),
-            _ => None,
+        let own = || source.and_then(|s| self.buffers[s].path.clone());
+        let (path, back) = match with.map(|d| &d.with) {
+            Some(With::Own) => (own(), None),
+            Some(With::File(path)) => (Some(path.clone()), None),
+            Some(&With::Git(back)) => (own(), Some(back)),
+            _ => (None, None),
         };
         let Some(path) = path else {
             return;
         };
         let id = self.new_request_id();
-        self.requests.push(crate::requests::Request::ReadFile {
-            id,
-            path: path.clone(),
-        });
+        let path = match back {
+            None => {
+                self.requests.push(crate::requests::Request::ReadFile {
+                    id,
+                    path: path.clone(),
+                });
+                path
+            }
+            // What the messages call it: `a.txt at HEAD~2`.
+            Some(back) => {
+                let name = crate::windows::name_for_path(&path).to_string();
+                self.requests
+                    .push(crate::requests::Request::ReadGitFile { id, path, back });
+                format!("{name} at {}", git_revision(back))
+            }
+        };
         self.pending
             .insert(id, crate::editor::Pending::DiffBase { diff: d, path });
     }
@@ -1303,14 +1331,14 @@ pub(crate) fn diff_command(e: &mut Editor) -> CommandResult {
     open_beside(e, d)
 }
 
-/// New: `toggle_diff_view` (`bt`) shows the diff in this window, or the
+/// New: `toggle_diff_view` (`bdt`) shows the diff in this window, or the
 /// one beside it, side by side or inline, as it isn't (the user's,
 /// 2026-12-28).
 pub(crate) fn toggle_diff_view(e: &mut Editor) -> CommandResult {
     let Some(w) = e.diff_window_for(e.current) else {
         let name = e.buffers[e.buffer_id()].name.clone();
         return Err(CommandError::msg(format!(
-            "{name} has no diff open beside it: bd or bc opens one."
+            "{name} has no diff open beside it: the Diff menu, bd, opens one."
         )));
     };
     // Shown in another window too: this one its own, so only it changes.
@@ -1356,6 +1384,54 @@ pub(crate) fn compare_answer(e: &mut Editor, source: BufferId, answer: &str) -> 
     if !e.buffers.contains_key(source) {
         return Err(CommandError::bell());
     }
+    let with = e.with_for(source, answer);
+    open_diff(e, source, with)
+}
+
+/// New: `diff_with_git` (`bdg`) asks how many commits back from HEAD to
+/// compare the current buffer with its file as git has it then, in a diff
+/// beside it, as `diff_with_file` compares it with the saved one (the
+/// user's, 2026-12-29). From a diff or a preview, of its buffer.
+pub(crate) fn git_command(e: &mut Editor) -> CommandResult {
+    let b = e.buffer_id();
+    let source = match e.buffers[b].preview {
+        Some(_) => e.preview_source(b).ok_or_else(CommandError::bell)?,
+        None => b,
+    };
+    if e.buffers[source].path.is_none() {
+        let name = e.buffers[source].name.clone();
+        return Err(CommandError::msg(format!(
+            "{name} has no file to compare with."
+        )));
+    }
+    e.ask(
+        "Compare with git, commits back from HEAD (0): ",
+        crate::prompt::Purpose::DiffWithGit(source),
+    );
+    Ok(())
+}
+
+/// How many commits back to compare `source` with: nothing is HEAD itself,
+/// and `HEAD~2` or `~2` are as good as `2`.
+pub(crate) fn git_answer(e: &mut Editor, source: BufferId, answer: &str) -> CommandResult {
+    let typed = answer.trim();
+    let digits = typed.strip_prefix("HEAD").unwrap_or(typed);
+    let digits = digits.strip_prefix('~').unwrap_or(digits);
+    let back = match digits {
+        "" => 0,
+        _ => digits
+            .parse()
+            .map_err(|_| CommandError::msg(format!("{typed} isn't a number of commits back.")))?,
+    };
+    if !e.buffers.contains_key(source) || e.buffers[source].path.is_none() {
+        return Err(CommandError::bell());
+    }
+    open_diff(e, source, With::Git(back))
+}
+
+/// Opens a diff of `source` with `with` beside it, in place of the one
+/// there, if there is one; from a diff, in its place.
+fn open_diff(e: &mut Editor, source: BufferId, with: With) -> CommandResult {
     let buffer = &e.buffers[source];
     if buffer.text.len_bytes() > MOST_PREVIEWED {
         let name = buffer.name.clone();
@@ -1363,8 +1439,7 @@ pub(crate) fn compare_answer(e: &mut Editor, source: BufferId, answer: &str) -> 
             "{name} is too big to compare: over 15 MB."
         )));
     }
-    let with = e.with_for(source, answer);
-    if with == With::Own && e.buffers[source].path.is_none() {
+    if matches!(with, With::Own | With::Git(_)) && e.buffers[source].path.is_none() {
         return Err(CommandError::bell());
     }
     // From a diff: the window it's beside; one there takes its place.
