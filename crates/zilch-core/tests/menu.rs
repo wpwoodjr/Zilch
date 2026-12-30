@@ -2997,6 +2997,23 @@ fn the_zilch_menu_leads_to_editing_and_names_every_key() {
         h.rows().last().unwrap(),
         "To the previous page (-, Alt+- or Alt+Page Down)."
     );
+    // The Alt keys first, as they arrive everywhere tried (the user's,
+    // 2026-12-29).
+    let top = h
+        .rows()
+        .into_iter()
+        .find(|r| r.contains("To the top of the file"))
+        .unwrap();
+    assert!(top.ends_with("Alt+H, Ctrl+Home │"), "{top}");
+    // The Select menu has m, as the Move menu has.
+    h.keys("<Esc><A-z>es");
+    let ends = h
+        .rows()
+        .into_iter()
+        .find(|r| r.contains("To the start of the line"))
+        .unwrap();
+    assert!(ends.contains("m  To the start"), "{ends}");
+    assert!(ends.ends_with("Alt+Shift+M │"), "{ends}");
 }
 
 /// New: a key that opens a menu in the text cancels a question, as Esc

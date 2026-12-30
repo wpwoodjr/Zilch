@@ -138,9 +138,11 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 | {{page_up <PageUp>}} | |
 | {{page_down <PageDown>}} | |
 // Alt+H and Alt+E too, where Ctrl+Home and Ctrl+End don't arrive, as in
-// macOS's Terminal, or take Fn as well (the user's, 2026-12-27).
-| {{goto_beginning_of_file <C-Home> <A-h>}} | |
-| {{goto_end_of_file <C-End> <A-e>}} | |
+// macOS's Terminal, or take Fn as well (the user's, 2026-12-27); first, so
+// help and the menus name them, as they arrive everywhere tried (the
+// user's, 2026-12-29).
+| {{goto_beginning_of_file <A-h> <C-Home>}} | |
+| {{goto_end_of_file <A-e> <C-End>}} | |
 | {{goto_line ^G}} | |
 | {{goto_matching_bracket ^]}} | |
 | {{scroll_one_line_down <C-Up>}} | |
@@ -179,9 +181,9 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_previous_section <A-<> <C-S-Up>}} | |
 | {{select_next_section <A->> <C-S-Down>}} | |
 // With Shift, the Alt keys for them: Alt+H, Alt+E and Alt+M (the user's,
-// 2026-12-29).
-| {{select_goto_beginning_of_file <C-S-Home> <A-H>}} | |
-| {{select_goto_end_of_file <C-S-End> <A-E>}} | |
+// 2026-12-29), first too (Ctrl+Shift+Home and End send nothing in WSL).
+| {{select_goto_beginning_of_file <A-H> <C-S-Home>}} | |
+| {{select_goto_end_of_file <A-E> <C-S-End>}} | |
 | {{select_ends_of_line <A-M>}} | |
 | {{select_to_matching_bracket <A-]>}} | |
 | {{select_all ^A}} | |
@@ -267,6 +269,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_goto_end_of_file <MenuClick>ese}} | To the end of the file. |
 | {{select_all <MenuClick>esa}} | All of it. |
 | {{select_to_matching_bracket <MenuClick>es]}} | To the matching bracket. |
+| {{select_ends_of_line <MenuClick>esm}} | To the start of the line, or its end from there. |
 %menu <MenuClick>ef Find
 | {{find <MenuClick>eff}} | Find and replace. |
 | {{find_previous <MenuClick>efb}} | Find and replace, looking back. |
