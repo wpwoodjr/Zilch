@@ -21,6 +21,8 @@
 - ogz screen and half screen commands - nowhere to put them?
 - decide whether to keep Alt-X
 - ^S puts back control mode?
+- does alt-{} make sense to select between braces - yes
+- add ogz-compatibility flag
 
 ### Help and documentation
 

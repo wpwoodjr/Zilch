@@ -3,22 +3,21 @@
 - System: linux aarch64
 - Terminal: xterm
 - Keys come by: control characters and escape sequences
-- Brought up to date with the bindings since: the results are from the run on this terminal
 - Bindings: default
 
-Keys `default` uses: 113 work, of 124 tried (there are 126).
-Other keys: 124 work, of 173 tried (there are 210).
+Keys `default` uses: 113 work, of 126 tried (there are 126).
+Other keys: 126 work, of 210 tried (there are 210).
 
-Not tried here, as they weren't used then: The terminal losing focus, The terminal gaining focus.
+Of the 13 keys it uses that don't work here, 8 have another that does what they do, wherever they do it (going through a menu doesn't count).
 
-Of the 11 keys it uses that don't work here, 8 have another that does what they do, wherever they do it (going through a menu doesn't count).
-
-With no key that works here, 4 things:
+With no key that works here, 6 things:
 
 - Exdent the line by 2, the cursor staying where it is in the text (Shift+Tab sends nothing)
 - In the find box, go to the other field: what to find, or what replaces it (Shift+Tab sends nothing)
 - In the find box's replace field, replace every match, or every one in the selection (Alt+Enter arrives as Enter)
 - In the find box's replace field, replace every match, or every one in the selection (Ctrl+Alt+Enter arrives as Enter)
+- So ^V won't put in an old copy (The terminal losing focus sends nothing)
+- Look at once for files changed outside Zilch (The terminal gaining focus sends nothing)
 
 These do what another key does instead, as they arrive as it: Ctrl+/ (as Ctrl+_), Ctrl+Shift+K (as Ctrl+K), Ctrl+Shift+Z (as Ctrl+Z), Shift+Backspace (as Backspace), Shift+Enter (as Enter), Ctrl+Backspace (as Backspace), Alt+Enter (as Enter), Ctrl+Alt+Enter (as Enter).
 
@@ -35,6 +34,8 @@ These it uses don't work here, and the keys that do what they do:
 - Alt+Enter arrives as Enter (In the find box's replace field, replace every match, or every one in the selection): no other key
 - Ctrl+Alt+Enter arrives as Enter (In the find box's replace field, replace every match, or every one in the selection): no other key
 - Shift+Space sends nothing (Insert mode, typing a space): Space works; Up a window's height: Page Up works
+- The terminal losing focus sends nothing (So ^V won't put in an old copy): no other key
+- The terminal gaining focus sends nothing (Look at once for files changed outside Zilch): no other key
 
 ## Keys `default` uses: Ctrl with a character
 
@@ -195,6 +196,13 @@ These it uses don't work here, and the keys that do what they do:
 | F3 | works |  | Search again, forward or backward as the last search went; with lines selected, only in them, from their start |
 | F4 | works |  | Run the remembered keys, macro 0 |
 
+## Keys `default` uses: The terminal's focus
+
+| Key | | Terminal sent | Used for |
+|---|---|---|---|
+| The terminal losing focus | sends nothing |  | So ^V won't put in an old copy |
+| The terminal gaining focus | sends nothing |  | Look at once for files changed outside Zilch |
+
 ## Other keys: Ctrl with a character
 
 | Key | | Terminal sent | Used for |
@@ -206,6 +214,23 @@ These it uses don't work here, and the keys that do what they do:
 | Ctrl+W | works |  |  |
 | Ctrl+Space | sends nothing |  |  |
 | Ctrl+^ | works |  |  |
+| Ctrl+1 | arrives as 1 | Char('1') |  |
+| Ctrl+2 | arrives as Ctrl+Space | Char(' ') with Control |  |
+| Ctrl+3 | sends nothing |  |  |
+| Ctrl+4 | arrives as Ctrl+\ | Char('4') with Control |  |
+| Ctrl+5 | arrives as Ctrl+] | Char('5') with Control |  |
+| Ctrl+6 | arrives as Ctrl+^ | Char('6') with Control |  |
+| Ctrl+7 | arrives as Ctrl+_ | Char('7') with Control |  |
+| Ctrl+8 | sends nothing |  |  |
+| Ctrl+9 | arrives as 9 | Char('9') |  |
+| Ctrl+0 | sends nothing |  |  |
+| Ctrl+- | sends nothing |  |  |
+| Ctrl+= | sends nothing |  |  |
+| Ctrl+; | arrives as ; | Char(';') |  |
+| Ctrl+' | arrives as ' | Char('\'') |  |
+| Ctrl+, | arrives as , | Char(',') |  |
+| Ctrl+. | arrives as . | Char('.') |  |
+| Ctrl+` | arrives as Ctrl+Space | Char(' ') with Control |  |
 
 ## Other keys: Alt with a letter
 
@@ -301,6 +326,26 @@ These it uses don't work here, and the keys that do what they do:
 | Ctrl+Alt+X | works |  |  |
 | Ctrl+Alt+Y | works |  |  |
 | Ctrl+Alt+Z | works |  |  |
+| Ctrl+Alt+1 | arrives as Alt+1 | Char('1') with Alt |  |
+| Ctrl+Alt+2 | arrives as Ctrl+Alt+@ | Char(' ') with Control+Alt |  |
+| Ctrl+Alt+3 | sends nothing |  |  |
+| Ctrl+Alt+4 | arrives as Ctrl+Alt+\ | Char('4') with Control+Alt |  |
+| Ctrl+Alt+5 | arrives as Ctrl+Alt+] | Char('5') with Control+Alt |  |
+| Ctrl+Alt+6 | arrives as Ctrl+Alt+^ | Char('6') with Control+Alt |  |
+| Ctrl+Alt+7 | arrives as Ctrl+Alt+_ | Char('7') with Control+Alt |  |
+| Ctrl+Alt+8 | arrives as Alt+Backspace | Backspace with Alt |  |
+| Ctrl+Alt+9 | arrives as Alt+9 | Char('9') with Alt |  |
+| Ctrl+Alt+0 | arrives as Alt+0 | Char('0') with Alt |  |
+| Ctrl+Alt+- | arrives as Alt+- | Char('-') with Alt |  |
+| Ctrl+Alt+= | arrives as Alt+= | Char('=') with Alt |  |
+| Ctrl+Alt+] | works |  |  |
+| Ctrl+Alt+\ | works |  |  |
+| Ctrl+Alt+; | arrives as Alt+; | Char(';') with Alt |  |
+| Ctrl+Alt+' | arrives as Alt+' | Char('\'') with Alt |  |
+| Ctrl+Alt+, | arrives as Alt+, | Char(',') with Alt |  |
+| Ctrl+Alt+. | arrives as Alt+. | Char('.') with Alt |  |
+| Ctrl+Alt+/ | arrives as Ctrl+Alt+_ | Char('7') with Control+Alt |  |
+| Ctrl+Alt+` | arrives as Ctrl+Alt+@ | Char(' ') with Control+Alt |  |
 
 ## Other keys: Ctrl+Shift with a character
 
