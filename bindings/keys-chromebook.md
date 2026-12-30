@@ -6,15 +6,14 @@
 - Brought up to date with the bindings since: the results are from the run on this terminal
 - Bindings: default
 
-Keys `default` uses: 110 work, of 126 tried (there are 126).
-Other keys: 127 work, of 210 tried (there are 210).
+Keys `default` uses: 111 work, of 126 tried (there are 126).
+Other keys: 126 work, of 210 tried (there are 210).
 
-Of the 16 keys it uses that don't work here, 10 have another that does what they do, wherever they do it (going through a menu doesn't count).
+Of the 15 keys it uses that don't work here, 10 have another that does what they do, wherever they do it (going through a menu doesn't count).
 
-With no key that works here, 6 things:
+With no key that works here, 5 things:
 
 - Save the current location (Alt+= sends nothing, in insert mode)
-- Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between (Alt+] sends nothing)
 - Select: the line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first (Shift+Home sends nothing)
 - Select: end of the line; in a line that wraps, the end of the cursor's row first (Shift+End sends nothing)
 - Select: up a window's height (Shift+Page Up sends nothing)
@@ -27,7 +26,6 @@ These it uses don't work here, and the keys that do what they do:
 - Ctrl+/ arrives as Ctrl+_ (Make the line, or the selection's lines, comments; or if they all are, take that away): Ctrl+_ and Alt+/ work
 - Alt+- sends nothing (Previous page): - and Alt+Page Down work
 - Alt+= sends nothing (Save the current location): = works, but no key in insert mode
-- Alt+] sends nothing (Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between): no other key
 - Ctrl+Shift+K sends nothing (Delete the line): Ctrl+D works
 - Ctrl+Shift+Z sends nothing (Redo): Ctrl+Y works
 - Insert sends nothing (Insert mode): ` works
@@ -65,7 +63,6 @@ These it uses don't work here, and the keys that do what they do:
 | Ctrl+Y | works |  | Redo |
 | Ctrl+Z | works |  | Undo |
 | Ctrl+\ | works |  | Delete spaces and tabs around the cursor and enter insert mode |
-| Ctrl+] | works |  | To the bracket that matches the one at the cursor, or just before it; inside brackets, to the one that closes them |
 | Ctrl+_ | works |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
 | Ctrl+/ | arrives as Ctrl+_ | Char('7') with Control | Make the line, or the selection's lines, comments; or if they all are, take that away |
 
@@ -116,7 +113,6 @@ These it uses don't work here, and the keys that do what they do:
 | Alt+0 | works |  | A repeat count for the next command |
 | Alt+- | sends nothing |  | Previous page |
 | Alt+= | sends nothing |  | Save the current location |
-| Alt+] | sends nothing |  | Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between |
 | Alt+/ | works |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
 | Alt+` | works |  | Go to the Session log window, where your shell is running, or from there close it and go back; the shell keeps running |
 | Alt+! | works |  | Write checkpoints |
@@ -125,6 +121,8 @@ These it uses don't work here, and the keys that do what they do:
 | Alt+* | works |  | Go to the saved location and save the current one |
 | Alt+( | works |  | Delete the next word |
 | Alt++ | works |  | Next page |
+| Alt+{ | works |  | To the bracket that opens what the cursor is in; again, the next one out |
+| Alt+} | works |  | Just past the bracket that closes what the cursor is in; again, past the next one out |
 | Alt+? | works |  | The help screen: every key and what it does |
 
 ## Keys `default` uses: Ctrl+Shift with a character
@@ -217,6 +215,7 @@ These it uses don't work here, and the keys that do what they do:
 | Ctrl+T | sends nothing |  |  |
 | Ctrl+W | works |  |  |
 | Ctrl+Space | sends nothing |  |  |
+| Ctrl+] | works |  |  |
 | Ctrl+^ | sends nothing |  |  |
 | Ctrl+1 | arrives as 1 | Char('1') |  |
 | Ctrl+2 | arrives as Ctrl+Space | Char(' ') with Control |  |
@@ -282,6 +281,7 @@ These it uses don't work here, and the keys that do what they do:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Alt+[ | sends nothing |  |  |
+| Alt+] | sends nothing |  |  |
 | Alt+\ | works |  |  |
 | Alt+; | works |  |  |
 | Alt+' | works |  |  |
@@ -293,8 +293,6 @@ These it uses don't work here, and the keys that do what they do:
 | Alt+& | works |  |  |
 | Alt+) | works |  |  |
 | Alt+_ | works |  |  |
-| Alt+{ | works |  |  |
-| Alt+} | works |  |  |
 | Alt+\| | works |  |  |
 | Alt+: | works |  |  |
 | Alt+" | works |  |  |

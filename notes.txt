@@ -21,8 +21,10 @@
 - ogz screen and half screen commands - nowhere to put them?
 - decide whether to keep Alt-X
 - ^S puts back control mode?
-- does alt-{} make sense to select between braces - yes
 - add ogz-compatibility flag
+  - not a new mode, just an add-in of unbound keys from ogz to control mode
+  - eg i j k m f v etc
+  - maybe a section in defaults.md that gates those keys to control mode under a runtime command line flag?
 
 ### Help and documentation
 
@@ -92,6 +94,7 @@
 - unbind alt+_ to previous_page, swap alt-pgup / pgdwn - done (2026-12-29): Alt+Page Up is the next page, Alt+Page Down the previous; Alt+_ unbound
 - shift-m isn't in the select menu; alt-h and e and shift alt-h and e should be primary? - done (2026-12-29): the Select menu has m, selecting to the ends of the line; Alt+H, Alt+E and Alt+Shift+H, E come before Ctrl+Home, Ctrl+End and their Shift ones, so help and the menus name them first
 - alt-n and p as next and previous procedure? with shift for select? - done (2026-12-29): Alt+N and Alt+P go to the next and previous procedure, Alt+Shift+N and P select; Ctrl+Alt+, . Alt+, . Alt+< > and Ctrl+Shift+Up/Down gone; the Move and Select menus' n and p (were > and <), "Next procedure" and "Previous procedure"
+- does alt-{} make sense to select between braces - yes - done (2026-12-30): Alt+{ and Alt+} go out to the brackets around, further each time, Alt+{ to just before the opening one and Alt+} just past the closing one; from the other kind of bracket they select to its match, both included; with a selection, toward the cursor's end they widen it (the block's whole lines, then the brackets around), the other way to its other end; any of the language's brackets; Move menu { and }; ^] and Alt+] (goto_matching_bracket, select_to_matching_bracket) gone, with the Move and Select menus' ]
 
 ### Marks, search and clipboard
 

@@ -99,7 +99,7 @@ pub struct Language {
     /// New: a line whose text up to the cursor matches this has the next
     /// indented a step more by `newline_and_indent` (`%indent_after`).
     pub indent_after: Option<Regex>,
-    /// New: what `goto_matching_bracket` matches (`%brackets`), each pair
+    /// New: what `goto_opening_bracket` and `goto_closing_bracket` go by (`%brackets`), each pair
     /// opening then closing.
     pub brackets: Vec<(char, char)>,
 }

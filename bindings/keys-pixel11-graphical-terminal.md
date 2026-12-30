@@ -3,6 +3,7 @@
 - System: linux aarch64
 - Terminal: xterm
 - Keys come by: control characters and escape sequences
+- Brought up to date with the bindings since: the results are from the run on this terminal
 - Bindings: default
 
 Keys `default` uses: 113 work, of 126 tried (there are 126).
@@ -61,7 +62,6 @@ These it uses don't work here, and the keys that do what they do:
 | Ctrl+Y | works |  | Redo |
 | Ctrl+Z | works |  | Undo |
 | Ctrl+\ | works |  | Delete spaces and tabs around the cursor and enter insert mode |
-| Ctrl+] | works |  | To the bracket that matches the one at the cursor, or just before it; inside brackets, to the one that closes them |
 | Ctrl+_ | works |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
 | Ctrl+/ | arrives as Ctrl+_ | Char('7') with Control | Make the line, or the selection's lines, comments; or if they all are, take that away |
 
@@ -112,7 +112,6 @@ These it uses don't work here, and the keys that do what they do:
 | Alt+0 | works |  | A repeat count for the next command |
 | Alt+- | works |  | Previous page |
 | Alt+= | works |  | Save the current location |
-| Alt+] | works |  | Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between |
 | Alt+/ | works |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
 | Alt+` | works |  | Go to the Session log window, where your shell is running, or from there close it and go back; the shell keeps running |
 | Alt+! | works |  | Write checkpoints |
@@ -121,6 +120,8 @@ These it uses don't work here, and the keys that do what they do:
 | Alt+* | works |  | Go to the saved location and save the current one |
 | Alt+( | works |  | Delete the next word |
 | Alt++ | works |  | Next page |
+| Alt+{ | works |  | To the bracket that opens what the cursor is in; again, the next one out |
+| Alt+} | works |  | Just past the bracket that closes what the cursor is in; again, past the next one out |
 | Alt+? | works |  | The help screen: every key and what it does |
 
 ## Keys `default` uses: Ctrl+Shift with a character
@@ -213,6 +214,7 @@ These it uses don't work here, and the keys that do what they do:
 | Ctrl+T | works |  |  |
 | Ctrl+W | works |  |  |
 | Ctrl+Space | sends nothing |  |  |
+| Ctrl+] | works |  |  |
 | Ctrl+^ | works |  |  |
 | Ctrl+1 | arrives as 1 | Char('1') |  |
 | Ctrl+2 | arrives as Ctrl+Space | Char(' ') with Control |  |
@@ -278,6 +280,7 @@ These it uses don't work here, and the keys that do what they do:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Alt+[ | arrives as \ | Char('\\') |  |
+| Alt+] | works |  |  |
 | Alt+\ | works |  |  |
 | Alt+; | works |  |  |
 | Alt+' | works |  |  |
@@ -289,8 +292,6 @@ These it uses don't work here, and the keys that do what they do:
 | Alt+& | works |  |  |
 | Alt+) | works |  |  |
 | Alt+_ | works |  |  |
-| Alt+{ | works |  |  |
-| Alt+} | works |  |  |
 | Alt+\| | works |  |  |
 | Alt+: | works |  |  |
 | Alt+" | works |  |  |

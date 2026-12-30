@@ -28,7 +28,8 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `goto_beginning_of_file` | Top of the file. |
 | `goto_last_lines_of_file` | The last screenful of the file, the cursor on its top line. |
 | `goto_end_of_file` | The very end of the file. |
-| `goto_matching_bracket` | To the bracket that matches the one at the cursor, or just before it; inside brackets, to the one that closes them. Brackets in strings and comments are passed over. With a selection, it's kept, taking in both brackets. |
+| `goto_closing_bracket` | Just past the bracket that closes what the cursor is in; again, past the next one out. On an opening bracket, select from it to its match, both included. With a selection: at its end, take in the whole lines a selected block is on, with a signature or `else` that goes with them, else the brackets around it; at its start, go to its end. Brackets in strings and comments are passed over. |
+| `goto_opening_bracket` | To the bracket that opens what the cursor is in; again, the next one out. Just after a closing bracket, select back to its match, both included. With a selection: at its start, take in the whole lines a selected block is on, with a signature or `else` that goes with them, else the brackets around it; at its end, go to its start. Brackets in strings and comments are passed over. |
 | `goto_line` | Go to a line by its number. |
 | `previous_screen` | Up a window's height, less one line. |
 | `next_screen` | The cursor's line to the top of the window; at the top, the bottom line to the top. |
@@ -98,7 +99,6 @@ A selection runs from where it began to where it was last extended, highlighted.
 |---|---|
 | `select_` | Before a command that moves the cursor (one under *Moving the cursor*: `select_next_line`, `select_next_word`), extend the selection as it moves, starting one at the cursor if there's none. |
 | `select_all` | Select the whole file, the cursor staying where it is. |
-| `select_to_matching_bracket` | Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between. Again, select the whole lines they're on, with a signature or `else` that goes with them. |
 | `end_selection` | End the selection, leaving the cursor where it is. |
 | `end_selection_or_enter_insert_mode` | End the selection; with nothing selected, go to insert mode. |
 | `end_selection_or_exit_insert_mode` | End the selection; with nothing selected, leave insert mode, or go to a template's next part. |

@@ -31,7 +31,7 @@ Alt is the Option key. The Mac's own Terminal needs some settings before all the
 - Turn on "Scroll alternate screen", or Home, End, Page Up and Page Down do nothing.
 - Add these keys with the `+` button, each with the action Send Text:
 
-// From keys-mac-meta-noscroll.md and keys-mac.md: what Terminal sends for these
+// From keys-mac-meta-noscroll.md: what Terminal sends for these
 // without the settings is the key without Shift or Ctrl, another key, or nothing.
 | Key | Modifier | Text | For |
 |---|---|---|---|
@@ -144,7 +144,11 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 | {{goto_beginning_of_file <A-h> <C-Home>}} | |
 | {{goto_end_of_file <A-e> <C-End>}} | |
 | {{goto_line ^G}} | |
-| {{goto_matching_bracket ^]}} | |
+// Alt+{ and Alt+}: out to the brackets around the cursor, further each
+// time; from the other kind of bracket, or with a selection, they select
+// (the user's, 2026-12-30; they replace ^] and Alt+]).
+| {{goto_opening_bracket <A-{>}} | |
+| {{goto_closing_bracket <A-}>}} | |
 | {{scroll_one_line_down <C-Up>}} | |
 | {{scroll_one_line_up <C-Down>}} | |
 // A tap on a `$` scrolls a screen that way; a double tap, all the way.
@@ -191,7 +195,6 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_goto_beginning_of_file <A-H> <C-S-Home>}} | |
 | {{select_goto_end_of_file <A-E> <C-S-End>}} | |
 | {{select_ends_of_line <A-M>}} | |
-| {{select_to_matching_bracket <A-]>}} | |
 | {{select_all ^A}} | |
 %mode insert
 | {{end_selection_or_exit_insert_mode <Esc>}} | In insert mode, end the selection; with nothing selected, go back to control mode, or to a template's next part. |
@@ -257,7 +260,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{goto_beginning_of_file <MenuClick>emt}} | To the top of the file. |
 | {{goto_end_of_file <MenuClick>eme}} | To the end of the file. |
 | {{goto_line <MenuClick>emg}} | To a line, by its number. |
-| {{goto_matching_bracket <MenuClick>em]}} | To the matching bracket. |
+| {{goto_opening_bracket <MenuClick>em\173}} | To the bracket that opens what the cursor is in. |
+| {{goto_closing_bracket <MenuClick>em\175}} | Just past the bracket that closes what the cursor is in. |
 | {{ends_of_line <MenuClick>emm}} | To the start of the line, or its end from there. |
 | {{scroll_one_line_down <MenuClick>emd}} | Scroll the text down a line. |
 | {{scroll_one_line_up <MenuClick>emu}} | Scroll the text up a line. |
@@ -274,7 +278,6 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_goto_beginning_of_file <MenuClick>est}} | To the top of the file. |
 | {{select_goto_end_of_file <MenuClick>ese}} | To the end of the file. |
 | {{select_all <MenuClick>esa}} | All of it. |
-| {{select_to_matching_bracket <MenuClick>es]}} | To the matching bracket. |
 | {{select_ends_of_line <MenuClick>esm}} | To the start of the line, or its end from there. |
 %menu <MenuClick>ef Find
 | {{find <MenuClick>eff}} | Find and replace. |

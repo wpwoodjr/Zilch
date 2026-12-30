@@ -947,67 +947,113 @@ fn undoing_a_macro_selects_what_was_selected_before_it() {
     assert_eq!(selected(&h), "aa");
 }
 
+/// New: Alt+{ and Alt+} go out to the brackets around the cursor, further
+/// each time, passing over strings and comments; from the other kind of
+/// bracket they select to its match (the user's, 2026-12-30).
 #[test]
-fn the_matching_bracket() {
+fn the_brackets_around() {
     let code = "fn f() {\n    let s = \"}\"; // {\n    g(a[1]);\n}\nx\n";
     let mut h = open("a.rs", code);
     let at = |h: &Harness| h.editor.cursor_position();
     let open_brace = code.find('{').unwrap();
     let close_brace = code.rfind('}').unwrap();
-    go(&mut h, open_brace);
-    h.keys("^]");
-    assert_eq!(at(&h), close_brace);
-    h.keys("^]");
+    let one = code.find("1]").unwrap();
+    go(&mut h, one);
+    h.keys("<A-{>");
+    assert_eq!(at(&h), one - 1);
+    h.keys("<A-{>");
+    assert_eq!(at(&h), code.find("(a").unwrap());
+    h.keys("<A-{>");
     assert_eq!(at(&h), open_brace);
-    // Just after a bracket counts too.
-    let paren = code.find("g(").unwrap() + 1;
-    go(&mut h, code.find(");").unwrap() + 1);
-    h.keys("^]");
-    assert_eq!(at(&h), paren);
-    // Inside brackets: to the one that closes them, then back.
-    go(&mut h, code.find("let").unwrap());
-    h.keys("^]");
-    assert_eq!(at(&h), close_brace);
-    h.keys("^]");
-    assert_eq!(at(&h), open_brace);
-    // One in a string or comment matches only within it.
-    go(&mut h, code.find("\"}").unwrap() + 1);
-    h.keys("^]");
-    assert_eq!(h.message(), "Nothing matches this bracket.");
-    go(&mut h, code.find('x').unwrap());
-    h.keys("^]");
+    h.keys("<A-{>");
     assert_eq!(h.message(), "Not inside brackets.");
-    // Selecting, both brackets included.
+    // Alt+} goes just past the closing bracket, outside it as Alt+{ is.
+    go(&mut h, one);
+    h.keys("<A-}>");
+    assert_eq!(at(&h), one + 2);
+    h.keys("<A-}>");
+    assert_eq!(at(&h), one + 3);
+    h.keys("<A-}>");
+    assert_eq!(at(&h), close_brace + 1);
+    h.keys("<A-}>");
+    assert_eq!(h.message(), "Not inside brackets.");
+    // A count goes that many out; so does the Move menu.
+    go(&mut h, one);
+    h.keys("<Esc>3<A-{><Esc>");
+    assert_eq!(at(&h), open_brace);
+    go(&mut h, one);
+    h.keys("<A-z>em}<A-z>em}");
+    assert_eq!(at(&h), one + 3);
+    // From on a closing bracket, just past it.
+    go(&mut h, one + 1);
+    h.keys("<A-}>");
+    assert_eq!(at(&h), one + 2);
+    go(&mut h, code.find('x').unwrap());
+    h.keys("<A-}>");
+    assert_eq!(h.message(), "Not inside brackets.");
+
+    // From the other kind of bracket, on the side it goes (on an opening
+    // one, just past a closing one), it selects, both brackets included,
+    // the cursor at the end it went to; the other key goes to the other end.
+    let paren = code.find("(a").unwrap();
     go(&mut h, paren);
-    h.keys("<A-z>es]");
+    h.keys("<A-}>");
     assert_eq!(selected(&h), "(a[1])");
-    h.keys("<Left>");
-    go(&mut h, paren);
-    h.keys("<A-]>");
+    assert_eq!(at(&h), paren + 6);
+    h.keys("<A-{>");
     assert_eq!(selected(&h), "(a[1])");
+    assert_eq!(at(&h), paren);
+    h.keys("<A-}>");
+    assert_eq!(at(&h), paren + 6);
     h.keys("<Left>");
-    go(&mut h, code.find("a[").unwrap() + 2);
-    h.keys("<A-z>em]");
-    assert_eq!(at(&h), code.find("1]").unwrap() + 1);
+    go(&mut h, paren + 6);
+    h.keys("<A-{>");
+    assert_eq!(selected(&h), "(a[1])");
+    assert_eq!(at(&h), paren);
+    // Alt+{ then Alt+}: the brackets around, selected.
+    h.keys("<Left>");
+    go(&mut h, one);
+    h.keys("<A-{><A-}>");
+    assert_eq!(selected(&h), "[1]");
+    // Again, toward the cursor's end, it widens: the whole lines, then the
+    // brackets around, and so on.
+    h.keys("<A-}>");
+    assert_eq!(selected(&h), "    g(a[1]);");
+    assert_eq!(at(&h), code.find("}\nx").unwrap());
+    h.keys("<A-}>");
+    let body = &code[open_brace..=close_brace];
+    assert_eq!(selected(&h), body.replace('\n', ""));
+    assert_eq!(at(&h), close_brace + 1);
+    h.keys("<A-}>");
+    assert_eq!(selected(&h), code[..close_brace + 1].replace('\n', ""));
+    h.keys("<A-}>");
+    assert_eq!(h.message(), "Not inside brackets.");
+    // Any selection widens to the brackets around it.
+    h.keys("<Left>");
+    go(&mut h, one - 1);
+    h.keys("<S-Right><S-Right><A-}>");
+    assert_eq!(selected(&h), "[1]");
+    assert_eq!(at(&h), one + 2);
+    h.keys("<A-}>");
+    assert_eq!(selected(&h), "    g(a[1]);");
 
     // In a comment, its own brackets match.
     let code = "x(1); // (a (b) c)\n";
     let mut h = open("c.rs", code);
     go(&mut h, code.find("(a").unwrap());
-    h.keys("^]");
-    assert_eq!(at(&h), code.rfind(')').unwrap());
+    h.keys("<A-}>");
+    assert_eq!(selected(&h), "(a (b) c)");
 
     // Over more lines than are looked at together, both ways.
     let body = "    x(y);\n".repeat(700);
     let long = format!("{{\n{body}}}\n");
     let mut h = open("b.rs", &long);
-    h.keys("^]");
-    assert_eq!(at(&h), long.len() - 2);
-    h.keys("^]");
-    assert_eq!(at(&h), 0);
     h.keys("^G350^M");
-    h.keys("^]");
-    assert_eq!(at(&h), long.len() - 2);
+    h.keys("<A-}>");
+    assert_eq!(at(&h), long.len() - 1);
+    h.keys("^G350^M");
+    h.keys("<A-{>");
+    assert_eq!(at(&h), 0);
 }
 
 /// A language's own pairs (`%brackets`).
@@ -1025,54 +1071,55 @@ fn a_language_names_its_brackets() {
     );
     h.files.insert("a.txt".into(), b"<a (b> c)\n".to_vec());
     h.open("a.txt");
-    h.keys("^]");
-    assert_eq!(h.editor.cursor_position(), 5);
+    h.keys("<Esc>");
     go(&mut h, 3);
-    h.keys("^]");
-    assert_eq!(h.editor.cursor_position(), 5);
+    h.keys("<A-}>");
+    assert_eq!(h.editor.cursor_position(), 6);
     go(&mut h, 7);
-    h.keys("^]");
+    h.keys("<A-{>");
     assert_eq!(h.message(), "Not inside brackets.");
 }
 
-/// Goes to `pos` by keys.
-/// Pressed again, Alt+] takes the whole lines: a function with its
+/// Widening a block takes its whole lines first: a function with its
 /// signature, an if with its else.
 #[test]
-fn the_matching_bracket_again_takes_whole_lines() {
+fn widening_brackets_takes_whole_lines() {
     let f = "fn f(\n    a: u8,\n) -> u8 {\n    if a > 1 {\n        2\n    } else {\n        3\n    }\n}\n";
     let code = format!("// one\n{f}x\n");
     let mut h = open("a.rs", &code);
     h.editor.handle_resize(60, 30);
-    // Inside the function's braces, not in the if.
-    go(&mut h, code.find("    if").unwrap());
-    h.keys("<A-]>");
+    let at = |h: &Harness| h.editor.cursor_position();
     // (What's selected, without the line breaks between rows.)
     let flat = |s: &str| s.replace('\n', "");
-    assert!(selected(&h).starts_with("{    if"), "{}", selected(&h));
-    assert_eq!(h.editor.cursor_position(), code.find("{\n    if").unwrap());
-    h.keys("<A-]>");
-    assert_eq!(selected(&h), flat(f));
-    assert_eq!(h.editor.cursor_position(), code.find(f).unwrap());
-    // ^] with it selected keeps it, the cursor at the other end, and back.
     let block = code.find("{\n    if").unwrap();
-    h.keys("<Left>");
+    // Inside the function's braces, not in the if.
     go(&mut h, code.find("    if").unwrap());
-    h.keys("<A-]>^]");
+    h.keys("<A-}>");
+    assert_eq!(at(&h), code.find("}\nx").unwrap() + 1);
+    h.keys("<A-{>");
     assert!(selected(&h).starts_with("{    if"), "{}", selected(&h));
-    assert_eq!(h.editor.cursor_position(), code.find("}\nx").unwrap() + 1);
-    h.keys("^]");
-    assert!(selected(&h).starts_with("{    if"), "{}", selected(&h));
-    assert_eq!(h.editor.cursor_position(), block);
-    // From the else's closing brace: the if comes too.
+    assert_eq!(at(&h), block);
+    h.keys("<A-{>");
+    assert_eq!(selected(&h), flat(f));
+    assert_eq!(at(&h), code.find(f).unwrap());
+    h.keys("<A-}>");
+    assert_eq!(selected(&h), flat(f));
+    assert_eq!(at(&h), code.find(f).unwrap() + f.len());
+    // From the else's closing brace: the if comes too, then the function's
+    // braces, then its lines.
     h.keys("<Left>");
-    go(&mut h, code.find("    }\n}").unwrap() + 4);
-    h.keys("<A-]>");
+    go(&mut h, code.find("    }\n}").unwrap() + 5);
+    h.keys("<A-{>");
     assert_eq!(selected(&h), "{        3    }");
-    h.keys("<A-]>");
+    h.keys("<A-{>");
     let lines = "    if a > 1 {\n        2\n    } else {\n        3\n    }\n";
     assert_eq!(selected(&h), flat(lines));
-    assert_eq!(h.editor.cursor_position(), code.find(lines).unwrap());
+    assert_eq!(at(&h), code.find(lines).unwrap());
+    h.keys("<A-{>");
+    assert!(selected(&h).starts_with("{    if"), "{}", selected(&h));
+    assert_eq!(at(&h), block);
+    h.keys("<A-{>");
+    assert_eq!(selected(&h), flat(f));
 }
 
 /// New, in `default`: Return goes a step deeper after an opener, and between
@@ -1231,6 +1278,7 @@ fn scrolling_sideways() {
     assert_eq!(h.message(), "Lines wrap here: there's nothing to the side.");
 }
 
+/// Goes to `pos` by keys.
 fn go(h: &mut Harness, pos: usize) {
     h.keys("<C-Home>");
     h.keys(&"<Right>".repeat(pos));

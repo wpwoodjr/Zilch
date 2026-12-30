@@ -1,7 +1,8 @@
-//! New (the original had none): `goto_matching_bracket` goes from a bracket
-//! to the one that matches it, or from inside brackets to the one that
-//! closes them, as VS Code's Go to Bracket does; `select_to_matching_bracket`
-//! selects the same way, both brackets included. The pairs are the
+//! New (the original had none): `goto_opening_bracket` and
+//! `goto_closing_bracket` go to the brackets around the cursor, further out
+//! each time; from a bracket of the other kind, they select to its match,
+//! and with a selection they widen it, to its whole lines, then the
+//! brackets around. The pairs are the
 //! language's (`%brackets`, else `()[]{}`). Brackets in strings and comments,
 //! as the language's highlighter sees them, are passed over; one in a string
 //! or comment matches only within it.
@@ -142,36 +143,21 @@ impl Editor {
         found.flatten()
     }
 
-    /// The bracket at the cursor, else the one just before it.
-    fn bracket_at_cursor(&self) -> Option<usize> {
-        let pairs = &self.language().brackets;
-        let dot = self.dot();
-        let is = |pos: usize| {
-            self.text()
-                .char_at(pos)
-                .is_some_and(|c| pair_of(pairs, c).is_some())
-        };
-        match is(dot) {
-            true => Some(dot),
-            false => dot.checked_sub(1).filter(|&p| is(p)),
-        }
-    }
-
-    /// The bracket that opens what the cursor is inside.
-    fn enclosing_open(&self) -> Option<usize> {
+    /// The bracket that opens (`forward` false) or closes what `from` is
+    /// in, looking from it (included); each pair's counted apart.
+    fn enclosing(&self, from: usize, forward: bool) -> Option<usize> {
         let pairs = self.language().brackets.clone();
-        let mut closed = vec![0usize; pairs.len()];
-        let from = self.dot().checked_sub(1)?;
-        self.walk(from, false, true, |pos, c| {
+        let mut nested = vec![0usize; pairs.len()];
+        self.walk(from, forward, true, |pos, c| {
             let (pair, opens) = pair_of(&pairs, c)?;
-            match (opens, closed[pair]) {
-                (true, 0) => Some(pos),
+            match (opens == forward, nested[pair]) {
                 (true, _) => {
-                    closed[pair] -= 1;
+                    nested[pair] += 1;
                     None
                 }
+                (false, 0) => Some(pos),
                 (false, _) => {
-                    closed[pair] += 1;
+                    nested[pair] -= 1;
                     None
                 }
             }
@@ -235,59 +221,95 @@ impl Editor {
         (opens && self.match_of(start) == Some(end - 1)).then_some((start, end - 1))
     }
 
-    /// From the bracket at the cursor to its match, or from the bracket
-    /// that opens what the cursor is in to the one that closes it.
-    fn bracket_and_match(&self) -> Result<(usize, usize), CommandError> {
-        if let Some(at) = self.bracket_at_cursor() {
-            let m = self
-                .match_of(at)
-                .ok_or_else(|| CommandError::msg("Nothing matches this bracket."))?;
-            return Ok((at, m));
-        }
-        let open = self
-            .enclosing_open()
-            .ok_or_else(|| CommandError::msg("Not inside brackets."))?;
-        let close = self
-            .match_of(open)
-            .ok_or_else(|| CommandError::msg("Nothing closes these brackets."))?;
-        Ok((open, close))
-    }
-}
-
-/// `goto_matching_bracket`: to the bracket that matches the one at the
-/// cursor (or just before it), or else to the bracket that closes what the
-/// cursor is in.
-/// With a selection, it takes in both brackets and the cursor is at the
-/// end it went to: after Alt+], the other end (the user's idea).
-pub(crate) fn goto_matching_bracket(e: &mut Editor) -> CommandResult {
-    let (from, to) = e.bracket_and_match()?;
-    match e.selection(e.current) {
-        Some((start, end)) => {
-            let low = start.min(from.min(to));
-            let high = end.max(from.max(to) + 1);
-            match to > from {
-                true => e.select_ends(low, high),
-                false => e.select_ends(high, low),
+    /// What a selection from `start` to `end` widens to: a bracket
+    /// block's whole lines, else the brackets around it, both included
+    /// (one it starts on, if its match is in it or after).
+    fn wider(&self, start: usize, end: usize) -> Result<(usize, usize), CommandError> {
+        match self.selected_block() {
+            Some((open, close)) => {
+                let lines = self.whole_lines(open, close);
+                if lines != (open, close + 1) {
+                    return Ok(lines);
+                }
+            }
+            None => {
+                let opens = self.text().char_at(start);
+                let opens = opens.and_then(|c| pair_of(&self.language().brackets, c));
+                if opens.is_some_and(|(_, opens)| opens)
+                    && let Some(close) = self.match_of(start).filter(|&m| m + 1 >= end)
+                {
+                    return Ok((start, close + 1));
+                }
             }
         }
-        None => e.set_dot(to),
+        let mut from = start;
+        loop {
+            let open = from
+                .checked_sub(1)
+                .and_then(|from| self.enclosing(from, false))
+                .ok_or_else(|| CommandError::msg("Not inside brackets."))?;
+            let close = self
+                .match_of(open)
+                .ok_or_else(|| CommandError::msg("Nothing closes these brackets."))?;
+            if close + 1 >= end {
+                return Ok((open, close + 1));
+            }
+            from = open;
+        }
     }
-    Ok(())
 }
 
-/// `select_to_matching_bracket`: selects from the bracket to its match, or
-/// the brackets the cursor is in and what's between them. With those
-/// selected, the whole lines they're on. The cursor is at the start either
-/// way (the user's choice).
-pub(crate) fn select_to_matching_bracket(e: &mut Editor) -> CommandResult {
-    // Again: the whole lines, to act on a whole function, say.
-    let (start, end) = match e.selected_block() {
-        Some((open, close)) => e.whole_lines(open, close),
-        None => {
-            let (from, to) = e.bracket_and_match()?;
-            (from.min(to), from.max(to) + 1)
-        }
+/// `goto_opening_bracket`: to the bracket that opens what the cursor is in.
+pub(crate) fn goto_opening_bracket(e: &mut Editor) -> CommandResult {
+    to_bracket(e, false)
+}
+
+/// `goto_closing_bracket`: just past the bracket that closes what the
+/// cursor is in.
+pub(crate) fn goto_closing_bracket(e: &mut Editor) -> CommandResult {
+    to_bracket(e, true)
+}
+
+/// To the bracket that opens what the cursor is in, or just past the one
+/// that closes it if `forward`: outside them both ways, as a selected
+/// block's ends are, so again goes further out (the user's, 2026-12-30).
+/// From a bracket of the other kind on the side it goes (after the cursor
+/// going forward, before it going back), it selects to its match, both
+/// included. With a selection, toward the cursor's end it widens
+/// (`wider`), and the other way goes to its other end. The cursor is at
+/// the end it went to.
+fn to_bracket(e: &mut Editor, forward: bool) -> CommandResult {
+    let select = |e: &mut Editor, start: usize, end: usize| match forward {
+        true => e.select_ends(start, end),
+        false => e.select_ends(end, start),
     };
-    e.select_ends(end, start);
+    if let Some((anchor, head)) = e.selection_ends() {
+        let (start, end) = (anchor.min(head), anchor.max(head));
+        let (start, end) = match (head == end) == forward {
+            true => e.wider(start, end)?,
+            false => (start, end),
+        };
+        select(e, start, end);
+        return Ok(());
+    }
+    let dot = e.dot();
+    // Looking from the character on the side it goes.
+    let from = match forward {
+        true => Some(dot),
+        false => dot.checked_sub(1),
+    };
+    let next = from.and_then(|from| e.text().char_at(from));
+    let next = next.and_then(|c| pair_of(&e.language().brackets, c));
+    if let (Some(from), Some((_, opens))) = (from, next)
+        && opens == forward
+        && let Some(m) = e.match_of(from)
+    {
+        select(e, from.min(m), from.max(m) + 1);
+        return Ok(());
+    }
+    let to = from
+        .and_then(|from| e.enclosing(from, forward))
+        .ok_or_else(|| CommandError::msg("Not inside brackets."))?;
+    e.set_dot(to + usize::from(forward));
     Ok(())
 }
