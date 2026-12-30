@@ -21,7 +21,6 @@
 - ogz screen and half screen commands - nowhere to put them?
 - decide whether to keep Alt-X
 - ^S puts back control mode?
-- alt-n and p as next and previous procedure? with shift for select?
 
 ### Help and documentation
 
@@ -90,6 +89,7 @@
 - add alt-shift- H E M (2026-12-29): select to the file's start, its end, and the ends of the line
 - unbind alt+_ to previous_page, swap alt-pgup / pgdwn - done (2026-12-29): Alt+Page Up is the next page, Alt+Page Down the previous; Alt+_ unbound
 - shift-m isn't in the select menu; alt-h and e and shift alt-h and e should be primary? - done (2026-12-29): the Select menu has m, selecting to the ends of the line; Alt+H, Alt+E and Alt+Shift+H, E come before Ctrl+Home, Ctrl+End and their Shift ones, so help and the menus name them first
+- alt-n and p as next and previous procedure? with shift for select? - done (2026-12-29): Alt+N and Alt+P go to the next and previous procedure, Alt+Shift+N and P select; Ctrl+Alt+, . Alt+, . Alt+< > and Ctrl+Shift+Up/Down gone; the Move and Select menus' n and p (were > and <), "Next procedure" and "Previous procedure"
 
 ### Marks, search and clipboard
 

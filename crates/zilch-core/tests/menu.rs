@@ -2747,8 +2747,8 @@ fn alt_shift_keys_for_windows() {
     assert_eq!(h.mode_line_rows(), first);
     h.keys("<A-z>wp<A-z>we");
     assert_ne!(h.mode_line_rows(), first);
-    h.keys("<A-n>");
-    assert_eq!(h.message(), "Alt+N isn't bound to anything.");
+    h.keys("<A-v>");
+    assert_eq!(h.message(), "Alt+V isn't bound to anything.");
 }
 
 /// `Alt+Z w` from beside a pane that isn't the one the window's `—` is

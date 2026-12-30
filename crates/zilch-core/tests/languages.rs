@@ -149,18 +149,18 @@ fn f_and_v_stop_at_comments_before_definitions() {
     // MAPPINGS.RAT:331-527: the first non-blank line after the code before
     // a definition, which goes to the top of the window.
     let mut h = editing("m.rs", RUST);
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "3/15");
     assert_eq!(h.rows()[0].trim_end(), "/// Doc for a.");
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "8/15");
     assert_eq!(h.rows()[0].trim_end(), "// Section.");
     // No more: the end of the file.
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "15/15");
-    h.keys("<C-A-,>");
+    h.keys("<A-p>");
     assert_eq!(line(&mut h), "8/15");
-    h.keys("2<C-A-,>");
+    h.keys("2<A-p>");
     assert_eq!(line(&mut h), "1/15");
 }
 
@@ -170,9 +170,9 @@ fn python_decorators_go_with_their_definition() {
         "m.py",
         "import os\n\nclass A:\n    @property\n    # The x.\n    def x(self):\n        return 1\n",
     );
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "3/8");
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "4/8");
 }
 
@@ -182,16 +182,16 @@ fn markdown_by_heading_and_text_by_paragraph() {
         "r.md",
         "# Title\n\nSome text.\n\n## Part\n\n    # not a heading\n",
     );
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "5/8");
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "8/8");
     let mut h = editing("r.txt", "One\ntwo\n\n\nThree\n  \n  four\n");
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "5/8");
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "7/8");
-    h.keys("<C-A-,><C-A-,>");
+    h.keys("<A-p><A-p>");
     assert_eq!(line(&mut h), "1/8");
 }
 
@@ -202,9 +202,9 @@ fn c_functions_but_not_statements() {
         "#include <stdio.h>\n\n/* Main. */\nint\nmain(void)\n{\n    if (x)\n        return 0;\n}\n\nstatic int f(int a) {\n}\n",
     );
     // The return type on its own line goes with the function.
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "3/13");
-    h.keys("<C-A-.>");
+    h.keys("<A-n>");
     assert_eq!(line(&mut h), "11/13");
 }
 

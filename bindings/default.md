@@ -153,8 +153,11 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 | {{scroll_sideways_to_start <LeftDollarDoubleClick>}} | |
 | {{scroll_sideways_to_end <RightDollarDoubleClick>}} | |
 // Not the original's f and v with Alt: Alt+V doesn't reach Zilch on the Pixel.
-| {{previous_section <C-A-,> <A-,>}} | |
-| {{next_section <C-A-.> <A-.>}} | |
+// Alt+N and Alt+P, as they reach Zilch on every terminal tried; no longer
+// Ctrl+Alt+, and Ctrl+Alt+. and Alt+, and Alt+., as Alt+. doesn't on the
+// Pixel or the Googlebook's Android terminal (the user's, 2026-12-29).
+| {{previous_section <A-p>}} | |
+| {{next_section <A-n>}} | |
 | {{save_location <A-=>}} | |
 | {{goto_save_location <A-^>}} | |
 | {{exchange_dot_and_save_location <A-*>}} | |
@@ -178,8 +181,11 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_end_of_line <S-End>}} | |
 | {{select_page_up <S-PageUp>}} | |
 | {{select_page_down <S-PageDown>}} | |
-| {{select_previous_section <A-<> <C-S-Up>}} | |
-| {{select_next_section <A->> <C-S-Down>}} | |
+// Alt+Shift+P and N; no longer Alt+< and Alt+>, nor Ctrl+Shift+Up and
+// Down, which looked like Ctrl+Up and Down's, which scroll (the user's,
+// 2026-12-29).
+| {{select_previous_section <A-P>}} | |
+| {{select_next_section <A-N>}} | |
 // With Shift, the Alt keys for them: Alt+H, Alt+E and Alt+M (the user's,
 // 2026-12-29), first too (Ctrl+Shift+Home and End send nothing in WSL).
 | {{select_goto_beginning_of_file <A-H> <C-S-Home>}} | |
@@ -246,8 +252,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 %menu <MenuClick>em Move
 | {{previous_word <MenuClick>emb}} | Back a word. |
 | {{next_word <MenuClick>emf}} | Forward a word. |
-| {{previous_section <MenuClick>em\<}} | Back to a procedure. |
-| {{next_section <MenuClick>em>}} | Forward to a procedure. |
+| {{previous_section <MenuClick>emp}} | Previous procedure. |
+| {{next_section <MenuClick>emn}} | Next procedure. |
 | {{goto_beginning_of_file <MenuClick>emt}} | To the top of the file. |
 | {{goto_end_of_file <MenuClick>eme}} | To the end of the file. |
 | {{goto_line <MenuClick>emg}} | To a line, by its number. |
@@ -263,8 +269,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 %menu <MenuClick>es Select
 | {{select_previous_word <MenuClick>esb}} | Back a word. |
 | {{select_next_word <MenuClick>esf}} | Forward a word. |
-| {{select_previous_section <MenuClick>es\<}} | Back to a procedure. |
-| {{select_next_section <MenuClick>es>}} | Forward to a procedure. |
+| {{select_previous_section <MenuClick>esp}} | Previous procedure. |
+| {{select_next_section <MenuClick>esn}} | Next procedure. |
 | {{select_goto_beginning_of_file <MenuClick>est}} | To the top of the file. |
 | {{select_goto_end_of_file <MenuClick>ese}} | To the end of the file. |
 | {{select_all <MenuClick>esa}} | All of it. |

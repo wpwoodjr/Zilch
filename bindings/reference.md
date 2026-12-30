@@ -18,8 +18,8 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `next_line_and_hug_column` | Down a line, staying in the same column; on the last line, to its end. |
 | `previous_word` | Back a word. |
 | `next_word` | Forward a word. |
-| `previous_section` | Back to a procedure, with the comments above it (a heading in Markdown, a paragraph in text). |
-| `next_section` | Forward to a procedure, with the comments above it. |
+| `previous_section` | Previous procedure, with the comments above it (a heading in Markdown, a paragraph in text). |
+| `next_section` | Next procedure, with the comments above it. |
 | `ends_of_line` | Start of the line, or its end if already there. |
 | `beginning_of_line` | Start of the line. |
 | `beginning_of_text_or_line` | The line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first. |

@@ -681,9 +681,9 @@ fn the_mac_s_word_keys_work_in_every_mode() {
     let mut h = Harness::empty(60, 24);
     h.files.insert("a.md".into(), text.into());
     h.open("a.md");
-    h.keys("<C-S-Down>");
+    h.keys("<A-N>");
     assert_eq!(h.cursor(), (0, 1));
-    h.keys("<C-S-Down><C-S-Up>^X");
+    h.keys("<A-N><A-P>^X");
     assert_eq!(h.text(), "# One\nb\n# Two\nc\n");
 }
 

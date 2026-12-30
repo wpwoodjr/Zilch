@@ -407,20 +407,22 @@ fn alt_is_either_case() {
     }
 }
 
-/// `Ctrl+Alt+,` and `Ctrl+Alt+.` go back and forward by procedures or
-/// headings, where the original had `f` and `v`; `Alt+,` and `Alt+.` too,
-/// as terminals that can't report Ctrl with them send those (the user's,
-/// 2026-12-28).
+/// `Alt+N` and `Alt+P` go forward and back by procedures or headings,
+/// where the original had `v` and `f` (the user's, 2026-12-29: they were
+/// `Ctrl+Alt+.` and `Ctrl+Alt+,`, and `Alt+.` and `Alt+,`).
 #[test]
-fn ctrl_alt_with_comma_and_full_stop_goes_by_headings() {
+fn alt_n_and_p_go_by_headings() {
     let mut h = open("a.md", "# One\n\ntext\n\n# Two\n\nmore\n\n# Three\n");
-    for (keys, to) in [("<C-A-.>", 5), ("<A-.>", 9), ("<C-A-,>", 5), ("<A-,>", 1)] {
+    let keys = [("<A-n>", 5), ("<A-n>", 9), ("<A-p>", 5), ("<A-p>", 1)];
+    for (keys, to) in keys {
         h.keys(keys);
         let before = &h.text()[..h.editor.cursor_position()];
         assert_eq!(before.matches('\n').count() + 1, to, "{keys}");
     }
     h.keys("<A-v>");
     assert_eq!(h.message(), "Alt+V isn't bound to anything.");
+    h.keys("<A-.>");
+    assert_eq!(h.message(), "Alt+. isn't bound to anything.");
 }
 
 /// Alt with Left and Right is as Ctrl with them; macOS's Terminal sends it as
@@ -474,34 +476,43 @@ fn lines_move_with_alt_and_shift_too() {
     }
 }
 
-/// `Alt+>` and `Ctrl+Shift+Down` select to where `Ctrl+Alt+.` goes,
-/// scrolling only as far as it must; `Alt+<` and `Ctrl+Shift+Up` back.
+/// `Alt+Shift+N` selects to where `Alt+N` goes, scrolling only as far as
+/// it must; `Alt+Shift+P` back. Not `Alt+>` and `Alt+<`, nor
+/// `Ctrl+Shift+Up` and `Down` (the user's, 2026-12-29).
 #[test]
 fn headings_and_paragraphs_are_selected_to() {
     let text = "# One\n\ntext\n\n# Two\n\nmore\n\n# Three\n";
     let mut h = open("a.md", text);
-    h.keys("<C-S-Down>");
+    h.keys("<A-N>");
     assert_eq!(selected(&h), "# Onetext");
     assert_eq!(h.rows()[0], "# One", "not scrolled");
-    h.keys("<C-S-Down>");
+    h.keys("<A-N>");
     assert_eq!(selected(&h), "# Onetext# Twomore");
-    h.keys("<C-S-Up>");
-    assert_eq!(selected(&h), "# Onetext");
-    h.keys("<A->>");
-    assert_eq!(selected(&h), "# Onetext# Twomore");
-    h.keys("<A-<>");
+    h.keys("<A-P>");
     assert_eq!(selected(&h), "# Onetext");
     h.keys("<Delete>");
     assert_eq!(h.text(), "# Two\n\nmore\n\n# Three\n");
+    // The Select menu's n and p, as the Move menu's (the user's,
+    // 2026-12-29: they were > and <).
+    h.keys("<Esc>^Z<C-Home>esnesn");
+    assert_eq!(selected(&h), "# Onetext# Twomore");
+    h.keys("esp");
+    assert_eq!(selected(&h), "# Onetext");
+    h.keys("<Esc><C-Home>emn");
+    assert_eq!(h.rows()[0], "# Two");
     // With a count, and then without selecting, which puts it at the top.
-    h.keys("^Z<C-Home><A-2><C-S-Down>");
+    h.keys("^Z<C-Home><A-2><A-N>");
     assert_eq!(h.rows()[0], "# One");
-    h.keys("<C-Home><C-A-.>");
+    h.keys("<C-Home><A-n>");
     assert_eq!(h.rows()[0], "# Two");
     // Text goes by paragraphs, and it's only looking, so readonly too.
     let mut h = open("a.txt", "one\ntwo\n\nthree\n");
-    h.keys("<A-z>br<C-S-Down>");
+    h.keys("<A-z>br<A-N>");
     assert_eq!(selected(&h), "onetwo");
+    for (key, name) in [("<C-S-Down>", "Ctrl+Shift+Down"), ("<A->>", "Alt+>")] {
+        h.keys(&format!("<Esc>{key}"));
+        assert_eq!(h.message(), format!("{name} isn't bound to anything."));
+    }
 }
 
 #[test]
