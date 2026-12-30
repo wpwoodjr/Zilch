@@ -286,12 +286,7 @@ impl Editor {
             return id;
         }
         // `NAME diff`, or with another, `NAME diff OTHER`.
-        let other = match &with {
-            With::Own => None,
-            With::File(path) => Some(crate::windows::name_for_path(path).to_string()),
-            &With::Buffer(o) => Some(self.buffers[o].name.clone()),
-            &With::Git(back) => Some(git_revision(back)),
-        };
+        let other = (with != With::Own).then(|| self.with_name(&with));
         let name = format!("{} diff", self.buffers[source].name);
         let name = match other {
             Some(other) => self.unique_name(&format!("{name} {other}")),
@@ -303,6 +298,20 @@ impl Editor {
         }
         self.read_diff_base(d);
         d
+    }
+
+    /// What a diff is with, as its mode line names it: the other file's or
+    /// buffer's name, git's commit, or `saved`, its own file.
+    pub(crate) fn with_name(&self, with: &With) -> String {
+        match with {
+            With::Own => "saved".into(),
+            With::File(path) => crate::windows::name_for_path(path).to_string(),
+            &With::Buffer(o) => self
+                .buffers
+                .get(o)
+                .map_or(String::new(), |o| o.name.clone()),
+            &With::Git(back) => git_revision(back),
+        }
     }
 
     /// What a diff of `source` with file `path` compares with: the buffer

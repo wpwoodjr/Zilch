@@ -967,6 +967,46 @@ fn a_buffer_compares_with_another_file() {
     assert_eq!(h.screen().matches('┴').count(), 0, "{}", h.screen());
 }
 
+/// A diff's mode line says what it's with: the other file or buffer, git's
+/// commit, or the file as it's saved (the user's, 2026-12-29).
+#[test]
+fn a_diff_says_what_it_is_with() {
+    let mut h = Harness::empty(100, 20);
+    h.files.insert("a.txt".into(), b"one\n".to_vec());
+    h.files.insert("b.txt".into(), b"two\n".to_vec());
+    h.git.insert(("a.txt".into(), 2), b"zero\n".to_vec());
+    h.open("a.txt");
+    for (keys, name) in [
+        ("bdd", "Diff with saved"),
+        ("bdcb.txt\r", "Diff with b.txt"),
+        ("bdg2\r", "Diff with HEAD~2"),
+    ] {
+        h.keys(keys);
+        assert!(
+            h.screen().contains(&format!("┴ R   {name} ")),
+            "{keys}: {}",
+            h.screen()
+        );
+        h.keys("q");
+    }
+    // Side by side too.
+    h.keys("bdg2\rbdt");
+    assert!(
+        h.screen().contains("┴ R   Diff with HEAD~2 "),
+        "{}",
+        h.screen()
+    );
+    h.keys("q");
+    // Another buffer, open in Zilch.
+    h.open("b.txt");
+    h.keys("bdca.txt\r");
+    assert!(
+        h.screen().contains("┴ R   Diff with a.txt "),
+        "{}",
+        h.screen()
+    );
+}
+
 /// `bdg` compares the buffer with its file as git has it, a number of
 /// commits back from HEAD, nothing typed being HEAD itself (the user's,
 /// 2026-12-29).

@@ -4167,11 +4167,16 @@ impl Editor {
     }
 
     /// What a pane's part of the mode line calls it: its buffer's name, or
-    /// `Preview` for a preview beside other panes, `Diff` for a diff.
+    /// `Preview` for a preview beside other panes, and for a diff what it's
+    /// with, `Diff with b.txt` (`Diff` alone said nothing of it; the
+    /// user's, 2026-12-29).
     fn pane_name(&self, p: WindowId, panes: usize) -> String {
         let buffer = &self.buffers[self.windows[p].buffer];
         match &buffer.preview {
-            Some(d) if d.is_diff() && panes > 1 => "Diff".into(),
+            Some(d) if d.is_diff() && panes > 1 => match d.compared_with() {
+                Some(with) => format!("Diff with {}", self.with_name(with)),
+                None => "Diff".into(),
+            },
             Some(_) if panes > 1 => "Preview".into(),
             _ => buffer.name.clone(),
         }
