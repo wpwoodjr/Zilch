@@ -33,8 +33,6 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `goto_line` | Go to a line by its number. |
 | `previous_screen` | Up a window's height, less one line. |
 | `next_screen` | The cursor's line to the top of the window; at the top, the bottom line to the top. |
-| `page_up` | Up a window's height. |
-| `page_down` | Down a window's height. |
 | `previous_half_screen` | Up half a window. |
 | `next_half_screen` | Down half a window. |
 | `scroll_one_line_down` | Scroll the text down one line. |
@@ -49,8 +47,11 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | Command | Description |
 |---|---|
 | `search_again` | Search again for the last string, forward or backward as the last search went, selecting the match; with lines selected, only in them, from their start (or end). |
+| `search_again_forward` | Search forward again for the last string, selecting the match, and forward from then on; with lines selected, only in them, from their start. In the find box, its next match. |
+| `search_again_backward` | Search back again for the last string, selecting the match, and back from then on; with lines selected, only in them, from their end. In the find box, the match before. |
 | `find` | Open the find box at the top of the window, searching forward as you type; in it, the next match, and the way is forward. |
 | `find_previous` | In the find box, the match before, and the way is back; outside it, open it, looking back. |
+| `find_to_replace` | Open the find box searching forward, with the cursor in its replace field, as the original Zilch's query replace began; in the box, go to the replace field. |
 | `find_match_case` | In the find box, whether capitals count. |
 | `find_whole_word` | In the find box, whether only whole words match. |
 | `find_regex` | In the find box, whether it's a regular expression. |
@@ -267,6 +268,8 @@ The mouse's events are keys a bindings file binds: `<Click>`, `<DoubleClick>`, `
 | `interrupt` | Stop a repeat count, keyboard macro or keys typed ahead, or else a shell command, or in the Session log what its shell is running (for `%mode running`, whose keys act while something runs). |
 | `redraw` | Redraw the screen. |
 | `help` | The help screen: every key and what it does. |
+| `ogz_keys_on` | Turn on the original Zilch's single keys, such as `j` and `k`, `/` and `\`, in control mode where the bindings leave them free (a `%when ogz` section), keeping each buffer's mode; saved with the session. |
+| `ogz_keys_off` | Turn off the original Zilch's keys. |
 
 ## At a prompt
 

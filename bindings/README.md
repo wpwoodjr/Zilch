@@ -117,6 +117,23 @@ them other jobs is how the original's files were written.
 A key can't both run a command and start a longer sequence: with `wv`
 bound, `w` alone can never run, which is reported too.
 
+### Sections that are on or off
+
+Lines from `%when NAME` to a `%when` alone count only when the option NAME
+is on; otherwise Zilch skips them, and help leaves them out, text and all.
+Their rows take keys bound before them without an error, which is what
+they're for, and the section ends in the modes it began in, whatever its
+`%mode` lines say. `default` has one, `%when ogz`: the original Zilch's
+single keys, on with `zilch --ogz-keys` or `Alt+Z z +` (`ogz_keys_on`),
+and saved with the session.
+
+```
+%when ogz
+%mode control readonly view
+| {{next_line j}} | |
+%when
+```
+
 ### Modes
 
 | `%mode` | Number | Its keys |
@@ -237,7 +254,9 @@ click is `pane` in a window split side by side, else `window`; `{file}` there
 and in a row's description is `buffer` in its menu for a buffer with no file,
 `preview` for a preview, and `file` in help. Such a menu leaves out `write_named_file` for a buffer with
 no file or a preview, whose Save asks for a name, `preview` for one that
-can't have a preview, and `change_mappings` and `toggle_wrap` for a preview.
+can't have a preview, and `change_mappings` and `toggle_wrap` for a preview. Any menu leaves out
+`ogz_keys_on` when the original Zilch's keys are on, and `ogz_keys_off`
+when they're off.
 
 `<MenuClick>` is a click on the `≡` near the end of a mode line, there when
 it's bound. In the menu, a key that begins longer sequences shows the description

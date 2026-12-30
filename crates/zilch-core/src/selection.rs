@@ -106,6 +106,8 @@ const KEEPS_SELECTION: &[&str] = &[
     "enter_calc_mode",
     "exit_prompt_mode",
     "search_again",
+    "search_again_forward",
+    "search_again_backward",
     "select_to_pointer",
     "select_word",
     "select_line",

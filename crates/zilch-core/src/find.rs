@@ -1388,8 +1388,8 @@ impl Editor {
     }
 
     /// In the box, a key that finds in the text (`find`, `find_previous`,
-    /// `search_again`: `^F`, `^\`, F3) steps through the matches instead
-    /// of doing what it would at a question.
+    /// `search_again` and its ways: `^F`, `^R`, F3, F2) steps through the
+    /// matches instead of doing what it would at a question.
     pub(crate) fn find_keys(&self, keys: &[crate::keys::Key]) -> Option<crate::bindings::Action> {
         self.find_window()?;
         let mode = self
@@ -1399,7 +1399,14 @@ impl Editor {
             .return_mode;
         match self.bindings.lookup(mode, keys) {
             crate::bindings::Lookup::Found(a @ crate::bindings::Action::Command(c))
-                if ["find", "find_previous", "search_again"].contains(&c.as_str()) =>
+                if [
+                    "find",
+                    "find_previous",
+                    "search_again",
+                    "search_again_forward",
+                    "search_again_backward",
+                ]
+                .contains(&c.as_str()) =>
             {
                 Some(a.clone())
             }
@@ -1452,6 +1459,28 @@ pub fn find(e: &mut Editor) -> CommandResult {
 /// outside it, opens it, looking back.
 pub fn find_previous(e: &mut Editor) -> CommandResult {
     e.find_step(false)
+}
+
+/// `c` with the original Zilch's keys: opens the box looking forward, the
+/// cursor in the replace field, as the original's query replace began; in
+/// the box, to the replace field.
+pub fn find_to_replace(e: &mut Editor) -> CommandResult {
+    if e.find_window().is_none() {
+        e.open_find(false)?;
+        // What it finds, there to see: the last search, or the text
+        // selected, which is put in only once a field has the cursor.
+        if let Some(p) = e.prompt.as_mut()
+            && !p.selected.is_empty()
+        {
+            p.set_answer(&p.selected.clone());
+            p.started_selected = true;
+            p.fresh = true;
+        }
+    }
+    match e.find.as_ref().is_some_and(|f| f.in_replace) {
+        true => Ok(()),
+        false => e.find_other_field(),
+    }
 }
 
 pub fn find_skip(e: &mut Editor) -> CommandResult {

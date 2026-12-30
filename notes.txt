@@ -18,13 +18,8 @@
 
 - templates - how to use them?
 - indenting leftovers - needed?
-- ogz screen and half screen commands - nowhere to put them?
 - decide whether to keep Alt-X
 - ^S puts back control mode?
-- add ogz-compatibility flag
-  - not a new mode, just an add-in of unbound keys from ogz to control mode
-  - eg i j k m f v etc
-  - maybe a section in defaults.md that gates those keys to control mode under a runtime command line flag?
 
 ### Help and documentation
 
@@ -95,6 +90,14 @@
 - shift-m isn't in the select menu; alt-h and e and shift alt-h and e should be primary? - done (2026-12-29): the Select menu has m, selecting to the ends of the line; Alt+H, Alt+E and Alt+Shift+H, E come before Ctrl+Home, Ctrl+End and their Shift ones, so help and the menus name them first
 - alt-n and p as next and previous procedure? with shift for select? - done (2026-12-29): Alt+N and Alt+P go to the next and previous procedure, Alt+Shift+N and P select; Ctrl+Alt+, . Alt+, . Alt+< > and Ctrl+Shift+Up/Down gone; the Move and Select menus' n and p (were > and <), "Next procedure" and "Previous procedure"
 - does alt-{} make sense to select between braces - yes - done (2026-12-30): Alt+{ and Alt+} go out to the brackets around, further each time, Alt+{ to just before the opening one and Alt+} just past the closing one; from the other kind of bracket they select to its match, both included; with a selection, toward the cursor's end they widen it (the block's whole lines, then the brackets around), the other way to its other end; any of the language's brackets; Move menu { and }; ^] and Alt+] (goto_matching_bracket, select_to_matching_bracket) gone, with the Move and Select menus' ]
+- add ogz-compatibility flag - done (2026-12-30): a `%when ogz` section at the end of default.md, on with --ogz-keys or Alt+Z z + (ogz_keys_on), off with Alt+Z z - (ogz_keys_off; the menu shows the one that changes something, then the keys); saved with the session, which wins over the flag; only keys default leaves free, in control, readonly and view mode: h l, k j, i u, f v, m, y n (with Shift, selecting), < , > . (marks), s (copy between the marks), [ ], %, $ (the Session log's shell), / and \ (the find box), ^T (save); c (control mode only) opens the find box with the last search in its find field and the cursor in its replace field (find_to_replace, also the Find menu's c); left out: p e b (menus) and so o t g; ^K ^J ^V ^F Enter (default's); Tab and ^B wait for indenting leftovers
+  - not a new mode, just an add-in of unbound keys from ogz to control mode
+  - eg i j k m f v etc
+  - maybe a section in defaults.md that gates those keys to control mode under a runtime command line flag?
+- Page Up / Page Down are now Y / N (previous_screen, next_screen) (2026-12-30): page_up and page_down gone (they went to the window's top first); Space and Shift+Space in views too; Shift+N / Shift+Page Down select from anywhere, going a screen at once; they keep the column, as Up and Down do (y and n too)
+- the Move and Select menus merged (2026-12-30): the Move menu's b f p n t e m say (shift selects), and with Shift (B F P N T E M), or a Shift+click on the entry, select; the Select menu (es) gone; select all is the Editing menu's a
+- F3 and F2 (2026-12-30): F3 searches forward again and F2 back (search_again_forward, search_again_backward), everywhere F3 was, and step forward and back in the find box; the Find menu's f and b are these, / and \ open the box (were f and b), and a still searches the same way
+- ogz screen and half screen commands - nowhere to put them? - done (2026-12-30): screens on y and n with the original Zilch's keys on; half screens left with no key, as g's other half, b, is the buffer menu
 
 ### Marks, search and clipboard
 
@@ -174,6 +177,8 @@
 
 ### The terminal
 
+- zilch in a terminal that can't support it should exit with an error
+  done (2026-12-30): it exits with 2 and says why where TERM is dumb (as in Zilch's own ^J session shell, and Emacs's shell) and where its output isn't a terminal (a file or a pipe); with no terminal at all it already said it can't take keys from it
 - can it be determined if a terminal will clear the Zilch screen on exit?  Maybe have Zilch put its cursor at the beginning of the msg line before exit
   done (2026-12-26): it always does, the line cleared, as it can't be told for sure (only some terminals answer the question for it); harmless where the terminal has an alternate screen, which takes the cursor with it, and where it hasn't, the prompt comes out below Zilch's last screen, not in it
 - why is it that Home and End work in keys-mac but not in keys-mac-settings? Terminal.app's "Scroll alternate screen": on, it passes plain Home/End to the program but Ctrl+Home/End lose the Ctrl; off, Home/End scroll its own buffer and Shift+Home/End arrive as Home/End. Its Profiles > Keyboard can send them (Home \033[H, End \033[F, Ctrl+Home \033[1;5H, Ctrl+End \033[1;5F). Also bound Alt+H and Alt+E to the top and end of the file in control/insert/readonly/view, as Fn+Ctrl+Home is a pain anyway (2026-12-27)

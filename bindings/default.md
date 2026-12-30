@@ -84,6 +84,7 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 | {{help ?}} | |
 | {{checkpoint_modified_files !}} | |
 
+
 %mode control insert
 
 ## Typing
@@ -135,8 +136,11 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 | {{beginning_of_text_or_line <Home>}} | |
 | {{end_of_line <End>}} | |
 | {{ends_of_line <A-m>}} | |
-| {{page_up <PageUp>}} | |
-| {{page_down <PageDown>}} | |
+// Page Up and Page Down are the original's y and n (the user's,
+// 2026-12-30; they went to the window's top first, WOOD/VT.BND's WTY and
+// WTN): the first Page Down brings the cursor's line to the top.
+| {{previous_screen <PageUp>}} | |
+| {{next_screen <PageDown>}} | |
 // Alt+H and Alt+E too, where Ctrl+Home and Ctrl+End don't arrive, as in
 // macOS's Terminal, or take Fn as well (the user's, 2026-12-27); first, so
 // help and the menus name them, as they arrive everywhere tried (the
@@ -183,8 +187,8 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_next_word <C-S-Right> <A-S-Right>}} | |
 | {{select_beginning_of_text_or_line <S-Home>}} | |
 | {{select_end_of_line <S-End>}} | |
-| {{select_page_up <S-PageUp>}} | |
-| {{select_page_down <S-PageDown>}} | |
+| {{select_previous_screen <S-PageUp>}} | |
+| {{select_next_screen <S-PageDown>}} | |
 // Alt+Shift+P and N; no longer Alt+< and Alt+>, nor Ctrl+Shift+Up and
 // Down, which looked like Ctrl+Up and Down's, which scroll (the user's,
 // 2026-12-29).
@@ -223,11 +227,14 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 |---|---|
 | {{find ^F}} | |
 | {{find_previous ^R}} | Open the find box, looking back from the cursor. |
-| {{search_again <F3>}} | Search again, forward or backward as the last search went; with lines selected, only in them, from their start. |
+// F3 forward and F2 back (the user's, 2026-12-30; F3 went the way the last
+// search went, which the Find menu's a still does).
+| {{search_again_forward <F3>}} | |
+| {{search_again_backward <F2>}} | |
 
 ## The Editing menu
 
-`Alt+Z e` opens a menu of what's done to the text and in it, each with its own key beside it: undoing, copying, deleting, lines, moving, selecting and finding. What everyone knows, the arrows, `Home`, `End`, the page keys, `Backspace`, `Delete`, `Enter` and `Tab`, isn't in it, nor what the buttons' menus have.
+`Alt+Z e` opens a menu of what's done to the text and in it, each with its own key beside it: undoing, copying, selecting all, deleting, lines, moving (with Shift, or a Shift+click, selecting) and finding. What everyone knows, the arrows, `Home`, `End`, the page keys, `Backspace`, `Delete`, `Enter` and `Tab`, isn't in it, nor what the buttons' menus have.
 
 %mode control insert
 
@@ -237,6 +244,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{redo <MenuClick>er}} | Redo. |
 %mode control insert readonly view
 | {{copy <MenuClick>ec}} | Copy the selection, or the line. |
+| {{select_all <MenuClick>ea}} | Select all. |
 %mode control insert
 | {{cut <MenuClick>ex}} | Cut the selection, or the line. |
 | {{paste_copied <MenuClick>ev}} | Paste what was copied. |
@@ -252,17 +260,19 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{move_lines_up <MenuClick>elu}} | Move the lines up. |
 | {{move_lines_down <MenuClick>eld}} | Move the lines down. |
 %mode control insert readonly view
+// With Shift, a move selects (the user's, 2026-12-30: it was a Select
+// menu of its own, es); a Shift+click on it too.
 %menu <MenuClick>em Move
-| {{previous_word <MenuClick>emb}} | Back a word. |
-| {{next_word <MenuClick>emf}} | Forward a word. |
-| {{previous_section <MenuClick>emp}} | Previous procedure. |
-| {{next_section <MenuClick>emn}} | Next procedure. |
-| {{goto_beginning_of_file <MenuClick>emt}} | To the top of the file. |
-| {{goto_end_of_file <MenuClick>eme}} | To the end of the file. |
+| {{previous_word <MenuClick>em\b}}{{select_previous_word <MenuClick>em\B\|}} | Back a word (shift selects). |
+| {{next_word <MenuClick>em\f}}{{select_next_word <MenuClick>em\F\|}} | Forward a word (shift selects). |
+| {{previous_section <MenuClick>em\p}}{{select_previous_section <MenuClick>em\P\|}} | Previous procedure (shift selects). |
+| {{next_section <MenuClick>em\n}}{{select_next_section <MenuClick>em\N\|}} | Next procedure (shift selects). |
+| {{goto_beginning_of_file <MenuClick>em\t}}{{select_goto_beginning_of_file <MenuClick>em\T\|}} | To the top of the file (shift selects). |
+| {{goto_end_of_file <MenuClick>em\e}}{{select_goto_end_of_file <MenuClick>em\E\|}} | To the end of the file (shift selects). |
+| {{ends_of_line <MenuClick>em\m}}{{select_ends_of_line <MenuClick>em\M\|}} | Begin/End of line (shift selects). |
 | {{goto_line <MenuClick>emg}} | To a line, by its number. |
-| {{goto_opening_bracket <MenuClick>em\173}} | To the bracket that opens what the cursor is in. |
-| {{goto_closing_bracket <MenuClick>em\175}} | Just past the bracket that closes what the cursor is in. |
-| {{ends_of_line <MenuClick>emm}} | To the start of the line, or its end from there. |
+| {{goto_opening_bracket <MenuClick>em\173}} | To opening bracket. |
+| {{goto_closing_bracket <MenuClick>em\175}} | To closing bracket. |
 | {{scroll_one_line_down <MenuClick>emd}} | Scroll the text down a line. |
 | {{scroll_one_line_up <MenuClick>emu}} | Scroll the text up a line. |
 | {{scroll_screen_left <MenuClick>eml}} | Scroll a screen to the left. |
@@ -270,18 +280,14 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{next_page <MenuClick>em+}} | To the next page. |
 | {{previous_page <MenuClick>em\-}} | To the previous page. |
 | {{switch_to_page <MenuClick>em\#}} | To a page, by its number. |
-%menu <MenuClick>es Select
-| {{select_previous_word <MenuClick>esb}} | Back a word. |
-| {{select_next_word <MenuClick>esf}} | Forward a word. |
-| {{select_previous_section <MenuClick>esp}} | Previous procedure. |
-| {{select_next_section <MenuClick>esn}} | Next procedure. |
-| {{select_goto_beginning_of_file <MenuClick>est}} | To the top of the file. |
-| {{select_goto_end_of_file <MenuClick>ese}} | To the end of the file. |
-| {{select_all <MenuClick>esa}} | All of it. |
-| {{select_ends_of_line <MenuClick>esm}} | To the start of the line, or its end from there. |
 %menu <MenuClick>ef Find
-| {{find <MenuClick>eff}} | Find and replace. |
-| {{find_previous <MenuClick>efb}} | Find and replace, looking back. |
+| {{find <MenuClick>ef/}} | Find and replace. |
+| {{find_previous <MenuClick>ef\\}} | Find and replace, looking back. |
+%mode control insert
+| {{find_to_replace <MenuClick>efc}} | Replace: the find box, in its replace field. |
+%mode control insert readonly view
+| {{search_again_forward <MenuClick>eff}} | Search again, forward. |
+| {{search_again_backward <MenuClick>efb}} | Search again, back. |
 | {{search_again <MenuClick>efa}} | Search again, the same way. |
 
 ## Files, windows and buffers
@@ -326,8 +332,8 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | {{leave_view <Enter> <S-Enter>}} | |
 // Space pages down, as in less, and Shift+Space up, as in browsers, where
 // the terminal tells it from Space (the kitty protocol, Windows).
-| {{page_down <Space>}} | |
-| {{page_up <S-Space>}} | |
+| {{next_screen <Space>}} | |
+| {{previous_screen <S-Space>}} | |
 
 ## Keyboard macros
 
@@ -472,7 +478,7 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 
 ## The ≡ menu
 
-The `≡` on a mode line, or `Alt+Z`, has Zilch's menu, for that window. Every other menu is in it, first, by the letters control mode has for them: `w` this window's, `p` this pane's and `b` this file's, the menus of the mode line's other buttons, then `e` Editing and `x` Macros, whose keys are in their own sections above. So `Alt+Z w n` goes to the next window, as `w n` does in control mode, and Left goes back from a menu to this one. Then what's useful with the mouse in hand. `Alt+Shift+Z` and `Alt+X` open it too, but in the find box, where `Alt+X` switches regular expressions.
+The `≡` on a mode line, or `Alt+Z`, has Zilch's menu, for that window. Every other menu is in it, first, by the letters control mode has for them: `w` this window's, `p` this pane's and `b` this file's, the menus of the mode line's other buttons, then `e` Editing and `x` Macros, whose keys are in their own sections above, and `z` the original Zilch's keys, to turn them on or off. So `Alt+Z w n` goes to the next window, as `w n` does in control mode, and Left goes back from a menu to this one. Then what's useful with the mouse in hand. `Alt+Shift+Z` and `Alt+X` open it too, but in the find box, where `Alt+X` switches regular expressions.
 
 // The user's, 2026-12-29: the menus first, and no Ctrl+Alt keys of their
 // own. Alt+Z, Alt+Shift+Z and Alt+X to try them and keep one.
@@ -483,6 +489,11 @@ The `≡` on a mode line, or `Alt+Z`, has Zilch's menu, for that window. Every o
 // Menus within it, here in it (their keys are below).
 %menu <MenuClick>e Editing
 %menu <MenuClick>x Macros
+%menu <MenuClick>z Original Zilch compatibility
+// Both always bound, so a macro knows where it ends; the menu shows the one
+// that changes something.
+| {{ogz_keys_on <MenuClick>z+}} | On: the original Zilch's single keys, such as `j` and `k`, `/` and `\`, in control mode. |
+| {{ogz_keys_off <MenuClick>z\-}} | Off: the original Zilch's keys. |
 // Then line numbers, and Zilch.
 | {{toggle_line_numbers <MenuClick>n}} | Line numbers on or off, in every window. |
 | {{enter_calc_mode <MenuClick>c}} | The calculator. |
@@ -560,7 +571,7 @@ The text's keys, doing the same here:
 
 ## The find box
 
-`^F` opens the find box at the top right of the window, going forward, and `^R` going back; where it would hide text, it takes rows of its own above it. Its fields, Find and Replace, say so dimly while they're empty. It starts with the text selected, if that's on one line, or else what was looked for last, selected so typing replaces it. It searches as you type: the match is selected, the others the window shows are highlighted, and it counts them. `Enter` goes to the next match the way it's going, round past the end; in the box `^F` goes forward and `^R` back, and so does `Enter` from then on, and `F3` goes on the way you last went; or click `↑` and `↓`. Esc closes it and leaves the match selected, and `F3` goes on from there, or with `^\` pressed earlier, comes back to where that was, as og-zilch's `=` does when replacing. Lines selected when it opens are where it looks, and stay so after it closes, however it closes, until the cursor leaves them. A click in the text closes it too, and puts the cursor there. The wheel scrolls the text, up and down or sideways, leaving the match where it is; if that's out of sight, the next key only brings it back. Its fields take the text's keys, as any answer does (Prompts, above), each with its own undo. `Up` and `Down` bring back what was looked for before, and a click in what's typed puts the cursor there, and a drag selects.
+`^F` opens the find box at the top right of the window, going forward, and `^R` going back; where it would hide text, it takes rows of its own above it. Its fields, Find and Replace, say so dimly while they're empty. It starts with the text selected, if that's on one line, or else what was looked for last, selected so typing replaces it. It searches as you type: the match is selected, the others the window shows are highlighted, and it counts them. `Enter` goes to the next match the way it's going, round past the end; in the box `^F` and `F3` go forward and `^R` and `F2` back, and so does `Enter` from then on; or click `↑` and `↓`. Esc closes it and leaves the match selected, and `F3` goes on from there, `F2` back, or with `^\` pressed earlier, comes back to where that was, as og-zilch's `=` does when replacing. Lines selected when it opens are where it looks, and stay so after it closes, however it closes, until the cursor leaves them. A click in the text closes it too, and puts the cursor there. The wheel scrolls the text, up and down or sideways, leaving the match where it is; if that's out of sight, the next key only brings it back. Its fields take the text's keys, as any answer does (Prompts, above), each with its own undo. `Up` and `Down` bring back what was looked for before, and a click in what's typed puts the cursor there, and a drag selects.
 
 Its toggles, which a click turns on or off too: `Aa` capitals count; `|ab|` whole words only; `.*` a regular expression, as the regex crate has them, where `\` types itself (it quotes the next key otherwise, as at any question); `Sel` only in the selection. A selection of several lines is where it looks when it opens.
 
@@ -606,3 +617,67 @@ Its second row is what replaces each match, starting with what replaced last; `T
 | {{calc_roll_down r}} | |
 | {{calc_clear c}} | |
 | {{calc_exit ^Q ` <Esc>}} | |
+
+// The original Zilch's single keys, where control mode leaves them free:
+// Alt+Z z + or --ogz-keys (the user's, 2026-12-30). Last, so they win
+// over the say_ keys' ranges, and without an error. Not o t g, whose other
+// halves p e b open menus here, nor what has gone (~ ^U ^R ^E ^D ^A).
+%when ogz
+
+## The original Zilch's keys
+
+On, with `Alt+Z z +` or `zilch --ogz-keys`: the original Zilch's single keys, in control mode where it leaves them free, and in readonly mode and views but for `c`. With Shift, the moves select. `Alt+Z z -` turns them off, and `Alt+Z z` lists them.
+
+| | |
+|---|---|
+// With Shift, each selects, as Shift with the arrows does (the user's);
+// help leaves its key out, the description saying so.
+%mode control readonly view
+| {{previous_character \h}}{{select_previous_character \H\|}} | Back one character (shift selects). |
+| {{next_character \l}}{{select_next_character \L\|}} | Forward one character (shift selects). |
+| {{previous_line \k}}{{select_previous_line \K\|}} | Up a line, to its start, past the rows a wrapped line goes on over (shift selects). |
+| {{next_line \j}}{{select_next_line \J\|}} | Down a line, to its start, past the rows a wrapped line goes on over (shift selects). |
+| {{previous_line_and_hug_column \i}}{{select_previous_line_and_hug_column \I\|}} | Up a line, staying in the same column; on the first line, to its start (shift selects). |
+| {{next_line_and_hug_column \u}}{{select_next_line_and_hug_column \U\|}} | Down a line, staying in the same column; on the last line, to its end (shift selects). |
+| {{previous_section \f}}{{select_previous_section \F\|}} | Previous procedure, with the comments above it (a heading in Markdown, a paragraph in text) (shift selects). |
+| {{next_section \v}}{{select_next_section \V\|}} | Next procedure, with the comments above it (shift selects). |
+| {{ends_of_line \m}}{{select_ends_of_line \M\|}} | Begin/End of line (shift selects). |
+| {{previous_screen \y}}{{select_previous_screen \Y\|}} | Up a window's height, less one line (shift selects). |
+| {{next_screen \n}}{{select_next_screen \N\|}} | The cursor's line to the top of the window; at the top, the bottom line to the top (shift selects). |
+| {{set_mark1 \< ,}} | |
+| {{set_mark2 > .}} | |
+| {{macro s = <NameClick>km^C}} | Copy the text between the marks, leaving it selected. |
+| {{start_remembering [}} | |
+| {{stop_remembering ]}} | |
+| {{display_window_status %}} | |
+| {{toggle_session_shell $}} | |
+| {{find /}} | |
+| {{find_previous \\}} | |
+| {{write_current_buffer ^T}} | |
+%mode control
+| {{find_to_replace c}} | |
+%mode control readonly view
+| {{previous_character <MenuClick>z\h}}{{select_previous_character <MenuClick>z\H\|}} | Back a character (shift selects). |
+| {{next_character <MenuClick>z\l}}{{select_next_character <MenuClick>z\L\|}} | Forward a character (shift selects). |
+| {{previous_line <MenuClick>z\k}}{{select_previous_line <MenuClick>z\K\|}} | Up a line, to its start (shift selects). |
+| {{next_line <MenuClick>z\j}}{{select_next_line <MenuClick>z\J\|}} | Down a line, to its start (shift selects). |
+| {{previous_line_and_hug_column <MenuClick>z\i}}{{select_previous_line_and_hug_column <MenuClick>z\I\|}} | Up a line (shift selects). |
+| {{next_line_and_hug_column <MenuClick>z\u}}{{select_next_line_and_hug_column <MenuClick>z\U\|}} | Down a line (shift selects). |
+| {{previous_section <MenuClick>z\f}}{{select_previous_section <MenuClick>z\F\|}} | Previous procedure (shift selects). |
+| {{next_section <MenuClick>z\v}}{{select_next_section <MenuClick>z\V\|}} | Next procedure (shift selects). |
+| {{ends_of_line <MenuClick>z\m}}{{select_ends_of_line <MenuClick>z\M\|}} | Begin/End of line (shift selects). |
+| {{previous_screen <MenuClick>z\y}}{{select_previous_screen <MenuClick>z\Y\|}} | Up a screen (shift selects). |
+| {{next_screen <MenuClick>z\n}}{{select_next_screen <MenuClick>z\N\|}} | Down a screen (shift selects). |
+| {{set_mark1 <MenuClick>z\< <MenuClick>z,}} | Set mark 1. |
+| {{set_mark2 <MenuClick>z> <MenuClick>z.}} | Set mark 2. |
+| {{macro <MenuClick>zs = <NameClick>km^C}} | Copy the text between the marks. |
+| {{start_remembering <MenuClick>z[}} | Start remembering keys. |
+| {{stop_remembering <MenuClick>z]}} | Stop remembering keys. |
+| {{display_window_status <MenuClick>z\%}} | Where the cursor is. |
+| {{toggle_session_shell <MenuClick>z$}} | The Session log and its shell, or back. |
+| {{find <MenuClick>z/}} | Find and replace. |
+| {{find_previous <MenuClick>z\\}} | Find and replace, looking back. |
+| {{write_current_buffer <MenuClick>z^T}} | Save this {file}. |
+%mode control
+| {{find_to_replace <MenuClick>zc}} | Replace. |
+%when

@@ -48,6 +48,11 @@ pub struct Session {
     /// The folder the list of files starts in.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub folder: String,
+    /// The bindings options on (`%when NAME`: `ogz`, the original Zilch's
+    /// keys); restored, they win over the command line's. None in a session
+    /// saved before there were any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding_options: Option<Vec<String>>,
 }
 
 fn yes() -> bool {
@@ -457,6 +462,7 @@ impl Editor {
             checkpoint_seconds: self.checkpoint_interval / 1000,
             line_numbers: self.line_numbers,
             folder: self.last_folder.clone(),
+            binding_options: Some(self.binding_options().to_vec()),
         })
     }
 
@@ -476,6 +482,9 @@ impl Editor {
         self.checkpoint_interval = session.checkpoint_seconds.max(1) * 1000;
         self.line_numbers = session.line_numbers;
         self.last_folder = session.folder.clone();
+        if let Some(options) = &session.binding_options {
+            self.set_binding_options(options.clone());
+        }
         let mut pages: Vec<&SessionPage> = session
             .pages
             .iter()

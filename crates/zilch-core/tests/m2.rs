@@ -189,7 +189,7 @@ fn shift_with_return_and_backspace_is_bound_where_they_edit() {
 #[test]
 fn f3_searches_again() {
     // WOOD/VT.BND PF1 and PF2 searched backward and forward again; `default`'s
-    // F3 searches again the way the last search went, after the find box.
+    // F3 searches forward again, and F2 back, after the find box.
     let mut h = ten_rows("ab ab ab ab\n");
     h.keys("^Fab<Esc><F3>");
     assert_eq!(h.cursor(), (5, 0));
@@ -197,7 +197,7 @@ fn f3_searches_again() {
     h.keys("`<F3>");
     assert_eq!(h.cursor(), (8, 0));
     assert!(h.rows()[8].starts_with("<I> test.txt"), "{}", h.rows()[8]);
-    h.keys("<Esc><Esc>^R^M<Esc><F3>");
+    h.keys("<Esc><Esc>^R^M<Esc><F2>");
     assert_eq!(h.cursor(), (2, 0));
     assert!(h.rows()[8].starts_with("<C> test.txt"));
 }

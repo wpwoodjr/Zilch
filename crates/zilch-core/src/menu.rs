@@ -38,6 +38,9 @@ struct Entry {
     /// New (the user's, 2026-12-24): every such key, for the message line
     /// when there's more than the one shown.
     every: Vec<String>,
+    /// A capital that selects what it moves by, which a Shift+click picks:
+    /// "(shift selects)" (the user's, 2026-12-30).
+    shifted: Option<Key>,
 }
 
 impl Entry {
@@ -328,6 +331,7 @@ impl Editor {
                 text: text.clone(),
                 shortcut: String::new(),
                 every: Vec::new(),
+                shifted: None,
             };
             let end = self.recording.as_ref().map_or(0, |r| r.len());
             // A click isn't in the macro.
@@ -472,6 +476,9 @@ impl Editor {
                     source.is_none_or(|s| self.buffers[s].path.is_none())
                 }
                 "change_mappings" | "toggle_wrap" => self.in_preview(),
+                // Only the one that changes something.
+                "ogz_keys_on" => self.binding_option("ogz"),
+                "ogz_keys_off" => !self.binding_option("ogz"),
                 // Closing a pane, from a window with others; or a window, where
                 // its `×` could.
                 "delete_window" | "delete_other_panes" => self.panes_of(self.current).len() < 2,
@@ -528,6 +535,7 @@ impl Editor {
                     text: self.menu_text(commands[0].0, &commands[0].1),
                     shortcut: String::new(),
                     every: Vec::new(),
+                    shifted: None,
                 });
                 last = None;
                 continue;
@@ -543,6 +551,7 @@ impl Editor {
                     text,
                     shortcut,
                     every: Vec::new(),
+                    shifted: None,
                 });
                 last = None;
                 continue;
@@ -572,6 +581,7 @@ impl Editor {
                     text,
                     shortcut: String::new(),
                     every: Vec::new(),
+                    shifted: None,
                 });
                 last = None;
                 continue;
@@ -585,6 +595,18 @@ impl Editor {
                 if shared.width() <= KEYS {
                     (e.keys, e.label) = (keys, shared);
                 }
+                continue;
+            }
+            // A capital that selects what the letter before it moves by goes
+            // on its line, whose description says so (the original Zilch's
+            // `h` and `H`, "shift selects").
+            if let (Some(prev), Some(e)) = (last, entries.last_mut())
+                && action.name() == format!("select_{}", prev.name())
+                && let ([Key::Char(lower)], Key::Char(upper)) = (e.keys.as_slice(), key)
+                && lower.is_ascii_lowercase()
+                && lower.to_ascii_uppercase() == upper
+            {
+                e.shifted = Some(key);
                 continue;
             }
             // Nor a second line for a command already on one (`Alt+Up` and
@@ -606,6 +628,7 @@ impl Editor {
                     // button's click (`Alt+Z w`, the `—`'s), which is no key.
                     shortcut: String::new(),
                     every: opens.into_iter().collect(),
+                    shifted: None,
                 });
                 continue;
             }
@@ -616,6 +639,7 @@ impl Editor {
                 text,
                 shortcut: every.first().cloned().unwrap_or_default(),
                 every,
+                shifted: None,
             });
         }
         entries
@@ -795,6 +819,21 @@ impl Editor {
     }
 
     /// Goes on as if the entry's key had been typed.
+    /// A Shift+click on an entry that selects with Shift: its capital, as
+    /// if typed. Whether it had one.
+    fn pick_shifted(&mut self, entry: usize) -> bool {
+        let shifted = self
+            .menu
+            .as_ref()
+            .and_then(|m| m.entries.get(entry)?.shifted);
+        let Some(key) = shifted else {
+            return false;
+        };
+        self.input.push_back(Input::Key(key, Origin::Typed));
+        self.process_input();
+        true
+    }
+
     fn pick(&mut self, entry: usize) {
         if self.files_listed() {
             self.click_file(entry);
@@ -880,7 +919,7 @@ impl Editor {
                     Some(i) if m.button == Button::Left => {
                         if m.mods.has(Mods::CTRL) && self.add_file(i) {
                             self.process_input();
-                        } else {
+                        } else if !(m.mods.has(Mods::SHIFT) && self.pick_shifted(i)) {
                             self.pick(i);
                         }
                     }

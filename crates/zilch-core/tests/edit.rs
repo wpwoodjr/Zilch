@@ -492,11 +492,11 @@ fn headings_and_paragraphs_are_selected_to() {
     assert_eq!(selected(&h), "# Onetext");
     h.keys("<Delete>");
     assert_eq!(h.text(), "# Two\n\nmore\n\n# Three\n");
-    // The Select menu's n and p, as the Move menu's (the user's,
-    // 2026-12-29: they were > and <).
-    h.keys("<Esc>^Z<C-Home>esnesn");
+    // The Move menu's N and P, with Shift (the user's, 2026-12-30: a
+    // Select menu's n and p).
+    h.keys("<Esc>^Z<C-Home>emNemN");
     assert_eq!(selected(&h), "# Onetext# Twomore");
-    h.keys("esp");
+    h.keys("emP");
     assert_eq!(selected(&h), "# Onetext");
     h.keys("<Esc><C-Home>emn");
     assert_eq!(h.rows()[0], "# Two");
@@ -898,18 +898,25 @@ fn home_and_end_go_by_rows_in_a_wrapped_line() {
     assert_eq!(at(&mut h, "<C-End><Up><End>"), h.text().len() - 1);
 }
 
-/// `F3` searches again the way the last search went.
+/// `F3` searches again forward and `F2` back (the user's, 2026-12-30); the
+/// Find menu's `a` the way the last search went.
 #[test]
-fn f3_searches_again_the_same_way() {
+fn f3_and_f2_search_again_forward_and_back() {
     let mut h = open("a.txt", "one x two x three x four\n");
     h.keys("^Fx<Esc><F3>");
     assert_eq!(h.editor.cursor_position(), 11);
     h.keys("<End>^Rx<Esc>");
     assert_eq!(h.editor.cursor_position(), 19);
-    h.keys("<F3>");
+    h.keys("<F2>");
     assert_eq!(h.editor.cursor_position(), 11);
-    h.keys("<F3><F3>");
+    h.keys("<F3>");
+    assert_eq!(h.editor.cursor_position(), 19);
+    h.keys("<F3>");
     assert_eq!(h.message(), "Can't find it!");
+    h.keys("<F2><A-z>efa");
+    assert_eq!(h.editor.cursor_position(), 5);
+    h.keys("<A-z>eff");
+    assert_eq!(h.editor.cursor_position(), 11);
 }
 
 /// New: ^C cancels a prompt, as Esc does; in the original it typed itself.

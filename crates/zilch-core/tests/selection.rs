@@ -69,8 +69,8 @@ fn alt_shift_h_e_and_m_select() {
     assert_eq!(selected(&h), "one two|four");
     h.keys("<A-h>");
     assert_eq!((selected(&h), h.cursor()), ("".into(), (0, 0)));
-    // The Select menu's m, as the Move menu's.
-    h.keys("<Esc><End>esm");
+    // The Move menu's m, with Shift.
+    h.keys("<Esc><End>emM");
     assert_eq!(selected(&h), "one two");
 }
 

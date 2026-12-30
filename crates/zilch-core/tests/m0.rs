@@ -404,22 +404,69 @@ fn home_and_end() {
     assert_eq!(h.cursor(), (0, 0));
 }
 
+/// Page Down and Page Up are the original's n and y (the user's,
+/// 2026-12-30; they went to the window's top first, WOOD/VT.BND's WTN and
+/// WTY): the first Page Down brings the cursor's line to the top, and
+/// Page Up keeps the cursor's row on the screen; both keep its column.
 #[test]
-fn page_down_and_up_always_move_a_whole_screen() {
-    // WOOD/VT.BND: Next Screen is WTN, Prev Screen is WTY.
+fn page_down_and_up_are_n_and_y() {
     let mut h = ten_rows(&numbered_lines(40));
     h.keys("xjxj<PageDown>");
-    // Unlike next_screen, which would first bring line 3 to the top.
-    assert_eq!(h.rows()[0], "line 8");
+    assert_eq!(h.rows()[0], "line 3");
     assert_eq!(h.cursor(), (0, 0));
     h.keys("<PageDown>");
-    assert_eq!(h.rows()[0], "line 15");
-    h.keys("<PageUp>");
-    assert_eq!(h.rows()[0], "line 8");
-    assert_eq!(h.cursor(), (0, 0));
+    assert_eq!(h.rows()[0], "line 10");
+    // Its row on the screen, and its column (the user's, 2026-12-30).
+    h.keys("<Down><Right><PageUp>");
+    assert_eq!(h.rows()[0], "line 3");
+    assert_eq!(h.cursor(), (1, 1));
+    // The first brings line 4 up, the second goes a screen on.
     h.keys("2<PageDown>");
-    assert_eq!(h.rows()[0], "line 22");
+    assert_eq!(h.rows()[0], "line 11");
     assert_eq!(h.bells, 0);
+}
+
+/// A run of Page Down and Page Up keeps to the column it started in, past
+/// shorter lines, as Up and Down do, and Up and Down after them too.
+#[test]
+fn page_keys_keep_the_column() {
+    let text: String = (1..=40)
+        .map(|i| {
+            if i == 9 {
+                "x\n".to_string()
+            } else {
+                format!("line {i:02}\n")
+            }
+        })
+        .collect();
+    let mut h = ten_rows(&text);
+    h.keys("<End><Left><PageDown>");
+    assert_eq!(h.rows()[0], "line 08");
+    assert_eq!(h.cursor(), (6, 0));
+    // The short line 9, at its end.
+    h.keys("<Down>");
+    assert_eq!(h.cursor(), (1, 1));
+    // Its line to the top, then a screen on, at the column again.
+    h.keys("<PageDown>");
+    assert_eq!((h.rows()[0].as_str(), h.cursor()), ("x", (1, 0)));
+    h.keys("<PageDown>");
+    assert_eq!((h.rows()[0].as_str(), h.cursor()), ("line 16", (6, 0)));
+    h.keys("<PageUp>");
+    assert_eq!((h.rows()[0].as_str(), h.cursor()), ("x", (1, 0)));
+    h.keys("<Down>");
+    assert_eq!(h.cursor(), (6, 1));
+}
+
+/// With Shift, Page Down goes down a screen at once, wherever the cursor
+/// is, as bringing its line up would select nothing (the user's bug,
+/// 2026-12-30: it selected only from the window's top).
+#[test]
+fn shift_page_down_selects_from_anywhere() {
+    let mut h = ten_rows(&numbered_lines(40));
+    h.keys("<Down><Down><S-PageDown>^C");
+    let copied = h.clipboard.clone().unwrap_or_default();
+    assert!(copied.starts_with("line 3\n"), "{copied:?}");
+    assert!(copied.lines().count() > 3, "{copied:?}");
 }
 
 #[test]

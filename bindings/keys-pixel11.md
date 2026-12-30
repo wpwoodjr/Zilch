@@ -6,8 +6,8 @@
 - Brought up to date with the bindings since: the results are from the run on this terminal
 - Bindings: default
 
-Keys `default` uses: 105 work, of 126 tried (there are 126).
-Other keys: 116 work, of 210 tried (there are 210).
+Keys `default` uses: 106 work, of 127 tried (there are 127).
+Other keys: 115 work, of 209 tried (there are 209).
 
 Of the 21 keys it uses that don't work here, 17 have another that does what they do, wherever they do it (going through a menu doesn't count).
 
@@ -200,7 +200,8 @@ These it uses don't work here, and the keys that do what they do:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | F1 | works |  | The help screen: every key and what it does |
-| F3 | works |  | Search again, forward or backward as the last search went; with lines selected, only in them, from their start |
+| F2 | works |  | Search back again for the last string, selecting the match, and back from then on; with lines selected, only in them, from their end |
+| F3 | works |  | Search forward again for the last string, selecting the match, and forward from then on; with lines selected, only in them, from their start |
 | F4 | works |  | Run the remembered keys, macro 0 |
 
 ## Keys `default` uses: The terminal's focus
@@ -427,7 +428,6 @@ These it uses don't work here, and the keys that do what they do:
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
-| F2 | works |  |  |
 | F5 | works |  |  |
 | F6 | works |  |  |
 | F7 | works |  |  |

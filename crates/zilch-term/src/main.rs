@@ -106,6 +106,15 @@ Options:
 
         DEFAULT_POPUP_MENU
 
+  --ogz-keys
+  --no-ogz-keys
+        Whether most of the original Zilch's control-mode keys that default
+        dropped are on, such as j and k, / and \\, where default leaves the
+        key free. Alt+Z z turns them on or off, and a session restored
+        keeps what it was left with, whatever this says.
+
+        DEFAULT_OGZ_KEYS
+
   --macros FILE
         The keyboard macro file for xw, xg and start-up.
 
@@ -157,6 +166,9 @@ struct Options {
     mouse: bool,
     /// Whether menus pop up (`--popup-menu`, `--no-popup-menu`).
     menus: bool,
+    /// The original Zilch's keys (`--ogz-keys`), where a session doesn't
+    /// say.
+    ogz_keys: bool,
     /// The macro file for `xw`, `xg` and start-up.
     macros: Option<std::path::PathBuf>,
     /// Keys to run at start-up.
@@ -206,6 +218,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
     let mut update_key_reports = false;
     let mut mouse = true;
     let mut menus = true;
+    let mut ogz_keys = false;
     let mut readonly = false;
     let mut initial_edit_mode = None;
     let mut window_lines = zilch_core::windows::WINDOW_LINES;
@@ -252,6 +265,10 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
             }
             "--popup-menu" | "--no-popup-menu" => {
                 menus = a == "--popup-menu";
+                Some(None)
+            }
+            "--ogz-keys" | "--no-ogz-keys" => {
+                ogz_keys = a == "--ogz-keys";
                 Some(None)
             }
             "--macros" => {
@@ -317,6 +334,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
         update_key_reports,
         mouse,
         menus,
+        ogz_keys,
         readonly,
         initial_edit_mode,
         window_lines,
@@ -426,7 +444,7 @@ fn tilde(path: &Path) -> String {
 }
 
 /// The settings the help gives defaults for, by their place in it.
-fn settings(o: &Options) -> [(&'static str, String); 10] {
+fn settings(o: &Options) -> [(&'static str, String); 11] {
     let flag = |on: bool, yes: &str, no: &str| if on { yes } else { no }.to_string();
     let file = |f: Option<String>| f.unwrap_or_else(|| "none".into());
     let bindings = match (&o.bindings, config_dir()) {
@@ -463,6 +481,10 @@ fn settings(o: &Options) -> [(&'static str, String); 10] {
         (
             "DEFAULT_POPUP_MENU",
             flag(o.menus, "--popup-menu", "--no-popup-menu"),
+        ),
+        (
+            "DEFAULT_OGZ_KEYS",
+            flag(o.ogz_keys, "--ogz-keys", "--no-ogz-keys"),
         ),
         ("DEFAULT_MACROS", file(o.macros.as_deref().map(tilde))),
         ("DEFAULT_INIT", file(o.init.clone())),
@@ -571,6 +593,11 @@ fn main() {
     };
     // Updating key reports reads no keys: the files are the reports.
     if !options.help && !options.update_key_reports {
+        let term = std::env::var("TERM").ok();
+        if let Err(e) = full_screen(term.as_deref(), io::IsTerminal::is_terminal(&io::stdout())) {
+            eprintln!("zilch: {e}");
+            std::process::exit(2);
+        }
         take_standard_input(&mut options);
     }
     let (width, height) = terminal::size().unwrap_or((80, 24));
@@ -602,6 +629,8 @@ fn main() {
             },
         }
     }
+    // The original Zilch's keys, unless the session restored says.
+    editor.set_binding_option("ogz", options.ogz_keys);
     if let Some(mode) = &options.initial_edit_mode
         && let Err(e) = editor.set_initial_edit_mode(mode)
     {
@@ -686,6 +715,26 @@ fn main() {
     for w in &warnings {
         eprintln!("zilch: {w}");
     }
+}
+
+/// Whether Zilch can show its screen (notes.txt, the user's, 2026-12-30):
+/// not in a terminal that says it can only print lines, as Zilch's own
+/// session shell and Emacs's shell do (`TERM=dumb`), nor with its output
+/// going to a file or a pipe, where it would run unseen.
+fn full_screen(term: Option<&str>, output_is_terminal: bool) -> Result<(), String> {
+    if term == Some("dumb") {
+        return Err(
+            "this terminal only prints lines (TERM is dumb), as Zilch's own \
+            session shell and Emacs's do: run zilch in a terminal of its own"
+                .into(),
+        );
+    }
+    if !output_is_terminal {
+        return Err("the output isn't a terminal: zilch shows a whole screen, \
+            so its output can't go to a file or a pipe"
+            .into());
+    }
+    Ok(())
 }
 
 /// Takes what's piped in, if anything is, for the files asked for: it's
@@ -1686,6 +1735,20 @@ impl Screen {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn it_needs_a_terminal_that_shows_a_screen() {
+        use super::full_screen;
+        assert!(full_screen(Some("xterm-256color"), true).is_ok());
+        assert!(full_screen(None, true).is_ok(), "Windows sets no TERM");
+        assert!(
+            full_screen(Some("dumb"), true)
+                .unwrap_err()
+                .contains("TERM is dumb")
+        );
+        let piped = full_screen(Some("xterm"), false).unwrap_err();
+        assert!(piped.contains("isn't a terminal"), "{piped}");
+    }
+
     #[test]
     fn tilde_is_the_home_folder() {
         use super::home;

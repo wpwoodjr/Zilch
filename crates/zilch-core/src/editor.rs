@@ -166,6 +166,11 @@ pub struct Editor {
     pub(crate) bindings: Bindings,
     /// The Markdown bindings file loaded, if any: help is made from it.
     pub(crate) bindings_file: Option<crate::md_bindings::BindingsFile>,
+    /// The bindings file's name and text, to load it again with other
+    /// options.
+    bindings_source: Option<(String, String)>,
+    /// The bindings options on (`%when NAME`), sorted.
+    binding_options: Vec<String>,
     pub(crate) mode: Mode,
     /// The map the current buffer was in before this one (`exit=previous`);
     /// kept per buffer, as the mode is.
@@ -431,6 +436,8 @@ impl Editor {
             next_serial: 1,
             bindings: Bindings::default(),
             bindings_file: None,
+            bindings_source: None,
+            binding_options: Vec::new(),
             mode: Mode::Control,
             previous_mode: None,
             last_run: None,
@@ -548,7 +555,10 @@ impl Editor {
     /// Loads a bindings file in Markdown in place of all the bindings
     /// loaded so far; help is made from it (`md_bindings`).
     pub fn load_markdown_bindings(&mut self, name: &str, source: &str) {
-        let (bindings, file) = crate::md_bindings::load(name, source, &commands::known);
+        let options = &self.binding_options;
+        let (bindings, file) =
+            crate::md_bindings::load_with(name, source, &commands::known, options);
+        self.bindings_source = Some((name.to_string(), source.to_string()));
         self.bindings = bindings;
         self.bindings_file = Some(file);
         // Every buffer starts again in the new file's maps.
@@ -559,6 +569,54 @@ impl Editor {
         self.mode = Mode::Control;
         self.previous_mode = None;
         self.start_in_its_map();
+    }
+
+    /// Whether a bindings option (`%when NAME`) is on.
+    pub fn binding_option(&self, name: &str) -> bool {
+        self.binding_options.iter().any(|o| o == name)
+    }
+
+    /// The bindings options that are on.
+    pub fn binding_options(&self) -> &[String] {
+        &self.binding_options
+    }
+
+    /// Turns a bindings option on or off. Whether it changed.
+    pub fn set_binding_option(&mut self, name: &str, on: bool) -> bool {
+        let mut options = self.binding_options.clone();
+        options.retain(|o| o != name);
+        if on {
+            options.push(name.to_string());
+        }
+        self.set_binding_options(options)
+    }
+
+    /// Puts these bindings options on, and the others off, loading the
+    /// bindings again if that changes them, each buffer keeping its mode.
+    /// Whether it did.
+    pub fn set_binding_options(&mut self, mut options: Vec<String>) -> bool {
+        options.sort();
+        options.dedup();
+        if options == self.binding_options {
+            return false;
+        }
+        self.binding_options = options;
+        let Some((name, source)) = self.bindings_source.clone() else {
+            return true;
+        };
+        let modes: Vec<_> = self
+            .buffers
+            .iter()
+            .map(|(id, b)| (id, b.mode, b.previous_mode))
+            .collect();
+        let (mode, previous) = (self.mode, self.previous_mode);
+        self.load_markdown_bindings(&name, &source);
+        for (id, m, p) in modes {
+            let b = &mut self.buffers[id];
+            (b.mode, b.previous_mode) = (m, p);
+        }
+        (self.mode, self.previous_mode) = (mode, previous);
+        true
     }
 
     /// Takes the current buffer's map, as if it had always been current:
@@ -4274,6 +4332,8 @@ fn cut(text: &str, width: usize) -> String {
 const KEEPS_HUG_COLUMN: &[&str] = &[
     "next_line_and_hug_column",
     "previous_line_and_hug_column",
+    "next_screen",
+    "previous_screen",
     "repeat_count",
     "start_remembering",
     "stop_remembering",

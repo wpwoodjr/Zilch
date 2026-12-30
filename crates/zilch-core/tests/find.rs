@@ -111,13 +111,16 @@ fn return_goes_on_round_past_the_end_and_back() {
     assert!(find_box(&h, 0).contains("3 of 3"));
     h.keys("<Enter>");
     assert!(find_box(&h, 0).contains("2 of 3"));
-    // Esc closes it, the match still selected; F3 goes on from it, the
-    // way the box last went.
+    // Esc closes it, the match still selected; F2 goes back from it, and
+    // F3 on.
     h.keys("<Esc>");
     assert_eq!(h.screen().lines().next(), Some("one foo"));
     assert_eq!(marks(&h, 3), ["", "....SSS", ""]);
-    h.keys("<F3>");
+    h.keys("<F2>");
     assert_eq!(marks(&h, 3), ["....SSS", "", ""]);
+    h.keys("<F3>");
+    assert_eq!(marks(&h, 3), ["", "....SSS", ""]);
+    h.keys("<F2>");
     // Opened again, it starts with the match, selected.
     h.keys("^F");
     assert!(find_box(&h, 0).starts_with(" foo "));
@@ -209,10 +212,14 @@ fn the_keys_that_find_step_through_it() {
     assert!(find_box(&h, 0).contains("2 of 4"));
     h.keys("^R^R");
     assert!(find_box(&h, 0).contains("4 of 4"));
-    // F3 and Return the way it last went, back.
-    h.keys("<F3>");
+    // F2 back, as ^R; Return the way it last went; F3 on, as ^F.
+    h.keys("<F2>");
     assert!(find_box(&h, 0).contains("3 of 4"));
-    h.keys("<Enter><F3>");
+    h.keys("<Enter><F2>");
+    assert!(find_box(&h, 0).contains("1 of 4"));
+    h.keys("<F3>");
+    assert!(find_box(&h, 0).contains("2 of 4"));
+    h.keys("<F2>");
     assert!(find_box(&h, 0).contains("1 of 4"));
     h.keys("^F<Enter>");
     assert!(find_box(&h, 0).contains("3 of 4"));

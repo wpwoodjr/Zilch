@@ -124,6 +124,9 @@ struct Row {
     live: Vec<Vec<Key>>,
     /// Whether the placeholder named a command and bound keys.
     ok: bool,
+    /// In a `%when` section, whose rows take keys bound before without an
+    /// error: that's what they're for.
+    in_when: bool,
 }
 
 /// A bindings file as loaded: its text, its placeholders and its errors.
@@ -143,6 +146,17 @@ pub struct BindingsFile {
 /// Loads a bindings file in Markdown into fresh bindings: nothing else is
 /// bound. Errors are also put in the bindings' warnings.
 pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile) {
+    load_with(file, source, known, &[])
+}
+
+/// `load`, with the options that are on: a `%when NAME` section counts only
+/// if NAME is one of them, and help leaves it out otherwise.
+pub fn load_with(
+    file: &str,
+    source: &str,
+    known: KnownFn,
+    options: &[String],
+) -> (Bindings, BindingsFile) {
     let mut b = Bindings::default();
     let mut errors = Vec::new();
     let mut rows = Vec::new();
@@ -150,6 +164,9 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
     let mut modes = vec![Mode::Control];
     let mut first_mode = None;
     let mut fence: Option<&str> = None;
+    // In a `%when` section: whether its option is on, and the modes it
+    // began in, which it ends in too, whatever it says inside.
+    let mut when: Option<(bool, Vec<Mode>)> = None;
     // Each placeholder that bound keys, once for each map: its row, the map,
     // whether there were several, the action, and the sequences with
     // whether each came from a range.
@@ -157,6 +174,27 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
     let mut bound: Vec<Bound> = Vec::new();
     for (i, line) in source.lines().enumerate() {
         let mut error = |msg: String| errors.push(format!("{file}:{}: {msg}", i + 1));
+        let directive = line.strip_prefix("%when");
+        if fence.is_none()
+            && let Some(arg) = directive.filter(|a| a.is_empty() || a.starts_with([' ', '\t']))
+        {
+            hidden.push(i);
+            let name = arg.trim();
+            match (name.is_empty(), when.take()) {
+                (true, Some((_, began))) => modes = began,
+                (true, None) => error("%when ends only a %when NAME".into()),
+                (false, Some(w)) => {
+                    when = Some(w);
+                    error("%when NAME inside another: end that with %when first".into());
+                }
+                (false, None) => when = Some((options.iter().any(|o| o == name), modes.clone())),
+            }
+            continue;
+        }
+        if when.as_ref().is_some_and(|(on, _)| !on) {
+            hidden.push(i);
+            continue;
+        }
         let trimmed = line.trim_start();
         let marker = if trimmed.starts_with("```") {
             Some("```")
@@ -255,6 +293,7 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                 label,
                 live: Vec::new(),
                 ok: false,
+                in_when: when.is_some(),
             };
             // `{{macro KEYS = KEYS TYPED}}`: a keyboard macro, which has no
             // description in the reference, so its row needs its own.
@@ -322,6 +361,9 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
             rows.push(row);
         }
     }
+    if when.is_some() {
+        errors.push(format!("{file}: a %when NAME has no %when to end it"));
+    }
     // Commands that use an event's data are for that event's keys.
     for (r, _, _, action, seqs) in &bound {
         let Action::Command(name) = action else {
@@ -360,8 +402,22 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
     // are errors, except for a key from a range: "every key types itself,
     // but these do something else" is how the original's files were written.
     let mut live_modes: Vec<Mode> = Vec::new();
+    // (A letter there is either case, as it is bound.)
+    let fold = |seq: &[Key]| -> Vec<Key> {
+        let lower = |k: &Key| match k {
+            Key::Char(c) => Key::Char(c.to_ascii_lowercase()),
+            k => *k,
+        };
+        seq.iter().map(lower).collect()
+    };
+    let taken: Vec<(Mode, Vec<Key>)> = bound
+        .iter()
+        .filter(|(r, ..)| rows[*r].in_when)
+        .flat_map(|(_, mode, _, _, seqs)| seqs.iter().map(|(seq, _)| (*mode, fold(seq))))
+        .collect();
     for (r, mode, several, action, seqs) in bound {
         for (seq, ranged) in seqs {
+            let by_when = !rows[r].in_when && taken.contains(&(mode, fold(&seq)));
             match b.lookup(mode, &seq) {
                 // A key written twice in one row is shown once.
                 Lookup::Found(a) if Some(a) == action.for_keys(&seq).as_ref() => {
@@ -372,7 +428,7 @@ pub fn load(file: &str, source: &str, known: KnownFn) -> (Bindings, BindingsFile
                         rows[r].live.push(seq);
                     }
                 }
-                _ if ranged => {}
+                _ if ranged || by_when => {}
                 found => {
                     let why = match found {
                         Lookup::Found(Action::Macro(_)) => "is bound again to a macro".into(),
@@ -644,7 +700,7 @@ impl BindingsFile {
         let folded = |k: &[Key]| k.iter().map(|k| k.folded()).collect::<Vec<_>>();
         let keys = folded(keys);
         self.rows.iter().find(|r| {
-            // A macro's row for a macro only: `page_up` on Shift+Space
+            // A macro's row for a macro only: `previous_screen` on Shift+Space
             // was given the description of the macro on it in another mode.
             let macro_row = r.name == "macro" && name.starts_with("macro_");
             (r.name == name || macro_row || stands_for(&r.name, name))

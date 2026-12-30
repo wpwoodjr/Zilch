@@ -377,7 +377,29 @@ impl Editor {
 
 // ---- Commands --------------------------------------------------------------
 
-/// New: the last string again, the way the last search went (`F3`), the
+/// New: `F3`, the last string again forward, and `F2` back (the user's,
+/// 2026-12-30), the way searching goes from then on; in the find box, its
+/// next match or the one before, as `^F` and `^R` do there.
+pub fn search_again_forward(e: &mut Editor) -> CommandResult {
+    search_again_way(e, true)
+}
+
+pub fn search_again_backward(e: &mut Editor) -> CommandResult {
+    search_again_way(e, false)
+}
+
+fn search_again_way(e: &mut Editor, forward: bool) -> CommandResult {
+    if e.find_window().is_some() {
+        return match forward {
+            true => crate::find::find(e),
+            false => crate::find::find_previous(e),
+        };
+    }
+    e.search_forward = forward;
+    search_again(e)
+}
+
+/// New: the last string again, the way the last search went, the
 /// match selected. In lines selected, there, from their top (or bottom),
 /// as a new search would (the user's, 2026-12-27: it looked in the whole
 /// file, from the cursor).

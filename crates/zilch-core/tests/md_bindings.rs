@@ -697,3 +697,49 @@ fn new_deletes_to_the_end_of_the_line() {
     h.keys("^Z");
     assert_eq!(h.text(), "one two\nthree\n");
 }
+
+/// `%when NAME` sections count only with the option on, help leaves them
+/// out otherwise, and they end in the modes they began in.
+#[test]
+fn a_when_section_counts_only_with_its_option() {
+    let md = "%mode control\n| {{next_line j}} | |\n| {{enter_insert_mode i}} | |\n\
+              %when extra\n## Extra keys\n%mode insert\n| {{previous_line k}} | |\n%when\n\
+              | {{previous_character h}} | |\n";
+    let mut h = with("w.md", md, "one\ntwo\n");
+    // (It has no prompt or running mode, which is said whatever else.)
+    let fine = |h: &Harness| {
+        let w = h.editor.binding_warnings();
+        w.iter().all(|w| w.starts_with("w.md: no keys for"))
+    };
+    assert!(fine(&h), "{:?}", h.editor.binding_warnings());
+    assert!(!h.editor.help_markdown().contains("Extra keys"));
+    h.keys("jh");
+    assert_eq!(h.editor.cursor_position(), 3);
+    h.editor.set_binding_option("extra", true);
+    assert!(fine(&h), "{:?}", h.editor.binding_warnings());
+    assert!(h.editor.help_markdown().contains("Extra keys"));
+    // k is in insert mode, in the section; h after it in control mode only.
+    h.keys("j");
+    assert_eq!(h.editor.cursor_position(), 4);
+    h.keys("ih");
+    assert_eq!(h.editor.cursor_position(), 4);
+    h.keys("k");
+    assert_eq!(h.editor.cursor_position(), 0);
+
+    // One inside another, an end with none begun, and one not ended.
+    let bad = "%mode control\n%when a\n%when b\n%when\n%when\n%when c\n";
+    let h = with("bad.md", bad, "");
+    let warnings = h.editor.binding_warnings().join("\n");
+    assert!(
+        warnings.contains("bad.md:3: %when NAME inside another"),
+        "{warnings}"
+    );
+    assert!(
+        warnings.contains("bad.md:5: %when ends only a %when NAME"),
+        "{warnings}"
+    );
+    assert!(
+        warnings.contains("bad.md: a %when NAME has no %when to end it"),
+        "{warnings}"
+    );
+}

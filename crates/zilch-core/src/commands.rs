@@ -74,8 +74,6 @@ pub const MOVEMENTS: &[&str] = &[
     "goto_end_of_file",
     "previous_screen",
     "next_screen",
-    "page_up",
-    "page_down",
     "previous_half_screen",
     "next_half_screen",
 ];
@@ -155,16 +153,6 @@ commands! {
     "select_all", Ignore, Editor::select_all;
     "undo", Repeat, Editor::undo;
     "redo", Repeat, Editor::redo;
-    // The VT keyboard's Prev Screen and Next Screen (WOOD/VT.BND: WTY, WTN),
-    // as commands so they work in every mode.
-    "page_up", Repeat, |e| {
-        beginning_of_window(e)?;
-        previous_screen(e)
-    };
-    "page_down", Repeat, |e| {
-        beginning_of_window(e)?;
-        next_screen(e)
-    };
     // The VT Remove key in control mode (WOOD/VT.BND macro_7).
     "delete_next_character_and_enter_insert_mode", Repeat, |e| {
         delete_next_character(e)?;
@@ -285,9 +273,12 @@ commands! {
     // replace (`/`, `\\`, `c`, CHANGE.BND) went with `og-zilch`
     // (2026-12-27), for the find box.
     "search_again", Argument, search::search_again;
+    "search_again_forward", Argument, search::search_again_forward;
+    "search_again_backward", Argument, search::search_again_backward;
     // New: VS Code's find box (find.rs).
     "find", Ignore, crate::find::find;
     "find_previous", Ignore, crate::find::find_previous;
+    "find_to_replace", Ignore, crate::find::find_to_replace;
     "find_match_case", Ignore, crate::find::find_match_case;
     "find_whole_word", Ignore, crate::find::find_whole_word;
     "find_regex", Ignore, crate::find::find_regex;
@@ -438,6 +429,19 @@ commands! {
     "toggle_line_numbers", Ignore, |e| {
         e.line_numbers = !e.line_numbers;
         e.set_message(if e.line_numbers { "Line numbers on." } else { "Line numbers off." });
+        Ok(())
+    };
+    // New: the original Zilch's keys, `%when ogz` in `default` (the
+    // user's, 2026-12-30). Two, not a toggle, so a macro knows where it
+    // ends up.
+    "ogz_keys_on", Ignore, |e| {
+        e.set_binding_option("ogz", true);
+        e.set_message("The original Zilch's keys are on: Alt+Z z lists them.");
+        Ok(())
+    };
+    "ogz_keys_off", Ignore, |e| {
+        e.set_binding_option("ogz", false);
+        e.set_message("The original Zilch's keys are off.");
         Ok(())
     };
     "help", Ignore, windows::help;
@@ -687,24 +691,56 @@ fn previous_half_screen(e: &mut Editor) -> CommandResult {
 }
 
 fn previous_screen(e: &mut Editor) -> CommandResult {
-    let n = e.window_height().saturating_sub(1);
-    backup_lines(e, n);
+    keeping_column(e, |e| {
+        let n = e.window_height().saturating_sub(1);
+        backup_lines(e, n);
+    });
     Ok(())
 }
 
-/// The first `n` brings the cursor's line to the top of the window; after
-/// that, each `n` moves down a screen.
-fn next_screen(e: &mut Editor) -> CommandResult {
-    let t = e.dot();
-    beginning_of_row(e);
-    if e.dot() == e.top() {
-        for _ in 1..e.window_height() {
-            next_line(e);
+/// New (the user's, 2026-12-30): a page's move keeps to the column, as Up
+/// and Down do, and the same run of them (the original went to the
+/// line's start).
+fn keeping_column(e: &mut Editor, go: impl FnOnce(&mut Editor)) {
+    let wrap = e.buffers[e.buffer_id()].wrap;
+    let col = e.hug().unwrap_or_else(|| {
+        if wrap {
+            e.row_column(e.view(e.current), e.dot())
+        } else {
+            column_of(e.text(), e.dot())
         }
-    } else {
-        e.set_dot(t);
+    });
+    let start = e.dot();
+    go(e);
+    e.set_hug(col);
+    if e.dot() == start {
+        return;
     }
-    line_to_top_of_window(e);
+    let p = if wrap {
+        e.pos_in_row(e.view(e.current), e.dot(), col)
+    } else {
+        pos_at_column(e.text(), e.dot(), col)
+    };
+    e.set_dot(p);
+}
+
+/// The first `n` brings the cursor's line to the top of the window; after
+/// that, each `n` moves down a screen. Selecting, it moves down a screen
+/// at once, as bringing the line up would select nothing (the user's,
+/// 2026-12-30).
+fn next_screen(e: &mut Editor) -> CommandResult {
+    keeping_column(e, |e| {
+        let t = e.dot();
+        beginning_of_row(e);
+        if e.dot() == e.top() || e.selecting {
+            for _ in 1..e.window_height() {
+                next_line(e);
+            }
+        } else {
+            e.set_dot(t);
+        }
+        line_to_top_of_window(e);
+    });
     Ok(())
 }
 
