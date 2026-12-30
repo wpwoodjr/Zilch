@@ -176,7 +176,7 @@ fn round_trip(h: &Harness, width: u16, height: u16) -> Harness {
 #[test]
 fn a_session_keeps_each_file_s_mode() {
     let mut h = two_files();
-    h.keys("wvb.txt^M<A-P>`");
+    h.keys("wvb.txt^M<A-z>wp`");
     let mut n = round_trip(&h, 40, 12);
     n.editor.set_initial_edit_mode("insert").unwrap();
     let letters = |n: &Harness| {
@@ -333,7 +333,7 @@ fn a_session_keeps_a_fit() {
     // Another size of screen, or a size changed since: nothing to put back.
     let n = round_trip(&h, 40, 30);
     assert!(n.editor.session().unwrap().pages[0].fitted.is_none());
-    h.keys("<A-E>");
+    h.keys("<A-z>we");
     let s = h.editor.session().unwrap();
     assert!(s.pages[0].fitted.is_none());
 
@@ -387,7 +387,7 @@ fn unread_pages_keep_their_places() {
 #[test]
 fn a_different_screen_equalizes_the_windows() {
     let mut h = two_files();
-    h.keys("wvb.txt^M3<A-E>");
+    h.keys("wvb.txt^M3<A-z>we");
     let n = round_trip(&h, 40, 22);
     assert_eq!(
         mode_lines(&n).iter().map(|m| m.0).collect::<Vec<_>>(),
@@ -455,13 +455,13 @@ fn closing_half_of_a_split_window_joins_it() {
             }
             h.open("a.txt");
             // The last too low to split, so the one above is squeezed.
-            h.keys("wvb.txt^M5<A-S>");
+            h.keys("wvb.txt^M5<A-z>ws");
             let before = h.mode_line_rows();
             assert_eq!(before, [12, 14]);
             h.keys("wvc.txt^M");
             let opened = h.mode_line_rows();
             assert_eq!(opened, [10, 12, 14]);
-            h.keys("3<A-E>wh");
+            h.keys("3<A-z>wewh");
             assert_eq!(h.mode_line_rows().len(), 4);
             h.keys(other);
             let mut h = restart(h);
@@ -733,7 +733,7 @@ fn the_log_is_readonly_until_the_user_says_otherwise() {
     finished(&mut h, Some(0));
     assert_eq!(&log_text(&h)[..2], ["$ ls", "two"]);
     // Out of readonly mode, to control mode.
-    h.keys("<A-N><A-z>br");
+    h.keys("<A-z>wn<A-z>br");
     let bar_now = bar(&h);
     let name = bar_now.trim_start_matches("<C> ");
     assert!(name.starts_with("Session log"), "{}", bar(&h));
@@ -840,7 +840,7 @@ fn only_what_is_typed_for_the_shell_can_be_changed() {
     assert_eq!(log_lines(&h), ["$ ls", "a b", "$"]);
     // A line cut elsewhere and pasted goes after the prompt, to be run by
     // Return.
-    h.keys("<A-P>^X<A-N>^V");
+    h.keys("<A-z>wp^X<A-z>wn^V");
     assert!(log_lines(&h)[2].starts_with("$ a"), "{:?}", log_lines(&h));
 }
 
@@ -873,7 +873,7 @@ fn c_in_the_log_goes_to_the_shell() {
     h.keys("bar<S-Left><S-Left>^C");
     assert_eq!(h.clipboard.as_deref(), Some("ar"));
     assert_eq!(h.sent.len(), 1);
-    h.keys("<C-Home><A-P>^C");
+    h.keys("<C-Home><A-z>wp^C");
     assert_eq!(h.sent.len(), 1, "{}", h.message());
     assert_ne!(h.clipboard.as_deref(), Some("ar"));
 }
@@ -933,7 +933,7 @@ fn a_fitted_log_gives_back_its_lines() {
     h.editor.open_file_groups(&[group], false);
     h.service();
     h.editor.set_shell_in_log(true);
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     let (before, cursor) = (h.mode_line_rows(), h.cursor());
     h.keys("^J");
     wrote(&mut h, &"output\r\n".repeat(50));
@@ -983,7 +983,7 @@ fn the_log_closes_when_its_shell_ends() {
     assert_eq!(log_lines(&h), ["$ exit", "$ a"]);
     // From another window, back to it; it's the same shell.
     let second = h.log_shell;
-    h.keys("<A-P>^Jb");
+    h.keys("<A-z>wp^Jb");
     assert_eq!(h.log_shell, second);
     assert_eq!(row(&h), "$ ab");
 }
@@ -1039,7 +1039,7 @@ fn visiting_the_log_starts_a_shell() {
     wrote(&mut h, "failed");
     shell_ended(&mut h);
     h.log_shell = None;
-    h.keys("<A-N><A-N>");
+    h.keys("<A-z>wn<A-z>wn");
     assert!(h.log_shell.is_none());
 }
 
@@ -1049,7 +1049,7 @@ fn visiting_the_log_starts_a_shell() {
 fn a_restored_log_starts_its_shell_when_visited() {
     let h = {
         let mut h = with_shell();
-        h.keys("ls^M<A-P>");
+        h.keys("ls^M<A-z>wp");
         h
     };
     let session = h.editor.session().unwrap();
@@ -1066,7 +1066,7 @@ fn a_restored_log_starts_its_shell_when_visited() {
     assert!(n.log_shell.is_none());
     n.keys("<Down>");
     assert!(n.log_shell.is_none());
-    n.keys("<A-N>");
+    n.keys("<A-z>wn");
     assert!(n.log_shell.is_some());
     wrote(&mut n, "$ ");
     n.keys("ls^M");
@@ -1076,7 +1076,7 @@ fn a_restored_log_starts_its_shell_when_visited() {
     assert_eq!(mode_lines(&n), [(10, "a.txt".into())]);
     // With the cursor in it already, at once.
     let mut h = h;
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     let n = restored(&h.editor.session().unwrap());
     assert!(n.log_shell.is_some());
 }
@@ -1118,7 +1118,7 @@ fn up_and_down_recall_commands() {
 #[test]
 fn closing_the_log_goes_to_its_neighbour() {
     let mut h = with_shell();
-    h.keys("<A-P>^Ob.txt^M");
+    h.keys("<A-z>wp^Ob.txt^M");
     let bars = mode_lines(&h);
     h.keys("^Jexit^M");
     shell_ended(&mut h);
@@ -1135,7 +1135,7 @@ fn closing_the_log_goes_to_its_neighbour() {
     assert!(rows[..b].iter().any(|r| r.starts_with('z')), "{rows:?}");
 
     let mut h = with_shell();
-    h.keys("<A-P><A-z>pd");
+    h.keys("<A-z>wp<A-z>pd");
     assert_eq!(mode_lines(&h).len(), 1);
     h.keys("exit^M");
     shell_ended(&mut h);
@@ -1162,7 +1162,7 @@ fn ctrl_j_goes_to_the_log_and_back() {
     // Back to the window it was gone to from, not the log's neighbour.
     h.keys("^J^Ob.txt^M^J");
     assert_eq!(names(&h), ["a.txt", "b.txt", "Session"]);
-    h.keys("^J<A-P>^J^J<Esc>z");
+    h.keys("^J<A-z>wp^J^J<Esc>z");
     assert_eq!(names(&h), ["a.txt", "b.txt"]);
     assert!(h.rows()[0].starts_with('z'), "{}", h.screen());
     // Alone on its page it stays, and the page with it.
@@ -1514,7 +1514,7 @@ fn a_file_beside_the_buffer_list_has_its_own_keys() {
     e.keys("^O^Ub.txt^Mq");
     assert!(e.exited, "{}", e.screen());
     // From the list or help, back to the windows behind.
-    h.keys("<A-N>q");
+    h.keys("<A-z>wnq");
     assert!(!shown(&h) && windows(&h) == 1, "{}", h.screen());
     assert!(h.rows().iter().any(|r| r.starts_with("<R> a.txt")));
     // Return in the file.

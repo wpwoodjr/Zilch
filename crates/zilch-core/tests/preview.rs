@@ -484,7 +484,7 @@ fn a_preview_follows_its_own_window_only() {
     h.keys("^M");
     assert_eq!(h.cursor(), (0, row));
     let below = h.rows()[bar + 1..28].to_vec();
-    h.keys("<A-N>pn^M");
+    h.keys("<A-z>wnpn^M");
     assert!((h.cursor().1 as usize) < bar);
     h.keys("10xk");
     assert_eq!(h.rows()[bar + 1..28].to_vec(), below);
@@ -520,13 +520,13 @@ fn xp_leaves_other_windows_previews_alone() {
     h.files.insert("r.md".into(), uneven(80).into_bytes());
     h.open("r.md");
     h.keys("wbr.md^M");
-    h.keys("<A-P>bppppd");
+    h.keys("<A-z>wpbppppd");
     // The preview alone, above; the file below, with none.
     let bar = h.mode_line_rows()[0];
     assert!(h.cursor().1 < bar as u16);
     let before = h.rows()[..bar].to_vec();
     assert!(!before[0].contains('│'), "{before:?}");
-    h.keys("<A-N>40xj");
+    h.keys("<A-z>wn40xj");
     assert_eq!(h.rows()[..bar], before);
     h.keys("bp");
     assert_eq!(h.rows()[..bar], before);
@@ -545,10 +545,10 @@ fn a_preview_in_a_window_of_its_own_goes_with_its_source() {
     h.open("r.md");
     h.keys("bp");
     assert_eq!(h.mode_line_rows().len(), 2);
-    h.keys("<A-P>40xj");
+    h.keys("<A-z>wp40xj");
     let part = h.rows()[h.cursor().1 as usize].clone();
     // A window opened between them changes nothing.
-    h.keys("wbother^M<A-P>xjxk");
+    h.keys("wbother^M<A-z>wpxjxk");
     let last = h.mode_line_rows()[1];
     assert!(!part.is_empty());
     let words = part.trim_start_matches("# ").to_string();
@@ -621,7 +621,7 @@ fn the_wheel_over_the_file_scrolls_its_preview() {
     h.tick(1000);
     assert_eq!((h.columns(0, 30), h.columns(32, 60)), scrolled);
     // From another window.
-    h.keys("wh<A-N>pp");
+    h.keys("wh<A-z>wnpp");
     h.files.insert("b.txt".into(), b"b\n".to_vec());
     h.keys("wcb.txt^M");
     let bar = h.mode_line_rows()[0];

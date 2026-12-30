@@ -764,7 +764,7 @@ fn writing_everything_asks_about_text_with_no_file() {
     }
     // Not if it isn't the current one.
     let mut h = open("a.md", "one\n");
-    h.keys("<A-z>wbnotes<Enter>two<A-P><A-q>");
+    h.keys("<A-z>wbnotes<Enter>two<A-z>wp<A-q>");
     assert!(h.exited, "{}", h.screen());
 }
 
@@ -1242,11 +1242,11 @@ fn the_marks_follow_the_current_window_s_selection() {
     // the marks takes.
     let mut h = start();
     h.keys("<S-Right><S-Right><S-Right>wh<Down><Down><S-Right><S-Right><S-Right><S-Right>");
-    h.keys("<A-P><Down><A-z>bkm^X");
+    h.keys("<A-z>wp<Down><A-z>bkm^X");
     assert_eq!(h.text(), " two\nthree\nfour five\n");
     // A match leaves them where they were: none here.
     let mut h = start();
-    h.keys("^Ftwo<Esc>wh<A-P><Down><A-z>bkm");
+    h.keys("^Ftwo<Esc>wh<A-z>wp<Down><A-z>bkm");
     assert_eq!(h.message(), "Both marks must be set!");
     assert_eq!(h.text(), "one two\nthree\nfour five\n");
     // Going back by a click, which ends the selection there: as going in,

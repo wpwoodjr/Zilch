@@ -50,6 +50,27 @@ fn shift_with_a_movement_selects() {
     assert_eq!(selected(&h), "on");
 }
 
+/// Alt+Shift with H, E and M selects to where Alt with them goes: the
+/// file's start and end, and the ends of the line (the user's,
+/// 2026-12-29); in insert mode too.
+#[test]
+fn alt_shift_h_e_and_m_select() {
+    let mut h = with_default("one two\nfour\n");
+    h.keys("<Right><Right><Right><A-E>");
+    assert_eq!(selected(&h), " two|four");
+    h.keys("<A-H>");
+    assert_eq!(selected(&h), "one");
+    h.keys("<Esc><End><A-M>");
+    assert_eq!(selected(&h), "one two");
+    h.keys("<A-M>");
+    assert_eq!(selected(&h), "");
+    // In insert mode, and Alt alone only goes.
+    h.keys("`<C-Home><A-E>");
+    assert_eq!(selected(&h), "one two|four");
+    h.keys("<A-h>");
+    assert_eq!((selected(&h), h.cursor()), ("".into(), (0, 0)));
+}
+
 #[test]
 fn moving_without_shift_ends_it_and_left_and_right_go_to_its_ends() {
     let mut h = with_default("one two three\nfour\n");

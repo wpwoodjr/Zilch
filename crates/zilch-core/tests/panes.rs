@@ -265,7 +265,7 @@ fn a_window_closes_into_one_with_the_same_panes() {
     let sizes = |h: &Harness| h.mode_line_rows();
     // [a│b], [a│b] and [a], from the second.
     assert_eq!(sizes(&h).len(), 3);
-    h.keys("<A-P><A-P>");
+    h.keys("<A-z>wp<A-z>wp");
     let before = sizes(&h);
     // The second, a pane at a time: its lines go to its neighbours.
     h.keys("pdpd");
@@ -747,21 +747,21 @@ fn panes_are_sized_from_the_keyboard() {
 #[test]
 fn windows_and_panes_are_stepped_through_apart() {
     let mut h = editing(&harness::numbered_lines(40));
-    h.keys("<A-z>wh<A-P><A-z>ph");
+    h.keys("<A-z>wh<A-z>wp<A-z>ph");
     // The top window's right pane; down and back up, to it again.
     let right = h.cursor();
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     assert!(h.cursor().1 > 9, "{:?}", h.cursor());
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     assert_eq!(h.cursor(), right);
-    h.keys("<A-P><A-P>");
+    h.keys("<A-z>wp<A-z>wp");
     assert_eq!(h.cursor(), right);
     // Between the panes, round.
     h.keys("<A-z>pn");
     assert_eq!(h.cursor().0, 0);
     h.keys("<A-z>pn");
     assert_eq!(h.cursor(), right);
-    h.keys("<A-z>pp<A-N><A-P>");
+    h.keys("<A-z>pp<A-z>wn<A-z>wp");
     assert_eq!(h.cursor().0, 0);
 }
 

@@ -999,7 +999,7 @@ mod tests {
 
     #[test]
     fn the_built_in_set_s_keys_are_found() {
-        for (name, some) in [("default", "Alt+Shift+N"), ("default", "Ctrl+S")] {
+        for (name, some) in [("default", "Alt+Shift+E"), ("default", "Ctrl+S")] {
             let mut e = Editor::new(80, 24);
             let source = zilch_core::md_bindings::built_in(name).unwrap();
             e.load_markdown_bindings(name, source);

@@ -178,8 +178,11 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_page_down <S-PageDown>}} | |
 | {{select_previous_section <A-<> <C-S-Up>}} | |
 | {{select_next_section <A->> <C-S-Down>}} | |
-| {{select_goto_beginning_of_file <C-S-Home>}} | |
-| {{select_goto_end_of_file <C-S-End>}} | |
+// With Shift, the Alt keys for them: Alt+H, Alt+E and Alt+M (the user's,
+// 2026-12-29).
+| {{select_goto_beginning_of_file <C-S-Home> <A-H>}} | |
+| {{select_goto_end_of_file <C-S-End> <A-E>}} | |
+| {{select_ends_of_line <A-M>}} | |
 | {{select_to_matching_bracket <A-]>}} | |
 | {{select_all ^A}} | |
 %mode insert
@@ -281,10 +284,6 @@ A buffer holds a file, or other text. Most of what's done with them is in the me
 | {{visit_file ^O}} | |
 // From help too, switching to it.
 | {{list_buffers ^P}} | |
-| {{previous_window <A-P>}} | |
-| {{next_window <A-N>}} | |
-| {{enlarge_window <A-E>}} | |
-| {{shrink_window <A-S>}} | |
 // Alt+Page Up and Down too: Windows Terminal and the Googlebook's App Lab
 // send nothing for Alt++ and Alt+-, and the Ctrl of Ctrl+Page Up, but these.
 | {{next_page <A-+> <A-PageDown>}} | |

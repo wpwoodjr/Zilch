@@ -317,9 +317,9 @@ fn the_selection_it_looks_in_lasts_in_another_window() {
     let mut h = open("foo\nfoo a\nfoo b\nfoo\n");
     h.keys("<A-z>ws<Down><S-Down><S-Down>^Ffoo<Esc>");
     assert_eq!(scoped(&h), 2);
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     assert_eq!(scoped(&h), 2);
-    h.keys("<A-N><F3>");
+    h.keys("<A-z>wn<F3>");
     assert_eq!(scoped(&h), 2);
 }
 

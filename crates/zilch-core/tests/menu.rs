@@ -2242,7 +2242,7 @@ fn a_click_on_the_name_opens_its_menu() {
     h.keys("<Esc>");
     // From the buffer list, whose own name isn't a button.
     h.keys("^P");
-    h.keys("^O^Ub.txt^M<A-N>");
+    h.keys("^O^Ub.txt^M<A-z>wn");
     assert!(h.text().starts_with("MR"), "{}", h.screen());
     let named = |&r: &usize| h.rows()[r].contains("b.txt");
     let row = h.mode_line_rows().into_iter().find(named).unwrap() as u16;
@@ -2541,7 +2541,7 @@ fn the_split_menus_close_too() {
     h.keys("d");
     assert_eq!(h.rows()[0].matches("# A").count(), 1);
     // Two windows, one with two panes: the window closes, panes and all.
-    h.keys("<A-z>ph<A-z>wvb.txt^M<A-P>");
+    h.keys("<A-z>ph<A-z>wvb.txt^M<A-z>wp");
     assert_eq!((windows(&h), h.text()), (2, "# A\n".into()));
     h.keys("<A-z>w");
     assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesftq#od$%"));
@@ -2623,7 +2623,7 @@ fn the_window_and_pane_menus() {
     h.keys("<Esc><A-z>ph<A-z>ph");
     let dividers = |h: &Harness| h.rows()[0].matches('│').count();
     assert_eq!(dividers(&h), 2);
-    h.keys("<A-P><A-z>p");
+    h.keys("<A-z>wp<A-z>p");
     assert_eq!(keys(&h).as_deref(), Some("hvbcxnpesfq#od"));
     h.keys("o");
     assert_eq!(dividers(&h), 0);
@@ -2740,12 +2740,12 @@ fn alt_shift_keys_for_windows() {
     h.keys("<A-z>wh");
     assert_eq!(windows(&h), 2);
     let first = h.mode_line_rows();
-    h.keys("<A-N>");
-    h.keys("<A-E>");
+    h.keys("<A-z>wn");
+    h.keys("<A-z>we");
     assert_ne!(h.mode_line_rows(), first);
-    h.keys("<A-S>");
+    h.keys("<A-z>ws");
     assert_eq!(h.mode_line_rows(), first);
-    h.keys("<A-P><A-E>");
+    h.keys("<A-z>wp<A-z>we");
     assert_ne!(h.mode_line_rows(), first);
     h.keys("<A-n>");
     assert_eq!(h.message(), "Alt+N isn't bound to anything.");

@@ -187,7 +187,7 @@ fn dragging_a_mode_line_resizes_windows() {
     assert_eq!(modes, [7, 10]);
     // The bottom one to one line, as it's current, which dragging another's
     // mode line doesn't change; else to nothing but its mode line.
-    for (keys, bars) in [("", [8, 10]), ("<A-P>", [9, 10])] {
+    for (keys, bars) in [("", [8, 10]), ("<A-z>wp", [9, 10])] {
         h.keys(keys);
         let row = h.mode_line_rows()[0] as u16;
         h.tick(row as u64 * 1000);
@@ -637,7 +637,7 @@ fn a_window_that_shrank_and_grew_shows_what_it_did() {
     assert_eq!(h.cursor(), (0, 9));
 
     // Split, and the top half closed: the bottom one takes its place.
-    h.keys("wh<A-P>pd");
+    h.keys("wh<A-z>wppd");
     assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
 }
 
@@ -675,7 +675,7 @@ fn a_window_scrolled_since_it_shrank_stays_there() {
     // Two lines put in above, from the other window, onto the same file.
     let mut h = scrolled("a.txt", 19);
     drag_bar(&mut h, 10, 4);
-    h.keys("<A-N>`new^Mnew^M<Esc>");
+    h.keys("<A-z>wn`new^Mnew^M<Esc>");
     drag_bar(&mut h, 4, 10);
     assert_eq!(top_and_bar(&h), ("line 10".into(), 10));
 }
@@ -686,9 +686,9 @@ fn a_window_scrolled_since_it_shrank_stays_there() {
 fn fitting_a_window_works_in_a_macro() {
     // The keys typed, then run as a macro: the windows end up the same.
     for (keys, without, back) in [
-        ("<A-N><F7>", "<A-N>", false),
-        ("<A-N><F7><A-P>", "<A-N><A-P>", true),
-        ("<A-N><F7><F7><A-P>", "<A-N><A-P>", true),
+        ("<A-z>wn<F7>", "<A-z>wn", false),
+        ("<A-z>wn<F7><A-z>wp", "<A-z>wn<A-z>wp", true),
+        ("<A-z>wn<F7><F7><A-z>wp", "<A-z>wn<A-z>wp", true),
     ] {
         let file = format!(
             "%mode control\n\n| {{{{toggle_fill_window <F7>}}}} | |\n\
@@ -818,7 +818,7 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     // Four windows over 23 rows.
     let four = || {
         let mut h = Harness::new(40, 24, &numbered_lines(60));
-        h.keys("whwhwhwq<A-N>");
+        h.keys("whwhwhwq<A-z>wn");
         assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
         h
     };
@@ -866,7 +866,7 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
     let mut h = four();
     drag_bar(&mut h, 5, 16);
     assert_eq!(h.mode_line_rows(), [16, 17, 18, 22]);
-    h.keys("<A-N><A-E>");
+    h.keys("<A-z>wn<A-z>we");
     let rows = h.mode_line_rows();
     assert_eq!(rows, [11, 18, 19, 22], "a's mode line gives b one back");
     drag_bar(&mut h, rows[0] as u16, 5);
@@ -890,8 +890,8 @@ fn dragging_a_mode_line_pushes_the_windows_beyond() {
 
     // A window's own smallest size (`w#`) holds.
     let mut h = four();
-    h.keys("<A-P><A-P>");
-    h.keys("<A-S><A-S>");
+    h.keys("<A-z>wp<A-z>wp");
+    h.keys("<A-z>ws<A-z>ws");
     let sizes = h.mode_line_rows();
     h.keys("w#");
     drag_bar(&mut h, sizes[0] as u16, 20);
@@ -943,28 +943,28 @@ fn current_bar(h: &Harness) -> String {
 #[test]
 fn enlarging_a_window_squashes_others() {
     let mut h = four_files();
-    h.keys("<A-P>6<A-E>");
+    h.keys("<A-z>wp6<A-z>we");
     assert_eq!(h.mode_line_rows(), [5, 9, 21, 22]);
     assert_eq!(current_bar(&h), "c");
-    h.keys("6<A-S>");
+    h.keys("6<A-z>ws");
     assert_eq!(h.mode_line_rows(), [5, 9, 15, 22]);
     // All it can, and no more.
-    h.keys("20<A-E>");
+    h.keys("20<A-z>we");
     assert_eq!(h.mode_line_rows(), [0, 1, 21, 22]);
-    h.keys("<A-E>");
+    h.keys("<A-z>we");
     assert_eq!(h.message(), "Can't enlarge window!");
-    h.keys("20<A-S>");
+    h.keys("20<A-z>ws");
     // The one below has them; a and b stay squashed.
     assert_eq!(h.mode_line_rows(), [0, 1, 3, 22]);
 
     let mut h = four_files();
-    h.keys("w#<A-P>6<A-E>");
+    h.keys("w#<A-z>wp6<A-z>we");
     assert_eq!(h.mode_line_rows(), [4, 5, 17, 22]);
 
     let mut h = four_files();
-    h.keys("<A-P>3<A-E>");
+    h.keys("<A-z>wp3<A-z>we");
     assert_eq!(h.mode_line_rows(), [5, 11, 20, 22]);
-    h.keys("<A-N>wvnew.txt^M");
+    h.keys("<A-z>wnwvnew.txt^M");
     assert!(h.mode_line_rows().windows(2).all(|r| r[1] - r[0] > 1));
 }
 
@@ -976,7 +976,7 @@ fn a_squashed_window_opens_when_its_gone_into() {
     // a over the others.
     let squashed = || {
         let mut h = four_files();
-        h.keys("<A-N>");
+        h.keys("<A-z>wn");
         drag_bar(&mut h, 5, 22);
         assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
         assert_eq!(current_bar(&h), "a");
@@ -1048,15 +1048,15 @@ fn a_squashed_window_opens_when_its_gone_into() {
 
     // Its cursor and the first line it shows are as they were.
     let mut h = Harness::new(40, 24, &numbered_lines(60));
-    h.keys("wbb^M<A-P>20xj<A-N>");
+    h.keys("wbb^M<A-z>wp20xj<A-z>wn");
     h.service();
     let shown = h.rows()[..10].to_vec();
-    h.keys("whwq<A-P>");
+    h.keys("whwq<A-z>wp");
     let before = h.rows();
     let bars = h.mode_line_rows();
     drag_bar(&mut h, bars[1] as u16, 0);
     assert_eq!(h.mode_line_rows()[0], 0);
-    h.keys("<A-P>");
+    h.keys("<A-z>wp");
     assert_eq!(h.mode_line_rows()[0], bars[0]);
     assert_eq!(h.rows()[..bars[0]], before[..bars[0]]);
     assert!(shown.contains(&before[0]));
@@ -1077,7 +1077,7 @@ fn a_second_click_puts_away_a_window_a_click_opened() {
     // a over the others.
     let squashed = || {
         let mut h = four_files();
-        h.keys("<A-N>");
+        h.keys("<A-z>wn");
         drag_bar(&mut h, 5, 22);
         assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
         h.tick(1000);
@@ -1164,15 +1164,15 @@ fn a_window_pushed_to_one_line_opens_as_it_was_before() {
     // Gone into, by key and by a click, which another click undoes.
     let one_line = || {
         let mut h = four_files();
-        h.keys("<A-P>");
+        h.keys("<A-z>wp");
         drag_bar(&mut h, 11, 15);
-        h.keys("<A-P>");
+        h.keys("<A-z>wp");
         assert_eq!(h.mode_line_rows(), [5, 15, 17, 22]);
         assert_eq!(current_bar(&h), "b");
         h
     };
     let mut h = one_line();
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     let mut h = one_line();
     h.tick(1000);
@@ -1190,50 +1190,50 @@ fn a_window_pushed_to_one_line_opens_as_it_was_before() {
     // Made one line high in it, by its own mode line: it stays so, until
     // it's left and gone into again.
     let mut h = four_files();
-    h.keys("<A-P>");
+    h.keys("<A-z>wp");
     h.tick(1000);
     drag_bar(&mut h, 17, 13);
     assert_eq!(h.mode_line_rows(), [5, 11, 13, 22]);
     h.keys("xj");
     assert_eq!(h.mode_line_rows(), [5, 11, 13, 22]);
     // Its five lines from b, above, first.
-    h.keys("<A-P><A-N>");
+    h.keys("<A-z>wp<A-z>wn");
     assert_eq!(h.mode_line_rows(), [5, 7, 13, 22]);
     // By `ws`, as a count or one at a time: that's the size chosen, so it
     // stays one line high gone into again, and opens so after it's squashed.
-    for keys in ["4<A-S>", "<A-S><A-S><A-S><A-S>"] {
+    for keys in ["4<A-z>ws", "<A-z>ws<A-z>ws<A-z>ws<A-z>ws"] {
         let mut h = four_files();
-        h.keys("<A-P>");
+        h.keys("<A-z>wp");
         h.keys(keys);
         assert_eq!(h.mode_line_rows(), [5, 11, 13, 22], "{keys}");
-        h.keys("<A-P><A-N>");
+        h.keys("<A-z>wp<A-z>wn");
         assert_eq!(h.mode_line_rows(), [5, 11, 13, 22], "{keys}");
-        h.keys("<A-P>");
+        h.keys("<A-z>wp");
         h.tick(1000);
         drag_bar(&mut h, 11, 12);
         assert_eq!(h.mode_line_rows(), [5, 12, 13, 22], "{keys}");
-        h.keys("<A-N>");
+        h.keys("<A-z>wn");
         assert_eq!(h.mode_line_rows(), [5, 11, 13, 22], "{keys}");
     }
     // A run of `we` pushing d to nothing, a line at a time: d opens to the
     // four lines it had before the run, not those it had on the way.
     let mut h = four_files();
-    h.keys("<A-P>6<A-E>");
+    h.keys("<A-z>wp6<A-z>we");
     assert_eq!(h.mode_line_rows(), [5, 9, 21, 22]);
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     assert_eq!(h.mode_line_rows(), [5, 9, 17, 22]);
     // Squashed from another window.
     let mut h = four_files();
-    h.keys("<A-P>");
+    h.keys("<A-z>wp");
     assert_eq!(current_bar(&h), "c");
     h.tick(9000);
     drag_bar(&mut h, 11, 15);
     assert_eq!(h.mode_line_rows(), [5, 15, 17, 22], "c keeps a line");
-    h.keys("<A-P>");
+    h.keys("<A-z>wp");
     h.tick(1000);
     drag_bar(&mut h, 15, 16);
     assert_eq!(h.mode_line_rows(), [5, 16, 17, 22]);
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     assert_eq!(current_bar(&h), "c");
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
 }
@@ -1243,9 +1243,9 @@ fn a_window_pushed_to_one_line_opens_as_it_was_before() {
 #[test]
 fn smallest_sizes_and_squashed_windows() {
     let mut h = four_files();
-    h.keys("<A-P><A-P>");
+    h.keys("<A-z>wp<A-z>wp");
     for _ in 0..4 {
-        h.keys("<A-S>");
+        h.keys("<A-z>ws");
     }
     h.keys("w#");
     assert_eq!(h.message(), "Window size will not be pushed below 1 line.");
@@ -1450,7 +1450,7 @@ fn other_commands_and_squashed_windows() {
     // a over the others' lines: b and c squashed, d with 3 lines.
     let squashed = || {
         let mut h = four_files();
-        h.keys("<A-N>");
+        h.keys("<A-z>wn");
         drag_bar(&mut h, 5, 16);
         assert_eq!(h.mode_line_rows(), [16, 17, 18, 22]);
         h.tick(1000);
@@ -1461,11 +1461,11 @@ fn other_commands_and_squashed_windows() {
     assert_eq!(h.mode_line_rows(), [5, 11, 17, 22]);
     // Shrinking: to those that were squeezed, the nearest first.
     let mut h = squashed();
-    h.keys("<A-S><A-S>");
+    h.keys("<A-z>ws<A-z>ws");
     assert_eq!(h.mode_line_rows(), [14, 17, 18, 22]);
     // Going into one, then closing it: c, current, opens with its lines.
     let mut h = squashed();
-    h.keys("<A-P>");
+    h.keys("<A-z>wp");
     assert_eq!(h.mode_line_rows(), [16, 17, 18, 22], "d's from a");
     h.keys("pd");
     assert_eq!(h.mode_line_rows(), [16, 17, 22]);
@@ -1537,17 +1537,17 @@ fn blank_rows_go_first() {
 
     // Enlarged: c's, though b is nearer; then the nearest, b.
     let mut h = start();
-    h.keys("<A-N><A-E><A-E>");
+    h.keys("<A-z>wn<A-z>we<A-z>we");
     assert_eq!(h.mode_line_rows(), [7, 13, 17, 22]);
-    h.keys("<A-E>");
+    h.keys("<A-z>we");
     assert_eq!(h.mode_line_rows(), [8, 13, 17, 22]);
     let mut h = start();
-    h.keys("<A-E>");
+    h.keys("<A-z>we");
     assert_eq!(h.mode_line_rows(), [5, 11, 16, 22]);
 
     // Fitted: 8 lines need 4 more, 2 of them c's.
     let mut h = files_of(&[8, long, 2, long]);
-    h.keys("<A-N>wf");
+    h.keys("<A-z>wnwf");
     assert_eq!(h.mode_line_rows(), [9, 13, 17, 22]);
 }
 
@@ -1566,7 +1566,7 @@ fn fitting_squashes_the_others() {
         }
         h.editor.open_file_groups(&[names.to_vec()], false);
         h.service();
-        h.keys("25xj<A-N><A-N>");
+        h.keys("25xj<A-z>wn<A-z>wn");
         h
     };
     let mut h = start();
@@ -1585,13 +1585,13 @@ fn fitting_squashes_the_others() {
     assert_eq!(h.rows()[..bars[0]], rows[..bars[0]]);
 
     // Gone into, one opens as high as it was.
-    h.keys("wf<A-P><A-P>");
+    h.keys("wf<A-z>wp<A-z>wp");
     assert_eq!(h.mode_line_rows()[0], bars[0]);
 
     // One with a smallest size isn't squashed; scrolled while it's small,
     // it stays there.
     let mut h = start();
-    h.keys("<A-P><A-P><A-S><A-S>w#<A-N><A-N>");
+    h.keys("<A-z>wp<A-z>wp<A-z>ws<A-z>wsw#<A-z>wn<A-z>wn");
     let (bars, rows) = (h.mode_line_rows(), h.rows());
     h.keys("wf");
     assert_eq!(h.mode_line_rows(), [bars[0], bars[0] + 1, 22]);
@@ -1610,7 +1610,7 @@ fn fitting_again_goes_back_to_the_same_top() {
     // b ends on the screen when it's fitted; the others don't.
     for lengths in [[60, 16, 60], [60, 90, 60]] {
         let mut h = files_of(&lengths);
-        h.keys("<A-N><A-N>");
+        h.keys("<A-z>wn<A-z>wn");
         let toggle = |h: &mut Harness| {
             let row = h.mode_line_rows()[1];
             let bar = h.rows()[row].clone();
@@ -1648,7 +1648,7 @@ fn closing_a_fitted_window_puts_the_sizes_back() {
     for by_key in [true, false] {
         // c fitted over the others, then closed: b has its lines.
         let mut h = four_files();
-        h.keys("<A-P>wf");
+        h.keys("<A-z>wpwf");
         assert_eq!(h.mode_line_rows(), [0, 1, 21, 22]);
         if by_key {
             h.keys("pd");
@@ -1662,7 +1662,7 @@ fn closing_a_fitted_window_puts_the_sizes_back() {
     }
     // From another window, which stays current.
     let mut h = files_of(&[60, 60, 9, 60]);
-    h.keys("<A-P>wf<A-N>");
+    h.keys("<A-z>wpwf<A-z>wn");
     let bars = h.mode_line_rows();
     assert_ne!(bars, [5, 11, 17, 22]);
     let bar = h.rows()[bars[2]].clone();
@@ -1673,7 +1673,7 @@ fn closing_a_fitted_window_puts_the_sizes_back() {
     // If the sizes have changed since, b, its heir, has its lines, as for
     // any window, and d stays squashed.
     let mut h = files_of(&[60, 60, 9, 60]);
-    h.keys("<A-P>wf<A-E>");
+    h.keys("<A-z>wpwf<A-z>we");
     h.keys("pd");
     assert_eq!(h.mode_line_rows(), [5, 21, 22]);
 }
@@ -1684,14 +1684,14 @@ fn closing_a_fitted_window_puts_the_sizes_back() {
 fn room_for_a_line_for_every_window() {
     let mut h = Harness::new(60, 12, "x\n");
     // Four over 11 rows: room for one more.
-    h.keys("whwhwq<A-P><A-P>whwq<A-P>");
+    h.keys("whwhwq<A-z>wp<A-z>wpwhwq<A-z>wp");
     assert_eq!(h.mode_line_rows().len(), 4, "{}", h.screen());
     let top = h.mode_line_rows()[0] as u16;
     drag_bar(&mut h, top, 10);
     assert_eq!(h.mode_line_rows(), [7, 8, 9, 10]);
     h.keys("wh");
     assert_eq!(h.mode_line_rows().len(), 5);
-    h.keys("<A-P><A-E>");
+    h.keys("<A-z>wp<A-z>we");
     h.keys("wh");
     assert_eq!(h.message(), "Can't split window!");
     h.keys("wbe^M");
@@ -1700,7 +1700,7 @@ fn room_for_a_line_for_every_window() {
 
     // Smaller: squashed ones stay so while there's room.
     let mut h = four_files();
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     drag_bar(&mut h, 5, 22);
     assert_eq!(h.mode_line_rows(), [19, 20, 21, 22]);
     h.editor.handle_resize(60, 14);
@@ -1722,13 +1722,13 @@ fn a_smaller_screen_squashes_windows() {
         h.mode_line_rows()
     };
     let mut h = four_files();
-    h.keys("<A-P><A-P>");
+    h.keys("<A-z>wp<A-z>wp");
     assert_eq!(current_bar(&h), "b");
     assert_eq!(resize(&mut h, 8), [1, 3, 5, 6], "d's has gone");
     assert_eq!(resize(&mut h, 7), [1, 3, 4, 5], "and c's");
     assert_eq!(resize(&mut h, 6), [0, 2, 3, 4]);
     assert_eq!(current_bar(&h), "b");
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     assert_eq!(h.mode_line_rows(), [0, 1, 3, 4]);
     assert_eq!(current_bar(&h), "c");
     h.click(4, 19);
@@ -1752,7 +1752,7 @@ fn a_smaller_screen_squashes_windows() {
     assert_eq!(resize(&mut h, 24), [3, 11, 17, 22]);
 
     let mut h = four_files();
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     drag_bar(&mut h, 5, 10);
     assert_eq!(resize(&mut h, 6), [1, 2, 3, 4]);
     assert_eq!(resize(&mut h, 24), [10, 11, 17, 22], "as they were");
@@ -1763,11 +1763,11 @@ fn a_smaller_screen_squashes_windows() {
 #[test]
 fn a_windows_top_survives_every_size() {
     let mut h = Harness::new(60, 24, &numbered_lines(60));
-    h.keys("wbb^M<A-P>29xj<A-N>");
+    h.keys("wbb^M<A-z>wp29xj<A-z>wn");
     let tops = |h: &Harness| h.rows()[0].clone();
-    h.keys("<A-P>");
+    h.keys("<A-z>wp");
     let (top, rows) = (tops(&h), h.mode_line_rows());
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     for height in [16, 12, 9, 6, 5, 7, 11, 24] {
         h.editor.handle_resize(60, height);
         h.service();
@@ -1778,7 +1778,7 @@ fn a_windows_top_survives_every_size() {
         h.tick(1000);
         drag_bar(&mut h, bars[1] as u16, to + 2);
     }
-    h.keys("<A-P>wq");
+    h.keys("<A-z>wpwq");
     assert_eq!((tops(&h), h.mode_line_rows()), (top, rows));
 }
 
@@ -1797,7 +1797,7 @@ fn windows_always_fill_the_screen() {
     };
     let (mut height, mut most, mut squashed) = (20u16, 0, 0);
     let commands = [
-        "wh", "wh", "wh", "wn", "wp", "pd", "wo", "<A-E>", "<A-S>", "wf", "w#", "wq", "wbb^M",
+        "wh", "wh", "wh", "wn", "wp", "pd", "wo", "<A-z>we", "<A-z>ws", "wf", "w#", "wq", "wbb^M",
         "wbc^M", "5mj", "<A-+>", "<A-->", "^P^M",
     ];
     for step in 0..3000 {
@@ -1870,7 +1870,7 @@ fn freed_lines_go_to_the_neighbour() {
     // over the others.
     let squeezed = || {
         let mut h = four_files();
-        h.keys("<A-N>");
+        h.keys("<A-z>wn");
         drag_bar(&mut h, 11, 8);
         h.tick(1000);
         assert_eq!(h.mode_line_rows(), [5, 8, 17, 22]);
@@ -1886,15 +1886,15 @@ fn freed_lines_go_to_the_neighbour() {
     assert_eq!(current_bar(&h), "b");
     // Shrunk by key: b, below, has them; c and d stay squashed.
     let mut h = squeezed();
-    h.keys("4<A-S>");
+    h.keys("4<A-z>ws");
     assert_eq!(h.mode_line_rows(), [15, 20, 21, 22]);
-    h.keys("14<A-S>");
+    h.keys("14<A-z>ws");
     assert_eq!(h.mode_line_rows(), [1, 20, 21, 22]);
     // d, gone into, opens as high as it was, from b; shrunk, the bottom
     // one, it gives c, above, a line.
-    h.keys("<A-P>");
+    h.keys("<A-z>wp");
     assert_eq!(h.mode_line_rows(), [1, 16, 17, 22]);
-    h.keys("<A-S>");
+    h.keys("<A-z>ws");
     assert_eq!(h.mode_line_rows(), [1, 16, 18, 22]);
     // A smaller screen, with a window closed there, and back.
     let mut h = four_files();
@@ -1902,7 +1902,7 @@ fn freed_lines_go_to_the_neighbour() {
         h.editor.handle_resize(60, height);
         h.service();
     }
-    h.keys("<A-N>pd");
+    h.keys("<A-z>wnpd");
     h.editor.handle_resize(60, 24);
     h.service();
     // What the screen took from each, back, a's to b, its heir (with the
@@ -1913,15 +1913,15 @@ fn freed_lines_go_to_the_neighbour() {
     let mut h = four_files();
     drag_bar(&mut h, 5, 3);
     h.tick(1000);
-    h.keys("<A-N><A-N><A-N>pd");
+    h.keys("<A-z>wn<A-z>wn<A-z>wnpd");
     assert_eq!(h.mode_line_rows(), [3, 17, 22]);
     // One that took nothing closed: its neighbour has them, as in the
     // original, whatever a has squeezed.
     let mut h = four_files();
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     drag_bar(&mut h, 5, 8);
     assert_eq!(h.mode_line_rows(), [8, 11, 17, 22]);
-    h.keys("<A-P>pd");
+    h.keys("<A-z>wppd");
     assert_eq!(h.mode_line_rows(), [8, 11, 22]);
     // On a copy of the page.
     let mut h = squeezed();
@@ -1962,7 +1962,7 @@ fn a_window_squashed_by_its_own_mode_line() {
     assert_eq!(current_bar(&h), "d");
     // c, which has their lines, closed: b, its heir, has them all.
     let mut h = squashed();
-    h.keys("<A-P>pd");
+    h.keys("<A-z>wppd");
     assert_eq!(h.mode_line_rows(), [0, 17, 22]);
     // Not with a larger screen.
     let mut h = squashed();
@@ -1972,7 +1972,7 @@ fn a_window_squashed_by_its_own_mode_line() {
     // The bottom one's can't be moved, but dragging it isn't a click either,
     // wherever the button's let go.
     let mut h = four_files();
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     drag_bar(&mut h, 5, 22);
     let bars = h.mode_line_rows();
     for to in [20, 22, 23] {
@@ -2009,7 +2009,7 @@ fn a_window_shrinks_itself_below_its_minimum() {
     let rows = h.mode_line_rows();
     assert_eq!(rows.len(), 3);
     // The top two at their sizes as minimums.
-    h.keys("<A-P>w#<A-P>w#");
+    h.keys("<A-z>wpw#<A-z>wpw#");
     assert_eq!(
         h.message(),
         format!("Window size will not be pushed below {} lines.", rows[0])
@@ -2332,7 +2332,7 @@ fn buttons_with_nothing_to_do_are_dim() {
     assert_eq!(dim(&h), ["*", "*"]);
     // The top one made two lines high.
     while h.mode_line_rows()[0] > 2 {
-        h.keys("<A-E>");
+        h.keys("<A-z>we");
     }
     // It can still be split: the other gives it a line.
     assert_eq!(dim(&h), ["*", "*"]);

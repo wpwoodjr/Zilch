@@ -20,9 +20,6 @@
 - indenting leftovers - needed?
 - ogz screen and half screen commands
 - decide whether to keep Alt-X
-- get rid of ctrl-alt- P N E S
-- add alt-shift- H E M
-- z / alt-z 0-9
 - ^S puts back control mode?
 
 ### Help and documentation
@@ -89,6 +86,8 @@
 - readonly and view (help, buffer list) compared (2026-12-27): they differ only in what changes or replaces the buffer; help and the buffer list now have a menu on their name (l s w k e !), and their R is dim, as a preview's, since they can't be made writable; ^P or l from help goes to the buffer list, F1 or ? from the list to help, each taking the other's place
 - other keys missing from ogz: compare og's keys (git tag og-zilch-last) with default's; plan backlog 41 reviews the 62 commands only og-zilch bound: removed (2026-12-27), with their code and tests, overstrike (map 2 now one of one's own), the kill buffer and the region's Save keys (s ^E ^D ^A ^R ^U), the original's search and query replace (map 4, change, now one of one's own; F3 and the find box stay), the prompt's own editing keys (answers take the text's; \@ for ^@), the shell commands xdcl and $ (w$ still asks for a command where there's no shell in the log), and newline, exit_insert_mode, leave_view_or_exit, leave_view_or_write_all_and_exit; kept for now: indenting, screens and half screens, templates (get_mapping)
 - Bind Alt-Z, Alt-Shift-Z, Alt-X for Zilch menu, remove other ctrl-alt-menu keys
+- get rid of alt+shift+ P N E S (2026-12-29): gone; the window menu's wp wn we ws stay
+- add alt-shift- H E M (2026-12-29): select to the file's start, its end, and the ends of the line
 
 ### Marks, search and clipboard
 

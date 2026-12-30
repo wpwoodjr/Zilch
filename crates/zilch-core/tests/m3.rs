@@ -63,7 +63,7 @@ fn a_low_window_splits_with_lines_from_the_others() {
                 h.keys("wvb.txt^Mwvc.txt^Mwq");
                 h.keys(above);
                 while current_height(&h) > lines {
-                    h.keys("<A-S>");
+                    h.keys("<A-z>ws");
                 }
                 let before = h.mode_line_rows();
                 h.keys("wh");
@@ -110,7 +110,7 @@ fn visit_and_change_files() {
     assert_eq!(mode_lines(&h)[1].1, "b.txt");
     assert_eq!(h.cursor(), (0, 7));
     // A file already in a buffer isn't read again.
-    h.keys("`!<Esc><A-P>wca.txt^M");
+    h.keys("`!<Esc><A-z>wpwca.txt^M");
     assert_eq!(h.text(), "apple\nalpha\n");
 }
 
@@ -119,7 +119,7 @@ fn visit_buffer_makes_an_empty_one() {
     let mut h = two_files();
     h.keys("wbnotes^M");
     assert_eq!(mode_lines(&h)[1].1, "notes");
-    h.keys("`hi<Esc><A-P>");
+    h.keys("`hi<Esc><A-z>wp");
     h.keys("wxnotes^M");
     assert_eq!(h.text(), "hi");
 }
@@ -128,11 +128,11 @@ fn visit_buffer_makes_an_empty_one() {
 fn next_previous_and_delete_windows() {
     let mut h = two_files();
     h.keys("^Ob.txt^M");
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     assert_eq!(h.text(), "apple\nalpha\n");
-    h.keys("<A-N>");
+    h.keys("<A-z>wn");
     assert_eq!(h.text(), "banana\nbeta\n");
-    h.keys("<A-P>");
+    h.keys("<A-z>wp");
     assert_eq!(h.text(), "apple\nalpha\n");
     // WINDOW.RAT:203-228: deleting the top window makes the next current,
     // with the lines.
@@ -149,16 +149,16 @@ fn next_previous_and_delete_windows() {
 #[test]
 fn enlarge_shrink_and_equalize() {
     let mut h = two_files();
-    h.keys("<A-E>");
+    h.keys("<A-z>we");
     assert_eq!(h.message(), "Can't enlarge window!");
     assert_eq!(h.bells, 0);
-    h.keys("<A-S>");
+    h.keys("<A-z>ws");
     assert_eq!(h.message(), "Can't shrink window!");
     h.keys("wh");
     // WINDOW.RAT:117-181: from the window below, else above.
-    h.keys("2<A-E>");
+    h.keys("2<A-z>we");
     assert_eq!(mode_lines(&h), [(3, "a.txt".into()), (10, "a.txt".into())]);
-    h.keys("<A-S>");
+    h.keys("<A-z>ws");
     assert_eq!(mode_lines(&h), [(4, "a.txt".into()), (10, "a.txt".into())]);
     // And from the window menu, as the original's we and ws.
     h.keys("we");
@@ -178,14 +178,14 @@ fn minimum_size_is_kept_when_others_grow() {
     let mut h = two_files();
     h.keys("whw#");
     assert_eq!(h.message(), "Window size will not be pushed below 4 lines.");
-    h.keys("wp<A-E>");
+    h.keys("wp<A-z>we");
     assert_eq!(h.message(), "Can't enlarge window!");
 }
 
 #[test]
 fn fill_window_fits_the_end_of_the_file() {
     let mut h = two_files();
-    h.keys("wh<A-P>wf");
+    h.keys("wh<A-z>wpwf");
     // Three lines: the two and the empty one after the last newline.
     assert_eq!(mode_lines(&h), [(3, "a.txt".into()), (10, "a.txt".into())]);
 }
@@ -399,7 +399,7 @@ fn window_lines_say_how_many_files_share_a_page() {
     for (lines, new) in [(1, 5), (2, 3), (3, 2), (5, 1), (10, 1)] {
         let mut h = Harness::empty(80, 24);
         h.editor.set_window_lines(lines);
-        h.keys("wh<A-P>^O^U");
+        h.keys("wh<A-z>wp^O^U");
         h.paste(&names.join(","));
         h.keys("<Enter>");
         let bars = h.mode_line_rows();
@@ -655,7 +655,7 @@ fn the_buffer_list_goes_to_a_buffer_s_page() {
     let names: Vec<_> = mode_lines(&h).into_iter().map(|m| m.1).collect();
     assert_eq!(names, ["b.txt", "c.txt"], "no new window");
     // On page 0 too now: the window here, with the page as it was.
-    h.keys("<A-#>0^M^Ob.txt^M<A-P>^P^M");
+    h.keys("<A-#>0^M^Ob.txt^M<A-z>wp^P^M");
     assert_eq!(h.text(), "banana\nbeta\n");
     h.keys("<F5>");
     assert!(h.message().contains("Page: 0  "), "{}", h.message());

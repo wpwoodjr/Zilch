@@ -172,7 +172,7 @@ fn save_as_onto_a_file_open_in_another_buffer() {
     let start = || {
         let mut h = Harness::new(80, 14, "aaa\n");
         h.files.insert("b.txt".into(), b"bbb\n".to_vec());
-        h.keys("^Ob.txt\r<A-N>");
+        h.keys("^Ob.txt\r<A-z>wn");
         assert_eq!(h.text(), "aaa\n");
         h
     };
@@ -203,7 +203,7 @@ fn save_as_onto_a_file_open_in_another_buffer() {
 
     // The other with changes isn't written over.
     let mut h = start();
-    h.keys("<A-N>`x<Esc><A-N>bab.txt\r");
+    h.keys("<A-z>wn`x<Esc><A-z>wnbab.txt\r");
     assert_eq!(
         h.message(),
         "b.txt has unsaved changes in another buffer: save or revert it first."
@@ -238,7 +238,7 @@ fn save_as_onto_a_file_open_in_another_buffer() {
         h.message(),
         "b.md is what this is a preview of: it can't be saved over it."
     );
-    h.keys("<A-N>bab.md\ry\r");
+    h.keys("<A-z>wnbab.md\ry\r");
     h.tick(2000);
     let screen = h.screen();
     assert!(
