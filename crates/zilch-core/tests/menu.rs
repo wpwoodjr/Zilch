@@ -2984,18 +2984,18 @@ fn the_zilch_menu_leads_to_editing_and_names_every_key() {
         .into_iter()
         .find(|r| r.contains("To the next page"))
         .unwrap();
-    assert!(next.ends_with("Alt++, Alt+Page Down │"), "{next}");
+    assert!(next.ends_with("Alt++, Alt+Page Up │"), "{next}");
     while !h.rows().last().unwrap().starts_with("To the next page") {
         h.keys("<Down>");
     }
     assert_eq!(
         h.rows().last().unwrap(),
-        "To the next page (+, Alt++ or Alt+Page Down)."
+        "To the next page (+, Alt++ or Alt+Page Up)."
     );
     h.keys("<Down>");
     assert_eq!(
         h.rows().last().unwrap(),
-        "To the previous page (-, Alt+-, Alt+Page Up or Alt+_)."
+        "To the previous page (-, Alt+- or Alt+Page Down)."
     );
 }
 

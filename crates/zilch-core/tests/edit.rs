@@ -1116,19 +1116,20 @@ fn indenting_as_code_is_typed() {
 }
 
 /// Alt+Page Up and Down go through the pages too, for terminals that send
-/// nothing for Alt++ and Alt+-; and Alt+_, Alt++'s pair.
+/// nothing for Alt++ and Alt+-: Up to the next, as a stack of pages (the
+/// user's, 2026-12-29). Alt+_ no longer goes back.
 #[test]
 fn alt_page_up_and_down_go_through_pages() {
     let mut h = open("a.txt", "apple\n");
-    h.keys("<A-#>2^M");
+    // Pages 0, 1 and 2, on 2.
+    h.keys("<A-#>1^M<A-#>2^M");
     let first = h.message();
-    h.keys("<A-PageUp>");
-    assert_eq!(h.message(), "Page 0", "after {first:?}");
     h.keys("<A-PageDown>");
+    assert_eq!(h.message(), "Page 1", "after {first:?}");
+    h.keys("<A-PageUp>");
     assert_eq!(h.message(), "Page 2");
-    // Alt+_ goes back, as Alt++ (Alt+Shift+=) goes on.
     h.keys("<A-_>");
-    assert_eq!(h.message(), "Page 0");
+    assert_eq!(h.message(), "Alt+_ isn't bound to anything.");
 }
 
 /// New: in a file whose lines don't wrap, Ctrl+Alt+Left and Right, the

@@ -859,8 +859,8 @@ impl Editor {
 
     /// The keys for the next and previous pages in the current buffer's
     /// map, as help writes them: "+ and -". Every pair, as a terminal may
-    /// send nothing for one: "Alt++ and Alt+- (or Alt+Page Down and Alt+Page
-    /// Up)".
+    /// send nothing for one: "Alt++ and Alt+- (or Alt+Page Up and Alt+Page
+    /// Down)".
     pub fn page_keys(&self) -> Option<String> {
         let mode = self.map_of(self.windows[self.current].buffer);
         let typed = |command| -> Vec<String> {

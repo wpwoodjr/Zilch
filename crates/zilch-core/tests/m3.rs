@@ -325,7 +325,7 @@ fn start_up_layout() {
     assert_eq!(h.text(), "a\n");
     assert_eq!(
         h.message(),
-        "Opened 3 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Down and Alt+Page Up) go through them."
+        "Opened 3 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Up and Alt+Page Down) go through them."
     );
     h.keys("<A-+>");
     assert_eq!(h.message(), "Page 1");
@@ -346,7 +346,7 @@ fn the_start_up_message_names_the_page_keys() {
     h.service();
     assert_eq!(
         h.message(),
-        "Opened 2 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Down and Alt+Page Up) go through them."
+        "Opened 2 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Up and Alt+Page Down) go through them."
     );
 }
 
@@ -364,7 +364,7 @@ fn start_up_windows_get_four_lines() {
     assert_eq!(mode_lines(&h), [(4, "a.txt".into()), (9, "b.txt".into())]);
     assert_eq!(
         h.message(),
-        "Opened 4 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Down and Alt+Page Up) go through them."
+        "Opened 4 files on 2 pages; + and - (or Alt++ and Alt+-, or Alt+Page Up and Alt+Page Down) go through them."
     );
     // Windows that don't fit go on the next page (BUFFER.RAT:43-63).
     h.keys("<A-+>");

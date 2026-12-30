@@ -42,7 +42,7 @@ struct Entry {
 
 impl Entry {
     /// Its keys, as many as fit in `room` columns, in order, for the
-    /// menu's right edge: "Alt++, Alt+Page Down".
+    /// menu's right edge: "Alt++, Alt+Page Up".
     fn keys_fitting(&self, room: usize) -> String {
         let mut out = String::new();
         for k in &self.every {
@@ -1330,7 +1330,7 @@ pub(crate) fn first_sentence(text: &str) -> &str {
 }
 
 /// What an entry does, and its keys, every one (the user's, 2026-12-24):
-/// "Next page (Alt++ or Alt+Page Down)."
+/// "Next page (Alt++ or Alt+Page Up)."
 fn said_with_keys(text: &str, keys: &[String]) -> String {
     let [first @ .., last] = keys else {
         return text.to_string();

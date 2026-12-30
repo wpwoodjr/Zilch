@@ -286,9 +286,10 @@ A buffer holds a file, or other text. Most of what's done with them is in the me
 | {{list_buffers ^P}} | |
 // Alt+Page Up and Down too: Windows Terminal and the Googlebook's App Lab
 // send nothing for Alt++ and Alt+-, and the Ctrl of Ctrl+Page Up, but these.
-| {{next_page <A-+> <A-PageDown>}} | |
-// Alt+_ last: `--help` pairs the two rows' keys in order.
-| {{previous_page <A--> <A-PageUp> <A-_>}} | |
+// Up for the next, as a stack of pages (the user's, 2026-12-29: Down was
+// next, as tabs go). `--help` pairs the two rows' keys in order.
+| {{next_page <A-+> <A-PageUp>}} | |
+| {{previous_page <A--> <A-PageDown>}} | |
 | {{switch_to_page <A-#>}} | |
 %mode control insert readonly
 %mode control insert readonly view
