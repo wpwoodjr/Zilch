@@ -1,6 +1,10 @@
 //! `zilch --test-keys FILE`: asks for each key in turn and records whether
 //! it arrives, as terminals and systems keep some for themselves and send
 //! others as something else. Keys are read just as the editor reads them.
+//! For each key the bindings use that doesn't work, the report says which
+//! other keys do what it does there, and sums up what's left with none;
+//! `zilch --update-key-report FILE...` writes reports again for the
+//! bindings as they are now, keeping their results.
 
 use crate::input::{self, Reports};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
@@ -10,10 +14,14 @@ use crossterm::{cursor, queue};
 use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
-use zilch_core::help::key_label;
+use zilch_core::help::{KeyUse, key_label};
 use zilch_core::{Base, Editor, Key, Mods, Named};
 
 const HEADING: &str = "# Zilch's key test";
+
+/// The line a report brought up to date has, after the terminal's.
+const UPDATED: &str =
+    "Brought up to date with the bindings since: the results are from the run on this terminal";
 
 /// How many of the last things received the results keep.
 const LOG: usize = 100;
@@ -191,6 +199,50 @@ struct Test {
     note: String,
     /// What was received, as it came, for working out what went on.
     log: Vec<String>,
+    /// Each key the bindings use by itself, in each mode, and what for: to
+    /// find the other keys that do what one that doesn't work does.
+    uses: Vec<KeyUse>,
+    /// Written again for the bindings as they are, not run here.
+    updated: bool,
+    /// Rows of an earlier report for keys no longer asked for, kept as
+    /// they were when it's written again.
+    gone: Vec<String>,
+}
+
+/// What a key that doesn't work does in some modes, and the other keys
+/// that do it there.
+struct Cover {
+    text: String,
+    /// Those that work, wherever it does it.
+    keys: Vec<String>,
+    /// The modes where none does.
+    missing: Vec<String>,
+    /// Those not tried here.
+    untried: Vec<String>,
+    /// How many modes it does it in.
+    modes: usize,
+}
+
+impl Cover {
+    /// "Alt+Shift+H works", "no other key".
+    fn said(&self) -> String {
+        let keys = match self.keys.as_slice() {
+            [] => String::new(),
+            [one] => format!("{one} works"),
+            [some @ .., last] => format!("{} and {last} work", some.join(", ")),
+        };
+        let modes = self.missing.join(", ");
+        let mut out = match (keys.is_empty(), self.missing.len() == self.modes) {
+            (true, _) => "no other key".to_string(),
+            (false, true) => keys,
+            (false, false) if self.missing.is_empty() => keys,
+            (false, false) => format!("{keys}, but no key in {modes} mode"),
+        };
+        if !self.untried.is_empty() {
+            out += &format!(" ({} not tried)", self.untried.join(", "));
+        }
+        out
+    }
 }
 
 /// What an answer does.
@@ -223,7 +275,69 @@ impl Test {
             about,
             note: String::new(),
             log: Vec::new(),
+            uses: Vec::new(),
+            updated: false,
+            gone: Vec::new(),
         }
+    }
+
+    /// Whether a key works here; None if it wasn't tried. Plain characters
+    /// always arrive.
+    fn works(&self, key: Key) -> Option<bool> {
+        if matches!(key, Key::Char(c) if !c.is_control()) {
+            return Some(true);
+        }
+        let item = self.items.iter().find(|i| i.key == key)?;
+        item.outcome.as_ref().map(|o| *o == Outcome::Works)
+    }
+
+    /// For a key that doesn't work: each thing it does, and the other keys
+    /// that do it, mode by mode. Menus are left out: what's reached by
+    /// going through one isn't a key of its own.
+    fn cover(&self, key: Key) -> Vec<Cover> {
+        let mine: Vec<&KeyUse> = self.uses.iter().filter(|u| u.key == key).collect();
+        let mut out: Vec<Cover> = Vec::new();
+        let mut seen: Vec<&str> = Vec::new();
+        for u in &mine {
+            if seen.contains(&u.does.as_str()) {
+                continue;
+            }
+            seen.push(&u.does);
+            let mut cover = Cover {
+                text: u.text.clone(),
+                keys: Vec::new(),
+                missing: Vec::new(),
+                untried: Vec::new(),
+                modes: 0,
+            };
+            for m in mine.iter().filter(|m| m.does == u.does) {
+                cover.modes += 1;
+                let others = self
+                    .uses
+                    .iter()
+                    .filter(|o| o.key != key && o.mode == m.mode && o.does == u.does);
+                let mut any = false;
+                for o in others {
+                    let name = name(o.key);
+                    match self.works(o.key) {
+                        Some(true) => {
+                            any = true;
+                            if !cover.keys.contains(&name) {
+                                cover.keys.push(name);
+                            }
+                        }
+                        Some(false) => {}
+                        None if !cover.untried.contains(&name) => cover.untried.push(name),
+                        None => {}
+                    }
+                }
+                if !any {
+                    cover.missing.push(m.mode.clone());
+                }
+            }
+            out.push(cover);
+        }
+        out
     }
 
     /// Notes what's been received, and how long after what came before it.
@@ -351,6 +465,9 @@ impl Test {
         for line in &self.about {
             out += &format!("- {line}\n");
         }
+        if self.updated {
+            out += &format!("- {UPDATED}\n");
+        }
         out += &format!("- Bindings: {}\n\n", self.bindings);
         out += &self.summary();
         let mut last = None;
@@ -370,6 +487,13 @@ impl Test {
             let used = i.used.as_deref().unwrap_or_default();
             let cells = [&i.name, &said(outcome), sent, used].map(|c| c.replace('|', "\\|"));
             out += &format!("| {} |\n", cells.join(" | "));
+        }
+        if self.updated && !self.gone.is_empty() {
+            out += "\n## Keys no longer asked for\n\n";
+            out += "| Key | | Terminal sent | Used for then |\n|---|---|---|---|\n";
+            for line in &self.gone {
+                out += &format!("{line}\n");
+            }
         }
         if !self.log.is_empty() {
             out += "\n## The last things received\n\n";
@@ -405,18 +529,94 @@ impl Test {
             count(true),
             count(false)
         );
-        let mut bad = self
+        let bad: Vec<(&Item, &String, &Outcome, Vec<Cover>)> = self
             .items
             .iter()
             .filter_map(|i| match (&i.used, &i.outcome) {
-                (Some(used), Some(o)) if *o != Outcome::Works => Some((i, used, o)),
+                (Some(used), Some(o)) if *o != Outcome::Works => {
+                    Some((i, used, o, self.cover(i.key)))
+                }
                 _ => None,
-            });
-        if let Some(first) = bad.next() {
-            out += "\nThese it uses don't work here:\n\n";
-            for (i, used, outcome) in std::iter::once(first).chain(bad) {
-                out += &format!("- {} {} ({used})\n", i.name, said(outcome));
+            })
+            .collect();
+        if self.updated {
+            let untried: Vec<&str> = self
+                .items
+                .iter()
+                .filter(|i| i.used.is_some() && i.outcome.is_none())
+                .map(|i| i.name.as_str())
+                .collect();
+            if !untried.is_empty() {
+                out += &format!(
+                    "\nNot tried here, as they weren't used then: {}.\n",
+                    untried.join(", ")
+                );
             }
+        }
+        if bad.is_empty() {
+            return out;
+        }
+        // The tally: what's left with no key that works, menus aside.
+        let keyed: Vec<_> = bad.iter().filter(|b| !b.3.is_empty()).collect();
+        let covered = keyed
+            .iter()
+            .filter(|b| b.3.iter().all(|c| c.missing.is_empty()));
+        out += &format!(
+            "\nOf the {} keys it uses that don't work here, {} have another that does \
+             what they do, wherever they do it (going through a menu doesn't count).\n",
+            keyed.len(),
+            covered.count()
+        );
+        let lost: Vec<String> = keyed
+            .iter()
+            .flat_map(|(i, _, outcome, covers)| {
+                covers
+                    .iter()
+                    .filter(|c| !c.missing.is_empty())
+                    .map(move |c| {
+                        let modes = match c.missing.len() == c.modes {
+                            true => String::new(),
+                            false => format!(", in {} mode", c.missing.join(", ")),
+                        };
+                        format!("- {} ({} {}{modes})\n", c.text, i.name, said(outcome))
+                    })
+            })
+            .collect();
+        if !lost.is_empty() {
+            out += &format!(
+                "\nWith no key that works here, {}:\n\n{}",
+                match lost.len() {
+                    1 => "one thing".to_string(),
+                    n => format!("{n} things"),
+                },
+                lost.concat()
+            );
+        }
+        let instead: Vec<String> = bad
+            .iter()
+            .filter_map(|(i, _, outcome, _)| match outcome {
+                Outcome::Other(what, _) => Some(format!("{} (as {what})", i.name)),
+                _ => None,
+            })
+            .collect();
+        if !instead.is_empty() {
+            out += &format!(
+                "\nThese do what another key does instead, as they arrive as it: {}.\n",
+                instead.join(", ")
+            );
+        }
+        out += "\nThese it uses don't work here, and the keys that do what they do:\n\n";
+        for (i, used, outcome, covers) in &bad {
+            let same = covers.windows(2).all(|w| w[0].said() == w[1].said());
+            let covered = match covers.as_slice() {
+                [] => String::new(),
+                [one, ..] if same => format!(": {}", one.said()),
+                [first, rest @ ..] => {
+                    let rest = rest.iter().map(|c| format!("; {}: {}", c.text, c.said()));
+                    format!(": {}{}", first.said(), rest.collect::<String>())
+                }
+            };
+            out += &format!("- {} {} ({used}){covered}\n", i.name, said(outcome));
         }
         out
     }
@@ -444,8 +644,10 @@ impl Test {
                     None => continue,
                 },
             };
-            if let Some(i) = self.items.iter_mut().find(|i| i.name == *key) {
-                i.outcome = Some(outcome);
+            match self.items.iter_mut().find(|i| i.name == *key) {
+                Some(i) => i.outcome = Some(outcome),
+                None if !self.gone.contains(&line.to_string()) => self.gone.push(line.into()),
+                None => {}
             }
         }
         self.find_next(0);
@@ -590,13 +792,16 @@ fn what(event: &Event) -> String {
     }
 }
 
-/// The cells of a row of a table, in which `\|` is a `|`.
+/// The cells of a row of a table, in which `\|` is a `|`. Only spaces are
+/// trimmed: a key can arrive as a no-break space (Alt+Space on the Mac).
 fn cells(line: &str) -> Vec<String> {
     let Some(line) = line.strip_prefix("| ").and_then(|l| l.strip_suffix(" |")) else {
         return Vec::new();
     };
     let cells = line.split(" | ");
-    cells.map(|c| c.trim().replace("\\|", "|")).collect()
+    cells
+        .map(|c| c.trim_matches(' ').replace("\\|", "|"))
+        .collect()
 }
 
 /// The system and terminal, as far as they say: no names of people or
@@ -635,6 +840,54 @@ fn about(reports: Reports) -> Vec<String> {
     ]
 }
 
+/// New: `--update-key-report`: writes a report again for the bindings as
+/// they are, keeping its terminal's results, its lines about the terminal
+/// and what it received (the user's, 2026-12-29). Returns what to say.
+pub fn update(editor: &Editor, bindings: &str, path: &Path) -> Result<String, String> {
+    let shown = path.display();
+    let text = std::fs::read_to_string(path).map_err(|e| format!("can't read {shown}: {e}"))?;
+    let report = updated(editor, bindings, &text).map_err(|e| format!("{shown} {e}"))?;
+    std::fs::write(path, &report).map_err(|e| format!("can't write {shown}: {e}"))?;
+    let lost = report
+        .lines()
+        .find(|l| l.starts_with("With no key that works here"));
+    let lost = lost.map_or("every key has another that works".into(), |l| {
+        l.trim_end_matches(':').to_string()
+    });
+    Ok(format!("{shown}: {lost}."))
+}
+
+/// A report written again for the bindings as they are.
+fn updated(editor: &Editor, bindings: &str, text: &str) -> Result<String, String> {
+    if !text.starts_with(HEADING) {
+        return Err("isn't a key test's results".into());
+    }
+    // The lines about the terminal: the list after the heading, but the
+    // bindings', which are these now.
+    let head = text.lines().skip(1).skip_while(|l| l.is_empty());
+    let about: Vec<String> = head
+        .map_while(|l| l.strip_prefix("- "))
+        .filter(|l| !l.starts_with("Bindings: ") && *l != UPDATED)
+        .map(String::from)
+        .collect();
+    let mut test = Test::new(editor.keys_used(), bindings, about);
+    test.uses = editor.key_uses();
+    test.updated = true;
+    test.read(text)?;
+    test.log = received(text);
+    Ok(test.report())
+}
+
+/// The last things received, as a report has them.
+fn received(text: &str) -> Vec<String> {
+    let section = text.split("\n## The last things received\n").nth(1);
+    let lines = section.into_iter().flat_map(|s| s.lines());
+    lines
+        .filter_map(|l| l.strip_prefix("- "))
+        .map(String::from)
+        .collect()
+}
+
 /// Runs the test on a terminal that's set up, keeping the results in `path`
 /// after every key, as one may close the terminal. Returns what to say after.
 pub fn run(
@@ -644,6 +897,7 @@ pub fn run(
     reports: Reports,
 ) -> Result<String, String> {
     let mut test = Test::new(editor.keys_used(), bindings, about(reports));
+    test.uses = editor.key_uses();
     let shown = path.display();
     match std::fs::read_to_string(path) {
         Ok(text) => test.read(&text).map_err(|e| format!("{shown} {e}"))?,
@@ -995,6 +1249,88 @@ mod tests {
                 assert!(lines[lines.len() - 1].0.contains(": back a key"));
             }
         }
+    }
+
+    /// The test with `default`'s keys, these answered.
+    fn of_default(answers: &[(&str, Outcome)]) -> Test {
+        let mut e = Editor::new(80, 24);
+        let source = zilch_core::md_bindings::built_in("default").unwrap();
+        e.load_markdown_bindings("default", source);
+        let about = vec!["Terminal: this".into()];
+        let mut t = Test::new(e.keys_used(), "default", about);
+        t.uses = e.key_uses();
+        for i in &mut t.items {
+            let answer = answers.iter().find(|(n, _)| *n == i.name);
+            i.outcome = Some(answer.map_or(Outcome::Works, |(_, o)| o.clone()));
+        }
+        t
+    }
+
+    /// A key that doesn't work says which keys do what it does there, and
+    /// the summary counts what's left with none, menus aside (the user's,
+    /// 2026-12-29).
+    #[test]
+    fn keys_that_don_t_work_name_those_that_do_the_same() {
+        let page_down = Outcome::Other("Page Down".into(), "PageDown".into());
+        let t = of_default(&[
+            ("Ctrl+Shift+Home", Outcome::Nothing),
+            ("Ctrl+Up", Outcome::Nothing),
+            ("Alt+Z", Outcome::Nothing),
+            ("Alt+Shift+Z", Outcome::Nothing),
+            ("Alt+=", Outcome::Nothing),
+            ("Ctrl+Shift+K", page_down),
+        ]);
+        let s = t.summary();
+        let has = |line: &str| assert!(s.contains(line), "{line}\n\n{s}");
+        has("- Ctrl+Shift+Home sends nothing (Select: top of the file): Alt+Shift+H works\n");
+        // Menus aside: Ctrl+Up's is in the Move menu.
+        has("- Ctrl+Up sends nothing (Scroll the text down one line): no other key\n");
+        // Another key that stands for it, and control mode's letter.
+        has("- Alt+Z sends nothing (Opens a menu: Zilch): z and Alt+X work\n");
+        // Covered in some modes only.
+        has("(Save the current location): = works, but no key in insert mode\n");
+        // Alt+Shift+Z is Alt+Z's click too.
+        has("- Alt+Shift+Z sends nothing (This menu): z and Alt+X work\n");
+        has("- Ctrl+Shift+K arrives as Page Down (Delete the line): Ctrl+D works\n");
+        has("Of the 6 keys it uses that don't work here, 4 have another");
+        has("With no key that works here, 2 things:\n\n");
+        has("- Scroll the text down one line (Ctrl+Up sends nothing)\n");
+        has("- Save the current location (Alt+= sends nothing, in insert mode)\n");
+        has("as they arrive as it: Ctrl+Shift+K (as Page Down).\n");
+    }
+
+    /// A report brought up to date keeps the terminal's lines, results and
+    /// what it received, and says which keys used now weren't tried.
+    #[test]
+    fn a_report_is_brought_up_to_date() {
+        let mut t = of_default(&[("Ctrl+Up", Outcome::Nothing)]);
+        t.uses.clear();
+        let alt_n = t.items.iter().position(|i| i.name == "Alt+N").unwrap();
+        t.items[alt_n].outcome = None;
+        t.received("Char('a') with Alt", Duration::from_millis(7));
+        // A key no longer asked for.
+        let row = "| Ctrl+Shift+2 | arrives as Ctrl+Space | Char(' ') with Control |  |";
+        let old = t.report().replace("Terminal: this", "Terminal: that");
+        let old = old.replace("\n## The last", &format!("{row}\n\n## The last"));
+        let mut e = Editor::new(80, 24);
+        let source = zilch_core::md_bindings::built_in("default").unwrap();
+        e.load_markdown_bindings("default", source);
+        let new = updated(&e, "default", &old).unwrap();
+        assert!(new.contains("- Terminal: that\n"), "{new}");
+        assert!(new.contains(&format!("- {UPDATED}\n- Bindings: default\n")));
+        assert!(new.contains("Ctrl+Up sends nothing (Scroll the text down one line): no other"));
+        assert!(new.contains("\nNot tried here, as they weren't used then: Alt+N.\n"));
+        assert!(new.ends_with("after 7 ms: Char('a') with Alt\n"), "{new}");
+        assert!(
+            new.contains(&format!("## Keys no longer asked for\n\n| Key | | Terminal sent | Used for then |\n|---|---|---|---|\n{row}\n")),
+            "{new}"
+        );
+        // Again, the same.
+        assert_eq!(updated(&e, "default", &new).unwrap(), new);
+        // A key that arrived as a no-break space keeps it.
+        let cells = cells("| Alt+Space | arrives as \u{a0} | Char('\\u{a0}') |  |");
+        assert_eq!(cells[1], "arrives as \u{a0}");
+        assert!(updated(&e, "default", "# Notes\n").is_err());
     }
 
     #[test]

@@ -3,34 +3,46 @@
 - System: linux aarch64
 - Terminal: xterm-256color
 - Keys come by: control characters and escape sequences
+- Brought up to date with the bindings since: the results are from the run on this terminal
 - Bindings: default
 
 Keys `default` uses: 105 work, of 126 tried (there are 126).
 Other keys: 116 work, of 210 tried (there are 210).
 
-These it uses don't work here:
+Of the 21 keys it uses that don't work here, 17 have another that does what they do, wherever they do it (going through a menu doesn't count).
 
-- Ctrl+_ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away)
-- Ctrl+/ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away)
-- Alt+W sends nothing (In the find box, whether only whole words match)
-- Ctrl+Shift+K sends nothing (Delete the line)
-- Ctrl+Shift+Z sends nothing (Redo)
-- Shift+Page Up sends nothing (Up a window's height)
-- Shift+Page Down sends nothing (Down a window's height)
-- Shift+Backspace arrives as Backspace (Delete the previous character and enter insert mode)
-- Shift+Enter arrives as Enter (Insert mode, starting a new line)
-- Ctrl+Backspace arrives as Ctrl+H (Delete the previous word)
-- Alt+Up arrives as Ctrl+Up (Move the line, or the selection's lines, above the line before)
-- Alt+Down arrives as Ctrl+Down (Move the line, or the selection's lines, below the line after)
-- Alt+Left arrives as Ctrl+Left (Back a word)
-- Alt+Right arrives as Ctrl+Right (Forward a word)
-- Alt+Page Up arrives as Page Up (Next page)
-- Alt+Page Down arrives as Page Down (Previous page)
-- Ctrl+Shift+Left sends nothing (Back a word)
-- Ctrl+Alt+Enter arrives as Alt+Enter (In the find box's replace field, replace every match, or every one in the selection)
-- Shift+Space sends nothing (Insert mode, typing a space)
-- The terminal losing focus sends nothing (So ^V won't put in an old copy)
-- The terminal gaining focus sends nothing (Look at once for files changed outside Zilch)
+With no key that works here, 4 things:
+
+- Select: up a window's height (Shift+Page Up sends nothing)
+- Select: down a window's height (Shift+Page Down sends nothing)
+- So ^V won't put in an old copy (The terminal losing focus sends nothing)
+- Look at once for files changed outside Zilch (The terminal gaining focus sends nothing)
+
+These do what another key does instead, as they arrive as it: Shift+Backspace (as Backspace), Shift+Enter (as Enter), Ctrl+Backspace (as Ctrl+H), Alt+Up (as Ctrl+Up), Alt+Down (as Ctrl+Down), Alt+Left (as Ctrl+Left), Alt+Right (as Ctrl+Right), Alt+Page Up (as Page Up), Alt+Page Down (as Page Down), Ctrl+Alt+Enter (as Alt+Enter).
+
+These it uses don't work here, and the keys that do what they do:
+
+- Ctrl+_ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away): Alt+/ works
+- Ctrl+/ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away): Alt+/ works
+- Alt+W sends nothing (In the find box, whether only whole words match): Alt+O works
+- Ctrl+Shift+K sends nothing (Delete the line): Ctrl+D works
+- Ctrl+Shift+Z sends nothing (Redo): Ctrl+Y works
+- Shift+Page Up sends nothing (Select: up a window's height): no other key
+- Shift+Page Down sends nothing (Select: down a window's height): no other key
+- Shift+Backspace arrives as Backspace (Delete the previous character and enter insert mode): Backspace works
+- Shift+Enter arrives as Enter (Insert mode, starting a new line): Enter works
+- Ctrl+Backspace arrives as Ctrl+H (Delete the previous word): Alt+Backspace and Ctrl+H work
+- Alt+Up arrives as Ctrl+Up (Move the line, or the selection's lines, above the line before): Alt+Shift+Up works
+- Alt+Down arrives as Ctrl+Down (Move the line, or the selection's lines, below the line after): Alt+Shift+Down works
+- Alt+Left arrives as Ctrl+Left (Back a word): Ctrl+Left and Alt+B work
+- Alt+Right arrives as Ctrl+Right (Forward a word): Ctrl+Right and Alt+F work
+- Alt+Page Up arrives as Page Up (Next page): + and Alt++ work
+- Alt+Page Down arrives as Page Down (Previous page): - and Alt+- work
+- Ctrl+Shift+Left sends nothing (Select: back a word): Alt+Shift+Left works
+- Ctrl+Alt+Enter arrives as Alt+Enter (In the find box's replace field, replace every match, or every one in the selection): Alt+Enter works
+- Shift+Space sends nothing (Insert mode, typing a space): Space works; Up a window's height: Page Up works
+- The terminal losing focus sends nothing (So ^V won't put in an old copy): no other key
+- The terminal gaining focus sends nothing (Look at once for files changed outside Zilch): no other key
 
 ## Keys `default` uses: Ctrl with a character
 
@@ -84,11 +96,11 @@ These it uses don't work here:
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
-| Alt+Shift+E | works |  | The very end of the file |
-| Alt+Shift+H | works |  | Top of the file |
-| Alt+Shift+M | works |  | Start of the line, or its end if already there |
-| Alt+Shift+N | works |  | Next procedure, with the comments above it |
-| Alt+Shift+P | works |  | Previous procedure, with the comments above it |
+| Alt+Shift+E | works |  | Select: the very end of the file |
+| Alt+Shift+H | works |  | Select: top of the file |
+| Alt+Shift+M | works |  | Select: start of the line, or its end if already there |
+| Alt+Shift+N | works |  | Select: next procedure, with the comments above it |
+| Alt+Shift+P | works |  | Select: previous procedure, with the comments above it |
 | Alt+Shift+Z | works |  | This menu |
 
 ## Keys `default` uses: Alt with a digit or symbol
@@ -142,14 +154,14 @@ These it uses don't work here:
 | Backspace | works |  | Delete the previous character and enter insert mode |
 | Enter | works |  | Insert mode, starting a new line |
 | Tab | works |  | Say which key goes to insert mode, to type |
-| Shift+Up | works |  | Up a line, staying in the same column; on the first line, to its start |
-| Shift+Down | works |  | Down a line, staying in the same column; on the last line, to its end |
-| Shift+Left | works |  | Back one character |
-| Shift+Right | works |  | Forward one character |
-| Shift+Home | works |  | The line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first |
-| Shift+End | works |  | End of the line; in a line that wraps, the end of the cursor's row first |
-| Shift+Page Up | sends nothing |  | Up a window's height |
-| Shift+Page Down | sends nothing |  | Down a window's height |
+| Shift+Up | works |  | Select: up a line, staying in the same column; on the first line, to its start |
+| Shift+Down | works |  | Select: down a line, staying in the same column; on the last line, to its end |
+| Shift+Left | works |  | Select: back one character |
+| Shift+Right | works |  | Select: forward one character |
+| Shift+Home | works |  | Select: the line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first |
+| Shift+End | works |  | Select: end of the line; in a line that wraps, the end of the cursor's row first |
+| Shift+Page Up | sends nothing |  | Select: up a window's height |
+| Shift+Page Down | sends nothing |  | Select: down a window's height |
 | Shift+Backspace | arrives as Backspace | Backspace | Delete the previous character and enter insert mode |
 | Shift+Enter | arrives as Enter | Enter | Insert mode, starting a new line |
 | Shift+Tab | works |  | Exdent the line by 2, the cursor staying where it is in the text |
@@ -170,14 +182,14 @@ These it uses don't work here:
 | Alt+Delete | works |  | Delete the next word |
 | Alt+Backspace | works |  | Delete the previous word |
 | Alt+Enter | works |  | In the find box's replace field, replace every match, or every one in the selection |
-| Ctrl+Shift+Left | sends nothing |  | Back a word |
-| Ctrl+Shift+Right | works |  | Forward a word |
-| Ctrl+Shift+Home | works |  | Top of the file |
-| Ctrl+Shift+End | works |  | The very end of the file |
+| Ctrl+Shift+Left | sends nothing |  | Select: back a word |
+| Ctrl+Shift+Right | works |  | Select: forward a word |
+| Ctrl+Shift+Home | works |  | Select: top of the file |
+| Ctrl+Shift+End | works |  | Select: the very end of the file |
 | Alt+Shift+Up | works |  | Move the line, or the selection's lines, above the line before |
 | Alt+Shift+Down | works |  | Move the line, or the selection's lines, below the line after |
-| Alt+Shift+Left | works |  | Back a word |
-| Alt+Shift+Right | works |  | Forward a word |
+| Alt+Shift+Left | works |  | Select: back a word |
+| Alt+Shift+Right | works |  | Select: forward a word |
 | Ctrl+Alt+Left | works |  | In a file whose lines don't wrap, scroll every line a screen to the left, the cursor coming along if it would leave what's shown |
 | Ctrl+Alt+Right | works |  | In a file whose lines don't wrap, scroll every line a screen to the right, no further than the longest line shown needs, the cursor coming along if it would leave what's shown |
 | Ctrl+Alt+Enter | arrives as Alt+Enter | Enter with Alt | In the find box's replace field, replace every match, or every one in the selection |

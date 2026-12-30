@@ -126,6 +126,11 @@ Options:
         which ones this terminal and system pass on, keeping the results in
         FILE. With the same FILE again, it goes on from there.
 
+  --update-key-report FILE...
+        Write key test results again for the bindings as they are now: for
+        each key they use that didn't work there, the keys that do what it
+        does, and what's left with none. The results stay as they were.
+
   --defaults OPTIONS
         Save OPTIONS as the defaults, then exit; alone, clear them. Zilch
         reads them before the options given, so those override them.
@@ -158,6 +163,8 @@ struct Options {
     init: Option<String>,
     /// Test which keys arrive instead of starting, with the results here.
     test_keys: Option<std::path::PathBuf>,
+    /// `--update-key-report`: the files are key test reports to update.
+    update_key_reports: bool,
     /// Files that exist start in readonly mode (`--readonly`).
     readonly: bool,
     /// The mode buffers start in (`--initial-edit-mode`), by name.
@@ -196,6 +203,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
     let mut macros = config_dir().map(|d| d.join("macros.json"));
     let mut init = None;
     let mut test_keys = None;
+    let mut update_key_reports = false;
     let mut mouse = true;
     let mut menus = true;
     let mut readonly = false;
@@ -274,6 +282,10 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
                 test_keys = Some(value("a file")?.into());
                 None
             }
+            "--update-key-report" => {
+                update_key_reports = true;
+                None
+            }
             "--defaults" => return Err("--defaults goes alone or with options to save".into()),
             "--" => {
                 files.extend(args.by_ref());
@@ -302,6 +314,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
         macros,
         init,
         test_keys,
+        update_key_reports,
         mouse,
         menus,
         readonly,
@@ -371,6 +384,7 @@ fn save_defaults(words: Vec<String>) -> Result<String, String> {
         (options.help, "--help"),
         (options.recover, "--recover"),
         (options.test_keys.is_some(), "--test-keys"),
+        (options.update_key_reports, "--update-key-report"),
     ] {
         if given {
             return Err(format!("{option} can't be a default"));
@@ -555,7 +569,8 @@ fn main() {
         Ok(o) => o,
         Err(e) => fail(e),
     };
-    if !options.help {
+    // Updating key reports reads no keys: the files are the reports.
+    if !options.help && !options.update_key_reports {
         take_standard_input(&mut options);
     }
     let (width, height) = terminal::size().unwrap_or((80, 24));
@@ -610,6 +625,13 @@ fn main() {
     }
     if let Some(path) = &options.test_keys {
         test_keys(&editor, chosen.as_deref().unwrap_or("default"), path);
+    }
+    if options.update_key_reports {
+        update_key_reports(
+            &editor,
+            chosen.as_deref().unwrap_or("default"),
+            &options.files,
+        );
     }
     // The user's mapping files, which replace or add languages
     // (architecture-plan.md section 3.11).
@@ -712,6 +734,27 @@ fn test_keys(editor: &Editor, bindings: &str, path: &Path) -> ! {
             std::process::exit(1);
         }
     }
+}
+
+/// `--update-key-report`, in place of the editor: each file in turn.
+fn update_key_reports(editor: &Editor, bindings: &str, files: &[String]) -> ! {
+    let name = Path::new(bindings).file_name().unwrap_or_default();
+    let name = name.to_string_lossy();
+    if files.is_empty() {
+        eprintln!("zilch: --update-key-report needs the reports to update");
+        std::process::exit(1);
+    }
+    let mut failed = false;
+    for file in files {
+        match keytest::update(editor, &name, Path::new(file)) {
+            Ok(said) => println!("{said}"),
+            Err(e) => {
+                eprintln!("zilch: {e}");
+                failed = true;
+            }
+        }
+    }
+    std::process::exit(i32::from(failed));
 }
 
 /// Zilch's configuration folder: `~/.config/zilch`, or `%APPDATA%\\zilch`.

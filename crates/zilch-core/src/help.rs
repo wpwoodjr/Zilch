@@ -1,9 +1,45 @@
 //! Help (`?`): the bindings file loaded, with its keys and
 //! descriptions filled in (`md_bindings`). Here: how keys are written in it.
 
-use crate::bindings::Lookup;
+use crate::bindings::{Action, Lookup, Mode};
 use crate::editor::Editor;
 use crate::keys::{Area, Base, Gesture, Key, Mods, Named};
+
+/// New: a key the bindings use by itself in a mode, and what for: for the
+/// key test, which says whether a key that doesn't work on a terminal has
+/// another that does the same there (the user's, 2026-12-29).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyUse {
+    pub key: Key,
+    /// The mode's name, as `%mode` has it.
+    pub mode: String,
+    /// What it does, the same for keys that do the same: the command's
+    /// name, or the keys a macro or a `%click` key stands for, as clicks.
+    pub does: String,
+    /// What it does, in a few words.
+    pub text: String,
+}
+
+/// Commands that take every key there is, or say why one does nothing.
+const EVERY_KEY: [&str; 4] = [
+    "in_self_insert",
+    "pr_self_insert",
+    "say_readonly",
+    "say_control_mode",
+];
+
+/// Whether a key is typed on the keyboard: not the mouse, nor an event
+/// (but focus, which is reported much as keys are), nor Esc, which begins
+/// other keys.
+fn is_typed(key: Key) -> bool {
+    match key {
+        Key::Char(c) => c != '\x1b',
+        Key::Named(Named::FocusGained | Named::FocusLost) => true,
+        Key::Named(n) => !n.is_event() && !matches!(n, Named::Mouse(..)),
+        Key::Mod(_, Base::Named(n)) => !matches!(n, Named::Mouse(..)),
+        Key::Mod(..) => true,
+    }
+}
 
 impl Editor {
     /// Help in Markdown: the bindings file loaded, its errors first and the
@@ -22,15 +58,8 @@ impl Editor {
         let b = &self.bindings;
         let mut out: Vec<(Key, String)> = Vec::new();
         let mut add = |key: Key, text: String| {
-            let typed = match key {
-                Key::Char(c) => c.is_control() && c != '\x1b',
-                // Focus is reported much as keys are: the key test asks for it.
-                Key::Named(Named::FocusGained | Named::FocusLost) => true,
-                Key::Named(n) => !n.is_event() && !matches!(n, Named::Mouse(..)),
-                Key::Mod(_, Base::Named(n)) => !matches!(n, Named::Mouse(..)),
-                Key::Mod(..) => true,
-            };
-            if typed && !out.iter().any(|(k, _)| *k == key) {
+            let plain = matches!(key, Key::Char(c) if !c.is_control());
+            if is_typed(key) && !plain && !out.iter().any(|(k, _)| *k == key) {
                 out.push((key, text));
             }
         };
@@ -38,17 +67,13 @@ impl Editor {
         // matches only the capital, as Alt+Shift+X.
         for (mode, keys, action) in &b.log {
             let name = action.name();
-            // These take every key there is, or say why one does nothing.
+            // say_control_mode's are all plain characters.
             if ["in_self_insert", "pr_self_insert", "say_readonly"].contains(&name.as_str())
                 || b.lookup(*mode, keys) != Lookup::Found(action)
             {
                 continue;
             }
-            let file = self.bindings_file.as_ref();
-            let text = file.and_then(|f| f.describe(&name, keys)).unwrap_or(name);
-            let text = text.replace("{file}", "file");
-            let text = crate::menu::first_sentence(&text);
-            let text = text.split(" (").next().unwrap_or_default().to_string();
+            let text = self.said_briefly(&name, keys);
             match keys.as_slice() {
                 [key] => add(*key, text),
                 [first, rest @ ..] => {
@@ -64,12 +89,129 @@ impl Editor {
         }
         // Keys that are a button's click (`%click`), for its menu.
         for &(key, click) in &b.key_clicks {
-            let menu = b.menu_name(&[click]);
-            let menu =
-                menu.map(|name| name.replace("{file}", "file").replace("{window}", "window"));
-            add(key, format!("Opens a menu: {}", menu.unwrap_or_default()));
+            add(key, self.click_said(click));
         }
         out
+    }
+
+    /// What a command bound to `keys` does, in a few words: "Select: back
+    /// a word" for a `select_` one, whose description is the movement's.
+    fn said_briefly(&self, name: &str, keys: &[Key]) -> String {
+        let file = self.bindings_file.as_ref();
+        let text = file.and_then(|f| f.describe(name, keys));
+        let text = text
+            .unwrap_or_else(|| name.to_string())
+            .replace("{file}", "file");
+        let text = crate::menu::first_sentence(&text);
+        let text = text.split(" (").next().unwrap_or_default().to_string();
+        match name.starts_with("select_") && !text.starts_with("Select") {
+            true => {
+                let mut chars = text.chars();
+                let first = chars.next().map(|c| c.to_lowercase().collect::<String>());
+                format!("Select: {}{}", first.unwrap_or_default(), chars.as_str())
+            }
+            false => text,
+        }
+    }
+
+    /// What a `%click` key does: "Opens a menu: Zilch".
+    fn click_said(&self, click: Key) -> String {
+        let menu = self.bindings.menu_name(&[click]);
+        let menu = menu.map(|name| name.replace("{file}", "file").replace("{window}", "window"));
+        format!("Opens a menu: {}", menu.unwrap_or_default())
+    }
+
+    /// New: each key the bindings use by itself, in each mode, and what for,
+    /// for the key test: plain characters too, which always arrive, as
+    /// another key may stand for one (`z` in control mode opens the Zilch
+    /// menu, as `Alt+Z` does). Keys that begin longer ones (a menu's) do
+    /// that. A `%click` key, in every mode the click opens something in.
+    pub fn key_uses(&self) -> Vec<KeyUse> {
+        let b = &self.bindings;
+        let mut modes: Vec<Mode> = Vec::new();
+        let mut out: Vec<KeyUse> = Vec::new();
+        let mode_name = |mode: Mode| {
+            let name = b.settings(mode).name;
+            if name.is_empty() { mode.name() } else { name }
+        };
+        for (mode, keys, action) in &b.log {
+            if !modes.contains(mode) {
+                modes.push(*mode);
+            }
+            let name = action.name();
+            let Some(&key) = keys.first() else {
+                continue;
+            };
+            if EVERY_KEY.contains(&name.as_str())
+                || !is_typed(key)
+                || b.lookup(*mode, keys) != Lookup::Found(action)
+            {
+                continue;
+            }
+            let (does, text) = match keys.len() {
+                // A key that's a click either way up is that click, as
+                // Alt+Shift+Z is Alt+Z's.
+                _ if b.click_for(key).is_some() => continue,
+                1 => (self.does(*mode, action, 0), self.said_briefly(&name, keys)),
+                _ => {
+                    let menu = b.menu_name(&[key]).map(String::from);
+                    let text = menu.unwrap_or_else(|| "Begins longer ones".into());
+                    (format!("begins {}", key_label(&key)), text)
+                }
+            };
+            let used = KeyUse {
+                key,
+                mode: mode_name(*mode),
+                does,
+                text,
+            };
+            if !out.contains(&used) {
+                out.push(used);
+            }
+        }
+        // `%click` keys, and those bound that are one either way up.
+        let mut clicks: Vec<(Key, Key)> = b.key_clicks.clone();
+        for (_, keys, _) in &b.log {
+            if let [key] = keys.as_slice()
+                && let Some(click) = b.click_for(*key)
+                && !clicks.contains(&(*key, click))
+            {
+                clicks.push((*key, click));
+            }
+        }
+        for (key, click) in clicks {
+            for &mode in &modes {
+                let used = KeyUse {
+                    key,
+                    mode: mode_name(mode),
+                    does: format!("keys {}", sequence(&[click])),
+                    text: self.click_said(click),
+                };
+                if b.lookup(mode, &[click]) != Lookup::Unbound && !out.contains(&used) {
+                    out.push(used);
+                }
+            }
+        }
+        out
+    }
+
+    /// What `action` does in `mode`, the same for actions that do the same:
+    /// a macro is the keys it runs, as clicks, or if it's one key that's
+    /// bound, what that does.
+    fn does(&self, mode: Mode, action: &Action, depth: usize) -> String {
+        let b = &self.bindings;
+        let Action::Macro(n) = action else {
+            return action.name();
+        };
+        let body: Vec<Key> = b.macros.get(n).cloned().unwrap_or_default();
+        let body: Vec<Key> = body.iter().map(|&k| b.click_for(k).unwrap_or(k)).collect();
+        if let [one] = body.as_slice()
+            && depth < 3
+            && let Lookup::Found(a) = b.lookup(mode, &[*one])
+        {
+            return self.does(mode, a, depth + 1);
+        }
+        format!("keys {}", sequence(&body))
     }
 }
 

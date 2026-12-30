@@ -644,7 +644,10 @@ impl BindingsFile {
         let folded = |k: &[Key]| k.iter().map(|k| k.folded()).collect::<Vec<_>>();
         let keys = folded(keys);
         self.rows.iter().find(|r| {
-            (r.name == name || r.name == "macro" || stands_for(&r.name, name))
+            // A macro's row for a macro only: `page_up` on Shift+Space
+            // was given the description of the macro on it in another mode.
+            let macro_row = r.name == "macro" && name.starts_with("macro_");
+            (r.name == name || macro_row || stands_for(&r.name, name))
                 && r.live.iter().any(|l| folded(l) == keys)
         })
     }

@@ -3,38 +3,47 @@
 - System: linux aarch64
 - Terminal: xterm-256color
 - Keys come by: control characters and escape sequences
+- Brought up to date with the bindings since: the results are from the run on this terminal
 - Bindings: default
 
-Keys `default` uses: 113 work, of 138 tried (there are 138).
-Other keys: 80 work, of 198 tried (there are 198).
+Keys `default` uses: 104 work, of 126 tried (there are 126).
+Other keys: 89 work, of 210 tried (there are 210).
 
-These it uses don't work here:
+Of the 22 keys it uses that don't work here, 18 have another that does what they do, wherever they do it (going through a menu doesn't count).
 
-- Ctrl+_ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away)
-- Ctrl+/ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away)
-- Alt+W sends nothing (In the find box, whether only whole words match)
-- Alt+. sends nothing (Forward to a procedure, with the comments above it)
-- Ctrl+Alt+, arrives as Alt+, (Back to a procedure, with the comments above it)
-- Ctrl+Alt+. arrives as Alt+. (Forward to a procedure, with the comments above it)
-- Ctrl+Shift+K sends nothing (Delete the line)
-- Ctrl+Shift+Z sends nothing (Redo)
-- Insert sends nothing (Insert mode)
-- Shift+Page Up sends nothing (Up a window's height)
-- Shift+Page Down sends nothing (Down a window's height)
-- Shift+Backspace arrives as Backspace (Delete the previous character and enter insert mode)
-- Shift+Enter arrives as Enter (Insert mode, starting a new line)
-- Ctrl+Backspace arrives as Ctrl+H (Delete the previous word)
-- Alt+Up arrives as Ctrl+Up (Move the line, or the selection's lines, above the line before)
-- Alt+Down arrives as Ctrl+Down (Move the line, or the selection's lines, below the line after)
-- Alt+Left arrives as Ctrl+Left (Back a word)
-- Alt+Right arrives as Ctrl+Right (Forward a word)
-- Alt+Page Up arrives as Page Up (Previous page)
-- Alt+Page Down arrives as Page Down (Next page)
-- Ctrl+Shift+Left sends nothing (Back a word)
-- Ctrl+Alt+Enter arrives as Alt+Enter (In the find box's replace field, replace every match, or every one in the selection)
-- Shift+Space sends nothing (Insert mode, typing a space)
-- The terminal losing focus sends nothing (So ^V won't put in an old copy)
-- The terminal gaining focus sends nothing (Look at once for files changed outside Zilch)
+With no key that works here, 4 things:
+
+- Select: up a window's height (Shift+Page Up sends nothing)
+- Select: down a window's height (Shift+Page Down sends nothing)
+- So ^V won't put in an old copy (The terminal losing focus sends nothing)
+- Look at once for files changed outside Zilch (The terminal gaining focus sends nothing)
+
+These do what another key does instead, as they arrive as it: Shift+Backspace (as Backspace), Shift+Enter (as Enter), Ctrl+Backspace (as Ctrl+H), Alt+Up (as Ctrl+Up), Alt+Down (as Ctrl+Down), Alt+Left (as Ctrl+Left), Alt+Right (as Ctrl+Right), Alt+Page Up (as Page Up), Alt+Page Down (as Page Down), Ctrl+Alt+Enter (as Alt+Enter).
+
+These it uses don't work here, and the keys that do what they do:
+
+- Ctrl+_ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away): Alt+/ works
+- Ctrl+/ sends nothing (Make the line, or the selection's lines, comments; or if they all are, take that away): Alt+/ works
+- Alt+W sends nothing (In the find box, whether only whole words match): Alt+O works
+- Ctrl+Shift+K sends nothing (Delete the line): Ctrl+D works
+- Ctrl+Shift+Z sends nothing (Redo): Ctrl+Y works
+- Insert sends nothing (Insert mode): ` works
+- Shift+Page Up sends nothing (Select: up a window's height): no other key
+- Shift+Page Down sends nothing (Select: down a window's height): no other key
+- Shift+Backspace arrives as Backspace (Delete the previous character and enter insert mode): Backspace works
+- Shift+Enter arrives as Enter (Insert mode, starting a new line): Enter works
+- Ctrl+Backspace arrives as Ctrl+H (Delete the previous word): Alt+Backspace and Ctrl+H work
+- Alt+Up arrives as Ctrl+Up (Move the line, or the selection's lines, above the line before): Alt+Shift+Up works
+- Alt+Down arrives as Ctrl+Down (Move the line, or the selection's lines, below the line after): Alt+Shift+Down works
+- Alt+Left arrives as Ctrl+Left (Back a word): Ctrl+Left and Alt+B work
+- Alt+Right arrives as Ctrl+Right (Forward a word): Ctrl+Right and Alt+F work
+- Alt+Page Up arrives as Page Up (Next page): + and Alt++ work
+- Alt+Page Down arrives as Page Down (Previous page): - and Alt+- work
+- Ctrl+Shift+Left sends nothing (Select: back a word): Alt+Shift+Left works
+- Ctrl+Alt+Enter arrives as Alt+Enter (In the find box's replace field, replace every match, or every one in the selection): Alt+Enter works
+- Shift+Space sends nothing (Insert mode, typing a space): Space works; Up a window's height: Page Up works
+- The terminal losing focus sends nothing (So ^V won't put in an old copy): no other key
+- The terminal gaining focus sends nothing (Look at once for files changed outside Zilch): no other key
 
 ## Keys `default` uses: Ctrl with a character
 
@@ -75,22 +84,25 @@ These it uses don't work here:
 | Alt+H | works |  | Top of the file |
 | Alt+L | works |  | In the find box, whether it looks only in the selection it opened with |
 | Alt+M | works |  | Start of the line, or its end if already there |
-| Alt+N | works |  | In the find box, go to the next match the way it's going, leaving this one as it is |
+| Alt+N | works |  | Next procedure, with the comments above it |
 | Alt+O | works |  | In the find box, whether only whole words match |
-| Alt+P | works |  | In the find box, whether what replaces a match takes its case |
+| Alt+P | works |  | Previous procedure, with the comments above it |
 | Alt+Q | works |  | Save all modified files and exit, asking first about the text here if it's changed and has no file |
 | Alt+R | works |  | In the find box, whether it's a regular expression |
 | Alt+W | sends nothing |  | In the find box, whether only whole words match |
-| Alt+X | works |  | In the find box, whether it's a regular expression |
+| Alt+X | works |  | This menu |
+| Alt+Z | works |  | Opens a menu: Zilch |
 
 ## Keys `default` uses: Alt+Shift with a letter
 
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
-| Alt+Shift+E | works |  | Enlarge the window by one line, as dragging its mode line down would, squashing others to their mode lines if it must |
-| Alt+Shift+N | works |  | Go to the window below, or the top one from the bottom, to the pane last used in it |
-| Alt+Shift+P | works |  | Go to the window above, or the bottom one from the top, to the pane last used in it |
-| Alt+Shift+S | works |  | Shrink the window by one line, giving it to the window below |
+| Alt+Shift+E | works |  | Select: the very end of the file |
+| Alt+Shift+H | works |  | Select: top of the file |
+| Alt+Shift+M | works |  | Select: start of the line, or its end if already there |
+| Alt+Shift+N | works |  | Select: next procedure, with the comments above it |
+| Alt+Shift+P | works |  | Select: previous procedure, with the comments above it |
+| Alt+Shift+Z | works |  | This menu |
 
 ## Keys `default` uses: Alt with a digit or symbol
 
@@ -109,8 +121,6 @@ These it uses don't work here:
 | Alt+- | works |  | Previous page |
 | Alt+= | works |  | Save the current location |
 | Alt+] | works |  | Select from the bracket at the cursor to the one that matches it, both included; inside brackets, select them and what's between |
-| Alt+, | works |  | Back to a procedure, with the comments above it |
-| Alt+. | sends nothing |  | Forward to a procedure, with the comments above it |
 | Alt+/ | works |  | Make the line, or the selection's lines, comments; or if they all are, take that away |
 | Alt+` | works |  | Go to the Session log window, where your shell is running, or from there close it and go back; the shell keeps running |
 | Alt+! | works |  | Write checkpoints |
@@ -118,24 +128,8 @@ These it uses don't work here:
 | Alt+^ | works |  | Go to the saved location |
 | Alt+* | works |  | Go to the saved location and save the current one |
 | Alt+( | works |  | Delete the next word |
-| Alt+_ | works |  | Previous page |
 | Alt++ | works |  | Next page |
-| Alt+< | works |  | Back to a procedure, with the comments above it |
-| Alt+> | works |  | Forward to a procedure, with the comments above it |
 | Alt+? | works |  | The help screen: every key and what it does |
-
-## Keys `default` uses: Ctrl+Alt with a character
-
-| Key | | Terminal sent | Used for |
-|---|---|---|---|
-| Ctrl+Alt+B | works |  | Opens a menu: This file |
-| Ctrl+Alt+E | works |  | Editing |
-| Ctrl+Alt+P | works |  | Opens a menu: This pane |
-| Ctrl+Alt+W | works |  | Opens a menu: This window |
-| Ctrl+Alt+X | works |  | Macros |
-| Ctrl+Alt+Z | works |  | Opens a menu: Zilch |
-| Ctrl+Alt+, | arrives as Alt+, | Char(',') with Alt | Back to a procedure, with the comments above it |
-| Ctrl+Alt+. | arrives as Alt+. | Char('.') with Alt | Forward to a procedure, with the comments above it |
 
 ## Keys `default` uses: Ctrl+Shift with a character
 
@@ -161,14 +155,14 @@ These it uses don't work here:
 | Backspace | works |  | Delete the previous character and enter insert mode |
 | Enter | works |  | Insert mode, starting a new line |
 | Tab | works |  | Say which key goes to insert mode, to type |
-| Shift+Up | works |  | Up a line, staying in the same column; on the first line, to its start |
-| Shift+Down | works |  | Down a line, staying in the same column; on the last line, to its end |
-| Shift+Left | works |  | Back one character |
-| Shift+Right | works |  | Forward one character |
-| Shift+Home | works |  | The line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first |
-| Shift+End | works |  | End of the line; in a line that wraps, the end of the cursor's row first |
-| Shift+Page Up | sends nothing |  | Up a window's height |
-| Shift+Page Down | sends nothing |  | Down a window's height |
+| Shift+Up | works |  | Select: up a line, staying in the same column; on the first line, to its start |
+| Shift+Down | works |  | Select: down a line, staying in the same column; on the last line, to its end |
+| Shift+Left | works |  | Select: back one character |
+| Shift+Right | works |  | Select: forward one character |
+| Shift+Home | works |  | Select: the line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first |
+| Shift+End | works |  | Select: end of the line; in a line that wraps, the end of the cursor's row first |
+| Shift+Page Up | sends nothing |  | Select: up a window's height |
+| Shift+Page Down | sends nothing |  | Select: down a window's height |
 | Shift+Backspace | arrives as Backspace | Backspace | Delete the previous character and enter insert mode |
 | Shift+Enter | arrives as Enter | Enter | Insert mode, starting a new line |
 | Shift+Tab | works |  | Exdent the line by 2, the cursor staying where it is in the text |
@@ -184,21 +178,19 @@ These it uses don't work here:
 | Alt+Down | arrives as Ctrl+Down | Down with Control | Move the line, or the selection's lines, below the line after |
 | Alt+Left | arrives as Ctrl+Left | Left with Control | Back a word |
 | Alt+Right | arrives as Ctrl+Right | Right with Control | Forward a word |
-| Alt+Page Up | arrives as Page Up | PageUp | Previous page |
-| Alt+Page Down | arrives as Page Down | PageDown | Next page |
+| Alt+Page Up | arrives as Page Up | PageUp | Next page |
+| Alt+Page Down | arrives as Page Down | PageDown | Previous page |
 | Alt+Delete | works |  | Delete the next word |
 | Alt+Backspace | works |  | Delete the previous word |
 | Alt+Enter | works |  | In the find box's replace field, replace every match, or every one in the selection |
-| Ctrl+Shift+Up | works |  | Back to a procedure, with the comments above it |
-| Ctrl+Shift+Down | works |  | Forward to a procedure, with the comments above it |
-| Ctrl+Shift+Left | sends nothing |  | Back a word |
-| Ctrl+Shift+Right | works |  | Forward a word |
-| Ctrl+Shift+Home | works |  | Top of the file |
-| Ctrl+Shift+End | works |  | The very end of the file |
+| Ctrl+Shift+Left | sends nothing |  | Select: back a word |
+| Ctrl+Shift+Right | works |  | Select: forward a word |
+| Ctrl+Shift+Home | works |  | Select: top of the file |
+| Ctrl+Shift+End | works |  | Select: the very end of the file |
 | Alt+Shift+Up | works |  | Move the line, or the selection's lines, above the line before |
 | Alt+Shift+Down | works |  | Move the line, or the selection's lines, below the line after |
-| Alt+Shift+Left | works |  | Back a word |
-| Alt+Shift+Right | works |  | Forward a word |
+| Alt+Shift+Left | works |  | Select: back a word |
+| Alt+Shift+Right | works |  | Select: forward a word |
 | Ctrl+Alt+Left | works |  | In a file whose lines don't wrap, scroll every line a screen to the left, the cursor coming along if it would leave what's shown |
 | Ctrl+Alt+Right | works |  | In a file whose lines don't wrap, scroll every line a screen to the right, no further than the longest line shown needs, the cursor coming along if it would leave what's shown |
 | Ctrl+Alt+Enter | arrives as Alt+Enter | Enter with Alt | In the find box's replace field, replace every match, or every one in the selection |
@@ -263,7 +255,6 @@ These it uses don't work here:
 | Alt+U | works |  |  |
 | Alt+V | sends nothing |  |  |
 | Alt+Y | works |  |  |
-| Alt+Z | works |  |  |
 
 ## Other keys: Alt+Shift with a letter
 
@@ -275,22 +266,20 @@ These it uses don't work here:
 | Alt+Shift+D | works |  |  |
 | Alt+Shift+F | works |  |  |
 | Alt+Shift+G | works |  |  |
-| Alt+Shift+H | works |  |  |
 | Alt+Shift+I | works |  |  |
 | Alt+Shift+J | works |  |  |
 | Alt+Shift+K | works |  |  |
 | Alt+Shift+L | works |  |  |
-| Alt+Shift+M | works |  |  |
 | Alt+Shift+O | sends nothing |  |  |
 | Alt+Shift+Q | works |  |  |
 | Alt+Shift+R | works |  |  |
+| Alt+Shift+S | works |  |  |
 | Alt+Shift+T | works |  |  |
 | Alt+Shift+U | works |  |  |
 | Alt+Shift+V | works |  |  |
 | Alt+Shift+W | works |  |  |
 | Alt+Shift+X | works |  |  |
 | Alt+Shift+Y | works |  |  |
-| Alt+Shift+Z | works |  |  |
 
 ## Other keys: Alt with a digit or symbol
 
@@ -300,16 +289,21 @@ These it uses don't work here:
 | Alt+\ | works |  |  |
 | Alt+; | works |  |  |
 | Alt+' | arrives as Alt+` | Char('`') with Alt |  |
+| Alt+, | works |  |  |
+| Alt+. | sends nothing |  |  |
 | Alt+@ | works |  |  |
 | Alt+$ | works |  |  |
 | Alt+% | works |  |  |
 | Alt+& | works |  |  |
 | Alt+) | works |  |  |
+| Alt+_ | works |  |  |
 | Alt+{ | works |  |  |
 | Alt+} | works |  |  |
 | Alt+\| | works |  |  |
 | Alt+: | works |  |  |
 | Alt+" | arrives as Alt+~ | Char('~') with Alt |  |
+| Alt+< | works |  |  |
+| Alt+> | works |  |  |
 | Alt+~ | works |  |  |
 
 ## Other keys: Ctrl+Alt with a character
@@ -317,8 +311,10 @@ These it uses don't work here:
 | Key | | Terminal sent | Used for |
 |---|---|---|---|
 | Ctrl+Alt+A | works |  |  |
+| Ctrl+Alt+B | works |  |  |
 | Ctrl+Alt+C | works |  |  |
 | Ctrl+Alt+D | works |  |  |
+| Ctrl+Alt+E | works |  |  |
 | Ctrl+Alt+F | works |  |  |
 | Ctrl+Alt+G | works |  |  |
 | Ctrl+Alt+H | works |  |  |
@@ -327,13 +323,17 @@ These it uses don't work here:
 | Ctrl+Alt+L | works |  |  |
 | Ctrl+Alt+N | works |  |  |
 | Ctrl+Alt+O | works |  |  |
+| Ctrl+Alt+P | works |  |  |
 | Ctrl+Alt+Q | works |  |  |
 | Ctrl+Alt+R | works |  |  |
 | Ctrl+Alt+S | works |  |  |
 | Ctrl+Alt+T | works |  |  |
 | Ctrl+Alt+U | works |  |  |
 | Ctrl+Alt+V | works |  |  |
+| Ctrl+Alt+W | works |  |  |
+| Ctrl+Alt+X | works |  |  |
 | Ctrl+Alt+Y | works |  |  |
+| Ctrl+Alt+Z | works |  |  |
 | Ctrl+Alt+1 | arrives as Alt+1 | Char('1') with Alt |  |
 | Ctrl+Alt+2 | arrives as Alt+2 | Char('2') with Alt |  |
 | Ctrl+Alt+3 | arrives as Alt+3 | Char('3') with Alt |  |
@@ -350,6 +350,8 @@ These it uses don't work here:
 | Ctrl+Alt+\ | arrives as Alt+\ | Char('\\') with Alt |  |
 | Ctrl+Alt+; | arrives as Alt+; | Char(';') with Alt |  |
 | Ctrl+Alt+' | arrives as Alt+` | Char('`') with Alt |  |
+| Ctrl+Alt+, | arrives as Alt+, | Char(',') with Alt |  |
+| Ctrl+Alt+. | arrives as Alt+. | Char('.') with Alt |  |
 | Ctrl+Alt+/ | arrives as Alt+/ | Char('/') with Alt |  |
 | Ctrl+Alt+` | arrives as Alt+` | Char('`') with Alt |  |
 
@@ -397,6 +399,8 @@ These it uses don't work here:
 | Alt+Home | works |  |  |
 | Alt+End | works |  |  |
 | Alt+Insert | sends nothing |  |  |
+| Ctrl+Shift+Up | works |  |  |
+| Ctrl+Shift+Down | works |  |  |
 | Ctrl+Shift+Page Up | arrives as Page Up | PageUp |  |
 | Ctrl+Shift+Page Down | arrives as Page Down | PageDown |  |
 | Ctrl+Shift+Insert | sends nothing |  |  |
