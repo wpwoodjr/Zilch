@@ -8,9 +8,9 @@
 //! A line changed but mostly alike shows once, `~ ` before it, with the
 //! words taken out still in it, struck through, and those put in marked,
 //! as `git diff --word-diff` shows them (the user's, the same day): where
-//! lines are replaced by others, each new line is paired with the first of
-//! the old ones left that's alike ([`ALIKE`]), those skipped over taken
-//! out, and one with none put in.
+//! lines are replaced by others, new lines are paired with old ones alike
+//! ([`ALIKE`]), as many as can be and the nearest level, the others taken
+//! out or put in.
 //!
 //! The text keeps its language's colours, from the buffer for its lines and
 //! from the file for those taken out, and what's changed is tinted behind
@@ -307,6 +307,22 @@ impl Writer<'_> {
         self.push('\n', from, None, None);
     }
 
+    /// Side by side, the file's line `k`, taken out where the buffer's line
+    /// `i` is put in: each character from the one beside it, so that the
+    /// two sides stay level, line by line, as the cursor goes down them
+    /// (they all came from before the first, so the file's side slid down
+    /// as the cursor went, the user's, 2026-12-30).
+    fn removed_beside(&mut self, k: usize, i: usize) {
+        let (beside, start) = (self.new.lines[i], self.new.starts[i]);
+        let end = start + beside.strip_suffix('\n').unwrap_or(beside).chars().count();
+        let line = self.old.lines[k];
+        let chars = line.strip_suffix('\n').unwrap_or(line).chars();
+        for ((at, c), from) in (self.old.starts[k]..).zip(chars).zip(start..) {
+            self.push(c, from.min(end), self.old.kind(at), Some(Tint::Removed));
+        }
+        self.push('\n', end, None, None);
+    }
+
     /// A run of the file's lines `old` replaced by the buffer's `new`.
     fn changes(&mut self, old: Range<usize>, new: Range<usize>) {
         let (diff, buffer) = (self.source.len(), self.new.starts[new.start]);
@@ -325,25 +341,23 @@ impl Writer<'_> {
 
     /// Writes them, as `changes` notes them.
     fn write_changes(&mut self, old: Range<usize>, new: Range<usize>) {
-        // Each new line with the first old one left that's alike.
-        let mut pairs = Vec::new();
-        if old.len() * new.len() <= MOST_PAIRS {
-            let mut next = old.start;
-            for j in new.clone() {
-                let line = self.new.lines[j];
-                if let Some(k) = (next..old.end).find(|&k| alike(self.old.lines[k], line)) {
-                    pairs.push((k, j));
-                    next = k + 1;
-                }
-            }
-        }
+        let pairs = if old.len() * new.len() <= MOST_PAIRS {
+            self.pairs(old.clone(), new.clone())
+        } else {
+            Vec::new()
+        };
         // Before each, and after the last, those taken out, then those put
         // in.
         let (mut o, mut n) = (old.start, new.start);
         let ends = pairs.iter().map(|&(k, j)| (k, j, true));
         for (k, j, paired) in ends.chain([(old.end, new.end, false)]) {
-            for line in o..k {
-                self.removed(line, n);
+            for (t, line) in (o..k).enumerate() {
+                match n + t {
+                    i if self.split && i < j => self.removed_beside(line, i),
+                    // Those left over after the last put in, side by side.
+                    _ if self.split => self.removed(line, j),
+                    _ => self.removed(line, n),
+                }
             }
             for i in n..j {
                 self.added(i);
@@ -353,6 +367,48 @@ impl Writer<'_> {
             }
             (o, n) = (k + 1, j + 1);
         }
+    }
+
+    /// The lines alike, old with new, in order: as many as can be, and of
+    /// those, the pairs nearest level with each other, as far into the run
+    /// on each side (the user's, 2026-12-30: each new line took the first
+    /// old one alike, so in a list of lines much alike, `Ctrl+Alt+0` took
+    /// `Ctrl+Alt+1`'s, the rest following it, out of line).
+    fn pairs(&self, old: Range<usize>, new: Range<usize>) -> Vec<(usize, usize)> {
+        let (m, n) = (old.len(), new.len());
+        let like: Vec<Vec<bool>> = (old.clone())
+            .map(|k| {
+                let line = self.old.lines[k];
+                (new.clone())
+                    .map(|j| alike(line, self.new.lines[j]))
+                    .collect()
+            })
+            .collect();
+        // The best for what's left from (a, b): a pair counts most, less
+        // how far it is from level.
+        const PAIR: i64 = 1 << 32;
+        let mut best = vec![vec![0i64; n + 1]; m + 1];
+        for a in (0..m).rev() {
+            for b in (0..n).rev() {
+                let skip = best[a + 1][b].max(best[a][b + 1]);
+                best[a][b] = match like[a][b] {
+                    true => skip.max(PAIR - a.abs_diff(b) as i64 + best[a + 1][b + 1]),
+                    false => skip,
+                };
+            }
+        }
+        let (mut a, mut b, mut pairs) = (0, 0, Vec::new());
+        while a < m && b < n {
+            if like[a][b] && best[a][b] == PAIR - a.abs_diff(b) as i64 + best[a + 1][b + 1] {
+                pairs.push((old.start + a, new.start + b));
+                (a, b) = (a + 1, b + 1);
+            } else if best[a][b] == best[a + 1][b] {
+                a += 1;
+            } else {
+                b += 1;
+            }
+        }
+        pairs
     }
 
     /// The file's line `k` changed into the buffer's line `j`: the words
@@ -549,6 +605,61 @@ mod tests {
         assert_eq!(l.source[at("gone")], 15);
         assert_eq!(l.source[at("end")], 16);
         assert_eq!(l.source.len(), l.text.chars().count());
+    }
+
+    /// Side by side, lines taken out where others are put in, not alike:
+    /// each from the line beside it, so the sides stay level line by line
+    /// as the cursor goes down them, those left over from the end of the
+    /// last (the user's, 2026-12-30: all from before the first, the file's
+    /// side slid down as the cursor went).
+    #[test]
+    fn side_by_side_lines_replaced_stay_level() {
+        let text = "same
+ab
+cdef
+end
+";
+        let (l, _) = side_by_side(
+            "same
+wxyz
+q
+left over
+end
+",
+            text,
+            &Vec::new(),
+            &Vec::new(),
+        );
+        let at = |s: &str| l.text.find(s).unwrap();
+        let (ab, cdef) = (text.find("ab").unwrap(), text.find("cdef").unwrap());
+        // "wxyz" beside "ab": its first two from it, the rest from its end.
+        assert_eq!(l.source[at("wxyz")], ab);
+        assert_eq!(l.source[at("wxyz") + 1], ab + 1);
+        assert_eq!(l.source[at("wxyz") + 3], ab + 2);
+        assert_eq!(l.source[at("q")], cdef);
+        // Left over: from the end of the last put in, before "end".
+        assert_eq!(l.source[at("left over")], cdef + 4);
+        assert_eq!(l.source[at("end")], cdef + 5);
+        // In order, for following the cursor.
+        assert!(l.source.windows(2).all(|w| w[0] <= w[1]), "{:?}", l.source);
+    }
+
+    /// In a list of lines much alike, those alike pair level with each
+    /// other, not each with the first alike left (the user's, 2026-12-30:
+    /// `Ctrl+Alt+0`'s took `Ctrl+Alt+1`'s, all after it out of line).
+    #[test]
+    fn alike_lines_pair_level() {
+        let old = "| Ctrl+Alt+1 | works |\n| Ctrl+Alt+2 | works |\n| Ctrl+Alt+0 | works |\n";
+        let new = "| Ctrl+Alt+1 | arrives as Alt+1 | Char('1') with Alt |\n\
+            | Ctrl+Alt+2 | arrives as Alt+2 | Char('2') with Alt |\n| Ctrl+Alt+0 | fails |\n";
+        assert!(alike("| Ctrl+Alt+0 | fails |", "| Ctrl+Alt+1 | works |"));
+        assert_eq!(
+            plain(old, new).text,
+            "- | Ctrl+Alt+1 | works |\n- | Ctrl+Alt+2 | works |\n\
+             + | Ctrl+Alt+1 | arrives as Alt+1 | Char('1') with Alt |\n\
+             + | Ctrl+Alt+2 | arrives as Alt+2 | Char('2') with Alt |\n\
+             ~ | Ctrl+Alt+0 | worksfails |\n"
+        );
     }
 
     #[test]

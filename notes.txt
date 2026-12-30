@@ -11,8 +11,6 @@
 
 - run terminal tests
 - run clipboard tests
-- test ctrl-alt-> and <
-- test alt-shift-> and <
 
 ### Merging the binding sets
 
@@ -45,7 +43,6 @@
   - might have option where diff didn't update after saving until you redid the diff?  So you could see all changes since you started the session?
   - default to green on left / red on right? Remember decision
   - may want 1/8 window back for markdown
-  - bug in side-by-side term comparisons Ctrl+Alt+1 highlighting
   - how to reload the current git diff after a commit
     - hmmm it did that when I typed line above after a commit
 
@@ -298,6 +295,7 @@
 
 ### Previews and pages
 
+- bug in side-by-side term comparisons Ctrl+Alt+1 highlighting (keys-googlebook-android vs keys-googlebook-appslab: Ctrl+Alt+Z level, but from 339 on appslab shifted down) - done (2026-12-30): lines alike are paired as many as can be and the nearest level (Ctrl+Alt+0 had taken Ctrl+Alt+1's line, all after it nine lines out), and side by side each line taken out goes with the line put in beside it, so they stay level line by line
 - should clicking in the preview move the cursor in source, while keeping the active window as the preview?  Or should source just scroll with preview? - done (2026-12-28): the source follows the preview as closely as the preview follows the source, whichever is current: when the preview's cursor moves (keys, a click, the wheel) the source's cursor goes to the same place, lined up straight across; when the preview only scrolls, the source scrolls to keep its cursor across; so Return only switches to the source, and closing the preview leaves the source where it was read. A cursor at the end of a preview line goes to the end of the source's line (it was one character short), and one on a blank line to the blank line between the same two paragraphs (it went to the last character before). Double-click left as it is (selects a word)
 
 #### diffs
