@@ -251,9 +251,6 @@ pub struct SessionBuffer {
     pub saved_location: Option<SavedLocation>,
     #[serde(default)]
     pub upper_case: bool,
-    /// Columns of indentation for insert-mode Tab.
-    #[serde(default)]
-    pub indent: usize,
     /// Its language (`wm`), by name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -455,7 +452,6 @@ impl Editor {
                         top: t.line_of(b.pos(top)) + 1,
                     }),
                     upper_case: b.upper_case,
-                    indent: b.indent,
                     language: Some(self.languages[b.language].name.clone()),
                     wrap: (b.wrap != self.languages[b.language].wrap).then_some(b.wrap),
                     readonly,
@@ -852,7 +848,6 @@ impl Editor {
         if let Some(lang) = lang {
             self.set_language(b, lang);
         }
-        self.buffers[b].indent = sb.indent;
         if let Some(wrap) = sb.wrap {
             self.buffers[b].wrap = wrap;
         }

@@ -69,8 +69,6 @@ pub struct Language {
     pub indent_step: Option<usize>,
     /// Indent with tabs and spaces (the original), or spaces only.
     pub tabs: bool,
-    /// The first tab stop, counting columns from 0.
-    pub tab_stop: usize,
     /// Where `\{` goes, counting from 0.
     pub comment_column: usize,
     /// Matched at a line's first non-blank character.
@@ -111,7 +109,6 @@ impl Language {
             extensions: Vec::new(),
             indent_step: None,
             tabs: true,
-            tab_stop: 0,
             comment_column: 40,
             comment: None,
             comment_with: None,
@@ -197,11 +194,6 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                     "spaces" => lang.tabs = false,
                     _ => warn(format!("%indent_with is tabs or spaces, not \"{value}\"")),
                 },
-                "tab_stop" => {
-                    if let Some(n) = number(&mut warn) {
-                        lang.tab_stop = n - 1;
-                    }
-                }
                 "comment_column" => {
                     if let Some(n) = number(&mut warn) {
                         lang.comment_column = n - 1;
@@ -405,10 +397,8 @@ pub(crate) const KEEPS_CANCEL: &[&str] = &[
     "in_self_insert",
     "type_closing_bracket",
     "delete_previous_character",
-    "tab_to_indent",
     "tab_to_expected_indent",
-    "in_increase_indent",
-    "in_decrease_indent",
+    "exdent_line_in_place",
     "get_mapping",
     "end_selection_or_exit_insert_mode",
 ];
@@ -454,12 +444,11 @@ impl Editor {
         &self.languages[self.buffers[self.buffer_id()].language]
     }
 
-    /// Sets a buffer's language, and its tab stop to the language's first
-    /// (`MAPPINGS.RAT:182-187`).
+    /// Sets a buffer's language (`MAPPINGS.RAT:182-187`; its first tab stop
+    /// went with the tab stop, 2026-12-31).
     pub(crate) fn set_language(&mut self, b: crate::buffer::BufferId, lang: usize) {
         let buffer = &mut self.buffers[b];
         buffer.language = lang;
-        buffer.indent = self.languages[lang].tab_stop;
         buffer.wrap = self.languages[lang].wrap;
         buffer.highlighter = self.languages[lang].highlighter.as_ref().map(|e| {
             let mut h = crate::highlight::highlighter(e);
@@ -504,6 +493,10 @@ impl Editor {
             return Ok(());
         };
         let b = self.buffer_id();
+        // From the line's indentation, not a tab stop kept for the buffer
+        // (the user's, 2026-12-31: in `default` nothing moved it from 0).
+        let level = crate::indent::template_level(self);
+        self.set_indent(level);
         self.cancel_mark = Some(CancelMark {
             buffer: b,
             at: self.dot(),
@@ -783,16 +776,13 @@ mod tests {
         let (lang, warnings) = parse(
             "t.map",
             "# A test\n%language Test\n%extensions .tst T2\n%indent_step 4\n%indent_with spaces\n\
-             %tab_stop 9\n%comment //\n%definition ^fn\\b\n%definition ^struct\\b\n\
+             %comment //\n%definition ^fn\\b\n%definition ^struct\\b\n\
              i ^Iif ^[00\n\\# #include\n\\40 \\040=\\040\n%bogus\n%indent_step x\nxy z\n\
              %comment_with\n",
         );
         assert_eq!(lang.name, "Test");
         assert_eq!(lang.extensions, ["tst", "t2"]);
-        assert_eq!(
-            (lang.indent_step, lang.tabs, lang.tab_stop),
-            (Some(4), false, 8)
-        );
+        assert_eq!((lang.indent_step, lang.tabs), (Some(4), false));
         assert!(lang.is_comment("   // x") && !lang.is_comment("x // y"));
         assert!(lang.definition.as_ref().unwrap().is_match("a\nstruct S"));
         assert_eq!(lang.templates.len(), 3);
@@ -801,10 +791,10 @@ mod tests {
         assert_eq!(
             warnings,
             [
-                "t.map:13: unknown setting %bogus",
-                "t.map:14: %indent_step needs a number, not \"x\"",
-                "t.map:15: a template's key is one character, not \"xy\"",
-                "t.map:16: %comment_with needs an opening, and a closing if any",
+                "t.map:12: unknown setting %bogus",
+                "t.map:13: %indent_step needs a number, not \"x\"",
+                "t.map:14: a template's key is one character, not \"xy\"",
+                "t.map:15: %comment_with needs an opening, and a closing if any",
             ]
         );
     }

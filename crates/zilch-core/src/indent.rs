@@ -72,6 +72,21 @@ fn expected_column(e: &Editor, bol: usize, text_start: usize) -> Option<usize> {
     None
 }
 
+/// Where a template starts its lines from (the user's, 2026-12-31): the
+/// line's indentation where it has text before the cursor; on a blank one,
+/// where Tab would take it, or the cursor's column if that's further.
+pub(crate) fn template_level(e: &Editor) -> usize {
+    let t = e.text();
+    let dot = e.dot();
+    let bol = t.bol(dot);
+    let text_start = first_nonblank(e);
+    if text_start < dot {
+        return text_column(e, bol);
+    }
+    let col = column_of(t, dot);
+    expected_column(e, bol, text_start).map_or(col, |want| want.max(col))
+}
+
 /// The column the text of the line starting at `bol` starts at.
 fn text_column(e: &Editor, bol: usize) -> usize {
     let t = e.text();

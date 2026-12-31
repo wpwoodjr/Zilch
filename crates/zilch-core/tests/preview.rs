@@ -2109,6 +2109,66 @@ fn number_marks(h: &Harness) -> String {
         .collect()
 }
 
+/// The first spans of row `row`: where they start, what they say, and how.
+fn row_start(h: &Harness, row: usize) -> Vec<(u16, String, Style)> {
+    let rows = h.editor.render().rows;
+    (rows[row].spans.iter().take(2))
+        .map(|s| (s.col, s.text.clone(), s.style))
+        .collect()
+}
+
+/// New: with line numbers off, a file's change marks have a column of
+/// their own, and a space after it, there before it's changed, so the text
+/// doesn't move; it marks every row of a line that wraps. A window too
+/// narrow for them and a column of text has none (the user's, 2026-12-31).
+#[test]
+fn with_no_line_numbers_change_marks_have_a_column() {
+    let mut h = Harness::empty(40, 12);
+    h.editor.change_marks = true;
+    let long = "word ".repeat(12);
+    let text = format!("one\ntwo\n{long}\nfour\n");
+    h.files.insert("a.txt".into(), text.into_bytes());
+    h.open("a.txt");
+    let plain = Style::Text;
+    assert_eq!(row_start(&h, 0)[0].0, 2, "{}", h.screen());
+    assert!(h.rows()[0].starts_with("  one"), "{}", h.screen());
+    // Line two changed, the long line too, and line four taken out.
+    h.keys("xj`X<Esc>xj`Y<Esc>xj^D");
+    h.tick(1000);
+    let changed = Style::LineNumberChange(Some(Tint::Changed), false);
+    assert_eq!(row_start(&h, 0)[0], (2, "one".into(), plain));
+    assert_eq!(
+        row_start(&h, 1)[0],
+        (0, " ".into(), changed),
+        "{}",
+        h.screen()
+    );
+    assert_eq!(row_start(&h, 1)[1].0, 2);
+    // Both rows of the long line, the line under its last for the one
+    // taken out after it.
+    assert_eq!(
+        row_start(&h, 2)[0],
+        (0, " ".into(), changed),
+        "{}",
+        h.screen()
+    );
+    let last = Style::LineNumberChange(Some(Tint::Changed), true);
+    assert_eq!(row_start(&h, 3)[0], (0, " ".into(), last), "{}", h.screen());
+    // Line numbers on: the column goes, and the marks are in the numbers.
+    h.keys("zn");
+    assert_eq!(row_start(&h, 1)[0].1, "  2");
+    h.keys("zn");
+    // Off: no column.
+    h.editor.change_marks = false;
+    assert!(h.rows()[0].starts_with("one"), "{}", h.screen());
+    // Too narrow for it and a column of text.
+    let mut h = Harness::empty(2, 6);
+    h.editor.change_marks = true;
+    h.files.insert("a.txt".into(), b"one\n".to_vec());
+    h.open("a.txt");
+    assert_eq!(row_start(&h, 0)[0].0, 0, "{}", h.screen());
+}
+
 /// New: a file marks where it's changed since saved, with no diff open,
 /// once typing pauses: in its line numbers, and in its scroll column as a
 /// diff's are; not side by side with a diff, nor once saved, nor turned
@@ -2116,6 +2176,7 @@ fn number_marks(h: &Harness) -> String {
 #[test]
 fn a_file_marks_its_changes_since_saved() {
     let mut h = Harness::empty(40, 12);
+    h.editor.change_marks = true;
     let text: String = (1..=100).map(|i| format!("line {i}\n")).collect();
     h.files.insert("a.txt".into(), text.into_bytes());
     h.open("a.txt");
@@ -2125,6 +2186,13 @@ fn a_file_marks_its_changes_since_saved() {
     assert_eq!(number_marks(&h), "..........");
     h.tick(1000);
     assert_eq!(number_marks(&h), "..y.g._...", "{}", h.screen());
+    // The mark covers the number, not the space after it.
+    let row = &h.editor.render().rows[2];
+    let gutter: Vec<_> = (row.spans[..2].iter())
+        .map(|s| (s.text.as_str(), s.style))
+        .collect();
+    let mark = Style::LineNumberChange(Some(Tint::Changed), false);
+    assert_eq!(gutter, [("  3", mark), (" ", Style::LineNumber)]);
     // At the top: lines taken out above the first.
     h.keys("10xk^D");
     h.tick(2000);
@@ -2165,6 +2233,7 @@ fn a_file_marks_its_changes_since_saved() {
 #[test]
 fn a_recovered_file_marks_its_changes_from_the_saved() {
     let mut h = Harness::empty(40, 8);
+    h.editor.change_marks = true;
     h.files
         .insert("f.txt".into(), b"one\ntwo\nthree\nfour\n".to_vec());
     h.checkpoints

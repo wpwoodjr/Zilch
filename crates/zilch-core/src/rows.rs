@@ -141,11 +141,19 @@ impl Editor {
     /// file's, as its lines are the old file's (the user's, 2026-12-31).
     pub(crate) fn gutter(&self, b: BufferId) -> usize {
         let buffer = &self.buffers[b];
-        if !self.line_numbers || (buffer.preview.is_some() && !self.is_side_by_side(b)) {
-            return 0;
+        if !self.numbers_shown(b) {
+            // New: with no numbers, a column for change marks, and a
+            // space before the text (the user's, 2026-12-31).
+            return 2 * usize::from(self.mark_column(b));
         }
         let digits = buffer.text.line_count().max(1).ilog10() as usize + 1;
         digits.max(3) + 1
+    }
+
+    /// Whether buffer `b` shows line numbers: with them on, but not in a
+    /// preview, unless it's the old side of a diff side by side.
+    pub(crate) fn numbers_shown(&self, b: BufferId) -> bool {
+        self.line_numbers && (self.buffers[b].preview.is_none() || self.is_side_by_side(b))
     }
 
     /// The columns before window `w`'s text: its line numbers; or, in a

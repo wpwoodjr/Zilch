@@ -180,7 +180,6 @@ commands! {
         delete_white_space(e);
         Ok(())
     };
-    "tab_to_indent", Repeat, tab_to_indent;
     "tab_to_expected_indent", Repeat, crate::indent::tab_to_expected_indent;
     "type_closing_bracket", Repeat, crate::indent::type_closing_bracket;
     // Esc: the next held-back part of a template, else control mode
@@ -290,32 +289,10 @@ commands! {
     "find_skip", Ignore, crate::find::find_skip;
 
     // Indentation (INDENT.RAT, INSERT.RAT).
-    "get_current_indent", Ignore, |e| {
-        let col = first_nonblank_column(e);
-        e.set_indent(col);
-        Ok(())
-    };
-    "indent_line", Repeat, |e| do_indent(e, true);
-    "exdent_line", Repeat, |e| do_indent(e, false);
-    "in_increase_indent", Repeat, |e| {
-        if !indent_selection(e, true)? {
-            change_indent(e, true);
-        }
-        Ok(())
-    };
-    // New: insert-mode Shift+Tab in `default`.
+    // New: insert-mode Shift+Tab in `default`. The original's tab stop
+    // and its commands went (the user's, 2026-12-31): templates start from
+    // the line's indentation (`indent::template_level`).
     "exdent_line_in_place", Repeat, exdent_line_in_place;
-    "in_decrease_indent", Repeat, |e| {
-        if !indent_selection(e, false)? {
-            change_indent(e, false);
-        }
-        Ok(())
-    };
-    "set_indent_at_current_column", Ignore, |e| {
-        let col = column_of(e.text(), e.dot());
-        e.set_indent(col);
-        Ok(())
-    };
 
     // Deleting words: the VT keyboard's PF3 and PF4 (WOOD/VT.BND).
     "delete_previous_word", Repeat, |e| {
@@ -998,27 +975,6 @@ fn newline_and_indent(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-/// Tab in insert mode: indents to the buffer's indent column, or inserts a
-/// tab when already past it (`KEY1.BND:406-410`).
-pub(crate) fn tab_to_indent(e: &mut Editor) -> CommandResult {
-    if indent_selection(e, true)? {
-        return Ok(());
-    }
-    let col = column_of(e.text(), e.dot());
-    let indent = e.indent();
-    let s = if col < indent {
-        e.fill_to(col, indent)
-    } else if e.language().tabs {
-        "\t".into()
-    } else {
-        // Spaces to the next multiple of the step.
-        let step = e.indent_step().max(1);
-        " ".repeat(step - col % step)
-    };
-    e.insert_text(&s);
-    Ok(())
-}
-
 /// Replaces the character under the cursor; a tab is replaced only by the
 /// character that fills its last column, and line breaks never
 /// (`KEY1.BND:428-438`).
@@ -1120,25 +1076,6 @@ fn reindent(e: &mut Editor, col: usize) {
         let s = e.fill_to(0, col);
         e.insert_text(&s);
     }
-}
-
-/// `^B` and `^V`: indent or exdent the line by the indent step, make that
-/// the buffer's indent, and move to the next line (`INDENT.RAT` `do_indent`).
-fn do_indent(e: &mut Editor, more: bool) -> CommandResult {
-    if indent_selection(e, more)? {
-        return Ok(());
-    }
-    let cur = first_nonblank_column(e);
-    let step = e.indent_step();
-    let col = if more {
-        cur + step
-    } else {
-        cur.saturating_sub(step)
-    };
-    e.set_indent(col);
-    reindent(e, col);
-    next_line(e);
-    Ok(())
 }
 
 /// New: with a selection, `^B`, `^V`, Shift+Tab and insert-mode Tab shift

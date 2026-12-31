@@ -48,10 +48,13 @@ pub struct Harness {
 
 impl Harness {
     /// An editor of the given size with no file open, and no line numbers
-    /// (the tests were written without them; `wk` turns them on).
+    /// (the tests were written without them; `zn` turns them on), nor
+    /// change marks, whose column would be there without them
+    /// (on where wanted).
     pub fn empty(width: u16, height: u16) -> Self {
         let mut editor = Editor::new(width, height);
         editor.line_numbers = false;
+        editor.change_marks = false;
         // Looking for files changed outside wakes the editor every few
         // seconds, which tests of its timers don't expect: on where wanted.
         editor.set_watch_files(false);

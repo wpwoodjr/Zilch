@@ -3567,8 +3567,8 @@ impl Editor {
         };
         let mut next_tint = 0;
         let gutter = self.window_gutter(w);
-        let numbered = self.gutter(win.buffer) > 0;
-        let changes = numbered.then(|| self.own_changes(w)).flatten();
+        let numbered = self.numbers_shown(win.buffer);
+        let changes = (gutter > 0).then(|| self.own_changes(w)).flatten();
         let marker = self.scroll_marker_in(w, &segments);
         let width = win.width;
         let text_width = width.saturating_sub(gutter);
@@ -3675,21 +3675,36 @@ impl Editor {
                 }
                 let (tint, under) = mark.unwrap_or_default();
                 let marked = Style::LineNumberChange(tint, under);
+                // A change mark covers the number, up to its last digit,
+                // not the space after it (the user's, 2026-12-31).
+                let digits = gutter - 1;
                 if let Some(n) = number.filter(|_| numbered) {
                     let style = match tint.is_some() || under {
                         true => marked,
                         false => Style::LineNumber,
                     };
+                    let spans = [
+                        (0, format!("{n:>digits$}"), style),
+                        (digits, " ".to_string(), Style::LineNumber),
+                    ];
+                    for (i, (col, text, style)) in spans.into_iter().enumerate() {
+                        let col = col as u16;
+                        row.spans.insert(i, Span { col, text, style });
+                    }
+                } else if !numbered && (tint.is_some() || under) {
+                    // New: with no numbers, their column, on every row of
+                    // the line, a space after it (the user's, 2026-12-31).
+                    let text = " ".to_string();
                     row.spans.insert(
                         0,
                         Span {
                             col: 0,
-                            text: format!("{n:>w$} ", w = gutter - 1),
-                            style,
+                            text,
+                            style: marked,
                         },
                     );
                 } else if under {
-                    let text = " ".repeat(gutter);
+                    let text = " ".repeat(digits);
                     let style = Style::LineNumberChange(None, true);
                     row.spans.insert(
                         0,
@@ -4577,7 +4592,11 @@ fn run_of(action: &Action) -> Option<Run> {
         return None;
     };
     match name.as_str() {
-        "in_self_insert" | "type_closing_bracket" | "newline_and_indent" => Some(Run::Typing),
+        // A template too, or what `\` types with none (the user's,
+        // 2026-12-31: `\` in insert mode, as the original).
+        "in_self_insert" | "type_closing_bracket" | "newline_and_indent" | "get_mapping" => {
+            Some(Run::Typing)
+        }
         // From control mode too, where they enter insert mode.
         "delete_previous_character" | "delete_and_enter_insert_mode" => Some(Run::Backspace),
         "delete_next_character" | "delete_next_character_and_enter_insert_mode" => {

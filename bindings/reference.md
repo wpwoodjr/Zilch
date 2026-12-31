@@ -69,10 +69,9 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `in_self_insert` | Type the key as it is. |
 | `paste` | Put in text pasted from the system, as one undo step. |
 | `newline_and_indent` | End the line and start a new one with the same indentation, a step more after an opening bracket or the like (the language's `%indent_after`). Between a pair, the closing one goes on a line of its own. |
-| `tab_to_indent` | To the indent if before it, else the next tab stop. With a selection, indent its lines. |
 | `tab_to_expected_indent` | Before the line's text, to where the lines above say it should start; else the next tab stop. With a selection, indent its lines. |
 | `type_closing_bracket` | Type the character; a closing bracket that's first on its line goes under the line that opened it. |
-| `get_mapping` | Then a key: the language's template for that key; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Backspace takes out the template just inserted. |
+| `get_mapping` | Then a key: the language's template for that key, from the line's indentation; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Backspace takes out the template just inserted. |
 
 ## Deleting and undoing
 
@@ -125,13 +124,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 
 | Command | Description |
 |---|---|
-| `indent_line` | Indent the line by 2 and go to the next. With a selection, indent each of its lines, keeping it. |
-| `exdent_line` | Exdent the line by 2 and go to the next. With a selection, exdent each of its lines, keeping it. |
-| `in_increase_indent` | Indent 2 more. With a selection, indent each of its lines, keeping it. |
 | `exdent_line_in_place` | Exdent the line by 2, the cursor staying where it is in the text. With a selection, exdent each of its lines, keeping it. |
-| `in_decrease_indent` | Indent 2 less. With a selection, exdent each of its lines, keeping it. |
-| `get_current_indent` | Take the line's indentation as the indent `tab_to_indent` goes to. |
-| `set_indent_at_current_column` | Set the indent at the cursor. |
 
 ## Key maps
 
@@ -214,7 +207,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `toggle_diff_view` | Show the diff here, or beside this file, side by side, or inline again; new diffs open the same way. Side by side, the diff shows the other copy, what it has that this file hasn't tinted red, level with the file, where what's added is tinted green. Only for a single diff: a second makes them all inline. |
 | `toggle_wrap` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
 | `toggle_line_numbers` | Line numbers on or off, in every window. Previews and diffs have none, but side by side, a diff's old side has the old file's. |
-| `toggle_change_marks` | Marks where files have changed since saved, or not, in every window: in the line numbers, green for a line put in, yellow for one changed, and a red line under a number for lines taken out after it; in the scroll column, where in the whole file, as a diff's. Side by side with a diff, the diff's instead. |
+| `toggle_change_marks` | Marks where files have changed since saved, or not, in every window: in the line numbers, green for a line put in, yellow for one changed, and a red line under a number for lines taken out after it; with line numbers off, in a column of their own before a file's text, and a space, there while the marks are on, on every row of a line; in the scroll column, where in the whole file, as a diff's. Side by side with a diff, the diff's instead. |
 | `next_page` | Next page (each page has its own windows). |
 | `previous_page` | Previous page. |
 | `switch_to_page` | Go to a page by number; a new page starts as a copy of this one. |

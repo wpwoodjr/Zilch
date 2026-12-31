@@ -15,9 +15,9 @@ fn editing(name: &str, text: &str) -> Harness {
     h
 }
 
-/// The original's keys for templates, which `default` has none for: F5 its
-/// `\`, F7 its `^Q` in insert mode (leaving it with the held-back parts
-/// kept), and F6 its `%`.
+/// Keys for templates: F5 for `\` (which `default` has too, since
+/// 2026-12-31), F7 the original's `^Q` in insert mode (leaving it with the
+/// held-back parts kept), and F6 its `%`.
 fn templates(h: &mut Harness) {
     h.bind(&[
         "get_mapping <F5>",
@@ -50,6 +50,21 @@ fn a_template_and_its_held_back_parts() {
     // Nothing is held back now: Esc leaves insert mode, so a key moves.
     h.keys("^[xj");
     assert_eq!(h.text(), "if x > 1 {\n    y();\n}");
+}
+
+/// `\` in insert mode, as the original; a template starts from its line's
+/// indentation, so one in an indented block keeps to it, and one after
+/// text from where that line's text starts (the user's, 2026-12-31: it
+/// went from a tab stop `default` never moved from 0).
+#[test]
+fn a_template_starts_from_its_line_s_indentation() {
+    let mut h = editing("a.rs", "fn main() {\n    let x = 1;\n}\n");
+    h.keys("xj`<End>^M\\\\ix > 0<Esc>x += 1;<Esc>");
+    let block = "fn main() {\n    let x = 1;\n    if x > 0 {\n        x += 1;\n    }";
+    assert_eq!(h.text(), format!("{block}\n}}\n"));
+    h.keys("\\\\ey();<Esc>");
+    let more = " else {\n        y();\n    }";
+    assert_eq!(h.text(), format!("{block}{more}\n}}\n"));
 }
 
 #[test]

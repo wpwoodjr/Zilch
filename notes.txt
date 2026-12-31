@@ -7,6 +7,7 @@
 - should release include a build
 - new README.md with brief history, highlighted features list, and main differences from original, how to get it running
 - fuzz test?
+- default ogz on?
 
 ### Testing on other devices
 
@@ -15,20 +16,18 @@
 
 ### Merging the binding sets
 
-- templates - how to use them?
-- indenting leftovers - needed?
+- how to enter non-ascii chars
+- finish up template questions and usability
 - decide whether to keep Alt-X
 - ^S puts back control mode?
 
 ### Help and documentation
 
 - review of help to make it less of a huge list, at least at beginning
-- how to enter non-ascii chars
 
 ### The screen, the mode line and the menus
 
-
-### Previews and pages
+### Pages
 
 - How to open a new page with another file?  EG open README.md in its own page?
 - wildcard matches should have a way to open them on same page
@@ -39,6 +38,10 @@
 ### To be chunked
 
 ## Maybe someday
+
+### UI support
+
+- Build with a graphical UI
 
 ### Performance
 
@@ -89,6 +92,8 @@
 - the Move and Select menus merged (2026-12-30): the Move menu's b f p n t e m say (shift selects), and with Shift (B F P N T E M), or a Shift+click on the entry, select; the Select menu (es) gone; select all is the Editing menu's a
 - F3 and F2 (2026-12-30): F3 searches forward again and F2 back (search_again_forward, search_again_backward), everywhere F3 was, and step forward and back in the find box; the Find menu's f and b are these, / and \ open the box (were f and b), and a still searches the same way
 - ogz screen and half screen commands - nowhere to put them? - done (2026-12-30): screens on y and n with the original Zilch's keys on; half screens left with no key, as g's other half, b, is the buffer menu
+- templates - how to use them? - done (2026-12-31): insert-mode \ and a key, as the original, for now (\\ types a backslash); a template starts from its line's indentation (where its text starts with text before the cursor, else where Tab would go), as default never moved the original's tab stop from 0, so one in an indented block came out wrong; a template is typing for undo
+- indenting leftovers - needed? - done (2026-12-31): no; the tab stop's seven commands went (tab_to_indent, get_current_indent, set_indent_at_current_column, in_increase_indent, in_decrease_indent, indent_line, exdent_line), with %tab_stop and the session's indent; default has Return, Tab and Shift+Tab, and Tab and Shift+Tab on a selection
 
 ### Help and documentation
 
@@ -294,6 +299,8 @@
 - clicking on the scroll column should bring the file to that location unless a char is in the scroll column - done (2026-12-31): a press on a blank cell takes the marker there and drags it from there, and makes the pane current; the column's only character is a $ for a line cut off (lines that wrap stop a column short), which still slides the lines
 - can the scroll col's touch target include the pane separator - done (2026-12-31): a divider is part of the scroll column of the pane to its left: first up or down drags its marker, first sideways resizes, a click takes the pane there and makes it current (or opens a squashed pane, as before)
 - a subtle highlight in gutter for changed rows since last save? - done (2026-12-31): change marks, with no diff open, once typing pauses: line numbers tinted green for a line put in, yellow for one changed, a red line under the number before lines taken out (at the top the first number red); the scroll column marks where in the whole file, as a diff's, line numbers on or off; side by side with a diff, the diff's in the column and none in the numbers; a hash per line saved (2.4 MB for 100mb.md); hashing 23-36 ms for 14mb.md, 130 ms for 100mb.md, comparing 9-64 ms and 109-250 ms, no cap; toggle_change_marks, Alt+Z g; measured on and off: typing, drawing and saving the same (drawing 0.4-0.5 ms with 30,000 changes in 100mb.md, once the column's runs were kept rather than worked out each screen, which took 14 ms); the lines' hashes kept up to date by each edit, so the pause after a few lines changed is under 0.3 ms at every size (it was 86 ms for 100mb.md), and after a line in 10 changed 13 ms for 14mb.md, 195-225 ms for 100mb.md; nothing hashed while off (opening 100mb.md 220-230 ms, against 380-430 on), and turned on, a file as saved hashed from its buffer and one changed reading its file (about 440 ms for 100mb.md); a file recovered from its checkpoint reads its file for its hashes; the stall at the pause typing in 100mb.md is the Markdown highlighter parsing the whole file again, 1.4 s (175 ms for 14mb.md), on or off
+- gutter marks should only extend to end of line number, not the one space past it - done (2026-12-31): the mark's colour covers the number up to its last digit; the space after it is plain
+- should gutter marks be visible when line numbers are off? perhaps one space added for gutter marks? - done (2026-12-31): yes, a column of their own and a space before the text, always there in a file's window while the marks are on (Alt+Z g), so the text doesn't move at the first change; on every row of a line that wraps; none where they would leave no column for text
 
 ### Previews and pages
 

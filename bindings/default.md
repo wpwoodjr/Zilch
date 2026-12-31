@@ -93,6 +93,8 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 |---|---|
 %mode insert
 | {{in_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
+// As the original (the user's, 2026-12-31, for now).
+| {{get_mapping \\}} | Then a key: the language's template for that key, from the line's indentation: type the first part, then `Esc` for each next part. With no template, the key as it is (`\\` types a backslash). `\[` is a block; `\{` a comment; `\` and `Backspace` takes out the template just inserted. |
 | {{type_closing_bracket \175 \51 \135}} | |
 | {{newline_and_indent <Enter> <S-Enter>}} | |
 | {{tab_to_expected_indent <Tab>}} | |

@@ -144,6 +144,19 @@ pub fn compare(saved: &[u64], now: &[u64], edits: u64) -> LineChanges {
 }
 
 impl Editor {
+    /// New: whether buffer `b` has a column of its own for its change
+    /// marks, and a space after it: a file, not a preview or a shell's log, with the marks on and
+    /// line numbers off, there whether it's changed or not, so its text
+    /// doesn't move over at the first change (the user's, 2026-12-31).
+    pub(crate) fn mark_column(&self, b: BufferId) -> bool {
+        let buffer = &self.buffers[b];
+        self.change_marks
+            && !self.line_numbers
+            && buffer.path.is_some()
+            && buffer.preview.is_none()
+            && !buffer.shell
+    }
+
     /// Whether buffer `b` has change marks: a file read, not a preview or
     /// a shell's log, with them on.
     fn marks_changes(&self, b: BufferId) -> bool {
@@ -157,11 +170,11 @@ impl Editor {
     }
 
     /// The buffers changed since saved whose change marks are behind their
-    /// text, in a window that would show them: with line numbers, or with
-    /// its scroll marker.
+    /// text, in a window that would show them: in its line numbers or
+    /// their column, or with its scroll marker.
     fn changes_behind(&self) -> Vec<BufferId> {
         let mut shown: Vec<BufferId> = (self.windows.iter())
-            .filter(|&(w, _)| self.line_numbers || self.scroll_marker(w).is_some())
+            .filter(|&(w, _)| self.window_gutter(w) > 0 || self.scroll_marker(w).is_some())
             .map(|(_, win)| win.buffer)
             .collect();
         shown.sort();

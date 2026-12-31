@@ -13,30 +13,14 @@ fn ten_rows(text: &str) -> Harness {
 }
 
 /// Keys for the original's commands these tests are about, which `default`
-/// leaves without one: a screen at a time, and indenting.
+/// leaves without one: a screen at a time (its indenting commands went,
+/// 2026-12-31).
 const OG: &str = r"
 %mode control insert
 
 | | |
 |---|---|
 | {{next_screen <S-F6>}} | |
-
-%mode control
-
-| | |
-|---|---|
-| {{get_current_indent <S-F8>}} | |
-| {{indent_line <S-F9>}} | |
-| {{exdent_line <S-F10>}} | |
-
-%mode insert
-
-| | |
-|---|---|
-| {{tab_to_indent <S-F8>}} | |
-| {{in_increase_indent <S-F9>}} | |
-| {{in_decrease_indent <S-F10>}} | |
-| {{set_indent_at_current_column <S-F11>}} | |
 ";
 
 /// The cursor's line, from 1.
@@ -233,53 +217,6 @@ fn a_macro_with_a_count_undoes_in_one_step() {
     assert_eq!(h.text(), format!("ba a\n{}", "a a\n".repeat(149)));
     h.keys("^Y");
     assert_eq!(h.text(), changed);
-}
-
-// ---- Indentation -----------------------------------------------------------
-
-#[test]
-fn control_b_and_control_v_indent_lines() {
-    // INDENT.RAT do_indent: by 2 columns, tabs where they fit, then the next
-    // line.
-    let mut h = ten_rows("a\n  b\n\nc\n");
-    h.keys("<S-F9><S-F9>");
-    assert_eq!(h.text(), "  a\n    b\n\nc\n");
-    assert_eq!(h.cursor(), (0, 2));
-    h.keys("<C-Home>4<S-F9>");
-    assert_eq!(h.text(), "    a\n      b\n\n  c\n");
-    h.keys("<C-Home><S-F9><S-F9><S-F9>");
-    assert_eq!(h.text(), "      a\n\tb\n\n  c\n");
-    h.keys("<C-Home><S-F10>");
-    assert_eq!(h.text(), "    a\n\tb\n\n  c\n");
-}
-
-#[test]
-fn tab_in_control_mode_sets_the_indent_for_insert_mode_tab() {
-    // KEY1.BND get_current_indent, tab_to_indent.
-    let mut h = ten_rows("\t  x\ny\n");
-    h.keys("<S-F8>xj`<S-F8>");
-    assert_eq!(h.text(), "\t  x\n\t  y\n");
-    // Past the indent, it's a tab.
-    h.keys("<S-F8>");
-    assert_eq!(h.text(), "\t  x\n\t  \ty\n");
-}
-
-#[test]
-fn insert_mode_indent_keys() {
-    // INSERT.RAT in_increase_indent, in_decrease_indent;
-    // KEY1.BND set_indent_at_current_column.
-    let mut h = ten_rows("x\n");
-    h.keys("`<S-F9>");
-    assert_eq!(h.text(), "  x\n");
-    assert_eq!(h.cursor(), (3, 0));
-    h.keys("<S-F9><S-F9><S-F9>");
-    assert_eq!(h.text(), "\tx\n");
-    h.keys("<S-F10>");
-    assert_eq!(h.text(), "      x\n");
-    h.keys("<Enter>");
-    assert_eq!(h.text(), "      x\n      \n");
-    h.keys("ab<S-F11><Enter><S-F8>c");
-    assert_eq!(h.text(), "      x\n      ab\n      \tc\n");
 }
 
 // ---- Deleting words --------------------------------------------------------

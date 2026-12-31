@@ -129,12 +129,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "write_text",
     // With a selection, they act on it and keep it.
     "change_case",
-    "indent_line",
-    "exdent_line",
-    "tab_to_indent",
     "tab_to_expected_indent",
-    "in_increase_indent",
-    "in_decrease_indent",
     "exdent_line_in_place",
     "toggle_comment",
     "move_lines_up",

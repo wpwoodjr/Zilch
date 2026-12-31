@@ -31,7 +31,8 @@ fn selected(h: &Harness) -> String {
 fn insert_mode_types_everything() {
     let mut h = open("a.txt", "one\ntwo\n");
     assert_eq!(h.editor.cursor_shape(), CursorShape::BlinkingBar);
-    h.keys("wv 5\\\\/`~é^M");
+    // A backslash starts a template, so two type one.
+    h.keys("wv 5\\\\\\\\/`~é^M");
     assert_eq!(h.text(), "wv 5\\/`~é\none\ntwo\n");
     // Its letter is I, and the rest of the line stays where it is.
     assert_eq!(letter(&h), " I ");

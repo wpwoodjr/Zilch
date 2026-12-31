@@ -16,7 +16,6 @@ with the same `%language` replaces one, and others add languages.
 | `%indent_step N` | Columns for `^E ^W ^B ^V` and templates (else 2) |
 | `%indent_with tabs` or `spaces` | Tabs then spaces (the original), or spaces only |
 | `%indent_after REGEX` | A line whose text up to the cursor matches this (`[{(\[][ \t]*$`) has the next line indented a step more by Return in `default`, and so does Tab there; not if the match starts in a comment or a string |
-| `%tab_stop N` | The first tab stop, a column counting from 1 |
 | `%comment_column N` | Where `\{` goes, counting from 1 (else 41) |
 | `%comment REGEX` | A comment line starts with this, after its indentation |
 | `%comment_with OPEN [CLOSE]` | What `toggle_comment` puts before a line, and after it (`//`, `<!-- -->`) |
@@ -74,15 +73,17 @@ far as the screen, are looked at again.
 
 A template is a key, then spaces or tabs, then its text: what insert-mode
 `\` and that key insert (in either case). The text is as typed in insert
-mode, with these codes:
+mode, with these codes. A template starts from its line's indentation:
+where its text starts if there's text before the cursor, else where Tab
+would go (or the cursor, if further).
 
 | Code | Meaning |
 |---|---|
-| `^I` | To the tab stop, or a space if already past it |
+| `^I` | To the template's indentation, or a space if already past it |
 | `^M` | Return |
-| `^E` `^W` | The tab stop a step in or out, and the line indented to it |
+| `^E` `^W` | The template's indentation a step in or out, and the line indented to it |
 | `^P`text`^P` | Show text on the message line |
-| `^[`xy | A stop: what follows is held back until the next Esc. x = `+` or `-` indents the line a step in or out, y = `+` or `-` then moves only the tab stop; `0` leaves either alone |
+| `^[`xy | A stop: what follows is held back until the next Esc. x = `+` or `-` indents the line a step in or out, y = `+` or `-` then moves only the template's indentation; `0` leaves either alone |
 | `\`c | The character c as it is (not upper-cased by `w^`): `\^`, `\\` |
 | `\`ddd | The character with that octal code: `\40` is a space |
 
