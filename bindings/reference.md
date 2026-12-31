@@ -208,7 +208,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `toggle_wrap` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
 | `toggle_line_numbers` | Line numbers on or off, in every window. Previews and diffs have none, but side by side, a diff's old side has the old file's. |
 | `toggle_change_marks` | Marks where files have changed since saved, or not, in every window: in the line numbers, green for a line put in, yellow for one changed, and a red line under a number for lines taken out after it; with line numbers off, in a column of their own before a file's text, and a space, there while the marks are on, on every row of a line; in the scroll column, where in the whole file, as a diff's. Side by side with a diff, the diff's instead. |
-| `toggle_insert_line` | The highlight on the cursor's line, in insert mode in `default` (a map with `line=tint`), on or off, in every window: a shade of the terminal's background, where its colours are known. |
+| `toggle_insert_line` | The highlight on the cursor's line, in insert mode in `default` (a map with `line=tint`), but not in the Session log, on or off, in every window: a shade of the terminal's background, where its colours are known. |
 | `next_page` | Next page (each page has its own windows). |
 | `previous_page` | Previous page. |
 | `switch_to_page` | Go to a page by number; a new page starts as a copy of this one. |

@@ -3574,9 +3574,11 @@ impl Editor {
         };
         let mut next_tint = 0;
         let gutter = self.window_gutter(w);
-        // The cursor's line, shaded where the map says (`line=tint`).
+        // The cursor's line, highlighted where the map says (`line=tint`);
+        // not in the Session log (the user's, 2026-12-31).
         let tinted = (w == self.current
             && self.insert_line
+            && buffer.name != crate::shell::SESSION_LOG
             && self.bindings.settings(self.edit_mode()).line_tint)
             .then(|| text.line_of(dot));
         let numbered = self.numbers_shown(win.buffer);
