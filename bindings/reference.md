@@ -213,7 +213,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `swap_diffs` | Swap old and new in the window's diffs, or back: this file's lines `-` and red, the other's `+` and green, and side by side, this file on the left. All of the window's at once, and new ones there open as they are; the mode line says `, swapped`. |
 | `toggle_diff_view` | Show the diff here, or beside this file, side by side, or inline again; new diffs open the same way. Side by side, the diff shows the other copy, what it has that this file hasn't tinted red, level with the file, where what's added is tinted green. Only for a single diff: a second makes them all inline. |
 | `toggle_wrap` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
-| `toggle_line_numbers` | Line numbers on or off. |
+| `toggle_line_numbers` | Line numbers on or off, in every window. Previews and diffs have none, but side by side, a diff's old side has the old file's. |
 | `next_page` | Next page (each page has its own windows). |
 | `previous_page` | Previous page. |
 | `switch_to_page` | Go to a page by number; a new page starts as a copy of this one. |

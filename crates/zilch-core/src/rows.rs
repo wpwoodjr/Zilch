@@ -136,10 +136,12 @@ pub(crate) fn advance(text: &Text, from: usize, to: usize, mut col: usize) -> us
 }
 
 impl Editor {
-    /// Columns the line numbers take in windows showing buffer `b`.
+    /// Columns the line numbers take in windows showing buffer `b`: none in
+    /// a preview or a diff, but side by side, the old side has the old
+    /// file's, as its lines are the old file's (the user's, 2026-12-31).
     pub(crate) fn gutter(&self, b: BufferId) -> usize {
         let buffer = &self.buffers[b];
-        if !self.line_numbers || buffer.preview.is_some() {
+        if !self.line_numbers || (buffer.preview.is_some() && !self.is_side_by_side(b)) {
             return 0;
         }
         let digits = buffer.text.line_count().max(1).ilog10() as usize + 1;

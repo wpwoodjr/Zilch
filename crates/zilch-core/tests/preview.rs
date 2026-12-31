@@ -2028,3 +2028,66 @@ fn a_diff_without_its_file_goes_with_the_window_it_came_from() {
     assert_ne!(two, one);
     assert_eq!(tops(&h, false).0, one);
 }
+
+/// With line numbers on, the old side of a diff side by side has the old
+/// file's, so where they part from the file's shows; inline, a diff has
+/// none (the user's, 2026-12-31).
+#[test]
+fn side_by_side_the_old_side_has_its_line_numbers() {
+    let mut h = Harness::empty(80, 14);
+    let lines = |skip: usize| -> String {
+        (1..=30)
+            .filter(|&i| i != skip)
+            .map(|i| format!("line {i}\n"))
+            .collect()
+    };
+    h.files.insert("a.txt".into(), lines(0).into_bytes());
+    h.open("a.txt");
+    // Saved, line 2 isn't there, and line 6 is something else.
+    let saved = lines(2).replace("line 6\n", "old 6\n");
+    h.files.insert("a.txt".into(), saved.into_bytes());
+    h.keys("znbds^M");
+    h.tick(1000);
+    let sides = |h: &Harness| -> Vec<(String, String)> {
+        let bar = h.mode_line_rows()[0];
+        (h.rows()[..bar].iter())
+            .map(|r| r.split_once('│').unwrap())
+            .map(|(a, b)| (a.trim().to_string(), b.trim().to_string()))
+            .collect()
+    };
+    // Inline: none.
+    assert_eq!(
+        sides(&h)[0],
+        ("1 line 1".into(), "line 1".into()),
+        "{}",
+        h.screen()
+    );
+    h.keys("bdt");
+    h.tick(1000);
+    let rows = sides(&h);
+    assert_eq!(
+        rows[0],
+        ("1 line 1".into(), "1 line 1".into()),
+        "{}",
+        h.screen()
+    );
+    let old = |t: &str| rows.iter().any(|(_, o)| o == t);
+    assert!(old("3 line 4") && old("5 old 6"), "{}", h.screen());
+    // Level at the cursor's line, past the one the old side hasn't: one
+    // behind (not near the top, where the old side can't start a row above
+    // its first line).
+    h.keys("19xj");
+    h.tick(1000);
+    let row = h.cursor().1 as usize;
+    let level = ("20 line 20".to_string(), "19 line 20".to_string());
+    assert_eq!(sides(&h)[row], level, "{}", h.screen());
+    // Off: none on either side.
+    h.keys("zn");
+    let plain = |t: &String| t.starts_with("line ");
+    let rows = sides(&h);
+    assert!(
+        rows.iter().all(|(a, b)| plain(a) && plain(b)),
+        "{}",
+        h.screen()
+    );
+}

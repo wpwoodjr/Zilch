@@ -36,7 +36,6 @@
 
 #### diffs
 
-- line numbers in a diff (2026-12-31): with line numbers on (zn, for all panes), side by side, the old side shows the old file's own numbers, so where the two sides' numbers part shows at a glance; inline, none, as now even with them on, as one column of the file's numbers repeats the file's beside it and two (old and new, as GitHub shows) take 6-8 columns of a half-screen pane the - + ~ marks already tell; see the gutter highlight under The screen, the mode line and the menus
 
 ### To be chunked
 
@@ -336,6 +335,7 @@
 - with notes.txt, Diff with saved and Diff with HEAD lined up, a click in Diff with saved lined it up but not Diff with HEAD - done (2026-12-31): a file's other diffs and previews go with it as one leads it, at once, even where the file doesn't scroll
 - wc window 1 and its previews and diffs lose contact with the file in window 2 - left as it was (2026-12-31): one with no file in its window goes with the window it was opened from, as one in a window of its own does for want of room for a pane, so window 2's (made by wh) go with window 1's file, but window 1's with none; the other way isn't as important
 - Read again -> Redo all diffs (from the file), Redo this diff (from a diff) - done (2026-12-31); Diff with another file and buffer cut to just that
+- line numbers in a diff - done (2026-12-31): with line numbers on, side by side, the old side has the old file's own numbers, so where the two sides' numbers part shows at a glance; inline, none, as one column would repeat the file's beside it and two take 6-8 columns the - + ~ marks already tell
 
 ### Earlier
 
