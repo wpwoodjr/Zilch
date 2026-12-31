@@ -1673,11 +1673,11 @@ fn a_session_s_diff_in_two_windows_of_other_widths() {
     assert_eq!(both(&n), 2, "{}", n.screen());
 }
 
-/// `bdw` flips the diffs beside this window, and a new one there opens
+/// `bdw` swaps the diffs beside this window, and a new one there opens
 /// so; another window's stay as they are, and one with none opens a new
-/// one not flipped; a session keeps each (the user's, 2026-12-30).
+/// one not swapped; a session keeps each (the user's, 2026-12-30).
 #[test]
-fn bdw_flips_a_window_s_diffs() {
+fn bdw_swaps_a_window_s_diffs() {
     let mut h = Harness::empty(120, 20);
     h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
     h.files.insert("b.txt".into(), b"one\nbee\n".to_vec());
@@ -1695,14 +1695,14 @@ fn bdw_flips_a_window_s_diffs() {
     let (here, there) = (1, rows[0] + 2);
     assert_eq!(row(&h, there), ["two", "- bee"], "{}", h.screen());
     assert_eq!(row(&h, here), ["two", "- bee"], "{}", h.screen());
-    // Here flipped, from its diff: only its.
+    // Here swapped, from its diff: only its.
     h.keys("bdw");
     h.tick(1000);
     assert_eq!(row(&h, here), ["two", "- two"], "{}", h.screen());
     assert_eq!(row(&h, here + 1)[1], "+ bee", "{}", h.screen());
     assert_eq!(row(&h, there), ["two", "- bee"], "{}", h.screen());
-    assert_eq!(h.screen().matches(", flipped").count(), 1, "{}", h.screen());
-    // A new one beside it opens flipped too.
+    assert_eq!(h.screen().matches(", swapped").count(), 1, "{}", h.screen());
+    // A new one beside it opens swapped too.
     h.files.insert("a.txt".into(), b"one\n".to_vec());
     h.keys("^Mbds");
     h.tick(1000);
@@ -1710,22 +1710,22 @@ fn bdw_flips_a_window_s_diffs() {
     // Kept in the session, each diff's: the two here, each as a pane and a
     // buffer.
     let json = serde_json::to_string(&h.editor.session().unwrap()).unwrap();
-    assert_eq!(json.matches("\"flipped\":true").count(), 4, "{json}");
+    assert_eq!(json.matches("\"swapped\":true").count(), 4, "{json}");
     let n = restarted(&h, &["a.txt", "b.txt"]);
     let json = serde_json::to_string(&n.editor.session().unwrap()).unwrap();
-    assert_eq!(json.matches("\"flipped\":true").count(), 4, "{json}");
-    // In a window with none, a new one isn't flipped.
+    assert_eq!(json.matches("\"swapped\":true").count(), 4, "{json}");
+    // In a window with none, a new one isn't swapped.
     h.keys("^M<A-z>wvb.txt\rbdfa.txt\r");
     h.tick(1000);
     assert!(h.screen().contains("+ bee"), "{}", h.screen());
     let last = h.mode_line_rows();
     let line = &h.rows()[last[last.len() - 1]];
-    assert!(!line.contains("flipped"), "{line}");
+    assert!(!line.contains("swapped"), "{line}");
 }
 
 /// A Diff command in a diff opens the new one just to its right, the old
 /// one left, which `q` closes (the user's, 2026-12-30); both then inline,
-/// and flipped as the old one was.
+/// and swapped as the old one was.
 #[test]
 fn a_diff_from_a_diff_goes_to_its_right() {
     let mut h = Harness::empty(150, 12);
@@ -1741,12 +1741,12 @@ fn a_diff_from_a_diff_goes_to_its_right() {
     h.keys("bdfb.txt\rbdtbdw");
     h.tick(1000);
     assert_eq!(row(&h, 1), ["two", "bee"], "{}", h.screen());
-    // Another file's from the diff: to its right, both inline and flipped.
+    // Another file's from the diff: to its right, both inline and swapped.
     h.keys("bdfc.txt\r");
     h.tick(1000);
     assert_eq!(row(&h, 1), ["two", "- two", "- two"], "{}", h.screen());
     assert_eq!(row(&h, 2)[1..], ["+ bee", "+ sea"], "{}", h.screen());
-    assert_eq!(h.screen().matches(", flipp").count(), 2, "{}", h.screen());
+    assert_eq!(h.screen().matches(", swapp").count(), 2, "{}", h.screen());
     // From the first diff, the saved file's: between it and c.txt's.
     h.keys("pnpnbds");
     h.tick(1000);
@@ -1862,4 +1862,129 @@ fn previews_and_diffs_open_to_the_right_of_the_pane_asked_from() {
     // `q` closes one, the others left.
     h.keys("q");
     assert_eq!(names(&h), ["preview", "diff", "preview"], "{}", h.screen());
+}
+
+/// A diff wraps as its file does, as that changes, and `bw` in a diff is
+/// its file's, in its menu too (the user's, 2026-12-31: a diff kept the
+/// file's wrapping as it was when it opened).
+#[test]
+fn a_diff_wraps_as_its_file_does() {
+    let mut h = Harness::empty(60, 12);
+    let long = "word ".repeat(12);
+    h.files
+        .insert("a.txt".into(), format!("one\n{long}\n").into_bytes());
+    h.open("a.txt");
+    h.keys("bds");
+    h.tick(1000);
+    // Whether the diff's long line goes on to the next row.
+    let wraps = |h: &Harness| h.columns(32, 60)[2].trim().starts_with("word");
+    let first = wraps(&h);
+    h.keys("ppbw");
+    h.tick(1000);
+    assert_eq!(wraps(&h), !first, "{}", h.screen());
+    // From the diff, the file's, in its menu too.
+    h.keys("pn<A-z>b");
+    assert!(h.screen().contains("Wrap long lines"), "{}", h.screen());
+    h.keys("<Esc>bw");
+    h.tick(1000);
+    assert_eq!(wraps(&h), first, "{}", h.screen());
+    assert_eq!(
+        h.columns(0, 30)[2].trim().starts_with("word"),
+        first,
+        "{}",
+        h.screen()
+    );
+}
+
+/// The Diff menu's Redo says which: all the file's diffs, from the file,
+/// or this one, from a diff (the user's, 2026-12-31).
+#[test]
+fn redo_says_which_diffs() {
+    let mut h = Harness::empty(150, 20);
+    h.files.insert("a.txt".into(), b"one\n".to_vec());
+    h.open("a.txt");
+    h.keys("bds<A-z>bd");
+    assert!(h.screen().contains("Redo this diff"), "{}", h.screen());
+    h.keys("<Esc>pp<A-z>bd");
+    assert!(h.screen().contains("Redo all diffs"), "{}", h.screen());
+}
+
+/// Moving in a diff, its file keeps the same line level with it exactly,
+/// as the diff does when the file moves (the user's, 2026-12-31: the file
+/// was let off by an eighth of the window, as for a Markdown preview).
+#[test]
+fn a_file_follows_its_diff_exactly() {
+    let mut h = Harness::empty(80, 22);
+    let now: String = (0..80).map(|i| format!("line {i}\n")).collect();
+    let saved: String = (0..80)
+        .map(|i| match i % 4 {
+            0 => format!("line {i}\nold {i}\n"),
+            _ => format!("line {i}\n"),
+        })
+        .collect();
+    // The file as it is, and on disk as the diff reads it, with more lines.
+    h.files.insert("a.txt".into(), now.into_bytes());
+    h.open("a.txt");
+    h.files.insert("a.txt".into(), saved.into_bytes());
+    h.keys("bds");
+    h.tick(1000);
+    let mut checked = 0;
+    for _ in 0..70 {
+        h.keys("xj");
+        h.tick(1000);
+        let row = h.cursor().1 as usize;
+        let diff = h.columns(42, 80)[row].clone();
+        // Near the top, the file can't scroll up as far as the diff's lines
+        // taken out push it.
+        let file = h.columns(0, 39);
+        if file[0] == "line 0" {
+            continue;
+        }
+        if let Some(line) = diff.strip_prefix("  ") {
+            assert_eq!(h.columns(0, 39)[row].trim(), line.trim(), "{}", h.screen());
+            checked += 1;
+        }
+    }
+    assert!(checked > 30, "{checked}");
+}
+
+/// A click in one of a file's diffs moves the file, and its other diffs go
+/// with the file, even where the file doesn't scroll (the user's,
+/// 2026-12-31: Diff with HEAD stayed where it was, beside Diff with saved).
+#[test]
+fn a_file_s_other_diffs_follow_it_as_one_leads_it() {
+    let mut h = Harness::empty(150, 22);
+    let now: String = (0..80).map(|i| format!("line {i}\n")).collect();
+    let saved: String = (0..80)
+        .map(|i| match i % 4 {
+            0 => format!("line {i}\nold {i}\n"),
+            _ => format!("line {i}\n"),
+        })
+        .collect();
+    let head: String = (0..80)
+        .map(|i| match i % 7 {
+            0 => format!("line {i}\ngit {i}\ngit {i}b\n"),
+            _ => format!("line {i}\n"),
+        })
+        .collect();
+    h.files.insert("a.txt".into(), now.into_bytes());
+    h.git.insert(("a.txt".into(), 0), head.into_bytes());
+    h.open("a.txt");
+    h.files.insert("a.txt".into(), saved.into_bytes());
+    // a.txt | Diff with HEAD | Diff with saved.
+    h.keys("bds^Mbdg\r");
+    h.tick(1000);
+    let (file, git) = (0..50, 51..100);
+    let cols = |h: &Harness, r: &std::ops::Range<usize>| h.columns(r.start, r.end);
+    for row in [15, 6, 18, 3] {
+        // A click in Diff with saved, on one of the file's lines.
+        h.click(row, 120);
+        let clicked = h.columns(101, 150)[row as usize].trim().to_string();
+        let Some(line) = clicked.strip_prefix("line").map(|n| format!("line{n}")) else {
+            continue;
+        };
+        let at = cols(&h, &file).iter().position(|l| l.trim() == line);
+        let at = at.unwrap_or_else(|| panic!("{line}: {}", h.screen()));
+        assert_eq!(cols(&h, &git)[at].trim(), line, "{}", h.screen());
+    }
 }

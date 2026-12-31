@@ -29,6 +29,8 @@
 
 - a subtle highlight in gutter for changed rows since last save?
 - when you click out of a menu don't lose the click so that the click can activate another window
+- clicking on the scroll column should bring the file to that location unless a char is in the scroll column (which would make it ambiguous)
+- can the scroll col's touch target include the pane separator when the first movement is upwards or downwards (sideways its a resize), or when it's just a click to change location?
 
 ### Previews and pages
 
@@ -37,8 +39,6 @@
 
 #### diffs
 
-- git diff and plain diff as a preview
-  - I confused it by running diff on the diff buffer to another file
 
 ### To be chunked
 
@@ -324,6 +324,16 @@
 - bp should not close the preview, let q do that - done (2026-12-30): bp opens another each time
 - the buffer menu only differentiates buffers from files for its help text - done (2026-12-30): This file / This buffer (it said preview, help, buffer list)
 - always do a pq after opening a preview or a diff - done (2026-12-30): in a pane, the window's panes are made as wide
+- diffs should follow the source's lead on wrapping, no need for the diff to have its own wrapping menu item - done (2026-12-31): as the file's changes too; bw in a diff is the file's
+- the diff menu is very wordy, can they be shortened - done (2026-12-31): Diff with saved copy, Diff with another file, Diff with another buffer, Diff with git, Next change, Previous change, Read again, Flip, Side by side, or inline
+- put the wrapping entry in diffs b menu (bw) since it works - done (2026-12-31)
+- the full explanations are also very wordy and repetitive - done (2026-12-31): one row each, what they share said once in help's Previews and diffs section
+- tighten reference.md the same way - done (2026-12-31)
+- for bdw change flip to Swap - done (2026-12-31): Swap old and new; the mode line says , swapped; the command is swap_diffs, and the session file says swapped
+- I confused it by running diff on the diff buffer to another file - done (2026-12-31): a diff asked for from a diff (or a preview) is always of the file, just to the right of the pane asked from
+- scrolling a diff seems to follow the 1/8 rule whereas scrolling its file is exact? - done (2026-12-31): yes, the file was let off by an eighth when the diff led it; and a cursor at a diff line's start (on its mark) went to the end of the line before, so the file kept a line short; now level both ways, a line taken out going to the start of the next
+- with notes.txt, Diff with saved and Diff with HEAD lined up, a click in Diff with saved lined it up but not Diff with HEAD - done (2026-12-31): a file's other diffs and previews go with it as one leads it, at once, even where the file doesn't scroll
+- Read again -> Redo all diffs (from the file), Redo this diff (from a diff) - done (2026-12-31); Diff with another file and buffer cut to just that
 
 ### Earlier
 

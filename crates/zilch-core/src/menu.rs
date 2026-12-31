@@ -461,12 +461,14 @@ impl Editor {
                     .is_none_or(|s| self.buffers[s].path.is_none()),
                 // With a diff here or beside it.
                 "toggle_diff_view" | "reread_diff" | "next_change" | "previous_change"
-                | "flip_diffs" => self.diff_window_for(self.current).is_none(),
+                | "swap_diffs" => self.diff_window_for(self.current).is_none(),
                 // Not of help, nor another text built in.
                 "compare_with_file" | "compare_with_buffer" => {
                     self.source_of(self.buffer_id()).is_none()
                 }
-                "change_mappings" | "toggle_wrap" => self.in_preview(),
+                "change_mappings" => self.in_preview(),
+                // A diff's is its file's (the user's, 2026-12-31).
+                "toggle_wrap" => self.in_preview() && !self.is_diff_window(self.current),
                 // Only the one that changes something.
                 "ogz_keys_on" => self.binding_option("ogz"),
                 "ogz_keys_off" => !self.binding_option("ogz"),
@@ -675,9 +677,16 @@ impl Editor {
         let text = file.and_then(|f| f.describe(&name, keys));
         let text = text.unwrap_or_else(|| name.clone());
         let text = text.replace("{file}", self.file_or_buffer());
-        // Short, on a click's menu.
+        // Short, on a click's menu; redoing says which (the user's,
+        // 2026-12-31).
         if name == "preview" && begun_by_click(&self.prefix) {
             return "Open a preview.".into();
+        }
+        if name == "reread_diff" && begun_by_click(&self.prefix) {
+            return match self.is_diff_window(self.current) {
+                true => "Redo this diff.".into(),
+                false => "Redo all diffs.".into(),
+            };
         }
         // Shift+Left's says at its end that it selects, which the menu
         // hasn't room for.

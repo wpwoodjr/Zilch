@@ -251,10 +251,10 @@ isn't bound it closes the menu, which starts with nothing selected.
 current first. If it's bound the name is drawn as a button, and doesn't drag
 the mode line or take its double-clicks. `{window}` in the `%menu` line of a
 click is `pane` in a window split side by side, else `window`; `{file}` there
-and in a row's description is `buffer` in its menu for a buffer with no file,
-`preview` for a preview, and `file` in help. Such a menu leaves out `write_named_file` for a buffer with
+and in a row's description is `file` in its menu for a buffer with a file,
+else `buffer`, as previews, diffs, help and the buffer list are. Such a menu leaves out `write_named_file` for a buffer with
 no file or a preview, whose Save asks for a name, `preview` for one that
-can't have a preview, and `change_mappings` and `toggle_wrap` for a preview. Any menu leaves out
+can't have a preview, and `change_mappings` for a preview, and `toggle_wrap` for one that isn't a diff, whose wrapping is its file's. Any menu leaves out
 `ogz_keys_on` when the original Zilch's keys are on, and `ogz_keys_off`
 when they're off.
 

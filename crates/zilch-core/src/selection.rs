@@ -101,7 +101,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "compare_with_buffer",
     "diff_with_git",
     "toggle_diff_view",
-    "flip_diffs",
+    "swap_diffs",
     "reread_diff",
     "start_remembering",
     "stop_remembering",

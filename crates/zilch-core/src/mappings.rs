@@ -466,6 +466,7 @@ impl Editor {
             h.replaced(&buffer.text);
             std::cell::RefCell::new(h)
         });
+        self.follow_wraps();
     }
 
     /// The language whose `%first_line` matches the start of `text`.

@@ -392,18 +392,20 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 %mode control insert readonly
 | {{write_current_buffer <ModifiedClick> <NameClick>s}} | Save this {file}. |
 | {{write_named_file <NameClick>a}} | Save this file as… |
-| {{preview <NameClick>p}} | Open a preview of a Markdown file just to the right of this pane, and go to it: another each time; from a diff or a preview, of its file. In it, `Enter` goes to the same place in the file and `q` or `Esc` closes it; in the file, it follows the cursor. Not of a file over 15 MB, and one open closes if its file grows past that. |
-// The diffs (the user's, 2026-12-29: they were bd, bc and bt).
+| {{preview <NameClick>p}} | Open a preview: a Markdown file laid out for reading. |
+// The diffs (the user's, 2026-12-29: they were bd, bc and bt). Short,
+// what they share in "Previews and diffs" below (the user's, 2026-12-31:
+// they were long, and said it again and again).
 %menu <NameClick>d Diff
-| {{diff_with_file <NameClick>ds}} | Compare this file with the saved one, beside it, in a pane, and go to it (`q` there closes it; from a diff or a preview, of its file, just to its right): every line, `-` before those taken out, `+` before those added, and `~` before those changed, the words taken out struck through; what's changed is tinted green or red, behind the language's colours. It follows the file as a preview does; `bdr` reads the saved file again. `bdt` shows it side by side. A file can have several diffs open beside it, even two of the same, one stale; the window's panes are made as wide each time. |
-| {{compare_with_file <NameClick>df}} | Compare this file with another, beside it, as with the saved one: `+` before what this one has that the other doesn't. With a file open here, as it is, changes and all; else as it was saved, till `bdr`. From a diff or a preview, its file, just to its right. |
-| {{compare_with_buffer <NameClick>db}} | Compare this buffer with another, by name, beside it, as with a file: one with no file too. Both as they are, changes and all, and again as either changes. From a diff or a preview, its buffer, just to its right. |
-| {{diff_with_git <NameClick>dg}} | Compare this file with git's, as it was a number of commits back from HEAD (Enter for HEAD itself), beside it, as with the saved one: `+` before what this one has that git's doesn't. It keeps to that commit (the mode line says how far back it is now) till `bdr`. |
-| {{next_change <NameClick>dn}} | To the next change. |
-| {{previous_change <NameClick>dp}} | To the previous change. |
-| {{reread_diff <NameClick>dr}} | Read again what the diff compares with, as it is now (from the file, all its diffs): the saved file, the other, or git's as many commits back as first asked. Only this reads it again, so a diff goes on showing all that's changed since it opened, through saves; the mode line says (stale) once the file's changed on disk. |
-| {{flip_diffs <NameClick>dw}} | Flip the diffs beside this window, or back: from this file to what it's compared with, so its own lines are red and the other's green; side by side, the older on the left. A new one there opens as they are. |
-| {{toggle_diff_view <NameClick>dt}} | Show the diff here or beside this file side by side, or inline again: side by side, the file as it was, with what's taken out tinted red, level with this one, which shows what it adds tinted green. Only for a single diff: a second makes them all inline. New diffs open the way this last left one. |
+| {{diff_with_file <NameClick>ds}} | Diff with saved copy. |
+| {{compare_with_file <NameClick>df}} | Diff with another file. |
+| {{compare_with_buffer <NameClick>db}} | Diff with another buffer. |
+| {{diff_with_git <NameClick>dg}} | Diff with git. A number of commits back from HEAD, or Enter for HEAD. |
+| {{next_change <NameClick>dn}} | Next change. |
+| {{previous_change <NameClick>dp}} | Previous change. |
+| {{reread_diff <NameClick>dr}} | Redo the diffs: from the file, all of them; from a diff, that one. |
+| {{swap_diffs <NameClick>dw}} | Swap old and new. This file's lines red and the other's green, or back. |
+| {{toggle_diff_view <NameClick>dt}} | Side by side, or inline. Side by side is for a single diff. |
 | {{change_mappings <NameClick>m}} | Change the {file}'s mapping: its language. |
 // Help and the buffer list have these, and what's about every file.
 %mode view
@@ -478,6 +480,14 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 %mode control insert readonly view
 
 `zilch --no-mouse` leaves the mouse to the terminal. Most terminals keep Shift with the mouse for selecting text their own way, so Shift+click may not reach Zilch.
+
+## Previews and diffs
+
+A preview shows a Markdown file laid out for reading. A diff shows what's changed between this file and another copy: the saved one, another file or buffer, or git's. Both are always of the file, even when asked for from a preview or a diff, and open just to the right of the pane they're asked for from, the window's panes then made as wide; there's room for several, another each time. They follow the file's cursor; `Enter` goes to that place in the file, and `q` or Esc closes one.
+
+In a diff, `-` marks lines taken out, `+` lines added and `~` lines changed, with the words taken out struck through, tinted red and green behind the language's colours. What it compares with is read once, till it's redone, so it goes on showing all that's changed since it opened; the mode line says (stale) when that has changed on disk since. A file open in Zilch is compared with its unsaved changes too, and again as either changes; a buffer can be one with no file. A diff with git keeps to its commit, the mode line saying how far back that is now. Side by side, a diff shows the other copy, what it has that this file hasn't tinted red, level with the file, where what's added is tinted green. A diff wraps as the file does.
+
+Neither is made of a file over 15 MB, and one closes if its file grows past that.
 
 ## The ≡ menu
 

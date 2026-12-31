@@ -231,6 +231,24 @@ impl Preview {
         source: &crate::text::Text,
         pos: usize,
     ) -> usize {
+        // A diff, inline: on a line's mark, at its first character; on a line
+        // taken out, all of it from the line break before the buffer's next,
+        // at that next line's start (the user's, 2026-12-31: at a line's
+        // start, it went to the end of the line before, so the file kept a
+        // line short of its diff).
+        let mut pos = pos;
+        if self.diff.as_ref().is_some_and(|d| !d.split) {
+            let first = (shown.bol(pos) + 2).min(shown.eol(pos));
+            pos = pos.max(first);
+            let end = shown.eol(pos);
+            if end > first && self.map.get(first) == self.map.get(end) {
+                let from = self.source_pos(first);
+                return match source.char_at(from) {
+                    Some('\n') => from + 1,
+                    _ => from,
+                };
+            }
+        }
         let break_at = |p: usize| shown.char_at(p).is_none_or(|c| c == '\n');
         if !break_at(pos) {
             return self.source_pos(pos);
@@ -1066,6 +1084,7 @@ impl Editor {
     }
 
     fn lay_out_previews(&mut self, wait: bool) {
+        self.follow_wraps();
         self.part_previews();
         self.close_previews_too_big();
         self.preview_due = None;
@@ -1352,7 +1371,18 @@ impl Editor {
             }
             let opened = self.windows[w].following.opened;
             let from = opened.unwrap_or(self.current);
-            let from = Some(from).filter(|&f| self.follows(w, f)).or(scrolled);
+            // Or the one it went with last, moved but not by an edit: led by
+            // another of its diffs or previews (the user's, 2026-12-31: Diff
+            // with HEAD stayed put as Diff with saved moved the file). Not
+            // as it's edited in another window, where it holds its place.
+            let last = (self.windows[w].following.aligned)
+                .filter(|&(x, e, ..)| e == edits && self.windows.contains_key(x))
+                .map(|(x, ..)| x)
+                .filter(|&x| self.follows(w, x));
+            let from = Some(from)
+                .filter(|&f| self.follows(w, f))
+                .or(scrolled)
+                .or(last);
             if let Some(from) = from {
                 let (win, text) = (&self.windows[from], &self.buffers[source]);
                 let (dot, top, height) = (text.pos(win.dot), text.pos(win.top), win.height);
@@ -1430,10 +1460,13 @@ impl Editor {
             true => text.pos(self.windows[x].dot),
             false => p.source_cursor(&self.buffers[b].text, &text.text, dot),
         };
+        // Led by a diff, exactly, as the file leads it (the user's,
+        // 2026-12-31: the file was let off by an eighth, as by a preview).
+        let exact = p.is_diff();
         let row = self.rows_down(self.view(w), top, dot, height).unwrap_or(0);
         let d = self.windows[x].dot;
         self.buffers[source].set_pos(d, pos);
-        self.align_window(x, pos, row, height);
+        self.align_window(x, pos, row, height, exact);
         // So the source doesn't lead it back, nor its scrolling scroll it.
         let (win, text) = (&self.windows[x], &self.buffers[source]);
         let (dot, top, height) = (text.pos(win.dot), text.pos(win.top), win.height);
@@ -1478,18 +1511,20 @@ impl Editor {
             return;
         };
         let pos = p.pos_for_cursor(self.buffers[source].text.bol(cursor), cursor);
-        self.align_window(w, pos, row, of);
+        let exact = p.is_diff();
+        self.align_window(w, pos, row, of, exact);
     }
 
     /// Scrolls window `w` so that `pos` is about as far down it as `row` is
-    /// in a window of `of` rows: a diff exactly, a Markdown preview give or
-    /// take an eighth of it, so that, as its rows aren't its source's, it
+    /// in a window of `of` rows: `exact`ly for a diff and its file, either
+    /// leading, else, for a Markdown preview and its file, give or take an
+    /// eighth of it, so that, as its rows aren't its source's, it
     /// moves less: on 11 of 30 moves down a document of short parts in a
     /// test, against 20 (the user's, 2026-12-30; from 2026-12-29 exactly
     /// too, which jumped about too much).
     /// Near the start, it can scroll its own first lines off to be level.
     /// Its own cursor stays in view.
-    fn align_window(&mut self, w: WindowId, pos: usize, row: usize, of: usize) {
+    fn align_window(&mut self, w: WindowId, pos: usize, row: usize, of: usize, exact: bool) {
         let (v, win) = (self.view(w), &self.windows[w]);
         if win.height == 0 || win.width == 0 || of == 0 {
             return;
@@ -1503,8 +1538,7 @@ impl Editor {
         // rows aren't its source's, so it doesn't jump at every line (the
         // user's, 2026-12-30, back as it was until 2026-12-29); a diff
         // exactly.
-        let diff = buffer.preview.as_ref().is_some_and(|p| p.is_diff());
-        let slack = if diff { 0 } else { height / 8 };
+        let slack = if exact { 0 } else { height / 8 };
         if now.is_some_and(|n| n.abs_diff(row) <= slack) {
             return;
         }
@@ -1538,6 +1572,22 @@ impl Editor {
             .as_ref()
             .and_then(|p| p.source_buffer())
             .filter(|&s| self.buffers.contains_key(s))
+    }
+
+    /// Diffs wrap as their files do (the user's, 2026-12-31: a diff copied
+    /// its file's when it opened, and kept to it).
+    pub(crate) fn follow_wraps(&mut self) {
+        let diffs: Vec<(BufferId, BufferId)> = (self.buffers.iter())
+            .filter_map(|(d, b)| {
+                let p = b.preview.as_ref().filter(|p| p.is_diff())?;
+                Some((d, p.source_buffer()?))
+            })
+            .collect();
+        for (d, source) in diffs {
+            if let Some(wrap) = self.buffers.get(source).map(|s| s.wrap) {
+                self.buffers[d].wrap = wrap;
+            }
+        }
     }
 
     /// What previews and diffs from `b` are of: `b`, or if it's a diff or a
@@ -1742,14 +1792,15 @@ pub(crate) fn toggle_diff_view(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-/// New: `flip_diffs` (`bdw`, the user's, 2026-12-30): the diffs beside
+/// New: `swap_diffs` (`bdw`, the user's, 2026-12-30; flip_diffs till
+/// 2026-12-31, Swap old and new in the menu): the diffs beside
 /// this window, or the one this diff's beside, read the other way, from the
 /// buffer to what it's compared with: the buffer's own lines red and the
 /// other's green, side by side too, so the older reads left. All of them at
 /// once, as some flipped and some not would confuse; other windows' as
 /// they are (the user's, the same day: it was every window's). A new diff
 /// beside them opens as they are; in a window with none, not flipped.
-pub(crate) fn flip_diffs(e: &mut Editor) -> CommandResult {
+pub(crate) fn swap_diffs(e: &mut Editor) -> CommandResult {
     let file = match e.is_diff_window(e.current) {
         true => e.file_of_diff(e.current),
         false => Some(e.current),
@@ -1777,8 +1828,8 @@ pub(crate) fn flip_diffs(e: &mut Editor) -> CommandResult {
     }
     e.lay_out_previews(false);
     e.set_message(match flipped {
-        true => "Diffs here flipped: from this file to what it's compared with.",
-        false => "Diffs here as they were: from what this file's compared with to it.",
+        true => "Diffs here swapped: this file the old, what it's compared with the new.",
+        false => "Diffs here as they were: this file the new, what it's compared with the old.",
     });
     Ok(())
 }

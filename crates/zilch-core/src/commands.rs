@@ -370,7 +370,7 @@ commands! {
     "next_change", Repeat, crate::preview::next_change;
     "previous_change", Repeat, crate::preview::previous_change;
     "toggle_diff_view", Ignore, crate::preview::toggle_diff_view;
-    "flip_diffs", Ignore, crate::preview::flip_diffs;
+    "swap_diffs", Ignore, crate::preview::swap_diffs;
     "reread_diff", Ignore, crate::preview::reread_diff;
     "calc_exit", Ignore, calc::calc_exit;
     "calc_clear", Ignore, calc::calc_clear;
@@ -419,13 +419,20 @@ commands! {
     "list_buffers", Ignore, windows::list_buffers;
     // New (rows.rs): wrapping long lines in this buffer, and line numbers.
     "toggle_wrap", Ignore, |e| {
-        // A preview is laid out to its pane's width already.
-        if e.in_preview() {
-            return Err(CommandError::msg("A preview is laid out to fit; it doesn't wrap."));
-        }
+        // A preview is laid out to its pane's width already; a diff wraps as
+        // its file does, so in one, it's the file's (the user's, 2026-12-31).
         let b = e.buffer_id();
+        let is_diff = e.buffers[b].preview.as_ref().is_some_and(|p| p.is_diff());
+        let b = match is_diff {
+            true => e.preview_source(b).ok_or_else(CommandError::bell)?,
+            false if e.in_preview() => {
+                return Err(CommandError::msg("A preview is laid out to fit; it doesn't wrap."));
+            }
+            false => b,
+        };
         let wrap = !e.buffers[b].wrap;
         e.buffers[b].wrap = wrap;
+        e.follow_wraps();
         e.set_message(if wrap { "Long lines wrap." } else { "Long lines don't wrap." });
         Ok(())
     };

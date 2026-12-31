@@ -3425,6 +3425,8 @@ impl Editor {
         }
         self.align_previews();
         self.lead_sources();
+        // And the others beside a file one led (the user's, 2026-12-31).
+        self.align_previews();
     }
 
     /// The windows and their mode lines, and the cursor (column, row).
@@ -4262,7 +4264,7 @@ impl Editor {
         match &buffer.preview {
             Some(d) if d.is_diff() && panes > 1 => {
                 let flipped = match Self::preview_flipped(d) {
-                    true => ", flipped",
+                    true => ", swapped",
                     false => "",
                 };
                 format!("Diff with {}{flipped}", self.diff_name(d))
