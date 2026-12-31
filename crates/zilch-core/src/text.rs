@@ -208,6 +208,11 @@ impl Text {
         }
     }
 
+    /// Line `line` as string chunks, its newline too.
+    pub fn line_chunks(&self, line: usize) -> impl Iterator<Item = &str> {
+        self.rope.line(line).chunks()
+    }
+
     /// The text as string chunks, in order, for writing out.
     pub fn chunks(&self) -> impl Iterator<Item = &str> {
         self.rope.chunks()

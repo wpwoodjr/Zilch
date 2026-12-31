@@ -92,6 +92,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "set_minimum_pushed_size_of_pane",
     "toggle_wrap",
     "toggle_line_numbers",
+    "toggle_change_marks",
     "help",
     "display_window_status",
     "list_buffers",

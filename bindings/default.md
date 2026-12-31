@@ -489,6 +489,8 @@ In a diff, `-` marks lines taken out, `+` lines added and `~` lines changed, wit
 
 Neither is made of a file over 15 MB, and one closes if its file grows past that.
 
+With no diff open, a file marks where it's changed since saved, once typing pauses: with line numbers on, a line put in has its number tinted green and one changed yellow, and lines taken out leave a red line under the number before them; and its scroll column marks where in the whole file, as a diff's does. Side by side with a diff, the diff's marks are there instead, and the numbers have none. `Alt+Z g` turns them off and on.
+
 ## The ≡ menu
 
 The `≡` on a mode line, or `Alt+Z`, has Zilch's menu, for that window. Every other menu is in it, first, by the letters control mode has for them: `w` this window's, `p` this pane's and `b` this file's, the menus of the mode line's other buttons, then `e` Editing and `x` Macros, whose keys are in their own sections above, and `z` the original Zilch's keys, to turn them on or off. So `Alt+Z w n` goes to the next window, as `w n` does in control mode, and Left goes back from a menu to this one. Then what's useful with the mouse in hand. `Alt+Shift+Z` and `Alt+X` open it too, but in the find box, where `Alt+X` switches regular expressions.
@@ -507,8 +509,9 @@ The `≡` on a mode line, or `Alt+Z`, has Zilch's menu, for that window. Every o
 // that changes something.
 | {{ogz_keys_on <MenuClick>z+}} | On: the original Zilch's single keys, such as `j` and `k`, `/` and `\`, in control mode. |
 | {{ogz_keys_off <MenuClick>z\-}} | Off: the original Zilch's keys. |
-// Then line numbers, and Zilch.
+// Then line numbers and change marks, and Zilch.
 | {{toggle_line_numbers <MenuClick>n}} | Line numbers on or off, in every window. |
+| {{toggle_change_marks <MenuClick>g}} | Change marks on or off, in every window. |
 | {{enter_calc_mode <MenuClick>c}} | The calculator. |
 | {{redraw <MenuClick>r}} | Redraw the screen. |
 | {{help <MenuClick>?}} | The help screen: every key and what it does. |

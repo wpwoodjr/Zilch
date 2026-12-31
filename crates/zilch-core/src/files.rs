@@ -181,6 +181,7 @@ impl Editor {
         buffer.outside = crate::buffer::Outside::Same;
         let token = buffer.undo.mark_save_point();
         buffer.undo.saved_at(token);
+        buffer.note_saved(self.change_marks);
         let had_checkpoint = buffer.checkpoint.exists;
         buffer.checkpoint = Default::default();
         buffer.checkpoint.edits = buffer.edits;

@@ -107,19 +107,31 @@ impl Editor {
     /// where its diff's runs of changes are in the whole file, by lines, or
     /// by characters where they wrap; a half with more than one kind
     /// yellow. Empty where it has none.
+    /// A file's own, since saved, where a diff's aren't (`changes.rs`).
     pub(crate) fn change_marks(&self, w: WindowId) -> Vec<(Option<Tint>, Option<Tint>)> {
-        let Some((hunks, true)) = self.hunks_in(w) else {
-            return Vec::new();
-        };
         let win = &self.windows[w];
         if win.height == 0 {
             return Vec::new();
         }
         let buffer = &self.buffers[win.buffer];
         let text = &buffer.text;
-        let measure = |pos: usize| match buffer.wrap {
-            true => pos.min(text.len()),
-            false => text.line_of(pos.min(text.len())),
+        // A file's own are measured already.
+        let diff;
+        let (hunks, measured) = match self.hunks_in(w) {
+            Some((hunks, true)) => {
+                diff = hunks;
+                (&diff, false)
+            }
+            _ => match self.own_changes(w) {
+                Some(c) if buffer.wrap => (&c.by_chars, true),
+                Some(c) => (&c.by_lines, true),
+                None => return Vec::new(),
+            },
+        };
+        let measure = |pos: usize| match (measured, buffer.wrap) {
+            (true, _) => pos,
+            (false, true) => pos.min(text.len()),
+            (false, false) => text.line_of(pos.min(text.len())),
         };
         let most = match buffer.wrap {
             true => text.len(),
@@ -129,7 +141,7 @@ impl Editor {
         let halves = win.height * 2;
         let half = |pos: usize| (measure(pos) * halves / most).min(halves - 1);
         let mut marks = vec![None; halves];
-        for (r, tint) in hunks {
+        for &(ref r, tint) in hunks {
             let last = r.end.saturating_sub(1).max(r.start);
             for mark in &mut marks[half(r.start)..=half(last)] {
                 *mark = match *mark {

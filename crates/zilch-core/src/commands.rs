@@ -441,6 +441,16 @@ commands! {
         e.set_message(if e.line_numbers { "Line numbers on." } else { "Line numbers off." });
         Ok(())
     };
+    // New (the user's, 2026-12-31): `changes.rs`.
+    "toggle_change_marks", Ignore, |e| {
+        e.change_marks = !e.change_marks;
+        e.changes_turned(e.change_marks);
+        e.set_message(match e.change_marks {
+            true => "Changes since saved marked.",
+            false => "Changes since saved not marked.",
+        });
+        Ok(())
+    };
     // New: the original Zilch's keys, `%when ogz` in `default` (the
     // user's, 2026-12-30). Two, not a toggle, so a macro knows where it
     // ends up.

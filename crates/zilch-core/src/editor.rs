@@ -60,6 +60,9 @@ pub(crate) enum Pending {
     Load(BufferId),
     /// Reading a file's checkpoint (`--recover`).
     Recover(BufferId),
+    /// New: reading the file of a buffer recovered from its checkpoint, for
+    /// what its change marks compare with (`changes.rs`).
+    SavedLines(BufferId),
     /// Writing the region to a file (`^P`).
     WriteRegion {
         path: String,
@@ -273,6 +276,9 @@ pub struct Editor {
     pub(crate) drag: Option<crate::mouse::Drag>,
     /// Windows show line numbers (`wk`).
     pub line_numbers: bool,
+    /// New: files show where they've changed since saved, in their line
+    /// numbers and scroll columns (`changes.rs`).
+    pub change_marks: bool,
     /// New diffs side by side, as the last `bdt` left one (the user's,
     /// 2026-12-30); a session keeps it.
     pub diffs_side_by_side: bool,
@@ -499,6 +505,7 @@ impl Editor {
             shell_commands: Vec::new(),
             drag: None,
             line_numbers: true,
+            change_marks: true,
             diffs_side_by_side: false,
             last_diff: None,
             row_cache: Default::default(),
@@ -1397,6 +1404,7 @@ impl Editor {
         self.preview_due();
         self.highlight_due();
         self.check_files_due();
+        self.changes_due();
     }
 
     /// When typing has paused: kinds moved along by edits are worked out
@@ -1430,6 +1438,7 @@ impl Editor {
             self.preview_wakeup(),
             self.highlight_wakeup(),
             self.check_files_wakeup(),
+            self.changes_wakeup(),
         ];
         wakeups.into_iter().flatten().min()
     }
@@ -2187,6 +2196,7 @@ impl Editor {
                     Ok(bytes) => {
                         let (text, format) = encoding::decode(&bytes);
                         buffer.set_text(&text, format);
+                        buffer.note_saved(self.change_marks);
                         buffer.load_state = LoadState::Ready;
                         buffer.disk = self.stamp;
                         let readonly = self.readonly_files && buffer.restore.is_none();
@@ -2258,6 +2268,12 @@ impl Editor {
                     Ok(()) => {
                         buffer.undo.saved_at(token);
                         if buffer.path.as_ref() == Some(&path) {
+                            // None if they were off when it was asked for.
+                            let lines = buffer.saving_lines.take();
+                            buffer.saved_lines = lines.filter(|(t, _)| *t == token).map(|(_, l)| l);
+                            buffer.changes = None;
+                        }
+                        if buffer.path.as_ref() == Some(&path) {
                             buffer.disk = self.stamp;
                             buffer.outside = Outside::Same;
                         }
@@ -2303,6 +2319,11 @@ impl Editor {
                         buffer.checkpoint.exists = true;
                         buffer.load_state = LoadState::Ready;
                         self.message = format!("Recovered {path} from its checkpoint.");
+                        // Its file too, for what its change marks compare
+                        // with (the user's, 2026-12-31).
+                        if self.change_marks {
+                            self.read_saved_lines(b);
+                        }
                         self.place_restored(b);
                     }
                     Err(e) => {
@@ -2314,6 +2335,17 @@ impl Editor {
                         self.requests.push(Request::ReadFile { id, path });
                         self.pending.insert(id, Pending::Load(b));
                     }
+                }
+            }
+            (Pending::SavedLines(b), Outcome::Read(Ok(bytes))) => {
+                if self.change_marks
+                    && let Some(buffer) = self.buffers.get_mut(b)
+                    && buffer.saved_lines.is_none()
+                {
+                    let (text, _) = encoding::decode(&bytes);
+                    let text = crate::text::Text::new(&text);
+                    buffer.saved_lines = Some(crate::changes::line_hashes(&text).into());
+                    buffer.changes = None;
                 }
             }
             (Pending::ReadMacros { path, at_start }, Outcome::Read(result)) => {
@@ -2459,6 +2491,12 @@ impl Editor {
             .map_err(|u| CommandError::msg(format!("Can't write {path}: {u}")))?;
         let token = buffer.undo.mark_save_point();
         buffer.undo.forget_reload();
+        // What's written, for its change marks once it's done, if it's to
+        // its own file.
+        if self.change_marks {
+            let lines = buffer.line_hashes_now().into();
+            buffer.saving_lines = Some((token, lines));
+        }
         let id = self.new_request_id();
         let path_for_pending = path.clone();
         self.requests.push(Request::WriteFile { id, path, bytes });
@@ -3530,6 +3568,7 @@ impl Editor {
         let mut next_tint = 0;
         let gutter = self.window_gutter(w);
         let numbered = self.gutter(win.buffer) > 0;
+        let changes = numbered.then(|| self.own_changes(w)).flatten();
         let marker = self.scroll_marker_in(w, &segments);
         let width = win.width;
         let text_width = width.saturating_sub(gutter);
@@ -3537,6 +3576,13 @@ impl Editor {
             let mut layout = LineLayout::new(text_width);
             let mut has_cursor = false;
             let mut number = None;
+            // Its line's change mark, and whether this is its last row.
+            let mut mark = None;
+            if let (Some(c), Some(s)) = (changes, seg) {
+                let line = text.line_of(s.start);
+                let last = s.end == text.eol(s.start);
+                mark = Some((c.number_tint(line), last && c.removed_below(line)));
+            }
             if let Some(seg) = seg {
                 has_cursor = seg.with_cursor;
                 number = seg.number;
@@ -3627,13 +3673,30 @@ impl Editor {
                 for span in &mut row.spans {
                     span.col += gutter as u16;
                 }
+                let (tint, under) = mark.unwrap_or_default();
+                let marked = Style::LineNumberChange(tint, under);
                 if let Some(n) = number.filter(|_| numbered) {
+                    let style = match tint.is_some() || under {
+                        true => marked,
+                        false => Style::LineNumber,
+                    };
                     row.spans.insert(
                         0,
                         Span {
                             col: 0,
                             text: format!("{n:>w$} ", w = gutter - 1),
-                            style: Style::LineNumber,
+                            style,
+                        },
+                    );
+                } else if under {
+                    let text = " ".repeat(gutter);
+                    let style = Style::LineNumberChange(None, true);
+                    row.spans.insert(
+                        0,
+                        Span {
+                            col: 0,
+                            text,
+                            style,
                         },
                     );
                 }

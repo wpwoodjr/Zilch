@@ -113,6 +113,18 @@ pub struct Buffer {
     /// it puts in, to tint in the windows beside that diff: sorted ranges,
     /// moved by each edit as positions are, till the diff's laid out again.
     pub diff_tints: Vec<(BufferId, crate::screen::Tints)>,
+    /// New: a hash of each line of its file as Zilch last read or wrote
+    /// it, for its change marks (`changes.rs`); none if it hasn't been.
+    pub saved_lines: Option<Rc<[u64]>>,
+    /// Those of a save asked for, by its token, till it's done.
+    pub saving_lines: Option<(u64, Rc<[u64]>)>,
+    /// Its change marks, as at the edits they were worked out at.
+    pub changes: Option<crate::changes::LineChanges>,
+    /// A hash of each line of its text now, kept up to date by each edit,
+    /// a line at a time, so a check doesn't hash it all again (100mb.md
+    /// takes 130 ms); none till one's needed, and after text replaced in
+    /// many places at once.
+    pub now_lines: Option<Vec<u64>>,
 }
 
 /// Checkpoint bookkeeping (plan section 1, "Checkpoints").
@@ -156,6 +168,10 @@ impl Buffer {
             disk: None,
             outside: Outside::Same,
             diff_tints: Vec::new(),
+            saved_lines: None,
+            saving_lines: None,
+            changes: None,
+            now_lines: None,
             wrap: false,
             preview: None,
             highlighter: None,
@@ -240,6 +256,7 @@ impl Buffer {
         }
         self.format = format;
         self.undo = UndoLog::default();
+        self.now_lines = None;
         for p in self.positions.values_mut() {
             *p = 0;
         }
@@ -249,7 +266,7 @@ impl Buffer {
     /// which undo takes back, the buffer then being as saved. Every position
     /// stays on its line and column, as far as the new text goes, and one at
     /// the end stays at the end, as `tail -f` does.
-    pub fn reload(&mut self, text: &str, format: FileFormat) {
+    pub fn reload(&mut self, text: &str, format: FileFormat, marks: bool) {
         let end = self.len();
         let places = self.places();
         self.undo.seal(None);
@@ -262,6 +279,25 @@ impl Buffer {
         self.format = format;
         let token = self.undo.mark_save_point();
         self.undo.saved_at(token);
+        self.note_saved(marks);
+    }
+
+    /// Its text is its file's: what its change marks compare with, if
+    /// they're on (`marks`); else nothing's kept, till they're turned on.
+    pub fn note_saved(&mut self, marks: bool) {
+        self.saving_lines = None;
+        self.changes = None;
+        match marks {
+            true => self.saved_lines = Some(self.line_hashes_now().into()),
+            false => (self.saved_lines, self.now_lines) = (None, None),
+        }
+    }
+
+    /// The hashes of its lines now, hashing them all if they aren't kept.
+    pub fn line_hashes_now(&mut self) -> &[u64] {
+        let text = &self.text;
+        self.now_lines
+            .get_or_insert_with(|| crate::changes::line_hashes(text))
     }
 
     /// Every position's line and column, `None` at the end, for putting them
@@ -419,6 +455,19 @@ impl Buffer {
     fn apply_edit(&mut self, edit: &Edit) {
         self.edits += 1;
         self.styles.clear();
+        // The lines it touches, for their hashes: those it replaces, and
+        // how many it leaves in their place.
+        let touched = match *edit {
+            Edit::Insert { at, ref text } => {
+                let line = self.text.line_of(at);
+                Some((line..line + 1, 1 + text.matches('\n').count()))
+            }
+            Edit::Delete { at, ref text } => {
+                let end = at + text.chars().count();
+                Some((self.text.line_of(at)..self.text.line_of(end) + 1, 1))
+            }
+            Edit::Replace { .. } => None,
+        };
         match *edit {
             Edit::Insert { at, ref text } => {
                 let n = text.chars().count();
@@ -475,6 +524,14 @@ impl Buffer {
         }
         if let Some(h) = &mut self.highlighter {
             h.get_mut().edited(&self.text, edit);
+        }
+        match (touched, &mut self.now_lines) {
+            (Some((old, n)), Some(lines)) => {
+                let first = old.start;
+                let new = (first..first + n).map(|l| crate::changes::line_hash(&self.text, l));
+                lines.splice(old, new.collect::<Vec<_>>());
+            }
+            _ => self.now_lines = None,
         }
     }
 }

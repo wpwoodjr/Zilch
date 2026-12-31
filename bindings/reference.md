@@ -214,6 +214,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `toggle_diff_view` | Show the diff here, or beside this file, side by side, or inline again; new diffs open the same way. Side by side, the diff shows the other copy, what it has that this file hasn't tinted red, level with the file, where what's added is tinted green. Only for a single diff: a second makes them all inline. |
 | `toggle_wrap` | Wrap long lines in this buffer, or not (Markdown and text wrap to start with). A line that doesn't wrap slides sideways to keep the cursor in view, with `$` at the edge where text is hidden. |
 | `toggle_line_numbers` | Line numbers on or off, in every window. Previews and diffs have none, but side by side, a diff's old side has the old file's. |
+| `toggle_change_marks` | Marks where files have changed since saved, or not, in every window: in the line numbers, green for a line put in, yellow for one changed, and a red line under a number for lines taken out after it; in the scroll column, where in the whole file, as a diff's. Side by side with a diff, the diff's instead. |
 | `next_page` | Next page (each page has its own windows). |
 | `previous_page` | Previous page. |
 | `switch_to_page` | Go to a page by number; a new page starts as a copy of this one. |

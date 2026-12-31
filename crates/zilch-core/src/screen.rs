@@ -20,6 +20,12 @@ pub enum Style {
     Truncated,
     /// A line number.
     LineNumber,
+    /// New: a line number with a change mark (`changes.rs`): tinted as the
+    /// line's changed since saved (green put in, yellow changed, red on the
+    /// first line for lines taken out above it), and a red line under it
+    /// for lines taken out after it; on a row with no number, the line's
+    /// last of several, only the line, under blanks.
+    LineNumberChange(Option<Tint>, bool),
     ModeLine,
     /// The mode lines of the windows other than the current one.
     OtherModeLine,

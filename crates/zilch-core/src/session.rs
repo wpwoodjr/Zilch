@@ -45,6 +45,9 @@ pub struct Session {
     /// Line numbers shown (`wk`).
     #[serde(default = "yes")]
     pub line_numbers: bool,
+    /// Changes since saved marked (`changes.rs`).
+    #[serde(default = "yes")]
+    pub change_marks: bool,
     /// The folder the list of files starts in.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub folder: String,
@@ -490,6 +493,7 @@ impl Editor {
             indent_step: self.indent_step,
             checkpoint_seconds: self.checkpoint_interval / 1000,
             line_numbers: self.line_numbers,
+            change_marks: self.change_marks,
             folder: self.last_folder.clone(),
             binding_options: Some(self.binding_options().to_vec()),
             diffs_side_by_side: self.diffs_side_by_side,
@@ -511,6 +515,7 @@ impl Editor {
         self.indent_step = session.indent_step.max(1);
         self.checkpoint_interval = session.checkpoint_seconds.max(1) * 1000;
         self.line_numbers = session.line_numbers;
+        self.change_marks = session.change_marks;
         self.diffs_side_by_side = session.diffs_side_by_side;
         self.last_folder = session.folder.clone();
         if let Some(options) = &session.binding_options {

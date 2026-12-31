@@ -267,7 +267,7 @@ impl Editor {
         if text != buffer.text.to_string() {
             self.seal_groups();
             let buffer = &mut self.buffers[b];
-            buffer.reload(&text, format);
+            buffer.reload(&text, format, self.change_marks);
             // Said of what happened, not as an order (the user's).
             self.message = format!("{name} was re-read because it changed on disk.");
         }

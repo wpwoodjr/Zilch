@@ -425,9 +425,9 @@ fn a_small_screen_scrolls_it() {
     let mut h = Harness::new(44, 10, "one\n");
     h.keys("<A-z>");
     // Not over its button, the mode line: it scrolls instead.
-    assert!(h.rows()[0].contains("(1–6 of 14)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(1–6 of 15)"), "{}", h.screen());
     h.keys("<End>");
-    assert!(h.rows()[0].contains("(13–14 of 14)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(13–15 of 15)"), "{}", h.screen());
     row_of(&h, "Exit Zilch");
     // The page keys go by as much as shows.
     h.keys("<PageUp>");
@@ -443,7 +443,7 @@ fn a_small_screen_scrolls_it() {
     for _ in 0..7 {
         h.mouse(ScrollDown, 5, 5);
     }
-    assert!(h.rows()[0].contains("(7–12 of 14)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(7–12 of 15)"), "{}", h.screen());
     // No room at all.
     h.editor.handle_resize(3, 2);
     h.screen();
@@ -472,14 +472,14 @@ fn the_wheel_and_the_pointer_share_the_selection() {
     assert!(h.rows()[23].starts_with("The help screen"));
     // Onto another, and back: it follows.
     h.mouse(Move, row - 1, at(20));
-    assert!(h.rows()[23].starts_with("Line numbers on or off"));
+    assert!(h.rows()[23].starts_with("Change marks on or off"));
     h.mouse(Move, row, at(20));
     assert!(h.rows()[23].starts_with("The calculator"));
     // Scrolling elsewhere, then onto that entry, selects it.
     h.mouse(ScrollUp, row - 2, at(3));
     h.mouse(Move, row - 2, at(4));
     h.mouse(Move, row - 1, at(4));
-    assert!(h.rows()[23].starts_with("Line numbers on or off"));
+    assert!(h.rows()[23].starts_with("Change marks on or off"));
 }
 
 /// Left from the first column goes back a level, as if the last key hadn't
@@ -2646,7 +2646,7 @@ fn the_marks_menu() {
         .insert("b.txt".into(), b"one\ntwo\nthree\n".to_vec());
     h.keys("<A-z>bv<A-z>");
     // The menus, then the rest; exit on `q`.
-    assert_eq!(popped_up(&h).unwrap().1, "wpbexzncr?m!sq");
+    assert_eq!(popped_up(&h).unwrap().1, "wpbexzngcr?m!sq");
     h.keys("<Esc><A-z>bk");
     assert_eq!(
         popped_up(&h),
@@ -2677,7 +2677,7 @@ fn the_macros_menu() {
     h.keys("<A-z>bv<A-z>");
     // In the Zilch menu, on `x` (the user's, 2026-12-29), as from its key.
     let keys = popped_up(&h).unwrap().1;
-    assert_eq!(keys, "wpbexzncr?m!sq");
+    assert_eq!(keys, "wpbexzngcr?m!sq");
     h.keys("x");
     assert_eq!(popped_up(&h).unwrap().0, "Macros (Alt+Z x)");
     h.keys("<Esc><A-z>x");
@@ -3095,7 +3095,7 @@ fn the_zilch_menu_has_the_menus_first() {
     let mut h = new_set("b.txt");
     for key in ["<A-z>", "<A-Z>", "<A-x>"] {
         h.keys(key);
-        let zilch = Some(("Zilch (Alt+Z)".into(), "wpbexzncr?m!sq".into()));
+        let zilch = Some(("Zilch (Alt+Z)".into(), "wpbexzngcr?m!sq".into()));
         assert_eq!(popped_up(&h), zilch, "{key}: {}", h.screen());
         // The six lead to menus (z, the original Zilch's keys).
         assert_eq!(h.screen().matches('…').count(), 6, "{}", h.screen());

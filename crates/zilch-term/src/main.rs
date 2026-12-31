@@ -1475,6 +1475,21 @@ fn look(style: Style) -> Option<ContentStyle> {
             return look(Style::OtherModeLine).map(|s| s.with(grey));
         }
         Style::FindOn | Style::FindButton => return look(Style::ModeLineButton),
+        // A line number with a change mark: the mark's colour behind it, as
+        // the scroll column's are, and a red line under it for lines taken
+        // out after it.
+        Style::LineNumberChange(tint, under) => {
+            let number = look(Style::LineNumber).unwrap_or(s);
+            let mut s = match tint {
+                Some(t) => number.on(change_colour(t)),
+                None => number,
+            };
+            if under {
+                s = s.attribute(Attribute::Underlined);
+                s.underline_color = Some(Color::Red);
+            }
+            return Some(s);
+        }
         // A change mark of two halves, as a half block (`▀`, or `▄` with
         // only the bottom): its own colour, and the other half's behind it.
         Style::ChangeHalves(top, bottom) => {
@@ -1624,7 +1639,7 @@ fn look(style: Style) -> Option<ContentStyle> {
             })
         }
         // Drawn above, as all themes do.
-        Style::ChangeHalves(..) => s,
+        Style::ChangeHalves(..) | Style::LineNumberChange(..) => s,
         // The scroll marker: the other windows' buttons' grey (239), a step
         // from the dividers; with 16, the dark grey.
         Style::ScrollMarker(k) => {

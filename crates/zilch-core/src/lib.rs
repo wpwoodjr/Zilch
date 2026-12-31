@@ -7,6 +7,7 @@ pub mod bindings;
 mod brackets;
 pub mod buffer;
 pub mod calc;
+pub mod changes;
 pub mod checkpoint;
 pub mod column;
 pub mod commands;

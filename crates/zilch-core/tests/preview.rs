@@ -2091,3 +2091,88 @@ fn side_by_side_the_old_side_has_its_line_numbers() {
         h.screen()
     );
 }
+
+/// Each row's line number's change mark: `.` none, `g` put in, `y`
+/// changed, `r` lines taken out above the first, `_` a line under it for
+/// lines taken out after it.
+fn number_marks(h: &Harness) -> String {
+    let rows = h.editor.render().rows;
+    let rows = &rows[..rows.len().saturating_sub(2)];
+    (rows.iter())
+        .map(|row| match row.spans.first().map(|s| s.style) {
+            Some(Style::LineNumberChange(_, true)) => '_',
+            Some(Style::LineNumberChange(Some(Tint::Added), _)) => 'g',
+            Some(Style::LineNumberChange(Some(Tint::Changed), _)) => 'y',
+            Some(Style::LineNumberChange(Some(_), _)) => 'r',
+            _ => '.',
+        })
+        .collect()
+}
+
+/// New: a file marks where it's changed since saved, with no diff open,
+/// once typing pauses: in its line numbers, and in its scroll column as a
+/// diff's are; not side by side with a diff, nor once saved, nor turned
+/// off (the user's, 2026-12-31).
+#[test]
+fn a_file_marks_its_changes_since_saved() {
+    let mut h = Harness::empty(40, 12);
+    let text: String = (1..=100).map(|i| format!("line {i}\n")).collect();
+    h.files.insert("a.txt".into(), text.into_bytes());
+    h.open("a.txt");
+    h.bind(&["toggle_change_marks <F5>"]);
+    // Line 3 changed, a line put in after 4, line 7 taken out.
+    h.keys("zn2xj`X<Esc>2xj`new^M<Esc>2xj^D");
+    assert_eq!(number_marks(&h), "..........");
+    h.tick(1000);
+    assert_eq!(number_marks(&h), "..y.g._...", "{}", h.screen());
+    // At the top: lines taken out above the first.
+    h.keys("10xk^D");
+    h.tick(2000);
+    assert_eq!(number_marks(&h), "ry.g._....", "{}", h.screen());
+    // In the scroll column, with line numbers off too: a line changed
+    // half way down.
+    h.keys("zn50xj`Y<Esc>60xk");
+    h.tick(3000);
+    // (By characters, as it wraps, so it may fall in two halves.)
+    let m = marks(&h, 39);
+    assert!(
+        m.starts_with("mm..") && m.contains('y') && m.ends_with("...."),
+        "{m}"
+    );
+    // Off, and on again.
+    h.keys("<F5>");
+    assert_eq!(marks(&h, 39), "mm........");
+    h.keys("<F5>zn");
+    h.tick(4000);
+    assert_eq!(number_marks(&h), "ry.g._....");
+    // Side by side with a diff, none in the numbers (the diff in a window
+    // below, as the screen's narrow).
+    h.keys("bds^Mbdt");
+    h.tick(5000);
+    assert_eq!(&number_marks(&h)[..4], "....", "{}", h.screen());
+    h.keys("wnq");
+    h.tick(6000);
+    assert_eq!(number_marks(&h), "ry.g._....", "{}", h.screen());
+    // Saved: none.
+    h.keys("bs");
+    h.tick(7000);
+    assert_eq!(number_marks(&h), "..........", "{}", h.screen());
+    assert_eq!(marks(&h, 39), "mm........");
+}
+
+/// A file recovered from its checkpoint marks what's changed from its file
+/// as saved, read for that (the user's, 2026-12-31: it had none).
+#[test]
+fn a_recovered_file_marks_its_changes_from_the_saved() {
+    let mut h = Harness::empty(40, 8);
+    h.files
+        .insert("f.txt".into(), b"one\ntwo\nthree\nfour\n".to_vec());
+    h.checkpoints
+        .insert("f.txt".into(), b"one\nTWO\nthree\nnew\nfour\n".to_vec());
+    h.editor.recover_files(&["f.txt".into()]);
+    h.service();
+    assert_eq!(h.message(), "Recovered f.txt from its checkpoint.");
+    h.keys("zn");
+    h.tick(1000);
+    assert_eq!(&number_marks(&h)[..5], ".y.g.", "{}", h.screen());
+}
