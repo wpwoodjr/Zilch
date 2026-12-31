@@ -365,10 +365,13 @@ commands! {
     "preview", Ignore, crate::preview::preview_command;
     "diff_with_file", Ignore, crate::preview::diff_command;
     "compare_with_file", Ignore, crate::preview::compare_command;
+    "compare_with_buffer", Ignore, crate::preview::compare_buffer_command;
     "diff_with_git", Ignore, crate::preview::git_command;
     "next_change", Repeat, crate::preview::next_change;
     "previous_change", Repeat, crate::preview::previous_change;
     "toggle_diff_view", Ignore, crate::preview::toggle_diff_view;
+    "flip_diffs", Ignore, crate::preview::flip_diffs;
+    "reread_diff", Ignore, crate::preview::reread_diff;
     "calc_exit", Ignore, calc::calc_exit;
     "calc_clear", Ignore, calc::calc_clear;
     "calc_digit", Ignore, calc::calc_digit;

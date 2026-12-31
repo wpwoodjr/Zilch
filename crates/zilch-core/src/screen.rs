@@ -73,6 +73,10 @@ pub enum Style {
     /// column (marker.rs), behind the text there, of its kind if it has
     /// one: green put in, red taken out, yellow both.
     ChangeMark(Tint, Option<Kind>),
+    /// New: a change mark in a blank cell whose halves differ, its top
+    /// half's and its bottom's, either none (the user's, 2026-12-30): a
+    /// terminal draws it as a half block.
+    ChangeHalves(Option<Tint>, Option<Tint>),
 }
 
 /// A diff's tints: sorted ranges of characters that don't overlap.
@@ -505,9 +509,24 @@ pub(crate) fn mark_scroll(row: &mut Row, col: usize) {
 }
 
 /// New: a diff's change mark behind the cell at `col` (marker.rs), as the
-/// scroll marker is, which goes over it.
-pub(crate) fn mark_change(row: &mut Row, col: usize, tint: Tint) {
-    mark_cell(row, col, |k| Style::ChangeMark(tint, k));
+/// scroll marker is, which goes over it: its top half and its bottom. In
+/// a blank cell whose halves differ, the two; else behind the text, one,
+/// yellow if they're two kinds.
+pub(crate) fn mark_change(row: &mut Row, col: usize, top: Option<Tint>, bottom: Option<Tint>) {
+    let one = match (top, bottom) {
+        (Some(t), Some(b)) if t != b => Tint::Changed,
+        (Some(t), _) | (None, Some(t)) => t,
+        (None, None) => return,
+    };
+    let blank = !(row.spans.iter()).any(|s| {
+        let at = s.col as usize;
+        let width = s.text.width();
+        (at..at + width).contains(&col) && s.text.chars().nth(col - at).is_some_and(|c| c != ' ')
+    });
+    match blank && top != bottom {
+        true => mark_cell(row, col, |_| Style::ChangeHalves(top, bottom)),
+        false => mark_cell(row, col, |k| Style::ChangeMark(one, k)),
+    }
 }
 
 /// The cell at `col` in `marked`'s style, of its text's kind.
@@ -531,6 +550,7 @@ fn mark_cell(row: &mut Row, col: usize, marked: impl Fn(Option<Kind>) -> Style) 
         Style::Text | Style::Truncated | Style::Escape | Style::SearchScope(None) => marked(None),
         Style::Kind(k) | Style::SearchScope(Some(k)) => marked(Some(k)),
         Style::Diff(_, k) | Style::ChangeMark(_, k) => marked(k),
+        Style::ChangeHalves(..) => marked(None),
         _ => return,
     };
     let piece = Row {

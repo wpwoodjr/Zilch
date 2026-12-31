@@ -94,8 +94,10 @@ pub enum Purpose {
     ReadFile(BufferId),
     /// `wi`: insert a file at the cursor.
     InsertFile(BufferId),
-    /// New: `bdc`, the file to compare a buffer with (preview.rs).
+    /// New: `bdf`, the file to compare a buffer with (preview.rs).
     CompareWith(BufferId),
+    /// New: `bdb`, the buffer to compare a buffer with (preview.rs).
+    CompareWithBuffer(BufferId),
     /// New: `bdg`, how many commits back from HEAD to compare a buffer with
     /// its file as git has it (preview.rs).
     DiffWithGit(BufferId),
@@ -147,7 +149,10 @@ impl Purpose {
     /// New: whether the answer is a buffer's name, so a list of buffers goes
     /// with the question: as of files, but with no folders.
     pub fn asks_for_buffer(self) -> bool {
-        matches!(self, Purpose::VisitBuffer { .. })
+        matches!(
+            self,
+            Purpose::VisitBuffer { .. } | Purpose::CompareWithBuffer(_)
+        )
     }
 
     /// What's typed, split into the folder to list and what narrows the

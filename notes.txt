@@ -6,6 +6,7 @@
 
 - should release include a build
 - new README.md with brief history, highlighted features list, and main differences from original, how to get it running
+- fuzz test?
 
 ### Testing on other devices
 
@@ -22,7 +23,6 @@
 ### Help and documentation
 
 - review of help to make it less of a huge list, at least at beginning
-- o/p examples a=b=(c-d)/4+3.14159 10x
 - how to enter non-ascii chars
 
 ### The screen, the mode line and the menus
@@ -38,13 +38,6 @@
 
 - git diff and plain diff as a preview
   - I confused it by running diff on the diff buffer to another file
-  - would be cool to be able to switch diff
-    - compare x on left to y on right, switch
-  - might have option where diff didn't update after saving until you redid the diff?  So you could see all changes since you started the session?
-  - default to green on left / red on right? Remember decision
-  - may want 1/8 window back for markdown
-  - how to reload the current git diff after a commit
-    - hmmm it did that when I typed line above after a commit
 
 ### To be chunked
 
@@ -53,6 +46,10 @@
 ### Performance
 
 - the parse after a pause in typing still takes 1.4 s in a 100 MB Markdown file, and the first key after it waits: parse only the blocks around an edit (plan backlog 36)
+
+### Git integration
+
+- some kind of git integration, maybe on z menu, that shows the current git tree and modified files, let's you look at them with diff, etc?
 
 ## To-done
 
@@ -95,6 +92,10 @@
 - the Move and Select menus merged (2026-12-30): the Move menu's b f p n t e m say (shift selects), and with Shift (B F P N T E M), or a Shift+click on the entry, select; the Select menu (es) gone; select all is the Editing menu's a
 - F3 and F2 (2026-12-30): F3 searches forward again and F2 back (search_again_forward, search_again_backward), everywhere F3 was, and step forward and back in the find box; the Find menu's f and b are these, / and \ open the box (were f and b), and a still searches the same way
 - ogz screen and half screen commands - nowhere to put them? - done (2026-12-30): screens on y and n with the original Zilch's keys on; half screens left with no key, as g's other half, b, is the buffer menu
+
+### Help and documentation
+
+- o/p examples a=b=(c-d)/4+3.14159 10x
 
 ### Marks, search and clipboard
 
@@ -305,6 +306,16 @@
 - scroll bar shows where diffs are - done (2026-12-29): a diff's pane, and the file's beside one side by side, mark where the changes are in the whole file in their last column, under the scroll marker: green put in, red taken out, yellow both; bdn and bdp go to the next and previous change
 - bc lists Diff as the other buffer name, confusing - done (2026-12-29): the diff's mode line says what it's with: Diff with b.txt, Diff with HEAD~2, Diff with saved
 - bug in side-by-side term comparisons Ctrl+Alt+1 highlighting (keys-googlebook-android vs keys-googlebook-appslab: Ctrl+Alt+Z level, but from 339 on appslab shifted down) - done (2026-12-30): lines alike are paired as many as can be and the nearest level (Ctrl+Alt+0 had taken Ctrl+Alt+1's line, all after it nine lines out), and side by side each line taken out goes with the line put in beside it, so they stay level line by line
+- default to green on left / red on right? Remember decision - done (2026-12-30): a new diff opens side by side or inline as the last bdt left one, and the session keeps it
+- may want 1/8 window back for markdown - done (2026-12-30): a Markdown preview follows its source give or take an eighth of the window again; a diff still exactly
+- might have option where diff didn't update after saving until you redid the diff?  So you could see all changes since you started the session? / how to reload the current git diff after a commit - done (2026-12-30): what a diff compares with is read only when it opens and at bdr (Read again, the Diff menu's r); the file's own side is always live. bdd and bdc (a file not open in Zilch): (stale) in the mode line once that file changes on disk, as a save does for bdd. bdc with a file open in Zilch: live, edits and all. bdg: keeps its commit, the mode line saying HEAD~1 (was HEAD) after a commit (or the short hash, (was HEAD), after a rebase); bdr reads as many back as first asked
+- only one diff could be open at a time - done (2026-12-30): bds (was bdd), bdf (was bdc) and bdg each open a new diff beside the others, even one with the same (it may be stale), the newest next to the file, and the window's panes are then made as wide, as pq does; q in a diff closes it (bdd no longer does); the file's bdt, bdr, bdn and bdp are for the diff last gone into
+- side by side with several diffs confusing - done (2026-12-30): side by side is for a single diff beside a window; a second makes them all inline, bdt then says so, and back to one it stays inline till bdt. Another window on the file has its own, so it can be side by side. The keys moved: bdd to bds (saved), bdc to bdf (file)
+- no way to diff a buffer without a file - done (2026-12-30): bdb compares with a buffer by name, live as either changes, from a buffer with no file too; a session keeps it (the buffer with no file comes back empty, as it does)
+- yellow change mark beside #### diffs with only lines taken out there - done (2026-12-30): each mark cell covered a run taken out and another put in further down; a cell is now two halves (half blocks), so they show apart, yellow only for both kinds within a half
+- bdr from the file reads all its diffs again; in a diff, only that one - done (2026-12-30)
+- a diff with notes.tmp in 2 windows came back blank in the second after quitting - done (2026-12-30): its window's own copy, made before notes.tmp was read, now reads it for itself
+- would be cool to be able to switch diff / compare x on left to y on right, switch - done (2026-12-30): bdw flips the diffs beside a window, all of them and only them: from this file to what it's compared with, its lines red and the other's green; side by side, the older on the left; a new one beside them opens as they are, in a window with none not flipped; the session keeps it
 
 ### Earlier
 

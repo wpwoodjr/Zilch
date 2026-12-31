@@ -120,22 +120,35 @@ struct Diff {
     /// New: side by side (`bdt`): the file as it was, beside the buffer,
     /// which shows what it puts in itself.
     split: bool,
+    /// New: flipped (`bdw`, the user's, 2026-12-30): from the buffer to
+    /// what it's compared with. Of all the diffs beside a window at once.
+    flipped: bool,
+    /// New (the user's, 2026-12-30): what it compares with is read only
+    /// when it opens and at `bdr`, not when the buffer's saved or read
+    /// again. The file it read, as it was then, to tell when it's changed
+    /// on disk since: then it's `stale`, which its mode line says.
+    stamp: Option<crate::requests::FileStamp>,
+    stale: bool,
+    /// With git's: the commit it read, and how many commits before HEAD
+    /// that is now, None once it isn't among them, for its mode line.
+    commit: Option<(String, Option<usize>)>,
 }
 
-/// New: what a diff compares its source with (`bdd`, `bdc`, `bdg`).
+/// New: what a diff compares its source with (`bds`, `bdf`, `bdg`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum With {
     /// Its own file, as it's saved.
     Own,
     /// Another file, as it is on disk: read when the diff opens, and again
-    /// once its source is saved or read again.
+    /// at `bdr` (not when its source is saved, the user's, 2026-12-30); as
+    /// it is while a buffer has it.
     File(String),
     /// Another buffer, as it is, changes and all, laid out again as either
     /// changes.
     Buffer(BufferId),
     /// New: its own file as git has it, this many commits back from HEAD
     /// (`bdg`; the user's, 2026-12-29): read when the diff opens, and again
-    /// once its source is saved or read again.
+    /// at `bdr`, as many back as at first.
     Git(usize),
 }
 
@@ -272,17 +285,39 @@ impl Editor {
     }
 
     /// New: the diff buffer of `source`, with `with`, side by side if
-    /// `split`, made if there isn't one, which then reads the file to
-    /// compare with.
-    pub(crate) fn diff_buffer(&mut self, source: BufferId, with: With, split: bool) -> BufferId {
-        if let Some((id, _)) = self.buffers.iter().find(|(_, b)| {
-            b.preview.as_ref().is_some_and(|p| {
-                p.source == Source::Buffer(source)
-                    && p.diff
-                        .as_ref()
-                        .is_some_and(|d| d.with == with && d.split == split)
+    /// `split`, flipped if `flipped`, made if there isn't one, which then
+    /// reads the file to compare with.
+    pub(crate) fn diff_buffer(
+        &mut self,
+        source: BufferId,
+        with: With,
+        split: bool,
+        flipped: bool,
+    ) -> BufferId {
+        self.diff_buffer_new(source, with, split, flipped, false)
+    }
+
+    /// The same, or with `fresh` a new one even if there's one, as the
+    /// Diff menu makes: one with the same already open may be stale, and
+    /// the two are seen side by side (the user's, 2026-12-30).
+    pub(crate) fn diff_buffer_new(
+        &mut self,
+        source: BufferId,
+        with: With,
+        split: bool,
+        flipped: bool,
+        fresh: bool,
+    ) -> BufferId {
+        if !fresh
+            && let Some((id, _)) = self.buffers.iter().find(|(_, b)| {
+                b.preview.as_ref().is_some_and(|p| {
+                    p.source == Source::Buffer(source)
+                        && p.diff.as_ref().is_some_and(|d| {
+                            d.with == with && d.split == split && d.flipped == flipped
+                        })
+                })
             })
-        }) {
+        {
             return id;
         }
         // `NAME diff`, or with another, `NAME diff OTHER`.
@@ -295,6 +330,9 @@ impl Editor {
         let d = self.new_diff(name, source, with);
         if split {
             self.set_side_by_side(d);
+        }
+        if let Some(diff) = (self.buffers[d].preview.as_mut()).and_then(|p| p.diff.as_mut()) {
+            diff.flipped = flipped;
         }
         self.read_diff_base(d);
         d
@@ -330,13 +368,10 @@ impl Editor {
     /// only goes up, so their sum changes when either does).
     pub(crate) fn edits_for(&self, b: BufferId) -> Option<u64> {
         let p = self.buffers.get(b)?.preview.as_ref()?;
-        let mut edits = self.buffers.get(p.source_buffer()?)?.edits;
-        if let Some(Diff {
-            with: With::Buffer(o),
-            ..
-        }) = &p.diff
-        {
-            edits += self.buffers.get(*o).map_or(0, |o| o.edits);
+        let source = p.source_buffer()?;
+        let mut edits = self.buffers.get(source)?.edits;
+        if let Some(o) = (p.diff.as_ref()).and_then(|d| self.live_with(d, Some(source))) {
+            edits += self.buffers[o].edits;
         }
         Some(edits)
     }
@@ -349,6 +384,10 @@ impl Editor {
                 base: None,
                 with,
                 split: false,
+                flipped: false,
+                stamp: None,
+                stale: false,
+                commit: None,
             });
         }
         self.buffers[d].wrap = self.buffers[source].wrap;
@@ -400,12 +439,61 @@ impl Editor {
         Some((hunks.collect(), own || self.is_side_by_side(d)))
     }
 
-    /// The diff in window `here`, or beside it, following it.
+    /// The diff in window `here`, or beside it, following it: of several,
+    /// the one last gone into or opened.
     pub(crate) fn diff_window_for(&self, here: WindowId) -> Option<WindowId> {
-        match self.is_diff_window(here) {
-            true => Some(here),
-            false => (self.all_windows().into_iter())
-                .find(|&w| self.follows(w, here) && self.is_diff_window(w)),
+        if self.is_diff_window(here) {
+            return Some(here);
+        }
+        let beside = |w: &WindowId| self.follows(*w, here) && self.is_diff_window(*w);
+        let last = self
+            .last_diff
+            .filter(|w| self.windows.contains_key(*w) && beside(w));
+        last.or_else(|| self.all_windows().into_iter().find(beside))
+    }
+
+    /// The diffs beside window `file`, in its panes or below it.
+    pub(crate) fn diffs_beside(&self, file: WindowId) -> Vec<WindowId> {
+        (self.all_windows().into_iter())
+            .filter(|&w| self.is_diff_window(w) && self.follows(w, file))
+            .collect()
+    }
+
+    /// The window of the file diff window `w` is beside.
+    fn file_of_diff(&self, w: WindowId) -> Option<WindowId> {
+        (self.all_windows().into_iter()).find(|&x| x != w && self.follows(w, x))
+    }
+
+    /// Makes the diffs beside window `file` inline: side by side is for a
+    /// single diff (the user's, 2026-12-30: with several, the file's green
+    /// would be one's only, and which one wasn't clear).
+    pub(crate) fn diffs_inline(&mut self, file: WindowId) {
+        for w in self.diffs_beside(file) {
+            if !self.is_side_by_side(self.windows[w].buffer) {
+                continue;
+            }
+            if self.windows_showing(self.windows[w].buffer).len() > 1 {
+                self.own_preview(w);
+            }
+            let d = self.windows[w].buffer;
+            if let Some(p) = self.buffers[d].preview.as_mut() {
+                if let Some(diff) = p.diff.as_mut() {
+                    diff.split = false;
+                }
+                p.built = None;
+            }
+        }
+    }
+
+    /// Of a session: where there are several diffs beside a window, inline.
+    pub(crate) fn several_diffs_inline(&mut self) {
+        for file in self.all_windows() {
+            if self.windows.contains_key(file)
+                && !self.is_diff_window(file)
+                && self.diffs_beside(file).len() > 1
+            {
+                self.diffs_inline(file);
+            }
         }
     }
 
@@ -413,6 +501,17 @@ impl Editor {
     pub(crate) fn is_side_by_side(&self, d: BufferId) -> bool {
         let p = self.buffers[d].preview.as_ref();
         p.and_then(|p| p.diff.as_ref()).is_some_and(|d| d.split)
+    }
+
+    /// Whether diff buffer `d` is flipped (`bdw`).
+    pub(crate) fn is_flipped(&self, d: BufferId) -> bool {
+        let p = self.buffers[d].preview.as_ref();
+        p.and_then(|p| p.diff.as_ref()).is_some_and(|d| d.flipped)
+    }
+
+    /// Whether preview `p` is a diff flipped.
+    pub(crate) fn preview_flipped(p: &Preview) -> bool {
+        p.diff.as_ref().is_some_and(|d| d.flipped)
     }
 
     /// Makes diff buffer `d` side by side.
@@ -460,8 +559,19 @@ impl Editor {
             // What the messages call it: `a.txt at HEAD~2`.
             Some(back) => {
                 let name = crate::windows::name_for_path(&path).to_string();
-                self.requests
-                    .push(crate::requests::Request::ReadGitFile { id, path, back });
+                self.requests.push(crate::requests::Request::ReadGitFile {
+                    id,
+                    path: path.clone(),
+                    back,
+                });
+                // And which commit that is, to keep to.
+                let asked = self.new_request_id();
+                self.requests.push(crate::requests::Request::GitCommit {
+                    id: asked,
+                    path,
+                    back,
+                });
+                (self.pending).insert(asked, crate::editor::Pending::DiffCommit { diff: d });
                 format!("{name} at {}", git_revision(back))
             }
         };
@@ -469,18 +579,193 @@ impl Editor {
             .insert(id, crate::editor::Pending::DiffBase { diff: d, path });
     }
 
-    /// Each diff of `source` reads its file again: it's been written, or
-    /// read again.
-    pub(crate) fn refresh_diffs(&mut self, source: BufferId) {
-        let diffs: Vec<BufferId> = (self.buffers.iter())
+    /// The diffs of `source`.
+    fn diffs_of(&self, source: BufferId) -> Vec<BufferId> {
+        (self.buffers.iter())
             .filter(|(_, b)| {
                 (b.preview.as_ref())
                     .is_some_and(|p| p.is_diff() && p.source == Source::Buffer(source))
             })
             .map(|(id, _)| id)
-            .collect();
-        for d in diffs {
-            self.read_diff_base(d);
+            .collect()
+    }
+
+    /// `source` has been written, or read again: its diffs show it as it
+    /// is, as always, but what they compare with stays as it was read (the
+    /// user's, 2026-12-30: they read it again, so a save lost what had
+    /// changed since the diff opened). One with its saved file is stale
+    /// once that's changed; one with git's asks how far back its commit
+    /// is now, for its mode line.
+    pub(crate) fn source_on_disk(&mut self, source: BufferId) {
+        let disk = self.buffers[source].disk;
+        let path = self.buffers[source].path.clone();
+        for d in self.diffs_of(source) {
+            let Some(diff) = self.buffers[d]
+                .preview
+                .as_mut()
+                .and_then(|p| p.diff.as_mut())
+            else {
+                continue;
+            };
+            match (&diff.with, &diff.commit, &path) {
+                (With::Own, ..) if diff.base.is_some() => diff.stale = diff.stamp != disk,
+                (With::Git(_), Some((commit, _)), Some(path)) => {
+                    let commit = commit.clone();
+                    let id = self.new_request_id();
+                    self.requests.push(crate::requests::Request::GitBack {
+                        id,
+                        path: path.clone(),
+                        commit: commit.clone(),
+                    });
+                    (self.pending).insert(id, crate::editor::Pending::DiffBack { diff: d, commit });
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The diff `d`'s, with git's: the commit it read.
+    pub(crate) fn diff_commit_read(
+        &mut self,
+        d: BufferId,
+        result: Result<String, crate::requests::IoError>,
+    ) {
+        let Some(diff) = self.diff_mut(d) else {
+            return;
+        };
+        if let (With::Git(back), Ok(commit)) = (&diff.with, result) {
+            diff.commit = Some((commit, Some(*back)));
+        }
+    }
+
+    /// How far back from HEAD the diff `d`'s commit `commit` is now.
+    pub(crate) fn diff_back_read(
+        &mut self,
+        d: BufferId,
+        commit: &str,
+        result: Result<Option<usize>, crate::requests::IoError>,
+    ) {
+        let Some(diff) = self.diff_mut(d) else {
+            return;
+        };
+        match (&mut diff.commit, result) {
+            (Some((c, back)), Ok(now)) if c == commit => *back = now,
+            _ => {}
+        }
+    }
+
+    fn diff_mut(&mut self, d: BufferId) -> Option<&mut Diff> {
+        self.buffers.get_mut(d)?.preview.as_mut()?.diff.as_mut()
+    }
+
+    /// The buffer whose text diff `diff` of `source` compares with as it
+    /// is: another buffer's, or another file's while a buffer has it (the
+    /// user's, 2026-12-30: edit both, watching the diff).
+    fn live_with(&self, diff: &Diff, source: Option<BufferId>) -> Option<BufferId> {
+        let ready = |o: &BufferId| self.buffers[*o].load_state == crate::buffer::LoadState::Ready;
+        match &diff.with {
+            &With::Buffer(o) => self.buffers.contains_key(o).then_some(o),
+            With::File(path) => self
+                .buffer_for_file(path)
+                .filter(|o| Some(*o) != source && ready(o)),
+            _ => None,
+        }
+    }
+
+    /// Buffer `b` is closing: the diffs with it keep its text as it was,
+    /// and compare with its file from now on, stale if that's not the same.
+    pub(crate) fn diffs_lose(&mut self, b: BufferId) {
+        let (path, disk, modified) = {
+            let o = &self.buffers[b];
+            (o.path.clone(), o.disk, o.is_modified())
+        };
+        let ids: Vec<BufferId> = self.buffers.keys().collect();
+        for d in ids {
+            let source = self.preview_source(d);
+            let live = (self.buffers[d].preview.as_ref())
+                .and_then(|p| p.diff.as_ref())
+                .is_some_and(|diff| self.live_with(diff, source) == Some(b));
+            if !live || Some(b) == source {
+                continue;
+            }
+            let text: Rc<str> = Rc::from(self.buffers[b].text.to_string());
+            let Some(diff) = self.diff_mut(d) else {
+                continue;
+            };
+            diff.base = Some(text);
+            if let Some(path) = &path {
+                diff.with = With::File(path.clone());
+            }
+            diff.stamp = disk;
+            diff.stale = modified || disk.is_none();
+        }
+    }
+
+    /// The files of diffs with other files that no buffer has, to look at
+    /// with the others.
+    pub(crate) fn diff_files(&self) -> Vec<String> {
+        (self.buffers.values())
+            .filter_map(|b| b.preview.as_ref())
+            .filter_map(|p| Some((p.diff.as_ref()?, p.source_buffer())))
+            .filter(|(d, s)| d.stamp.is_some() && self.live_with(d, *s).is_none())
+            .filter_map(|(d, _)| match &d.with {
+                With::File(path) => Some(path.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The file `path` is as `stamp` says: the diffs with it that no buffer
+    /// has are stale if it's changed since they read it.
+    pub(crate) fn diff_file_checked(
+        &mut self,
+        path: &str,
+        stamp: &Result<crate::requests::FileStamp, crate::requests::IoError>,
+    ) {
+        let ids: Vec<BufferId> = self.buffers.keys().collect();
+        for d in ids {
+            let source = self.preview_source(d);
+            let Some(diff) = (self.buffers[d].preview.as_ref()).and_then(|p| p.diff.as_ref())
+            else {
+                continue;
+            };
+            let here = matches!(&diff.with, With::File(p) if p == path);
+            if !here || diff.stamp.is_none() || self.live_with(diff, source).is_some() {
+                continue;
+            }
+            let now = stamp.as_ref().ok().copied();
+            if let Some(diff) = self.diff_mut(d)
+                && diff.stamp != now
+            {
+                diff.stale = true;
+            }
+        }
+    }
+
+    /// What a diff's mode line says it's with: `saved`, the other file or
+    /// buffer, or git's commit as far back from HEAD as it is now, or its
+    /// short hash once it isn't, with where it was asked for if that's not
+    /// the same; and `(stale)` once that's changed on disk.
+    pub(crate) fn diff_name(&self, p: &Preview) -> String {
+        let Some(diff) = &p.diff else {
+            return String::new();
+        };
+        // Git's commit where it is now, and where it was asked for if
+        // that's not the same (the user's, 2026-12-30): `HEAD~1 (was HEAD)`.
+        let name = match (&diff.with, &diff.commit) {
+            (&With::Git(asked), Some((_, Some(back)))) if *back == asked => git_revision(asked),
+            (&With::Git(asked), Some((_, Some(back)))) => {
+                format!("{} (was {})", git_revision(*back), git_revision(asked))
+            }
+            (&With::Git(asked), Some((commit, None))) => {
+                let short: String = commit.chars().take(7).collect();
+                format!("{short} (was {})", git_revision(asked))
+            }
+            (with, _) => self.with_name(with),
+        };
+        match diff.stale {
+            true => format!("{name} (stale)"),
+            false => name,
         }
     }
 
@@ -492,6 +777,8 @@ impl Editor {
         path: &str,
         result: Result<Vec<u8>, crate::requests::IoError>,
     ) {
+        // How the file was as it was read.
+        let stamp = self.stamp;
         let Some(p) = self.buffers.get_mut(d).and_then(|b| b.preview.as_mut()) else {
             return;
         };
@@ -526,6 +813,8 @@ impl Editor {
             }
         };
         diff.base = Some(Rc::from(base));
+        diff.stamp = stamp;
+        diff.stale = false;
         p.built = None;
         self.lay_out_previews(false);
     }
@@ -758,6 +1047,15 @@ impl Editor {
         let (dot, top) = (to.new_position(dot), to.new_position(top));
         let win = &mut self.windows[w];
         (win.buffer, win.dot, win.top) = (own, dot, top);
+        // A diff whose file to compare with isn't read yet reads it for
+        // itself too: the read under way is the other's (the user's,
+        // 2026-12-30: a session's second window of a diff stayed blank).
+        let unread = (self.buffers[own].preview.as_ref())
+            .and_then(|p| p.diff.as_ref())
+            .is_some_and(|d| d.base.is_none());
+        if unread {
+            self.read_diff_base(own);
+        }
         // It's the same view: nothing was left or entered.
         if let Some((x, f)) = &mut self.focus
             && *x == w
@@ -825,11 +1123,10 @@ impl Editor {
                 let mut put_in = None;
                 let layout = if let Some(diff) = &p.diff {
                     // New: a diff, once its file's been read; another buffer
-                    // as it is, or as it was if it's gone.
-                    if let With::Buffer(o) = diff.with
-                        && let Some(o) = self.buffers.get(o)
-                    {
-                        base_now = Some(Rc::from(o.text.to_string()));
+                    // as it is, or another file while a buffer has it, or
+                    // as it was if it's gone.
+                    if let Some(o) = self.live_with(diff, source) {
+                        base_now = Some(Rc::from(self.buffers[o].text.to_string()));
                     }
                     let (Some(base), Some(s)) = (base_now.as_ref().or(diff.base.as_ref()), source)
                     else {
@@ -842,16 +1139,17 @@ impl Editor {
                     let kinds =
                         |t: &str| engine.as_ref().map(|e| e.highlight(t)).unwrap_or_default();
                     let (base_kinds, kinds) = (kinds(base), kinds(&text));
+                    let flip = diff.flipped;
                     match diff.split {
                         true => {
                             let (layout, tints) =
-                                crate::diff::side_by_side(base, &text, &base_kinds, &kinds);
+                                crate::diff::side_by_side(base, &text, &base_kinds, &kinds, flip);
                             put_in = Some((s, tints));
                             layout
                         }
                         false => {
                             put_in = Some((s, Vec::new()));
-                            crate::diff::layout(base, &text, &base_kinds, &kinds)
+                            crate::diff::layout(base, &text, &base_kinds, &kinds, flip)
                         }
                     }
                 } else {
@@ -1184,10 +1482,11 @@ impl Editor {
     }
 
     /// Scrolls window `w` so that `pos` is about as far down it as `row` is
-    /// in a window of `of` rows, exactly, for a diff and a Markdown preview
-    /// alike (the user's, 2026-12-29; until then give or take an eighth of
-    /// it, so a preview whose rows aren't its source's moved less: on 11 of
-    /// 30 moves down a document of short parts in a test, against 20).
+    /// in a window of `of` rows: a diff exactly, a Markdown preview give or
+    /// take an eighth of it, so that, as its rows aren't its source's, it
+    /// moves less: on 11 of 30 moves down a document of short parts in a
+    /// test, against 20 (the user's, 2026-12-30; from 2026-12-29 exactly
+    /// too, which jumped about too much).
     /// Near the start, it can scroll its own first lines off to be level.
     /// Its own cursor stays in view.
     fn align_window(&mut self, w: WindowId, pos: usize, row: usize, of: usize) {
@@ -1200,7 +1499,13 @@ impl Editor {
         let buffer = &self.buffers[win.buffer];
         let (dot, top) = (buffer.pos(win.dot), buffer.pos(win.top));
         let now = self.rows_down(v, top, pos, height);
-        if now == Some(row) {
+        // A Markdown preview give or take an eighth of the window, as its
+        // rows aren't its source's, so it doesn't jump at every line (the
+        // user's, 2026-12-30, back as it was until 2026-12-29); a diff
+        // exactly.
+        let diff = buffer.preview.as_ref().is_some_and(|p| p.is_diff());
+        let slack = if diff { 0 } else { height / 8 };
+        if now.is_some_and(|n| n.abs_diff(row) <= slack) {
             return;
         }
         let mut top = self.row_at(v, pos).start;
@@ -1333,10 +1638,11 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
 /// beside it, as `preview` opens a preview, or closes this window's; in a
 /// diff, closes that.
 pub(crate) fn diff_command(e: &mut Editor) -> CommandResult {
-    if e.is_diff_window(e.current) {
-        return close_preview(e, e.current);
-    }
-    let b = e.buffer_id();
+    let here = e.buffer_id();
+    let b = match e.is_diff_window(e.current) {
+        true => e.preview_source(here).ok_or_else(CommandError::bell)?,
+        false => here,
+    };
     let buffer = &e.buffers[b];
     if buffer.path.is_none() {
         let name = buffer.name.clone();
@@ -1350,12 +1656,61 @@ pub(crate) fn diff_command(e: &mut Editor) -> CommandResult {
             "{name} is too big to compare: over 15 MB."
         )));
     }
-    let mut all = e.all_windows().into_iter();
-    if let Some(w) = all.find(|&w| e.follows(w, e.current) && e.is_diff_window(w)) {
-        return close_preview(e, w);
+    open_diff(e, b, With::Own)
+}
+
+/// New: `reread_diff` (`bdr`, the user's, 2026-12-30): the diff here, or
+/// from a file, all the diffs beside it (the user's, the same day: it was
+/// the last gone into), read what they compare with again, as it is now:
+/// git's as many commits back as was first asked. Their only way to, but
+/// for another buffer, which they always have as it is.
+pub(crate) fn reread_diff(e: &mut Editor) -> CommandResult {
+    let windows = match e.is_diff_window(e.current) {
+        true => vec![e.current],
+        false => e.diffs_beside(e.current),
+    };
+    if windows.is_empty() {
+        let name = e.buffers[e.buffer_id()].name.clone();
+        return Err(CommandError::msg(format!(
+            "{name} has no diff open beside it: the Diff menu, bd, opens one."
+        )));
     }
-    let d = e.diff_buffer(b, With::Own, false);
-    open_beside(e, d)
+    let mut diffs: Vec<BufferId> = windows.iter().map(|&w| e.windows[w].buffer).collect();
+    diffs.dedup();
+    let (mut read, mut live) = (Vec::new(), Vec::new());
+    for d in diffs {
+        let source = e.preview_source(d);
+        let Some(p) = e.buffers[d].preview.as_ref() else {
+            continue;
+        };
+        let Some(diff) = &p.diff else {
+            continue;
+        };
+        if e.live_with(diff, source).is_some() {
+            live.push(e.diff_name(p));
+            continue;
+        }
+        read.push(match &diff.with {
+            With::Own => "the saved file".to_string(),
+            With::File(path) => crate::windows::name_for_path(path).to_string(),
+            &With::Git(back) => format!("git's, at {}", git_revision(back)),
+            With::Buffer(_) => e.diff_name(p),
+        });
+        e.read_diff_base(d);
+    }
+    let message = match (read.as_slice(), live.as_slice()) {
+        ([], [name]) => format!("The diff is with {name} as it is: nothing to read."),
+        ([], _) => "The diffs are with buffers as they are: nothing to read.".to_string(),
+        ([what], []) => format!("Compared again with {what}, as it is now."),
+        (read, []) => format!("Compared {} diffs again, as they are now.", read.len()),
+        (read, live) => format!(
+            "Compared {} again, as they are now; {} with buffers as they are.",
+            read.len(),
+            live.len()
+        ),
+    };
+    e.set_message(&message);
+    Ok(())
 }
 
 /// New: `toggle_diff_view` (`bdt`) shows the diff in this window, or the
@@ -1368,6 +1723,17 @@ pub(crate) fn toggle_diff_view(e: &mut Editor) -> CommandResult {
             "{name} has no diff open beside it: the Diff menu, bd, opens one."
         )));
     };
+    // Side by side is for a single diff (the user's, 2026-12-30).
+    let file = match e.is_diff_window(w) {
+        true => e.file_of_diff(w),
+        false => Some(e.current),
+    };
+    let several = file.map_or(0, |f| e.diffs_beside(f).len());
+    if several > 1 && !e.is_side_by_side(e.windows[w].buffer) {
+        return Err(CommandError::msg(format!(
+            "Side by side is for a single diff: there are {several} here. q in one closes it."
+        )));
+    }
     // Shown in another window too: this one its own, so only it changes.
     if e.windows_showing(e.windows[w].buffer).len() > 1 {
         e.own_preview(w);
@@ -1380,8 +1746,51 @@ pub(crate) fn toggle_diff_view(e: &mut Editor) -> CommandResult {
         return Err(CommandError::bell());
     };
     diff.split = !diff.split;
+    // New diffs open as this one now is.
+    e.diffs_side_by_side = diff.split;
     p.built = None;
     e.lay_out_previews(false);
+    Ok(())
+}
+
+/// New: `flip_diffs` (`bdw`, the user's, 2026-12-30): the diffs beside
+/// this window, or the one this diff's beside, read the other way, from the
+/// buffer to what it's compared with: the buffer's own lines red and the
+/// other's green, side by side too, so the older reads left. All of them at
+/// once, as some flipped and some not would confuse; other windows' as
+/// they are (the user's, the same day: it was every window's). A new diff
+/// beside them opens as they are; in a window with none, not flipped.
+pub(crate) fn flip_diffs(e: &mut Editor) -> CommandResult {
+    let file = match e.is_diff_window(e.current) {
+        true => e.file_of_diff(e.current),
+        false => Some(e.current),
+    };
+    let windows = file.map(|f| e.diffs_beside(f)).unwrap_or_default();
+    if windows.is_empty() {
+        let name = e.buffers[e.buffer_id()].name.clone();
+        return Err(CommandError::msg(format!(
+            "{name} has no diff open beside it: the Diff menu, bd, opens one."
+        )));
+    }
+    let flipped = !windows.iter().all(|&w| e.is_flipped(e.windows[w].buffer));
+    for w in windows {
+        // Shown in another window too: this one its own, so only it changes.
+        if e.windows_showing(e.windows[w].buffer).len() > 1 {
+            e.own_preview(w);
+        }
+        let d = e.windows[w].buffer;
+        if let Some(p) = e.buffers[d].preview.as_mut() {
+            if let Some(diff) = p.diff.as_mut() {
+                diff.flipped = flipped;
+            }
+            p.built = None;
+        }
+    }
+    e.lay_out_previews(false);
+    e.set_message(match flipped {
+        true => "Diffs here flipped: from this file to what it's compared with.",
+        false => "Diffs here as they were: from what this file's compared with to it.",
+    });
     Ok(())
 }
 
@@ -1454,6 +1863,52 @@ pub(crate) fn compare_answer(e: &mut Editor, source: BufferId, answer: &str) -> 
     open_diff(e, source, with)
 }
 
+/// New: `compare_with_buffer` (`bdb`) asks for a buffer to compare the
+/// current one with, as `compare_with_file` does for a file, so one with no
+/// file can be compared with (the user's, 2026-12-30). From a diff or a
+/// preview, of its buffer.
+pub(crate) fn compare_buffer_command(e: &mut Editor) -> CommandResult {
+    let b = e.buffer_id();
+    let source = match e.buffers[b].preview {
+        Some(_) => e.preview_source(b).ok_or_else(CommandError::bell)?,
+        None => b,
+    };
+    e.ask(
+        "Compare with buffer: ",
+        crate::prompt::Purpose::CompareWithBuffer(source),
+    );
+    Ok(())
+}
+
+/// The buffer to compare `source` with: a diff of them, live as either
+/// changes, opens beside it. Not itself, nor a preview, nor one not there.
+pub(crate) fn compare_buffer_answer(
+    e: &mut Editor,
+    source: BufferId,
+    answer: &str,
+) -> CommandResult {
+    if answer.is_empty() {
+        return Err(CommandError::msg("Aborted."));
+    }
+    if !e.buffers.contains_key(source) {
+        return Err(CommandError::bell());
+    }
+    let Some(other) = e.buffer_named(answer) else {
+        return Err(CommandError::msg(format!("No buffer named {answer}.")));
+    };
+    if other == source {
+        return Err(CommandError::msg(format!(
+            "{answer} is the buffer to compare: another, to compare it with."
+        )));
+    }
+    if e.buffers[other].preview.is_some() {
+        return Err(CommandError::msg(format!(
+            "{answer} is a preview: a buffer of text, to compare with."
+        )));
+    }
+    open_diff(e, source, With::Buffer(other))
+}
+
 /// New: `diff_with_git` (`bdg`) asks how many commits back from HEAD to
 /// compare the current buffer with its file as git has it then, in a diff
 /// beside it, as `diff_with_file` compares it with the saved one (the
@@ -1495,8 +1950,10 @@ pub(crate) fn git_answer(e: &mut Editor, source: BufferId, answer: &str) -> Comm
     open_diff(e, source, With::Git(back))
 }
 
-/// Opens a diff of `source` with `with` beside it, in place of the one
-/// there, if there is one; from a diff, in its place.
+/// Opens a new diff of `source` with `with` beside it, with any others
+/// there, even one with the same, which may be stale (the user's,
+/// 2026-12-30: it took the place of the one there, so a file had only one,
+/// and `bdd`, as `bds` was, closed it); from a diff, beside the file it's of.
 fn open_diff(e: &mut Editor, source: BufferId, with: With) -> CommandResult {
     let buffer = &e.buffers[source];
     if buffer.text.len_bytes() > MOST_PREVIEWED {
@@ -1508,21 +1965,6 @@ fn open_diff(e: &mut Editor, source: BufferId, with: With) -> CommandResult {
     if matches!(with, With::Own | With::Git(_)) && e.buffers[source].path.is_none() {
         return Err(CommandError::bell());
     }
-    // From a diff: the window it's beside; one there takes its place.
-    if e.is_diff_window(e.current) {
-        let diff = e.current;
-        let mut all = e.all_windows().into_iter();
-        let beside = all.find(|&x| e.follows(diff, x) && e.windows[x].buffer == source);
-        close_preview(e, diff)?;
-        if let Some(x) = beside.filter(|&x| e.windows.contains_key(x)) {
-            e.current = x;
-        }
-    } else {
-        let mut all = e.all_windows().into_iter();
-        if let Some(w) = all.find(|&w| e.follows(w, e.current) && e.is_diff_window(w)) {
-            close_preview(e, w)?;
-        }
-    }
     if e.buffers[e.windows[e.current].buffer].preview.is_some() {
         // From a preview: the window it's beside, or its source here.
         let here = e.current;
@@ -1532,7 +1974,17 @@ fn open_diff(e: &mut Editor, source: BufferId, with: With) -> CommandResult {
             None => e.show_buffer(here, source),
         }
     }
-    let d = e.diff_buffer(source, with, false);
+    // Beside others, all inline: side by side is for a single diff (the
+    // user's, 2026-12-30). New ones on their own still open as the last
+    // `bdt` left one.
+    let others = !e.diffs_beside(e.current).is_empty();
+    if others {
+        e.diffs_inline(e.current);
+    }
+    let split = e.diffs_side_by_side && !others;
+    // Flipped as the others beside it are, else not (the user's, 2026-12-30).
+    let flipped = (e.diffs_beside(e.current).iter()).any(|&w| e.is_flipped(e.windows[w].buffer));
+    let d = e.diff_buffer_new(source, with, split, flipped, true);
     open_beside(e, d)
 }
 
@@ -1540,9 +1992,13 @@ fn open_diff(e: &mut Editor, source: BufferId, with: With) -> CommandResult {
 /// goes to it.
 fn open_beside(e: &mut Editor, p: BufferId) -> CommandResult {
     // New: in a pane to the right of the source's, half its width; on a
-    // screen too narrow for that, a window below.
+    // screen too narrow for that, a window below. A diff then makes all
+    // the window's panes as wide, as `pq` does, so more fit, the newest
+    // next to the source (the user's, 2026-12-30: a file has several).
     let source_window = e.current;
-    let w = match e.split_pane(source_window) {
+    let diff = e.buffers[p].preview.as_ref().is_some_and(|p| p.is_diff());
+    let split = source_window;
+    let w = match e.split_pane(split) {
         Ok(w) => w,
         Err(_) => e
             .split_with_room()
@@ -1553,6 +2009,17 @@ fn open_beside(e: &mut Editor, p: BufferId) -> CommandResult {
     // Built now, and placed at the cursor, while that's still in the source.
     e.windows[w].following.opened = Some(source_window);
     e.windows[w].following.from = Some(source_window);
+    // All the window's panes alike, as `pq`, spare columns to the left.
+    let panes = e.panes_of(source_window);
+    if diff && panes.contains(&w) {
+        let n = panes.len();
+        let each = panes.iter().map(|&x| e.windows[x].width).sum::<usize>();
+        for (k, &x) in panes.iter().enumerate() {
+            let win = &mut e.windows[x];
+            win.width = each / n + usize::from(k < each % n);
+            win.narrowed.clear();
+        }
+    }
     e.lay_out_previews(false);
     if let Some(message) = e.view_message(p, true) {
         e.set_message(&message);

@@ -53,6 +53,9 @@ pub struct Session {
     /// saved before there were any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding_options: Option<Vec<String>>,
+    /// New diffs side by side, as the last `bdt` left one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub diffs_side_by_side: bool,
 }
 
 fn yes() -> bool {
@@ -124,6 +127,17 @@ pub enum Shows {
     /// New: the diff of a file's buffer with the file as git has it, this
     /// many commits back from HEAD.
     Git(String, usize),
+    /// New: a diff of a buffer with another where one or both has no file
+    /// (`bdb`, the user's, 2026-12-30): each side a file or a buffer's name.
+    Between(Side, Side),
+}
+
+/// New: a side of a diff in a session: a file, or a buffer with none.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    File(String),
+    Buffer(String),
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -183,6 +197,9 @@ pub struct SessionWindow {
     /// New: a diff shown side by side (`bdt`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub side_by_side: bool,
+    /// New: a diff flipped (`bdw`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flipped: bool,
 }
 
 /// A window's pane after its leftmost.
@@ -214,6 +231,9 @@ pub struct SessionPane {
     /// New: a diff shown side by side (`bdt`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub side_by_side: bool,
+    /// New: a diff flipped (`bdw`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flipped: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -253,6 +273,9 @@ pub struct SessionBuffer {
     /// New: a diff shown side by side (`bdt`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub side_by_side: bool,
+    /// New: a diff flipped (`bdw`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flipped: bool,
 }
 
 /// The `=` location: the cursor and the top line of its window.
@@ -369,6 +392,7 @@ impl Editor {
                         sideways: self.windows[p].hscroll,
                         in_source: pp.in_source,
                         side_by_side: self.is_side_by_side(self.windows[p].buffer),
+                        flipped: self.is_flipped(self.windows[p].buffer),
                     }
                 });
                 ws.push(SessionWindow {
@@ -386,6 +410,7 @@ impl Editor {
                     earlier_tops: places.earlier_tops,
                     in_source: places.in_source,
                     side_by_side: self.is_side_by_side(win.buffer),
+                    flipped: self.is_flipped(win.buffer),
                     width: if with_panes { win.width } else { 0 },
                     screen_took_columns: if with_panes {
                         pane_squeezes(w)
@@ -437,6 +462,7 @@ impl Editor {
                         .filter(|&m| !m.is_fixed() && !self.bindings.settings(m).nowrite)
                         .map(|m| self.bindings.settings(m).name),
                     side_by_side: self.is_side_by_side(id),
+                    flipped: self.is_flipped(id),
                 }
             })
             .collect();
@@ -463,6 +489,7 @@ impl Editor {
             line_numbers: self.line_numbers,
             folder: self.last_folder.clone(),
             binding_options: Some(self.binding_options().to_vec()),
+            diffs_side_by_side: self.diffs_side_by_side,
         })
     }
 
@@ -481,6 +508,7 @@ impl Editor {
         self.indent_step = session.indent_step.max(1);
         self.checkpoint_interval = session.checkpoint_seconds.max(1) * 1000;
         self.line_numbers = session.line_numbers;
+        self.diffs_side_by_side = session.diffs_side_by_side;
         self.last_folder = session.folder.clone();
         if let Some(options) = &session.binding_options {
             self.set_binding_options(options.clone());
@@ -499,7 +527,7 @@ impl Editor {
         for (k, page) in pages.iter().enumerate() {
             let mut ws = Vec::new();
             for sw in &page.windows {
-                let b = self.session_buffer(&sw.shows, sw.side_by_side, recover);
+                let b = self.session_buffer(&sw.shows, (sw.side_by_side, sw.flipped), recover);
                 let w = self.new_window(b, sw.height);
                 let win = &mut self.windows[w];
                 win.min_height = match sw.min_height {
@@ -556,15 +584,42 @@ impl Editor {
                 Shows::File(p) => self.buffer_for_file(p),
                 Shows::Buffer(n) => self.buffer_named(n),
                 Shows::Preview(p) => self.buffer_for_file(p).map(|s| self.preview_buffer(s)),
-                Shows::Diff(p) => (self.buffer_for_file(p))
-                    .map(|s| self.diff_buffer(s, crate::preview::With::Own, sb.side_by_side)),
+                Shows::Diff(p) => (self.buffer_for_file(p)).map(|s| {
+                    self.diff_buffer(s, crate::preview::With::Own, sb.side_by_side, sb.flipped)
+                }),
                 Shows::Compare(p, other) => self.buffer_for_file(p).map(|s| {
                     let with = self.with_for(s, other);
-                    self.diff_buffer(s, with, sb.side_by_side)
+                    self.diff_buffer(s, with, sb.side_by_side, sb.flipped)
                 }),
-                &Shows::Git(ref p, back) => self
-                    .buffer_for_file(p)
-                    .map(|s| self.diff_buffer(s, crate::preview::With::Git(back), sb.side_by_side)),
+                &Shows::Git(ref p, back) => self.buffer_for_file(p).map(|s| {
+                    self.diff_buffer(
+                        s,
+                        crate::preview::With::Git(back),
+                        sb.side_by_side,
+                        sb.flipped,
+                    )
+                }),
+                Shows::Between(source, other) => {
+                    let found = |e: &Self, side: &Side| match side {
+                        Side::File(p) => e.buffer_for_file(p),
+                        Side::Buffer(n) => e.buffer_named(n),
+                    };
+                    match (found(self, source), other) {
+                        (Some(s), Side::File(p)) => {
+                            let with = self.with_for(s, p);
+                            Some(self.diff_buffer(s, with, sb.side_by_side, sb.flipped))
+                        }
+                        (Some(s), Side::Buffer(_)) => found(self, other).map(|o| {
+                            self.diff_buffer(
+                                s,
+                                crate::preview::With::Buffer(o),
+                                sb.side_by_side,
+                                sb.flipped,
+                            )
+                        }),
+                        (None, _) => None,
+                    }
+                }
             };
             if let Some(b) = found {
                 self.buffers[b].restore = Some(Box::new(sb.clone()));
@@ -588,6 +643,8 @@ impl Editor {
         if !shown && b.path.is_none() && b.is_empty() && !b.is_modified() {
             self.buffers.remove(start);
         }
+        // One saved before side by side was for a single diff.
+        self.several_diffs_inline();
         // In the current buffer's map from the start: a preview's shows as
         // readonly before a key is pressed.
         self.start_in_its_map();
@@ -635,7 +692,7 @@ impl Editor {
         }
         let mut panes = Vec::new();
         for sp in &sw.panes {
-            let b = self.session_buffer(&sp.shows, sp.side_by_side, recover);
+            let b = self.session_buffer(&sp.shows, (sp.side_by_side, sp.flipped), recover);
             let p = self.new_window(b, self.windows[w].height);
             let win = &mut self.windows[p];
             win.width = sp.width;
@@ -670,7 +727,8 @@ impl Editor {
     }
 
     /// The buffer for a window's entry: a diff side by side if `split`.
-    fn session_buffer(&mut self, shows: &Shows, split: bool, recover: bool) -> BufferId {
+    fn session_buffer(&mut self, shows: &Shows, view: (bool, bool), recover: bool) -> BufferId {
+        let (split, flipped) = view;
         match shows {
             Shows::File(p) => self.file_buffer(p, recover),
             Shows::Preview(p) => {
@@ -679,21 +737,37 @@ impl Editor {
             }
             Shows::Diff(p) => {
                 let source = self.file_buffer(p, recover);
-                self.diff_buffer(source, crate::preview::With::Own, split)
+                self.diff_buffer(source, crate::preview::With::Own, split, flipped)
             }
             &Shows::Git(ref p, back) => {
                 let source = self.file_buffer(p, recover);
-                self.diff_buffer(source, crate::preview::With::Git(back), split)
+                self.diff_buffer(source, crate::preview::With::Git(back), split, flipped)
             }
             Shows::Compare(p, other) => {
                 let source = self.file_buffer(p, recover);
                 let with = self.with_for(source, other);
-                self.diff_buffer(source, with, split)
+                self.diff_buffer(source, with, split, flipped)
             }
-            Shows::Buffer(n) => match self.buffer_named(n) {
-                Some(b) => b,
-                None => self.add_buffer(Buffer::new(n.as_str(), None)),
-            },
+            Shows::Buffer(n) => self.named_or_new(n),
+            Shows::Between(source, other) => {
+                let source = match source {
+                    Side::File(p) => self.file_buffer(p, recover),
+                    Side::Buffer(n) => self.named_or_new(n),
+                };
+                let with = match other {
+                    Side::File(p) => self.with_for(source, p),
+                    Side::Buffer(n) => crate::preview::With::Buffer(self.named_or_new(n)),
+                };
+                self.diff_buffer(source, with, split, flipped)
+            }
+        }
+    }
+
+    /// The buffer named `n`, or a new empty one, as a session has it.
+    fn named_or_new(&mut self, n: &str) -> BufferId {
+        match self.buffer_named(n) {
+            Some(b) => b,
+            None => self.add_buffer(Buffer::new(n, None)),
         }
     }
 
@@ -812,6 +886,21 @@ fn shows(e: &Editor, b: &Buffer) -> Shows {
         Some(&With::Git(back)) => Some(back),
         _ => None,
     };
+    // A diff with a buffer with no file, or of one, each side by name.
+    let side = |s: &Buffer| match &s.path {
+        Some(p) => Side::File(p.clone()),
+        None => Side::Buffer(s.name.clone()),
+    };
+    let with_side = match b.preview.as_ref().and_then(|p| p.compared_with()) {
+        Some(&With::Buffer(o)) => e.buffers.get(o).map(side),
+        Some(With::File(path)) => Some(Side::File(path.clone())),
+        _ => None,
+    };
+    if let (None, Some(s), Some(with)) = (&b.path, source, with_side)
+        && (s.path.is_none() || matches!(with, Side::Buffer(_)))
+    {
+        return Shows::Between(side(s), with);
+    }
     match (&b.path, source.and_then(|s| s.path.as_ref())) {
         (Some(p), _) => Shows::File(p.clone()),
         (None, Some(p)) if git.is_some() => Shows::Git(p.clone(), git.unwrap_or_default()),

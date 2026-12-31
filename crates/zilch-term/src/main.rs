@@ -1222,6 +1222,21 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                         stamp: None,
                     });
                 }
+                Request::GitCommit { id, path, back } => {
+                    let rev = format!("HEAD~{back}");
+                    let result = git(&home(&path), &["rev-parse", &rev])
+                        .map(|out| String::from_utf8_lossy(&out).trim().to_string());
+                    editor.handle_response(Response::GitCommit { id, result });
+                }
+                Request::GitBack { id, path, commit } => {
+                    // Not past a thousand commits back.
+                    let args = ["rev-list", "--first-parent", "--max-count=1000", "HEAD"];
+                    let result = git(&home(&path), &args).map(|out| {
+                        let out = String::from_utf8_lossy(&out);
+                        out.lines().position(|c| c.trim() == commit)
+                    });
+                    editor.handle_response(Response::GitBack { id, result });
+                }
                 Request::WriteFile { id, path, bytes } => {
                     let p = &home(&path);
                     // The config folder for the macro file may not exist yet.
@@ -1343,6 +1358,13 @@ fn file_stamp(path: &std::path::Path) -> io::Result<FileStamp> {
 /// HEAD~BACK:./NAME`, run in its folder. An error's message is git's first
 /// line, without its `fatal: `.
 fn git_show(path: &Path, back: usize) -> Result<Vec<u8>, IoError> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    git(path, &["show", &format!("HEAD~{back}:./{name}")])
+}
+
+/// Runs git with `args` in the folder of the file at `path`: what it
+/// writes, or the first line of its error, without git's `fatal: `.
+fn git(path: &Path, args: &[&str]) -> Result<Vec<u8>, IoError> {
     let other = |message: String| IoError {
         kind: IoErrorKind::Other,
         message,
@@ -1350,10 +1372,8 @@ fn git_show(path: &Path, back: usize) -> Result<Vec<u8>, IoError> {
     let dir = (path.parent())
         .filter(|d| !d.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
     let output = std::process::Command::new("git")
-        .arg("show")
-        .arg(format!("HEAD~{back}:./{name}"))
+        .args(args)
         .current_dir(dir)
         .stdin(std::process::Stdio::null())
         .output();
@@ -1433,6 +1453,11 @@ fn struck(s: ContentStyle, t: Tint) -> ContentStyle {
     }
 }
 
+/// A change mark's colour, as [`look`] puts one behind the text.
+fn change_colour(t: Tint) -> Color {
+    (look(Style::ChangeMark(t, None)).and_then(|s| s.background_color)).unwrap_or(Color::Reset)
+}
+
 fn look(style: Style) -> Option<ContentStyle> {
     let s = ContentStyle::new();
     // The find box as a mode line, where what's typed is a darker field,
@@ -1450,6 +1475,22 @@ fn look(style: Style) -> Option<ContentStyle> {
             return look(Style::OtherModeLine).map(|s| s.with(grey));
         }
         Style::FindOn | Style::FindButton => return look(Style::ModeLineButton),
+        // A change mark of two halves, as a half block (`▀`, or `▄` with
+        // only the bottom): its own colour, and the other half's behind it.
+        Style::ChangeHalves(top, bottom) => {
+            let (fore, back) = match top {
+                Some(t) => (Some(t), bottom),
+                None => (bottom, None),
+            };
+            let mut s = s;
+            if let Some(t) = fore {
+                s = s.with(change_colour(t));
+            }
+            if let Some(t) = back {
+                s = s.on(change_colour(t));
+            }
+            return Some(s);
+        }
         _ => {}
     }
     if let Some(shades) = scheme::shades() {
@@ -1582,6 +1623,8 @@ fn look(style: Style) -> Option<ContentStyle> {
                 (false, _) => Color::DarkRed,
             })
         }
+        // Drawn above, as all themes do.
+        Style::ChangeHalves(..) => s,
         // The scroll marker: the other windows' buttons' grey (239), a step
         // from the dividers; with 16, the dark grey.
         Style::ScrollMarker(k) => {
@@ -1697,6 +1740,8 @@ impl Screen {
                         blank = " ".repeat(span.text.chars().count());
                         blank.as_str()
                     }
+                    Style::ChangeHalves(Some(_), _) => "▀",
+                    Style::ChangeHalves(None, _) => "▄",
                     _ => span.text.as_str(),
                 };
                 match look(span.style) {
@@ -1780,6 +1825,17 @@ mod tests {
         let none = super::git_show(&dir.join("none.txt"), 0).unwrap_err();
         assert!(none.message.contains("none.txt"), "{}", none.message);
         assert!(!none.message.starts_with("fatal"), "{}", none.message);
+        // The commit HEAD is, first in the history back by first parents.
+        let toml = dir.join("Cargo.toml");
+        let head = super::git(&toml, &["rev-parse", "HEAD~0"]).expect("HEAD");
+        let head = String::from_utf8_lossy(&head).trim().to_string();
+        assert_eq!(head.len(), 40, "{head}");
+        let args = ["rev-list", "--first-parent", "--max-count=1000", "HEAD"];
+        let log = super::git(&toml, &args).expect("the history");
+        assert_eq!(
+            String::from_utf8_lossy(&log).lines().next(),
+            Some(head.as_str())
+        );
     }
 
     #[test]

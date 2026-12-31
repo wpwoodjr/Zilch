@@ -114,6 +114,15 @@ pub(crate) enum Pending {
         diff: BufferId,
         path: String,
     },
+    /// New: which commit a diff with git's read.
+    DiffCommit {
+        diff: BufferId,
+    },
+    /// New: how far back from HEAD a diff's commit is now.
+    DiffBack {
+        diff: BufferId,
+        commit: String,
+    },
     /// `wv` or `wc` answered with wildcards or several names: listing their
     /// folders, the last of `folders` now, to open what they name.
     OpenNamed {
@@ -264,6 +273,12 @@ pub struct Editor {
     pub(crate) drag: Option<crate::mouse::Drag>,
     /// Windows show line numbers (`wk`).
     pub line_numbers: bool,
+    /// New diffs side by side, as the last `bdt` left one (the user's,
+    /// 2026-12-30); a session keeps it.
+    pub diffs_side_by_side: bool,
+    /// The diff window last gone into or opened: of several beside a file,
+    /// the one its Diff menu's `t`, `r`, `n` and `p` are for.
+    pub(crate) last_diff: Option<WindowId>,
     /// Lines' rows, worked out once per change (rows.rs).
     pub(crate) row_cache: std::cell::RefCell<crate::rows::RowCache>,
     pub(crate) last_press: Option<(u64, u16, u16)>,
@@ -484,6 +499,8 @@ impl Editor {
             shell_commands: Vec::new(),
             drag: None,
             line_numbers: true,
+            diffs_side_by_side: false,
+            last_diff: None,
             row_cache: Default::default(),
             last_press: None,
             last_wheel: None,
@@ -1334,6 +1351,8 @@ impl Editor {
                 return;
             }
             Response::FolderListed { id, result } => (id, Outcome::Listed(result)),
+            Response::GitCommit { id, result } => (id, Outcome::Commit(result)),
+            Response::GitBack { id, result } => (id, Outcome::Back(result)),
             Response::ClipboardRead { id, text } => (id, Outcome::Clipboard(text)),
             Response::CommandOutput { id, text } => {
                 self.command_output(id, &text);
@@ -2250,7 +2269,7 @@ impl Editor {
                                 .push(Request::DeleteCheckpoint { path: path.clone() });
                         }
                         self.message = format!("Wrote {path}");
-                        self.refresh_diffs(b);
+                        self.source_on_disk(b);
                         let next = match then {
                             Then::Nothing => Ok(()),
                             Then::ExitCheckAll => self.exit_check_all(),
@@ -2316,14 +2335,20 @@ impl Editor {
                 if let Err(e) = self.revert_into(buffer, &path, result) {
                     self.fail(e);
                 }
-                self.refresh_diffs(buffer);
+                self.source_on_disk(buffer);
             }
             (Pending::Reload { buffer, path }, Outcome::Read(result)) => {
                 self.reload_from_outside(buffer, &path, result);
-                self.refresh_diffs(buffer);
+                self.source_on_disk(buffer);
             }
             (Pending::DiffBase { diff, path }, Outcome::Read(result)) => {
                 self.diff_base_read(diff, &path, result);
+            }
+            (Pending::DiffCommit { diff }, Outcome::Commit(result)) => {
+                self.diff_commit_read(diff, result);
+            }
+            (Pending::DiffBack { diff, commit }, Outcome::Back(result)) => {
+                self.diff_back_read(diff, &commit, result);
             }
             (Pending::ReadClipboard(then), Outcome::Clipboard(text)) => {
                 self.clipboard_read(then, text);
@@ -2876,6 +2901,9 @@ impl Editor {
                 self.log_visited()
             }
             Purpose::CompareWith(b) => crate::preview::compare_answer(self, b, &answer),
+            Purpose::CompareWithBuffer(b) => {
+                crate::preview::compare_buffer_answer(self, b, &answer)
+            }
             Purpose::DiffWithGit(b) => crate::preview::git_answer(self, b, &answer),
             Purpose::ReadFile(b) | Purpose::InsertFile(b) => {
                 if answer.is_empty() {
@@ -3369,6 +3397,9 @@ impl Editor {
     /// After each event: files shown for the first time are read, and
     /// previews follow their buffers.
     pub(crate) fn update_shown(&mut self) {
+        if self.is_diff_window(self.current) {
+            self.last_diff = Some(self.current);
+        }
         self.read_shown_files();
         self.update_previews();
     }
@@ -3610,10 +3641,8 @@ impl Editor {
         // Where a diff's changes are, under the marker (the user's,
         // 2026-12-29).
         if marker.is_some() {
-            for (row, mark) in rows.iter_mut().zip(self.change_marks(w)) {
-                if let Some(tint) = mark {
-                    crate::screen::mark_change(row, width - 1, tint);
-                }
+            for (row, (top, bottom)) in rows.iter_mut().zip(self.change_marks(w)) {
+                crate::screen::mark_change(row, width - 1, top, bottom);
             }
         }
         if let Some((at, n)) = marker {
@@ -4231,10 +4260,13 @@ impl Editor {
     fn pane_name(&self, p: WindowId, panes: usize) -> String {
         let buffer = &self.buffers[self.windows[p].buffer];
         match &buffer.preview {
-            Some(d) if d.is_diff() && panes > 1 => match d.compared_with() {
-                Some(with) => format!("Diff with {}", self.with_name(with)),
-                None => "Diff".into(),
-            },
+            Some(d) if d.is_diff() && panes > 1 => {
+                let flipped = match Self::preview_flipped(d) {
+                    true => ", flipped",
+                    false => "",
+                };
+                format!("Diff with {}{flipped}", self.diff_name(d))
+            }
             Some(_) if panes > 1 => "Preview".into(),
             _ => buffer.name.clone(),
         }
@@ -4345,6 +4377,8 @@ pub(crate) type Listing = Option<Result<Vec<FolderEntry>, IoError>>;
 
 enum Outcome {
     Read(Result<Vec<u8>, IoError>),
+    Commit(Result<String, IoError>),
+    Back(Result<Option<usize>, IoError>),
     Written(Result<(), IoError>),
     Listed(Result<Vec<FolderEntry>, IoError>),
     Clipboard(Option<String>),

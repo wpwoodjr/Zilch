@@ -2418,11 +2418,11 @@ fn the_name_of_a_buffer_with_no_file() {
     assert!(keys.starts_with("lsdmw"), "{keys}");
     assert!(h.screen().contains("Save this buffer"), "{}", h.screen());
     assert!(!h.screen().contains("Save this file"));
-    // Compare with another file, but not with its own, nor git's.
+    // Compare with another file or buffer, but not with its own, nor git's.
     h.keys("d");
     assert_eq!(
         popped_up(&h).unwrap(),
-        ("Diff (Alt+Z b d)".into(), "c".into())
+        ("Diff (Alt+Z b d)".into(), "fb".into())
     );
 }
 

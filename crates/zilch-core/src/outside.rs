@@ -65,6 +65,7 @@ impl Editor {
             .values()
             .filter(|b| b.disk.is_some() && b.load_state == LoadState::Ready)
             .filter_map(|b| b.path.clone())
+            .chain(self.diff_files())
             .collect();
         paths.sort();
         paths.dedup();
@@ -170,6 +171,7 @@ impl Editor {
         };
         debug_assert_eq!(asked, id);
         for (path, stamp) in paths.iter().zip(stamps) {
+            self.diff_file_checked(path, &stamp);
             let of_it: Vec<BufferId> = self
                 .buffers
                 .iter()

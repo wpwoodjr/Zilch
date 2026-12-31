@@ -198,11 +198,12 @@ fn a_preview_is_up_to_date_when_you_go_into_it() {
     let mut h = editing("r.md", DOC);
     h.keys("bpppxjxj`Very <Esc>");
     let source = h.editor.cursor_position();
-    // Level with the file's cursor, on row 2.
-    assert_eq!(h.columns(32, 60)[2], "Some bold text.", "{}", h.screen());
+    // Near the file's cursor, on row 2: give or take an eighth of the
+    // window (the user's, 2026-12-30).
+    assert_eq!(h.columns(32, 60)[3], "Some bold text.", "{}", h.screen());
     h.keys("pn");
-    assert_eq!(h.columns(32, 60)[2], "Very Some bold text.");
-    assert_eq!(h.cursor().1, 2);
+    assert_eq!(h.columns(32, 60)[3], "Very Some bold text.");
+    assert_eq!(h.cursor().1, 3);
     assert!(h.editor.next_wakeup().is_none_or(|t| t > 10_000));
     h.keys("^M");
     assert_eq!(h.editor.cursor_position(), source);
@@ -853,7 +854,7 @@ fn a_diff_shows_the_buffer_against_its_file() {
     h.keys("<C-End>`four<Esc><C-Home>xj`2<Esc>");
     assert_eq!(h.text(), "one\n2two\nthree\nfour");
     // From the first line, so the diff starts at its own.
-    h.keys("<C-Home>bdd");
+    h.keys("<C-Home>bds");
     assert!(h.cursor().0 > 30, "in the diff: {}", h.screen());
     assert_eq!(
         h.columns(32, 60)[..5],
@@ -866,20 +867,24 @@ fn a_diff_shows_the_buffer_against_its_file() {
     assert_eq!(styled_from(&h, 32, 2, Kind::Added), "+ ");
     assert_eq!(tinted(&h, 32, 1, Tint::Removed), [("two".into(), None)]);
     assert_eq!(tinted(&h, 32, 2, Tint::Added), [("2two".into(), None)]);
-    // Saved: the same as its file.
+    // Saved: still against the file as it was, stale (the user's,
+    // 2026-12-30: it read it again, losing what had changed), till bdr.
     h.keys("^M^S");
+    assert_eq!(h.columns(32, 60)[..3], ["  one", "- two", "+ 2two"]);
+    h.keys("bdr");
     assert_eq!(
         h.columns(32, 60)[..4],
         ["  one", "  2two", "  three", "  four"],
         "{}",
         h.screen()
     );
-    // It closes as it opened.
-    h.keys("bdd");
+    // q in it closes it (the user's, 2026-12-30: bds closed it, but it
+    // opens another now, as one there may be stale).
+    h.keys("pnq");
     assert!(!h.screen().contains("diff"), "{}", h.screen());
     // Not of a buffer with no file.
     let mut none = Harness::empty(60, 20);
-    none.keys("bdd");
+    none.keys("bds");
     assert!(
         none.screen().contains("has no file to compare with."),
         "{}",
@@ -887,11 +892,203 @@ fn a_diff_shows_the_buffer_against_its_file() {
     );
 }
 
+/// What a diff compares with is read when it opens and at `bdr`, and
+/// nothing else (the user's, 2026-12-30). The saved file: stale once a
+/// save changes it. Another file: stale once it changes on disk, but while
+/// it's open here, as it is, edits and all.
+#[test]
+fn a_diff_reads_what_it_compares_with_only_when_asked() {
+    let mut h = Harness::empty(120, 20);
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.files.insert("b.txt".into(), b"one\nbee\n".to_vec());
+    h.open("a.txt");
+    h.editor.set_watch_files(true);
+    h.tick(1);
+    let mode_line = |h: &Harness| h.rows()[18].clone();
+    // The saved file: a save leaves it, stale.
+    h.keys("bds^M`1<Esc>^S");
+    assert!(
+        mode_line(&h).contains("Diff with saved (stale)"),
+        "{}",
+        h.screen()
+    );
+    h.keys("bdr");
+    assert!(mode_line(&h).ends_with("Diff with saved                     ≡   │   —   +   ×"));
+    assert_eq!(
+        h.message(),
+        "Compared again with the saved file, as it is now."
+    );
+    // Another file, not open: stale once it changes on disk.
+    h.keys("pnqbdfb.txt\r");
+    assert!(mode_line(&h).contains("Diff with b.txt "), "{}", h.screen());
+    h.files.insert("b.txt".into(), b"one\nchanged\n".to_vec());
+    h.tick(5002);
+    assert!(
+        mode_line(&h).contains("Diff with b.txt (stale)"),
+        "{}",
+        h.screen()
+    );
+    assert!(!h.screen().contains("changed"), "{}", h.screen());
+    h.keys("bdr");
+    assert!(h.screen().contains("- changed"), "{}", h.screen());
+    assert!(!mode_line(&h).contains("stale"), "{}", h.screen());
+    // Open here, it's as it is: an edit shows in the diff.
+    h.keys("^Mwvb.txt\rxj`new <Esc>");
+    h.tick(11000);
+    assert!(h.screen().contains("- new changed"), "{}", h.screen());
+}
+
+/// A file can have several diffs beside it, all its panes then alike,
+/// even two with the same, as one may be stale (the user's, 2026-12-30:
+/// each took the place of the one there). The file's Diff menu is for the
+/// diff last gone into.
+#[test]
+fn a_file_has_several_diffs() {
+    let mut h = Harness::empty(150, 12);
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.files.insert("b.txt".into(), b"one\nbee\n".to_vec());
+    h.git.insert(("a.txt".into(), 0), b"one\n".to_vec());
+    h.open("a.txt");
+    h.keys("bdsbdfb.txt\rbdg\r");
+    h.tick(2000);
+    // Each a pane of its own, the newest next to the file (the user's,
+    // 2026-12-30): git's, b.txt, the saved file.
+    let panes = |h: &Harness| -> Vec<String> {
+        h.rows()[1]
+            .split('│')
+            .map(|p| p.trim().to_string())
+            .collect()
+    };
+    assert_eq!(
+        panes(&h),
+        ["two", "+ two", "- bee", "two"],
+        "{}",
+        h.screen()
+    );
+    // All four alike, the file too, as `pq` makes them, so more fit (the
+    // user's, 2026-12-30).
+    let bars: Vec<usize> = (h.rows()[0].chars().enumerate())
+        .filter(|(_, c)| *c == '│')
+        .map(|(i, _)| i)
+        .collect();
+    let widths = [
+        bars[0],
+        bars[1] - bars[0] - 1,
+        bars[2] - bars[1] - 1,
+        149 - bars[2],
+    ];
+    assert!(
+        widths.iter().all(|&w| w.abs_diff(widths[3]) <= 1),
+        "{widths:?}"
+    );
+    // Again: another, as well as the first, which may be stale (the
+    // user's, 2026-12-30: bdd, as bds was, closed it, and the same bdc went
+    // to it).
+    h.keys("^Mbds");
+    assert_eq!(
+        panes(&h),
+        ["two", "two", "+ two", "- bee", "two"],
+        "{}",
+        h.screen()
+    );
+    h.keys("^Mbdfb.txt\r");
+    assert_eq!(panes(&h).len(), 6, "{}", h.screen());
+    let first = h.rows()[0].chars().position(|c| c == '│').unwrap();
+    let second = (h.rows()[0].chars().skip(first + 1).position(|c| c == '│')).unwrap() + first + 1;
+    assert!(
+        (first..second).contains(&(h.cursor().0 as usize)),
+        "in the new one, next to the file: {}",
+        h.screen()
+    );
+    // Side by side is for a single diff: bdt says so.
+    h.keys("^Mbdt");
+    assert!(
+        h.message().starts_with("Side by side is for a single diff"),
+        "{}",
+        h.message()
+    );
+    assert_eq!(panes(&h)[1], "- bee", "{}", h.screen());
+    // q in one closes it.
+    h.keys("pnq");
+    assert_eq!(panes(&h).len(), 5, "{}", h.screen());
+}
+
+/// Side by side is for a single diff beside a window: a second makes them
+/// all inline, and back to one it stays so till `bdt` (the user's,
+/// 2026-12-30). New ones on their own still open as the last `bdt` left one.
+#[test]
+fn side_by_side_is_for_a_single_diff() {
+    let mut h = Harness::empty(120, 12);
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.files.insert("b.txt".into(), b"one\nbee\n".to_vec());
+    h.open("a.txt");
+    let panes = |h: &Harness| -> Vec<String> {
+        h.rows()[1]
+            .split('│')
+            .map(|p| p.trim().to_string())
+            .collect()
+    };
+    h.keys("bdfb.txt\rbdt");
+    assert_eq!(panes(&h), ["two", "bee"], "{}", h.screen());
+    // A second: both inline, the way for new ones kept.
+    h.keys("^Mbds");
+    assert_eq!(panes(&h), ["two", "two", "- bee"], "{}", h.screen());
+    assert!(h.editor.diffs_side_by_side);
+    // Back to one: inline still, till bdt.
+    h.keys("q");
+    assert_eq!(panes(&h), ["two", "- bee"], "{}", h.screen());
+    h.keys("bdt");
+    assert_eq!(panes(&h), ["two", "bee"], "{}", h.screen());
+}
+
+/// A diff with git's keeps to the commit it read: after a commit, its mode
+/// line says how far back from HEAD that is now, or once it's gone from
+/// the history, its short hash, with where it was, `(was HEAD)`; `bdr`
+/// reads as many back as first asked
+/// (the user's, 2026-12-30).
+#[test]
+fn a_diff_with_git_keeps_its_commit() {
+    let mut h = Harness::empty(120, 20);
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.git.insert(("a.txt".into(), 0), b"one\n".to_vec());
+    h.git_log = vec!["aaaa1111aaaa".into()];
+    h.open("a.txt");
+    h.keys("bdg\r");
+    h.tick(2000);
+    let mode_line = |h: &Harness| h.rows()[18].clone();
+    assert!(mode_line(&h).contains("Diff with HEAD "), "{}", h.screen());
+    assert_eq!(h.columns(62, 120)[..2], ["  one", "+ two"]);
+    // Committed: still against the commit read, a commit back now.
+    h.git_log = vec!["bbbb2222bbbb".into(), "aaaa1111aaaa".into()];
+    h.git.insert(("a.txt".into(), 0), b"one\ntwo\n".to_vec());
+    h.git.insert(("a.txt".into(), 1), b"one\n".to_vec());
+    h.keys("^M^S");
+    assert!(
+        mode_line(&h).contains("Diff with HEAD~1 (was HEAD) "),
+        "{}",
+        h.screen()
+    );
+    assert_eq!(h.columns(62, 120)[..2], ["  one", "+ two"]);
+    // Read again: HEAD, as first asked, the new commit.
+    h.keys("bdr");
+    h.tick(4000);
+    assert!(mode_line(&h).contains("Diff with HEAD "), "{}", h.screen());
+    assert_eq!(h.columns(62, 120)[..2], ["  one", "  two"]);
+    // Gone from the history, as after a rebase: its short hash.
+    h.git_log = vec!["cccc3333cccc".into()];
+    h.keys("^S");
+    assert!(
+        mode_line(&h).contains("Diff with bbbb222 (was HEAD) "),
+        "{}",
+        h.screen()
+    );
+}
+
 /// A session brings a diff back as a diff.
 #[test]
 fn a_restored_diff_is_a_diff() {
     let mut h = editing("a.txt", "one\ntwo\n");
-    h.keys("bdd");
+    h.keys("bds");
     let mut n = restarted(&h, &["a.txt"]);
     n.tick(1000);
     assert_eq!(n.columns(32, 60)[..2], ["  one", "  two"], "{}", n.screen());
@@ -907,7 +1104,7 @@ fn a_changed_line_shows_once_with_its_changes() {
     // The file, as the diff reads it.
     h.files
         .insert("a.rs".into(), b"let x = 45;\nend\n".to_vec());
-    h.keys("bdd");
+    h.keys("bds");
     assert_eq!(
         h.columns(32, 60)[..2],
         ["~ let x = 4512;", "  end"],
@@ -929,42 +1126,47 @@ fn a_changed_line_shows_once_with_its_changes() {
     assert_eq!((col, row), (32 + 14, 0), "{}", h.screen());
 }
 
-/// `bdc` compares the buffer with another file: one not open as it is on
+/// `bdf` compares the buffer with another file: one not open as it is on
 /// disk (the user's, 2026-12-28).
 #[test]
 fn a_buffer_compares_with_another_file() {
     let mut h = editing("a.txt", "one\ntwo\n");
     h.files.insert("b.txt".into(), b"one\n2\n".to_vec());
-    h.keys("bdcb.txt\r");
+    h.keys("bdfb.txt\r");
     assert_eq!(
         h.columns(32, 60)[..3],
         ["  one", "- 2", "+ two"],
         "{}",
         h.screen()
     );
-    // From the diff, another in its place.
+    // From the diff, another beside it (the user's, 2026-12-30: it took
+    // its place).
     h.files
         .insert("c.txt".into(), b"one\ntwo\nthree\n".to_vec());
-    h.keys("bdcc.txt\r");
-    assert_eq!(
-        h.columns(32, 60)[..3],
-        ["  one", "  two", "- three"],
-        "{}",
-        h.screen()
-    );
-    assert_eq!(h.screen().matches('┴').count(), 1, "{}", h.screen());
+    h.keys("bdfc.txt\r");
+    assert!(h.screen().contains("- three"), "{}", h.screen());
+    assert!(h.screen().contains("- 2"), "{}", h.screen());
+    assert_eq!(h.screen().matches('┴').count(), 2, "{}", h.screen());
+    // The same again: another, as the first may be stale; on this narrow
+    // screen, in a window below.
+    let before = h.screen().matches("- 2").count();
+    h.keys("bdfb.txt\r");
+    assert!(h.screen().matches("- 2").count() > before, "{}", h.screen());
     // Kept in the session, and made again.
     let mut n = restarted(&h, &["a.txt", "c.txt"]);
     n.tick(1000);
-    assert_eq!(n.columns(32, 60)[2], "- three", "{}", n.screen());
-    // A file that isn't there: no diff.
-    h.keys("bdcnone.txt\r");
+    assert!(n.screen().contains("- three"), "{}", n.screen());
+    // A file that isn't there: no diff, the others left.
+    let screen = h.screen();
+    h.keys("bdfnone.txt\r");
     assert!(
         h.message().contains("Can't read none.txt"),
         "{}",
         h.message()
     );
-    assert_eq!(h.screen().matches('┴').count(), 0, "{}", h.screen());
+    let diffs = |s: &str| s.matches("Diff with").count();
+    assert_eq!(diffs(&h.screen()), diffs(&screen), "{}", h.screen());
+    assert!(h.screen().contains("- three"), "{}", h.screen());
 }
 
 /// A diff's mode line says what it's with: the other file or buffer, git's
@@ -977,8 +1179,8 @@ fn a_diff_says_what_it_is_with() {
     h.git.insert(("a.txt".into(), 2), b"zero\n".to_vec());
     h.open("a.txt");
     for (keys, name) in [
-        ("bdd", "Diff with saved"),
-        ("bdcb.txt\r", "Diff with b.txt"),
+        ("bds", "Diff with saved"),
+        ("bdfb.txt\r", "Diff with b.txt"),
         ("bdg2\r", "Diff with HEAD~2"),
     ] {
         h.keys(keys);
@@ -999,7 +1201,7 @@ fn a_diff_says_what_it_is_with() {
     h.keys("q");
     // Another buffer, open in Zilch.
     h.open("b.txt");
-    h.keys("bdca.txt\r");
+    h.keys("bdfa.txt\r");
     assert!(
         h.screen().contains("┴ R   Diff with a.txt "),
         "{}",
@@ -1030,19 +1232,14 @@ fn a_buffer_compares_with_git_s() {
     // Saved, it's still HEAD's.
     h.keys("^M^S");
     assert_eq!(h.columns(32, 60)[1], "+ two", "{}", h.screen());
-    // From the diff, another in its place; HEAD~2 is as good as 2.
+    // From the diff, another beside it; HEAD~2 is as good as 2.
     h.keys("pnbdgHEAD~2\r");
-    assert_eq!(
-        h.columns(32, 60)[..3],
-        ["- zero", "  one", "+ two"],
-        "{}",
-        h.screen()
-    );
-    assert_eq!(h.screen().matches('┴').count(), 1, "{}", h.screen());
+    assert!(h.screen().contains("- zero"), "{}", h.screen());
+    assert_eq!(h.screen().matches('┴').count(), 2, "{}", h.screen());
     // Kept in the session, and made again.
     let mut n = restarted(&h, &["a.txt"]);
     n.tick(1000);
-    assert_eq!(n.columns(32, 60)[0], "- zero", "{}", n.screen());
+    assert!(n.screen().contains("- zero"), "{}", n.screen());
     // Not a number, or not in git: no diff.
     h.keys("bdgx\r");
     assert_eq!(h.message(), "x isn't a number of commits back.");
@@ -1052,7 +1249,8 @@ fn a_buffer_compares_with_git_s() {
         "{}",
         h.message()
     );
-    assert_eq!(h.screen().matches('┴').count(), 0, "{}", h.screen());
+    // The two before left.
+    assert_eq!(h.screen().matches('┴').count(), 2, "{}", h.screen());
     // Not of a buffer with no file.
     let mut none = Harness::empty(60, 20);
     none.keys("bdg");
@@ -1072,7 +1270,7 @@ fn a_buffer_compares_with_another_as_it_is() {
     h.keys("<C-End>`3<Esc>");
     h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
     h.open("a.txt");
-    h.keys("bdcb.txt\r");
+    h.keys("bdfb.txt\r");
     assert_eq!(
         h.columns(32, 60)[..4],
         ["  one", "- 2", "- 3", "+ two"],
@@ -1090,14 +1288,14 @@ fn a_buffer_compares_with_another_as_it_is() {
     );
 }
 
-/// From a Markdown preview, `bdc` compares its file, beside the file.
+/// From a Markdown preview, `bdf` compares its file, beside the file.
 #[test]
 fn a_preview_compares_its_file() {
     let mut h = editing("a.md", "# A\n");
     h.files.insert("b.md".into(), b"# B\n".to_vec());
     h.keys("bp");
     assert!(h.screen().contains("┴ R   Pre"), "{}", h.screen());
-    h.keys("bdcb.md\r");
+    h.keys("bdfb.md\r");
     // Its file's diff, the preview still open; with no room beside the
     // file, in a window below.
     let screen = h.screen();
@@ -1117,7 +1315,8 @@ fn tinted_left(h: &Harness, row: usize) -> String {
 }
 
 /// Each row's change mark in column `col`: `g` green, `r` red, `y` yellow,
-/// `m` the scroll marker, `.` none.
+/// `m` the scroll marker, `.` none; half a row's as its colour, and halves
+/// of two, `h`.
 fn marks(h: &Harness, col: u16) -> String {
     let rows = h.editor.render().rows;
     let rows = &rows[..rows.len().saturating_sub(2)];
@@ -1131,6 +1330,14 @@ fn marks(h: &Harness, col: u16) -> String {
                 Some(Style::ChangeMark(Tint::Added, _)) => 'g',
                 Some(Style::ChangeMark(Tint::Removed, _)) => 'r',
                 Some(Style::ChangeMark(Tint::Changed, _)) => 'y',
+                Some(Style::ChangeHalves(Some(t), None) | Style::ChangeHalves(None, Some(t))) => {
+                    match t {
+                        Tint::Added => 'g',
+                        Tint::Removed => 'r',
+                        _ => 'y',
+                    }
+                }
+                Some(Style::ChangeHalves(..)) => 'h',
                 Some(Style::ScrollMarker(_)) => 'm',
                 _ => '.',
             }
@@ -1163,7 +1370,7 @@ fn changed_hundred() -> Harness {
 #[test]
 fn the_last_column_marks_where_the_changes_are() {
     let mut h = changed_hundred();
-    h.keys("bdd");
+    h.keys("bds");
     // Inline: the diff's, yellow where a line changed, red where one was
     // taken out, green where one was put in; the file's, none.
     assert_eq!(marks(&h, 59), "mm.y....r.....g...", "{}", h.screen());
@@ -1178,8 +1385,60 @@ fn the_last_column_marks_where_the_changes_are() {
     // With the whole file on screen, none: the tints show.
     let mut small = editing("b.txt", "one\ntwo\n");
     small.files.insert("b.txt".into(), b"one\n".to_vec());
-    small.keys("bdd");
+    small.keys("bds");
     assert_eq!(marks(&small, 59), "..................");
+}
+
+/// A row of change marks is two halves, each for half its lines, so a run
+/// taken out and another put in a few lines on aren't yellow, as one that
+/// does both is (the user's, 2026-12-30); where text reaches the column,
+/// one, behind it, yellow then.
+#[test]
+fn change_marks_are_halves_of_a_row() {
+    // 18 rows for the diff's 101 lines: about 5.6 a row, 2.8 a half. Line
+    // 41 taken out, the top half of its row, and a line put in after 43,
+    // the bottom half. With `long`, the line on that row reaches the last
+    // column, in the file and the buffer alike.
+    let make = |long: bool| {
+        let line = |i: usize| match (long, i) {
+            (true, 8) => format!("line 8 {}\n", "x".repeat(40)),
+            _ => format!("line {i}\n"),
+        };
+        let mut text = String::new();
+        for i in 1..=100 {
+            match i {
+                41 => {}
+                43 => text.push_str(&format!("{}put in\n", line(43))),
+                _ => text.push_str(&line(i)),
+            }
+        }
+        let mut h = editing("a.txt", &text);
+        let file: String = (1..=100).map(line).collect();
+        h.files.insert("a.txt".into(), file.into_bytes());
+        // Not wrapped, so the marks go by lines.
+        h.keys("bwbds");
+        h
+    };
+    let last = |h: &Harness, r: usize| {
+        (h.editor.render().rows[r].spans.iter())
+            .find(|s| s.col as usize <= 59 && 59 < s.col as usize + s.text.chars().count())
+            .map(|s| s.style)
+    };
+    let h = make(false);
+    assert_eq!(
+        last(&h, 7),
+        Some(Style::ChangeHalves(Some(Tint::Removed), Some(Tint::Added))),
+        "{}",
+        h.screen()
+    );
+    // Text there: it stays, yellow behind.
+    let h = make(true);
+    assert!(
+        matches!(last(&h, 7), Some(Style::ChangeMark(Tint::Changed, _))),
+        "{:?} {}",
+        last(&h, 7),
+        h.screen()
+    );
 }
 
 /// `bdn` and `bdp` go to the next and the previous change, from the file
@@ -1187,7 +1446,7 @@ fn the_last_column_marks_where_the_changes_are() {
 #[test]
 fn keys_go_from_change_to_change() {
     let mut h = changed_hundred();
-    h.keys("bdd^M");
+    h.keys("bds^M");
     let line = |h: &Harness| {
         let at = h.editor.cursor_position();
         h.text().chars().take(at).filter(|&c| c == '\n').count()
@@ -1214,7 +1473,7 @@ fn keys_go_from_change_to_change() {
     let rest: String = h.text().chars().skip(at).take(9).collect();
     assert_eq!(rest, "- line 50", "{}", h.screen());
     // Without a diff, it says how to open one.
-    h.keys("bdd");
+    h.keys("q");
     h.keys("bdn");
     assert!(h.message().contains("no diff open"), "{}", h.message());
 }
@@ -1226,7 +1485,7 @@ fn a_diff_side_by_side() {
     let mut h = editing("a.rs", "one\nlet x = 12;\nend\nnew\n");
     h.files
         .insert("a.rs".into(), b"one\nlet x = 45;\ngone\nend\n".to_vec());
-    h.keys("bddbdt");
+    h.keys("bdsbdt");
     assert_eq!(
         h.columns(32, 60)[..4],
         ["one", "let x = 45;", "gone", "end"],
@@ -1254,7 +1513,7 @@ fn a_diff_side_by_side() {
     assert_eq!(h.columns(32, 60)[0], "  one", "{}", h.screen());
     assert_eq!(tinted_left(&h, 3), "");
     // With the diff closed, it says so.
-    h.keys("bdd");
+    h.keys("pnq");
     h.keys("bdt");
     assert!(h.message().contains("no diff open"), "{}", h.message());
 }
@@ -1273,13 +1532,14 @@ fn diffs_of_one_file_in_two_windows_are_their_own() {
         .insert("c.txt".into(), b"one\ntwo\nthree\n".to_vec());
     // A diff beside each window (`wh` goes to the lower), the upper side
     // by side.
-    h.keys("whbdd^Mwnbdd^Mbdt");
+    h.keys("whbds^Mwnbds^Mbdt");
     assert_eq!(h.columns(32, 60)[0], "one", "{}", h.screen());
     assert_eq!(h.columns(32, 60)[8], "  one", "{}", h.screen());
     assert_eq!(tinted_left(&h, 1), "two");
     assert_eq!(tinted_left(&h, 9), "", "inline: no green");
-    // The lower with another file, side by side too: each its own green.
-    h.keys("wnbdcc.txt\rbdt");
+    // The lower with another file, side by side too, as the last bdt
+    // left one (the user's, 2026-12-30): each its own green.
+    h.keys("wnpnqbdfc.txt\r");
     assert_eq!(h.columns(32, 60)[8..11], ["one", "two", "three"]);
     assert_eq!(tinted_left(&h, 1), "two");
     assert_eq!(tinted_left(&h, 3), "");
@@ -1294,4 +1554,150 @@ fn diffs_of_one_file_in_two_windows_are_their_own() {
         screen.contains("│ one") && screen.contains("│   one"),
         "{screen}"
     );
+    // And how the last bdt left one, inline, for new diffs.
+    assert!(!n.editor.diffs_side_by_side);
+    h.keys("bdt");
+    assert!(restarted(&h, &["a.txt", "c.txt"]).editor.diffs_side_by_side);
+}
+
+/// `bdb` compares with a buffer, so one with no file can be compared
+/// with, or compared (the user's, 2026-12-30): live as either changes, and
+/// kept in a session.
+#[test]
+fn a_buffer_compares_with_another_buffer() {
+    let mut h = Harness::empty(100, 14);
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.open("a.txt");
+    h.keys("bdbnotes\r");
+    assert_eq!(h.message(), "No buffer named notes.");
+    h.keys("bdba.txt\r");
+    assert!(
+        h.message().contains("is the buffer to compare"),
+        "{}",
+        h.message()
+    );
+    // A buffer with no file, in a window below.
+    h.keys("<A-z>wbnotes\r`one\rbee<Esc>");
+    h.keys("wpbdbnotes\r");
+    h.tick(1000);
+    let row = |h: &Harness, r: usize| -> Vec<String> {
+        (h.rows()[r].split('│'))
+            .map(|p| p.trim().to_string())
+            .collect()
+    };
+    assert_eq!(row(&h, 1), ["two", "- bee"], "{}", h.screen());
+    assert!(h.screen().contains("Diff with notes"), "{}", h.screen());
+    // As notes changes.
+    h.keys("wn<C-End>`\rthree<Esc>wp");
+    h.tick(1000);
+    assert!(h.screen().contains("- three"), "{}", h.screen());
+    // Kept in a session: notes comes back, empty (its text isn't kept),
+    // so the diff is with it, not with the saved file.
+    let n = restarted(&h, &["a.txt"]);
+    assert!(n.rows()[0].ends_with("+ one"), "{}", n.screen());
+    // From notes, with a.txt's buffer: of a buffer with no file.
+    h.keys("wnbdba.txt\r");
+    h.tick(1000);
+    assert!(h.screen().contains("Diff with a.txt"), "{}", h.screen());
+    assert!(h.screen().contains("+ three"), "{}", h.screen());
+    // In a session, notes empty: all a.txt's taken out.
+    let n = restarted(&h, &["a.txt"]);
+    assert!(n.screen().contains("- two"), "{}", n.screen());
+}
+
+/// `bdr` from the file reads all its diffs again; in a diff, only that one
+/// (the user's, 2026-12-30).
+#[test]
+fn bdr_from_the_file_reads_all_its_diffs_again() {
+    let mut h = Harness::empty(120, 12);
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.files.insert("b.txt".into(), b"one\nbee\n".to_vec());
+    h.open("a.txt");
+    h.keys("bds^Mbdfb.txt\r");
+    h.tick(1000);
+    h.files.insert("a.txt".into(), b"one\nthree\n".to_vec());
+    h.files.insert("b.txt".into(), b"one\nfour\n".to_vec());
+    h.keys("^Mbdr");
+    h.tick(1000);
+    assert_eq!(h.message(), "Compared 2 diffs again, as they are now.");
+    assert!(h.screen().contains("- three"), "{}", h.screen());
+    assert!(h.screen().contains("- four"), "{}", h.screen());
+    // In a diff, that one: the newest, b.txt's.
+    h.files.insert("a.txt".into(), b"one\nfive\n".to_vec());
+    h.files.insert("b.txt".into(), b"one\nsix\n".to_vec());
+    h.keys("pnbdr");
+    h.tick(1000);
+    assert_eq!(h.message(), "Compared again with b.txt, as it is now.");
+    assert!(h.screen().contains("- six"), "{}", h.screen());
+    assert!(h.screen().contains("- three"), "{}", h.screen());
+}
+
+/// A session's diff with another file, in two windows of other widths:
+/// each has its own, and the one made before the file to compare with was
+/// read reads it for itself too (the user's, 2026-12-30: one was blank,
+/// another diff's read laying out the screen first).
+#[test]
+fn a_session_s_diff_in_two_windows_of_other_widths() {
+    let mut h = Harness::empty(100, 24);
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.files.insert("b.tmp".into(), b"one\nbee\n".to_vec());
+    h.open("a.txt");
+    // Above, the saved file's and b.tmp's; below, b.tmp's, wider.
+    h.keys("whwpbdfb.tmp\r^Mbds^Mwnbdfb.tmp\r");
+    h.tick(1000);
+    let both = |h: &Harness| h.screen().matches("- bee").count();
+    assert_eq!(both(&h), 2, "{}", h.screen());
+    let mut n = restarted(&h, &["a.txt", "b.tmp"]);
+    n.tick(1000);
+    assert_eq!(both(&n), 2, "{}", n.screen());
+}
+
+/// `bdw` flips the diffs beside this window, and a new one there opens
+/// so; another window's stay as they are, and one with none opens a new
+/// one not flipped; a session keeps each (the user's, 2026-12-30).
+#[test]
+fn bdw_flips_a_window_s_diffs() {
+    let mut h = Harness::empty(120, 20);
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.files.insert("b.txt".into(), b"one\nbee\n".to_vec());
+    h.open("a.txt");
+    let row = |h: &Harness, r: usize| -> Vec<String> {
+        (h.rows()[r].split('│'))
+            .map(|p| p.trim().to_string())
+            .collect()
+    };
+    // Two windows of a.txt, each with a diff with b.txt.
+    h.keys("whbdfb.txt\r^Mwnbdfb.txt\r");
+    h.tick(1000);
+    let rows = h.mode_line_rows();
+    // The cursor is in the top window's diff, here; the other, there.
+    let (here, there) = (1, rows[0] + 2);
+    assert_eq!(row(&h, there), ["two", "- bee"], "{}", h.screen());
+    assert_eq!(row(&h, here), ["two", "- bee"], "{}", h.screen());
+    // Here flipped, from its diff: only its.
+    h.keys("bdw");
+    h.tick(1000);
+    assert_eq!(row(&h, here), ["two", "- two"], "{}", h.screen());
+    assert_eq!(row(&h, here + 1)[1], "+ bee", "{}", h.screen());
+    assert_eq!(row(&h, there), ["two", "- bee"], "{}", h.screen());
+    assert_eq!(h.screen().matches(", flipped").count(), 1, "{}", h.screen());
+    // A new one beside it opens flipped too.
+    h.files.insert("a.txt".into(), b"one\n".to_vec());
+    h.keys("^Mbds");
+    h.tick(1000);
+    assert_eq!(row(&h, here), ["two", "- two", "- two"], "{}", h.screen());
+    // Kept in the session, each diff's: the two here, each as a pane and a
+    // buffer.
+    let json = serde_json::to_string(&h.editor.session().unwrap()).unwrap();
+    assert_eq!(json.matches("\"flipped\":true").count(), 4, "{json}");
+    let n = restarted(&h, &["a.txt", "b.txt"]);
+    let json = serde_json::to_string(&n.editor.session().unwrap()).unwrap();
+    assert_eq!(json.matches("\"flipped\":true").count(), 4, "{json}");
+    // In a window with none, a new one isn't flipped.
+    h.keys("^M<A-z>wvb.txt\rbdfa.txt\r");
+    h.tick(1000);
+    assert!(h.screen().contains("+ bee"), "{}", h.screen());
+    let last = h.mode_line_rows();
+    let line = &h.rows()[last[last.len() - 1]];
+    assert!(!line.contains("flipped"), "{line}");
 }

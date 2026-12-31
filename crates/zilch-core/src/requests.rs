@@ -22,6 +22,24 @@ pub enum Request {
         path: String,
         back: usize,
     },
+    /// New: the commit `back` commits before HEAD, in the folder of the
+    /// file at `path` (`git rev-parse HEAD~BACK`), that a diff with git's
+    /// read (the user's, 2026-12-30). Answer with
+    /// [`Response::GitCommit`].
+    GitCommit {
+        id: RequestId,
+        path: String,
+        back: usize,
+    },
+    /// New: how many commits before HEAD `commit` is now, going back by
+    /// each commit's first parent, in the folder of the file at `path`
+    /// (`git rev-list --first-parent HEAD`), or that it's not among them,
+    /// as after a commit or a rebase. Answer with [`Response::GitBack`].
+    GitBack {
+        id: RequestId,
+        path: String,
+        commit: String,
+    },
     /// Write a whole file safely (plan 3.9). Answer with [`Response::FileWritten`].
     WriteFile {
         id: RequestId,
@@ -123,6 +141,16 @@ pub enum Response {
     FilesChecked {
         id: RequestId,
         stamps: Vec<Result<FileStamp, IoError>>,
+    },
+    /// The commit, in full.
+    GitCommit {
+        id: RequestId,
+        result: Result<String, IoError>,
+    },
+    /// How many commits before HEAD it is, if it's among them.
+    GitBack {
+        id: RequestId,
+        result: Result<Option<usize>, IoError>,
     },
     FolderListed {
         id: RequestId,

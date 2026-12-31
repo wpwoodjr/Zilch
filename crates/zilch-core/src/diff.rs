@@ -24,6 +24,12 @@
 //! red, no marks, its lines level with the buffer's by following it, as a
 //! preview does, not by blank rows.
 //!
+//! Flipped (`bdw`, the user's, 2026-12-30), for all diffs at once, it
+//! reads from the buffer to the file: the buffer's own lines `- ` and red,
+//! the file's `+ ` and green, the buffer's first in a run; words struck
+//! through the buffer's; side by side, the buffer's tinted red and the
+//! file's green, so the older reads left and the newer right.
+//!
 //! Each character knows where in the buffer it came from, as a Markdown
 //! preview's does (`markdown::Layout`): a line of the buffer's from its own
 //! characters; its two marks, a removed line and a removed word from the
@@ -59,8 +65,8 @@ pub struct Hunk {
 
 /// Lays out `text` against `base`, line by line, with the kinds of each
 /// (by character, as a highlighting engine gives them).
-pub fn layout(base: &str, text: &str, base_kinds: &Kinds, kinds: &Kinds) -> Layout {
-    write(base, text, base_kinds, kinds, false).0
+pub fn layout(base: &str, text: &str, base_kinds: &Kinds, kinds: &Kinds, flip: bool) -> Layout {
+    write(base, text, base_kinds, kinds, false, flip).0
 }
 
 /// Side by side: the old side, `base`, laid out as it was, what's taken out
@@ -71,8 +77,9 @@ pub fn side_by_side(
     text: &str,
     base_kinds: &Kinds,
     kinds: &Kinds,
+    flip: bool,
 ) -> (Layout, Vec<(Range<usize>, Tint)>) {
-    write(base, text, base_kinds, kinds, true)
+    write(base, text, base_kinds, kinds, true, flip)
 }
 
 fn write(
@@ -81,6 +88,7 @@ fn write(
     base_kinds: &Kinds,
     kinds: &Kinds,
     split: bool,
+    flip: bool,
 ) -> (Layout, Vec<(Range<usize>, Tint)>) {
     let old = Side::of(base, base_kinds);
     let new = Side::of(text, kinds);
@@ -88,6 +96,7 @@ fn write(
         old: &old,
         new: &new,
         split,
+        flip,
         text: String::new(),
         source: Vec::new(),
         kinds: Vec::new(),
@@ -211,6 +220,8 @@ struct Writer<'a> {
     /// Side by side: only the old side written, with no marks, and what's
     /// put in only noted (`put_in`).
     split: bool,
+    /// From the buffer to the file: what each side has the other way about.
+    flip: bool,
     text: String,
     source: Vec<usize>,
     kinds: Vec<Option<Kind>>,
@@ -221,6 +232,24 @@ struct Writer<'a> {
 }
 
 impl Writer<'_> {
+    /// `t` as it is, or flipped, put in for taken out.
+    fn tint(&self, t: Tint) -> Tint {
+        match (self.flip, t) {
+            (true, Tint::Added) => Tint::Removed,
+            (true, Tint::Removed) => Tint::Added,
+            _ => t,
+        }
+    }
+
+    /// The mark, and its kind, for a line only the buffer has (`own`) or
+    /// only the file.
+    fn only(&self, own: bool) -> (&'static str, Kind) {
+        match own != self.flip {
+            true => ("+ ", Kind::Added),
+            false => ("- ", Kind::Removed),
+        }
+    }
+
     fn push(&mut self, c: char, from: usize, kind: Option<Kind>, tint: Option<Tint>) {
         self.text.push(c);
         self.source.push(from);
@@ -233,7 +262,7 @@ impl Writer<'_> {
         match self.put_in.last_mut() {
             _ if range.is_empty() => {}
             Some((r, _)) if r.end == range.start => r.end = range.end,
-            _ => self.put_in.push((range, Tint::Added)),
+            _ => self.put_in.push((range, self.tint(Tint::Added))),
         }
     }
 
@@ -262,7 +291,10 @@ impl Writer<'_> {
                 let n = line.strip_suffix('\n').unwrap_or(line).chars().count();
                 self.note_put_in(start..start + n);
             }
-            false => self.line(i, "+ ", Some(Kind::Added)),
+            false => {
+                let (mark, kind) = self.only(true);
+                self.line(i, mark, Some(kind));
+            }
         }
     }
 
@@ -284,7 +316,7 @@ impl Writer<'_> {
         self.mark(mark, start, added);
         let line = self.new.lines[i];
         let content = line.strip_suffix('\n').unwrap_or(line);
-        let tint = added.map(|_| Tint::Added);
+        let tint = added.map(|_| self.tint(Tint::Added));
         let mut at = start;
         for c in content.chars() {
             self.push(c, at, self.new.kind(at), tint);
@@ -298,11 +330,13 @@ impl Writer<'_> {
     /// buffer's line `before`: all from the character before.
     fn removed(&mut self, k: usize, before: usize) {
         let from = self.new.starts[before].saturating_sub(1);
-        self.mark("- ", from + 1, Some(Kind::Removed));
+        let (mark, kind) = self.only(false);
+        self.mark(mark, from + 1, Some(kind));
         let line = self.old.lines[k];
         let chars = line.strip_suffix('\n').unwrap_or(line).chars();
+        let tint = self.tint(Tint::Removed);
         for (at, c) in (self.old.starts[k]..).zip(chars) {
-            self.push(c, from, self.old.kind(at), Some(Tint::Removed));
+            self.push(c, from, self.old.kind(at), Some(tint));
         }
         self.push('\n', from, None, None);
     }
@@ -317,8 +351,9 @@ impl Writer<'_> {
         let end = start + beside.strip_suffix('\n').unwrap_or(beside).chars().count();
         let line = self.old.lines[k];
         let chars = line.strip_suffix('\n').unwrap_or(line).chars();
+        let tint = self.tint(Tint::Removed);
         for ((at, c), from) in (self.old.starts[k]..).zip(chars).zip(start..) {
-            self.push(c, from.min(end), self.old.kind(at), Some(Tint::Removed));
+            self.push(c, from.min(end), self.old.kind(at), Some(tint));
         }
         self.push('\n', end, None, None);
     }
@@ -328,8 +363,8 @@ impl Writer<'_> {
         let (diff, buffer) = (self.source.len(), self.new.starts[new.start]);
         self.write_changes(old.clone(), new.clone());
         let tint = match (old.is_empty(), new.is_empty()) {
-            (true, _) => Tint::Added,
-            (_, true) => Tint::Removed,
+            (true, _) => self.tint(Tint::Added),
+            (_, true) => self.tint(Tint::Removed),
             _ => Tint::Changed,
         };
         self.hunks.push(Hunk {
@@ -351,6 +386,21 @@ impl Writer<'_> {
         let (mut o, mut n) = (old.start, new.start);
         let ends = pairs.iter().map(|&(k, j)| (k, j, true));
         for (k, j, paired) in ends.chain([(old.end, new.end, false)]) {
+            // Flipped, inline, the buffer's first, those taken out after
+            // them, from the end of them.
+            if self.flip && !self.split {
+                for i in n..j {
+                    self.added(i);
+                }
+                for line in o..k {
+                    self.removed(line, j);
+                }
+                if paired {
+                    self.changed(k, j);
+                }
+                (o, n) = (k + 1, j + 1);
+                continue;
+            }
             for (t, line) in (o..k).enumerate() {
                 match n + t {
                     i if self.split && i < j => self.removed_beside(line, i),
@@ -436,12 +486,15 @@ impl Writer<'_> {
                 DiffOp::Insert { .. } => (false, true),
                 DiffOp::Replace { .. } => (true, true),
             };
-            if taken {
+            // Flipped, inline: the buffer's words struck through, and the
+            // file's after them, put in.
+            let flipped = self.flip && !self.split;
+            if taken && !flipped {
                 // Taken out: from the character before; side by side, only
                 // tinted, as nothing put in is beside it.
                 let from = new_at[n.start].saturating_sub(1);
                 let tint = if self.split {
-                    Tint::Removed
+                    self.tint(Tint::Removed)
                 } else {
                     Tint::Deleted
                 };
@@ -460,10 +513,17 @@ impl Writer<'_> {
                     self.push(c, at, self.old.kind(old), None);
                 }
             } else if !taken || put {
-                let tint = put.then_some(Tint::Added);
+                let tint = put.then_some(if flipped { Tint::Deleted } else { Tint::Added });
                 let chars = b[n.clone()].iter().flat_map(|p| p.chars());
                 for (at, c) in (new_at[n.start]..).zip(chars) {
                     self.push(c, at, self.new.kind(at), tint);
+                }
+            }
+            if taken && flipped {
+                let from = new_at[n.end].saturating_sub(1);
+                let chars = a[o.clone()].iter().flat_map(|p| p.chars());
+                for (at, c) in (old_at[o.start]..).zip(chars) {
+                    self.push(c, from, self.old.kind(at), Some(Tint::Added));
                 }
             }
         }
@@ -501,7 +561,7 @@ mod tests {
 
     /// With no kinds.
     fn plain(base: &str, text: &str) -> Layout {
-        layout(base, text, &Vec::new(), &Vec::new())
+        layout(base, text, &Vec::new(), &Vec::new(), false)
     }
 
     /// Each run of `of`, with the text it's over.
@@ -540,6 +600,51 @@ mod tests {
         assert_eq!(l.source.len(), l.text.chars().count());
     }
 
+    /// Flipped, from the buffer to the file: the buffer's lines `- ` and
+    /// red, first in a run, the file's `+ ` and green, each character still
+    /// from where it is in the buffer, in order; words the other way about
+    /// too; side by side, the tints swapped (the user's, 2026-12-30).
+    #[test]
+    fn flipped_reads_from_the_buffer_to_the_file() {
+        let l = layout(
+            "one\ntwo\nthree\n",
+            "one\n2\nthree\nfour\n",
+            &Vec::new(),
+            &Vec::new(),
+            true,
+        );
+        assert_eq!(l.text, "  one\n- 2\n+ two\n  three\n- four\n");
+        assert_eq!(
+            over(&l, &l.tints),
+            [
+                ("2".into(), Tint::Removed),
+                ("two".into(), Tint::Added),
+                ("four".into(), Tint::Removed)
+            ]
+        );
+        assert!(l.source.windows(2).all(|w| w[0] <= w[1]), "{:?}", l.source);
+        let marks: Vec<Tint> = l.hunks.iter().map(|h| h.tint).collect();
+        assert_eq!(marks, [Tint::Changed, Tint::Removed]);
+        // A line changed: the buffer's words struck through, then the file's.
+        let l = layout(
+            "fn main old\n",
+            "fn main new\n",
+            &Vec::new(),
+            &Vec::new(),
+            true,
+        );
+        assert_eq!(l.text, "~ fn main newold\n");
+        assert_eq!(
+            over(&l, &l.tints),
+            [("new".into(), Tint::Deleted), ("old".into(), Tint::Added)]
+        );
+        assert!(l.source.windows(2).all(|w| w[0] <= w[1]), "{:?}", l.source);
+        // Side by side: the file's taken out green, the buffer's put in red.
+        let (l, put_in) = side_by_side("one\ngone\n", "one\nnew\n", &Vec::new(), &Vec::new(), true);
+        assert_eq!(over(&l, &l.tints), [("gone".into(), Tint::Added)]);
+        assert_eq!(put_in, [(4..7, Tint::Removed)]);
+    }
+
     #[test]
     fn a_line_mostly_alike_shows_once_with_its_changes() {
         let l = plain("let x = 45;\nend\n", "let x = 12;\nend\n");
@@ -564,7 +669,7 @@ mod tests {
         // number in the buffer.
         let base_kinds = vec![(0..2, Kind::Keyword), (8..11, Kind::String)];
         let kinds = vec![(0..2, Kind::Keyword), (8..11, Kind::Number)];
-        let l = layout("fn main old\n", "fn main new\n", &base_kinds, &kinds);
+        let l = layout("fn main old\n", "fn main new\n", &base_kinds, &kinds, false);
         assert_eq!(l.text, "~ fn main oldnew\n");
         assert_eq!(
             over(&l, &l.styles),
@@ -575,7 +680,7 @@ mod tests {
                 ("new".into(), Kind::Number)
             ]
         );
-        let l = layout("fn main old\n", "", &base_kinds, &Vec::new());
+        let l = layout("fn main old\n", "", &base_kinds, &Vec::new(), false);
         assert_eq!(over(&l, &l.styles)[1], ("fn".into(), Kind::Keyword));
     }
 
@@ -586,6 +691,7 @@ mod tests {
             "one\nlet x = 12;\nend\nnew\n",
             &Vec::new(),
             &Vec::new(),
+            false,
         );
         assert_eq!(l.text, "one\nlet x = 45;\ngone\nend\n");
         assert_eq!(
@@ -629,6 +735,7 @@ end
             text,
             &Vec::new(),
             &Vec::new(),
+            false,
         );
         let at = |s: &str| l.text.find(s).unwrap();
         let (ab, cdef) = (text.find("ab").unwrap(), text.find("cdef").unwrap());

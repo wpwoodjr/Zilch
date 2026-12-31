@@ -283,6 +283,8 @@ impl Editor {
                 self.show_buffer(w, other);
             }
         }
+        // Diffs with it keep its text.
+        self.diffs_lose(b);
         self.buffers.remove(b);
     }
 

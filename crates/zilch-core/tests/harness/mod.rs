@@ -30,6 +30,8 @@ pub struct Harness {
     pub checkpoints: HashMap<String, Vec<u8>>,
     /// Files as git has them, by path and commits back from HEAD.
     pub git: HashMap<(String, usize), Vec<u8>>,
+    /// Git's commits, HEAD first, back by first parents.
+    pub git_log: Vec<String>,
     /// Slices of work run by `resume`.
     pub slices: usize,
     /// When false, requests wait until `answer` is called.
@@ -65,6 +67,7 @@ impl Harness {
             clipboard: None,
             checkpoints: HashMap::new(),
             git: HashMap::new(),
+            git_log: vec!["c0".into()],
             slices: 0,
             answer_immediately: true,
             waiting: Vec::new(),
@@ -345,6 +348,17 @@ impl Harness {
                     stamp: None,
                 }
             }
+            Request::GitCommit { id, back, .. } => Response::GitCommit {
+                id,
+                result: self.git_log.get(back).cloned().ok_or(IoError {
+                    kind: IoErrorKind::Other,
+                    message: format!("ambiguous argument 'HEAD~{back}'"),
+                }),
+            },
+            Request::GitBack { id, commit, .. } => Response::GitBack {
+                id,
+                result: Ok(self.git_log.iter().position(|c| *c == commit)),
+            },
             Request::ReadCheckpoint { id, path } => {
                 let result = self.checkpoints.get(&path).cloned().ok_or(IoError {
                     kind: IoErrorKind::NotFound,

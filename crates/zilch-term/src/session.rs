@@ -8,7 +8,7 @@
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use zilch_core::Session;
-use zilch_core::session::Shows;
+use zilch_core::session::{Shows, Side};
 
 /// `.USERNAME.zil` in the current folder.
 pub fn default_path() -> PathBuf {
@@ -111,6 +111,13 @@ fn map_files(session: &mut Session, f: impl Fn(&str) -> String) {
             Shows::File(p) | Shows::Preview(p) | Shows::Diff(p) | Shows::Git(p, _) => *p = f(p),
             Shows::Compare(p, other) => (*p, *other) = (f(p), f(other)),
             Shows::Buffer(_) => {}
+            Shows::Between(a, b) => {
+                for side in [a, b] {
+                    if let Side::File(p) = side {
+                        *p = f(p);
+                    }
+                }
+            }
         }
     }
 }

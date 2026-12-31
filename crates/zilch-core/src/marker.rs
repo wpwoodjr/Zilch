@@ -15,7 +15,11 @@
 //! beside one side by side, each row is tinted where the whole file has a
 //! run of changes, green where it puts in, red where it takes out, yellow
 //! both, as far down as the marker would be there, under the marker.
-//! They're there only when it is, as the tints show otherwise.
+//! They're there only when it is, as the tints show otherwise. Each row
+//! is two halves, each for half its lines, so changes apart show apart
+//! (the user's, 2026-12-30: a row's run taken out and another put in
+//! further down showed yellow, though neither did both); a front end
+//! draws them as half blocks where the column is blank.
 //!
 //! New: the sideways marker (the user's, 2026-12-28), four columns in the
 //! blank stretch of a pane's part of its mode line, between the name and
@@ -99,10 +103,11 @@ impl Editor {
         Some((at, rows))
     }
 
-    /// Each row of window `w`'s change marks: where its diff's runs of
-    /// changes are in the whole file, by lines, or by characters where they
-    /// wrap; a row with more than one kind yellow. Empty where it has none.
-    pub(crate) fn change_marks(&self, w: WindowId) -> Vec<Option<Tint>> {
+    /// Each row of window `w`'s change marks, its top half and its bottom:
+    /// where its diff's runs of changes are in the whole file, by lines, or
+    /// by characters where they wrap; a half with more than one kind
+    /// yellow. Empty where it has none.
+    pub(crate) fn change_marks(&self, w: WindowId) -> Vec<(Option<Tint>, Option<Tint>)> {
         let Some((hunks, true)) = self.hunks_in(w) else {
             return Vec::new();
         };
@@ -121,19 +126,19 @@ impl Editor {
             false => text.line_count(),
         }
         .max(1);
-        let height = win.height;
-        let row = |pos: usize| (measure(pos) * height / most).min(height.saturating_sub(1));
-        let mut marks = vec![None; height];
+        let halves = win.height * 2;
+        let half = |pos: usize| (measure(pos) * halves / most).min(halves - 1);
+        let mut marks = vec![None; halves];
         for (r, tint) in hunks {
             let last = r.end.saturating_sub(1).max(r.start);
-            for mark in &mut marks[row(r.start)..=row(last)] {
+            for mark in &mut marks[half(r.start)..=half(last)] {
                 *mark = match *mark {
                     Some(t) if t != tint => Some(Tint::Changed),
                     _ => Some(tint),
                 };
             }
         }
-        marks
+        marks.chunks(2).map(|h| (h[0], h[1])).collect()
     }
 
     /// Where pane `w`'s sideways marker is in a stretch of `track` columns
