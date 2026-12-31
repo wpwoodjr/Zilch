@@ -93,6 +93,7 @@ const KEEPS_SELECTION: &[&str] = &[
     "toggle_wrap",
     "toggle_line_numbers",
     "toggle_change_marks",
+    "toggle_insert_line",
     "help",
     "display_window_status",
     "list_buffers",

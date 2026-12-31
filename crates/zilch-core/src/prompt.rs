@@ -391,8 +391,12 @@ pub struct Prompt {
     /// The mode to return to.
     pub return_mode: Mode,
     /// Which recall entry is shown: an index into the recall list, or its
-    /// length for the new, empty entry.
+    /// length for the new entry.
     recall_index: usize,
+    /// New: what the answer was when recall first left the new entry, to
+    /// come back to there, as the find box's string it starts with (the
+    /// user's, 2026-12-31; the original's new entry was always empty).
+    draft: Option<Vec<char>>,
     /// After `^@`: the answer is being typed by the user, even in the middle
     /// of a macro, until Return (`WOOD/NEW.DOC`, Feb 27, 1987).
     pub from_user: bool,
@@ -700,6 +704,7 @@ impl Prompt {
             purpose,
             return_mode,
             recall_index: recall.entries.len(),
+            draft: None,
             from_user: false,
             sampled: false,
             choices: Vec::new(),
@@ -759,10 +764,11 @@ impl Prompt {
         self.cursor = self.text.len();
     }
 
-    /// Shows the previous recall entry; before the oldest comes the empty
-    /// new entry again.
+    /// Shows the previous recall entry; before the oldest comes the new
+    /// entry again, as it was.
     pub fn recall_previous(&mut self, recall: &Recall) {
         let n = recall.entries.len();
+        self.keep_draft(n);
         self.recall_index = if self.recall_index == 0 {
             n
         } else {
@@ -773,6 +779,7 @@ impl Prompt {
 
     pub fn recall_next(&mut self, recall: &Recall) {
         let n = recall.entries.len();
+        self.keep_draft(n);
         self.recall_index = if self.recall_index >= n {
             0
         } else {
@@ -781,12 +788,18 @@ impl Prompt {
         self.show_recall(recall);
     }
 
+    /// On the new entry, remembers what it says, to come back to.
+    fn keep_draft(&mut self, n: usize) {
+        if self.recall_index >= n {
+            self.draft = Some(self.text.clone());
+        }
+    }
+
     fn show_recall(&mut self, recall: &Recall) {
-        self.text = recall
-            .entries
-            .get(self.recall_index)
-            .map(|s| s.chars().collect())
-            .unwrap_or_default();
+        self.text = match recall.entries.get(self.recall_index) {
+            Some(s) => s.chars().collect(),
+            None => self.draft.clone().unwrap_or_default(),
+        };
         self.mark = None;
         self.cursor = self.text.len();
     }
@@ -808,6 +821,20 @@ impl Recall {
             self.entries.remove(0);
         }
         self.entries.push(s.into());
+    }
+
+    /// The answers, oldest first, for the session.
+    pub fn entries(&self) -> &[String] {
+        &self.entries
+    }
+
+    /// A session's answers, oldest first, as many as are kept.
+    pub fn from_entries(entries: &[String]) -> Recall {
+        let mut recall = Recall::default();
+        for s in entries {
+            recall.add(s);
+        }
+        recall
     }
 }
 
@@ -866,6 +893,31 @@ mod tests {
         assert_eq!(p.answer(), "");
         p.recall_next(&r);
         assert_eq!(p.answer(), "a");
+    }
+
+    /// New: the new entry comes back as it was, as the find box's string
+    /// it starts with (the user's, 2026-12-31).
+    #[test]
+    fn recall_comes_back_to_what_was_there() {
+        let mut r = Recall::default();
+        r.add("a");
+        let mut p = Prompt::new("? ", Purpose::ExitAll, Mode::Control, &r);
+        for c in "diffs".chars() {
+            p.insert(c);
+        }
+        p.recall_previous(&r);
+        assert_eq!(p.answer(), "a");
+        p.recall_previous(&r);
+        assert_eq!(p.answer(), "diffs");
+        p.recall_next(&r);
+        p.recall_next(&r);
+        assert_eq!(p.answer(), "diffs");
+        // With nothing to recall, it stays.
+        let none = Recall::default();
+        let mut p = Prompt::new("? ", Purpose::ExitAll, Mode::Control, &none);
+        p.insert('x');
+        p.recall_previous(&none);
+        assert_eq!(p.answer(), "x");
     }
 
     #[test]

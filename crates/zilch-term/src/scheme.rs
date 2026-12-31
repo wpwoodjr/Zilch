@@ -192,7 +192,9 @@ impl Shades {
             button_off: off(bar),
             other_button_off: off(other_bar),
             menu: shade(1.0 + (stands_out - 1.0) / 5.0),
-            scope: shade(1.0 + (stands_out - 1.0) * 4.0 / 15.0),
+            // Brighter than the other windows' mode lines, to be seen (the
+            // user's, 2026-12-31; was 4/15, below them).
+            scope: shade(1.0 + (stands_out - 1.0) * 7.0 / 15.0),
             quiet,
             added,
             removed,

@@ -20,7 +20,10 @@ fn off_unless_turned_on() {
     // The menu has only what turns them on.
     h.keys("<A-z>z");
     let screen = h.screen();
-    assert!(screen.contains("On: the original Zilch's"), "{screen}");
+    assert!(
+        screen.contains("Turn the original Zilch's keys on"),
+        "{screen}"
+    );
     assert!(!screen.contains("Back a character"), "{screen}");
     h.keys("<Esc>");
     // Off again does nothing, so a macro can be sure where it ends.
@@ -75,10 +78,10 @@ fn on_the_keys_work_in_control_mode() {
     h.keys("<A-z>z");
     let screen = h.screen();
     assert!(
-        screen.contains("Off: the original Zilch's keys"),
+        screen.contains("Turn the original Zilch's keys off"),
         "{screen}"
     );
-    assert!(!screen.contains("On: the original"), "{screen}");
+    assert!(!screen.contains("keys on"), "{screen}");
     assert!(screen.contains("Back a character"), "{screen}");
     // Each is in it, by the same key.
     h.keys("j");

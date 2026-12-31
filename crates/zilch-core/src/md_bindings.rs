@@ -561,6 +561,8 @@ fn define(b: &Bindings, arg: &str) -> Result<(Mode, MapSettings), String> {
             ("indicator", v) if word.contains('=') => s.indicator = v.to_string(),
             ("insert", "split") => s.split = true,
             ("insert", "nosplit") => s.split = false,
+            ("line", "tint") => s.line_tint = true,
+            ("line", "plain") => s.line_tint = false,
             ("cursor", "default") => s.cursor = CursorShape::Default,
             ("cursor", "block") => s.cursor = CursorShape::Block,
             ("cursor", "bar") => s.cursor = CursorShape::Bar,

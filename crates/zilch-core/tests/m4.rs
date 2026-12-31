@@ -171,6 +171,37 @@ fn round_trip(h: &Harness, width: u16, height: u16) -> Harness {
     n
 }
 
+/// New: a session keeps the find box's answers to recall and the other
+/// questions', its last search last; one saved before them recalls its
+/// search (the user's, 2026-12-31).
+#[test]
+fn a_session_keeps_what_there_is_to_recall() {
+    let h = two_files();
+    let mut s = h.editor.session().unwrap();
+    s.search = "last".into();
+    s.find_history = vec!["one".into(), "two".into()];
+    s.answer_history = vec!["b.txt".into()];
+    let mut n = Harness::empty(40, 12);
+    n.files = h.files.clone();
+    n.editor.restore_session(&s, false);
+    let back = n.editor.session().unwrap();
+    assert_eq!(back.find_history, ["one", "two", "last"]);
+    assert_eq!(back.answer_history, ["b.txt"]);
+    let json = serde_json::to_string(&back).unwrap();
+    let back: Session = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.find_history, ["one", "two", "last"]);
+    // Saved before: only the search.
+    let mut old = serde_json::to_value(&s).unwrap();
+    for k in ["find_history", "answer_history"] {
+        old.as_object_mut().unwrap().remove(k);
+    }
+    let old: Session = serde_json::from_value(old).unwrap();
+    let mut n = Harness::empty(40, 12);
+    n.files = h.files.clone();
+    n.editor.restore_session(&old, false);
+    assert_eq!(n.editor.session().unwrap().find_history, ["last"]);
+}
+
 /// New (the user's, 2026-12-27): a session's files come back in the mode
 /// they were left in, control or insert, whatever files start in.
 #[test]
@@ -1584,7 +1615,7 @@ fn the_buffer_list_has_its_own_menu() {
     // Called a buffer, as it has no file (the user's, 2026-12-30: it was
     // the buffer list).
     assert!(list.contains("This buffer (Alt+Z b)"), "{list}");
-    for text in ["Wrap long lines", "List the buffers"] {
+    for text in ["Turn wrapping", "List the buffers"] {
         assert!(file.contains(text) && list.contains(text), "{text} {list}");
     }
     for text in ["Revert", "Make this file"] {

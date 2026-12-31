@@ -279,6 +279,9 @@ pub struct Editor {
     /// New: files show where they've changed since saved, in their line
     /// numbers and scroll columns (`changes.rs`).
     pub change_marks: bool,
+    /// New: the cursor's line shaded in a map with `line=tint`, insert
+    /// mode in `default` (the user's, 2026-12-31).
+    pub insert_line: bool,
     /// New diffs side by side, as the last `bdt` left one (the user's,
     /// 2026-12-30); a session keeps it.
     pub diffs_side_by_side: bool,
@@ -506,6 +509,7 @@ impl Editor {
             drag: None,
             line_numbers: true,
             change_marks: true,
+            insert_line: true,
             diffs_side_by_side: false,
             last_diff: None,
             row_cache: Default::default(),
@@ -3486,6 +3490,9 @@ impl Editor {
                         span.col += x as u16;
                         span
                     }));
+                    if let Some((from, to)) = piece.band {
+                        row.band = Some((from + x as u16, to + x as u16));
+                    }
                 }
                 if let Some((col, row)) = at {
                     cursor = ((x + col) as u16, (top + row) as u16);
@@ -3567,6 +3574,11 @@ impl Editor {
         };
         let mut next_tint = 0;
         let gutter = self.window_gutter(w);
+        // The cursor's line, shaded where the map says (`line=tint`).
+        let tinted = (w == self.current
+            && self.insert_line
+            && self.bindings.settings(self.edit_mode()).line_tint)
+            .then(|| text.line_of(dot));
         let numbered = self.numbers_shown(win.buffer);
         let changes = (gutter > 0).then(|| self.own_changes(w)).flatten();
         let marker = self.scroll_marker_in(w, &segments);
@@ -3669,6 +3681,9 @@ impl Editor {
                 *cursor = Some((col + gutter, rows.len()));
             }
             let mut row = layout.into_row();
+            if tinted.is_some() && seg.is_some_and(|s| Some(text.line_of(s.start)) == tinted) {
+                row.band = Some((gutter as u16, width as u16));
+            }
             if gutter > 0 {
                 for span in &mut row.spans {
                     span.col += gutter as u16;

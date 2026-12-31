@@ -147,6 +147,10 @@ pub struct Span {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Row {
     pub spans: Vec<Span>,
+    /// New: the columns, from and up to, of the cursor's line in a map
+    /// with `line=tint`, to be shaded behind what has no background of its
+    /// own (the user's, 2026-12-31).
+    pub band: Option<(u16, u16)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -456,7 +460,10 @@ pub fn lay_over(row: &mut Row, left: usize, piece: &Row, width: usize) {
     }
     cells[left..right].fill(Cell::Continuation);
     put(&mut cells, &piece.spans, left);
+    // The row's shade stays.
+    let band = row.band;
     *row = cells_to_row(&cells);
+    row.band = band;
 }
 
 /// Changes the style of the columns of a row from `from` up to `to`.
@@ -504,7 +511,7 @@ fn cells_to_row(cells: &[Cell]) -> Row {
             }),
         }
     }
-    Row { spans }
+    Row { spans, band: None }
 }
 
 /// A full-width row in one style, such as a mode line or message line.
@@ -566,6 +573,7 @@ fn mark_cell(row: &mut Row, col: usize, marked: impl Fn(Option<Kind>) -> Style) 
             text,
             style,
         }],
+        band: None,
     };
     lay_over(row, col, &piece, 1);
 }

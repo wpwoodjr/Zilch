@@ -199,11 +199,12 @@ A line `%define N NAME SETTINGS` says what map N is like:
 | `indicator=I` | Shown before the buffer's name on the mode line of each window showing a buffer in this map (nothing after `=`: nothing shown); a single character, in place of the `R` that's there when `<ReadonlyClick>` is bound |
 | `insert=split` (or `nosplit`) | While inserting, the rest of the line shows on the next row, as the original's insert mode did |
 | `exit=previous` or `exit=NAME` | Where `end_selection_or_exit_insert_mode`, `exit_insert_mode_without_popping_mappings` and `exit_readonly_mode` go from it: the map the buffer was in before (if it began in this one, it stays), or the map named |
+| `line=tint` (or `plain`) | The cursor's line is highlighted in the current window while in this map, as `default`'s insert mode does: a shade of the terminal's background where its colours are known; `toggle_insert_line` turns it off and on everywhere |
 | `cursor=block`, `bar`, `underline` or `default` | The terminal's cursor in this map, where the terminal can change it (`default`: its own); `blinking-block`, `blinking-bar` and `blinking-underline` blink |
 | `menu` | After a key that begins longer sequences, such as `Alt+Z` in `default`, a menu of the keys that can follow pops up at once (with `zilch --no-popup-menu` they open only when asked for, by a click), with what the file's rows or the reference say they do (none unless given). While it's up, the arrows, Home, End, the page keys, Enter and Esc are the menu's: the page keys move by as much as shows (to the end or the top of a menu that isn't scrolled), Right goes into the menu an entry leads to, or across a column, Left goes back a level, or closes it at the first. A click outside it closes it and does what it does there, but on a button with no menu only closes it. It starts with nothing selected, so Enter does nothing, unless its key or click again does something: then that's the first entry, selected. A key that doesn't go on with those typed but begins longer sequences itself switches to its menu. In such a map, choosing a language (`change_mappings`) shows a menu of them too, at once: typing selects the first one that begins so |
 
 What a line doesn't say is the first of each: write, no indicator,
-`insert=nosplit`, `exit=previous`, `cursor=default`. A map
+`insert=nosplit`, `line=plain`, `exit=previous`, `cursor=default`. A map
 the file doesn't define is as the original had it: insert shows `I`, goes
 back to control mode and splits the line; readonly is `nowrite`. Maps 0,
 1, 3, 5, 6 and 10 keep their names; 2, 4 and 7 to 9 can be given one, which

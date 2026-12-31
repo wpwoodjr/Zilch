@@ -1884,7 +1884,7 @@ fn a_diff_wraps_as_its_file_does() {
     assert_eq!(wraps(&h), !first, "{}", h.screen());
     // From the diff, the file's, in its menu too.
     h.keys("pn<A-z>b");
-    assert!(h.screen().contains("Wrap long lines"), "{}", h.screen());
+    assert!(h.screen().contains("Turn wrapping"), "{}", h.screen());
     h.keys("<Esc>bw");
     h.tick(1000);
     assert_eq!(wraps(&h), first, "{}", h.screen());

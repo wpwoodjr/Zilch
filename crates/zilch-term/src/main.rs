@@ -1524,9 +1524,9 @@ fn look(style: Style) -> Option<ContentStyle> {
             Style::LineNumber | Style::Kind(Kind::Comment | Kind::Markup) => {
                 return Some(s.with(colour(shades.quiet)));
             }
-            // Where searches look: a shade off the background, between the
-            // menu's and the other windows' mode lines, behind the text's
-            // own colours.
+            // Where searches look: a shade off the background, brighter
+            // than the other windows' mode lines, behind the text's own
+            // colours.
             Style::SearchScope(k) => {
                 let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
                 return Some(text.on(colour(shades.scope.back)));
@@ -1606,8 +1606,8 @@ fn look(style: Style) -> Option<ContentStyle> {
         Style::ModeLineButtonOff => s.with(Color::DarkGrey).on(Color::Grey),
         Style::OtherModeLineButtonOff => s.on(Color::DarkGrey).attribute(Attribute::Dim),
         Style::Selected | Style::MenuSelected => s.attribute(Attribute::Reverse),
-        // Where searches look: a grey (237) between the menu's and the
-        // other windows' mode lines, behind the text's own colours; with 16,
+        // Where searches look: a grey (239), brighter than the other
+        // windows' mode lines (the user's, 2026-12-31), behind the text's own colours; with 16,
         // the dark grey, comments in it the light grey, as they're dark grey
         // too.
         // A diff's changes: a dark green (22) or red (52) behind the text's
@@ -1652,7 +1652,7 @@ fn look(style: Style) -> Option<ContentStyle> {
         Style::SearchScope(k) => {
             let text = k.and_then(|k| look(Style::Kind(k))).unwrap_or(s);
             match (has_256_colours(), k) {
-                (true, _) => text.on(Color::AnsiValue(237)),
+                (true, _) => text.on(Color::AnsiValue(239)),
                 (false, Some(Kind::Comment | Kind::Markup)) => {
                     s.with(Color::Grey).on(Color::DarkGrey)
                 }
@@ -1721,7 +1721,7 @@ impl Screen {
     fn draw(&mut self, out: &mut impl Write, frame: &Frame) -> io::Result<()> {
         if self.size != (frame.width, frame.height) || self.rows.is_empty() {
             queue!(out, Clear(ClearType::All))?;
-            self.rows = vec![Row { spans: vec![] }; frame.rows.len()];
+            self.rows = vec![Row::default(); frame.rows.len()];
             // Force every row to be drawn.
             for r in &mut self.rows {
                 r.spans.push(zilch_core::Span {
@@ -1742,6 +1742,23 @@ impl Screen {
                 cursor::MoveTo(0, y as u16),
                 Clear(ClearType::CurrentLine)
             )?;
+            // The cursor's line shaded, behind what has no background.
+            // The menus' shade: of the terminal's background where its
+            // colours are known (the user's, 2026-12-31), else grey 235.
+            let shade = match scheme::shades() {
+                Some(shades) => Some(colour(shades.menu.back)),
+                None => has_256_colours().then_some(Color::AnsiValue(235)),
+            };
+            let band = row.band.zip(shade);
+            let shade = shade.unwrap_or(Color::Reset);
+            if let Some(((from, to), _)) = band {
+                let blank = " ".repeat(to.saturating_sub(from) as usize);
+                queue!(
+                    out,
+                    cursor::MoveTo(from, y as u16),
+                    PrintStyledContent(ContentStyle::new().on(shade).apply(blank))
+                )?;
+            }
             for span in &row.spans {
                 // Explicit positioning before every span: non-ASCII characters
                 // each have their own span, so a terminal that draws one at an
@@ -1759,7 +1776,17 @@ impl Screen {
                     Style::ChangeHalves(None, _) => "▄",
                     _ => span.text.as_str(),
                 };
-                match look(span.style) {
+                let mut look = look(span.style);
+                if let Some(((from, to), _)) = band
+                    && (from..to).contains(&span.col)
+                {
+                    let mut s = look.unwrap_or_default();
+                    if s.background_color.is_none() {
+                        s.background_color = Some(shade);
+                    }
+                    look = Some(s);
+                }
+                match look {
                     Some(style) => queue!(out, PrintStyledContent(style.apply(text)))?,
                     None => queue!(out, Print(&span.text))?,
                 }

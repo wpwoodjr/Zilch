@@ -35,6 +35,12 @@ pub struct Session {
     pub buffers: Vec<SessionBuffer>,
     #[serde(default)]
     pub search: String,
+    /// New: the find box's answers to recall, oldest first, and the other
+    /// questions' (the user's, 2026-12-31).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub find_history: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub answer_history: Vec<String>,
     /// Keyboard macros by number.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub macros: BTreeMap<u8, Vec<MacroPart>>,
@@ -48,6 +54,9 @@ pub struct Session {
     /// Changes since saved marked (`changes.rs`).
     #[serde(default = "yes")]
     pub change_marks: bool,
+    /// The insert line shaded (`toggle_insert_line`).
+    #[serde(default = "yes")]
+    pub insert_line: bool,
     /// The folder the list of files starts in.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub folder: String,
@@ -485,11 +494,14 @@ impl Editor {
             pages: out_pages,
             buffers,
             search: self.search.clone(),
+            find_history: self.search_recall.entries().to_vec(),
+            answer_history: self.recall.entries().to_vec(),
             macros,
             indent_step: self.indent_step,
             checkpoint_seconds: self.checkpoint_interval / 1000,
             line_numbers: self.line_numbers,
             change_marks: self.change_marks,
+            insert_line: self.insert_line,
             folder: self.last_folder.clone(),
             binding_options: Some(self.binding_options().to_vec()),
             diffs_side_by_side: self.diffs_side_by_side,
@@ -500,8 +512,13 @@ impl Editor {
     /// (`zilch` with no files). Files are read as their pages are shown,
     /// from their checkpoints if `recover`.
     pub fn restore_session(&mut self, session: &Session, recover: bool) {
+        self.search_recall = crate::prompt::Recall::from_entries(&session.find_history);
+        self.recall = crate::prompt::Recall::from_entries(&session.answer_history);
         if !session.search.is_empty() {
             let _ = self.set_search(&session.search);
+            // New: and it's there to recall, last, as in a session saved
+            // before the histories were (the user's, 2026-12-31).
+            self.search_recall.add(&session.search);
         }
         for (&n, parts) in &session.macros {
             if let Some(slot) = self.keyboard_macros.get_mut(n as usize) {
@@ -512,6 +529,7 @@ impl Editor {
         self.checkpoint_interval = session.checkpoint_seconds.max(1) * 1000;
         self.line_numbers = session.line_numbers;
         self.change_marks = session.change_marks;
+        self.insert_line = session.insert_line;
         self.diffs_side_by_side = session.diffs_side_by_side;
         self.last_folder = session.folder.clone();
         if let Some(options) = &session.binding_options {

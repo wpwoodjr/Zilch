@@ -166,7 +166,7 @@ impl Editor {
 
     /// Whether the cursor's in the log and there's another window on the page
     /// to go to. (Closing its only one would go to another page.)
-    fn can_close_log(&self) -> bool {
+    pub(crate) fn can_close_log(&self) -> bool {
         self.current_buffer_ref().name == SESSION_LOG && self.all_windows().len() > 1
     }
 

@@ -428,6 +428,16 @@ commands! {
         });
         Ok(())
     };
+    // New (the user's, 2026-12-31): the shade on the cursor's line in a map
+    // with `line=tint`.
+    "toggle_insert_line", Ignore, |e| {
+        e.insert_line = !e.insert_line;
+        e.set_message(match e.insert_line {
+            true => "The insert line is highlighted.",
+            false => "The insert line isn't highlighted.",
+        });
+        Ok(())
+    };
     // New: the original Zilch's keys, `%when ogz` in `default` (the
     // user's, 2026-12-30). Two, not a toggle, so a macro knows where it
     // ends up.

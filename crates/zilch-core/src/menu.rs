@@ -673,6 +673,31 @@ impl Editor {
 
     fn menu_text(&self, action: &Action, keys: &[Key]) -> String {
         let name = action.name();
+        // So do the diff's view and the Session log (the user's,
+        // 2026-12-31).
+        match name.as_str() {
+            "toggle_diff_view" => {
+                let side = (self.diff_window_for(self.current))
+                    .is_some_and(|d| self.is_side_by_side(self.windows[d].buffer));
+                return match side {
+                    true => "Show the diff inline.".into(),
+                    false => "Show the diff side by side.".into(),
+                };
+            }
+            "toggle_session_shell" => {
+                return match self.can_close_log() {
+                    true => "Back from the Session log.".into(),
+                    false => "Go to the Session log and its shell.".into(),
+                };
+            }
+            _ => {}
+        }
+        // A toggle says which way it goes (the user's, 2026-12-31).
+        if let Some((what, on, everywhere)) = self.toggle_state(&name) {
+            let to = if on { "off" } else { "on" };
+            let every = if everywhere { ", in every window" } else { "" };
+            return format!("Turn {what} {to}{every}.");
+        }
         let file = self.bindings_file.as_ref();
         let text = file.and_then(|f| f.describe(&name, keys));
         let text = text.unwrap_or_else(|| name.clone());
@@ -696,6 +721,34 @@ impl Editor {
             return format!("Select: {}{}", String::from_iter(first), rest.as_str());
         }
         text
+    }
+
+    /// What a toggle turns on or off, whether it's on, and whether in every
+    /// window.
+    fn toggle_state(&self, name: &str) -> Option<(&'static str, bool, bool)> {
+        let b = self.buffer_id();
+        Some(match name {
+            "toggle_line_numbers" => ("line numbers", self.line_numbers, true),
+            "toggle_change_marks" => ("change marks", self.change_marks, true),
+            // Only the current window's shows, and there's no room.
+            "toggle_insert_line" => ("the insert line's highlight", self.insert_line, false),
+            // A diff's is its file's.
+            "toggle_wrap" => {
+                let b = match self.is_diff_window(self.current) {
+                    true => self.preview_source(b).unwrap_or(b),
+                    false => b,
+                };
+                ("wrapping", self.buffers[b].wrap, false)
+            }
+            "toggle_buffer_case" => ("upper case", self.buffers[b].upper_case, false),
+            // Two commands, the one that changes something shown.
+            "ogz_keys_on" | "ogz_keys_off" => (
+                "the original Zilch's keys",
+                self.binding_option("ogz"),
+                false,
+            ),
+            _ => return None,
+        })
     }
 
     /// What a key that leads to several commands is for: its name from

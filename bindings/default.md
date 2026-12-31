@@ -3,7 +3,7 @@
 // terminal is in the keys-*.md files, made by `zilch --test-keys`.
 
 %define 0 control write indicator=C insert=nosplit exit=previous cursor=default menu
-%define 1 insert write indicator=I insert=nosplit exit=control cursor=blinking-bar menu
+%define 1 insert write indicator=I insert=nosplit line=tint exit=control cursor=blinking-bar menu
 %define 3 prompt cursor=blinking-bar
 %define 5 readonly nowrite indicator=R insert=nosplit exit=previous cursor=default menu
 %define 6 calc
@@ -511,9 +511,11 @@ The `≡` on a mode line, or `Alt+Z`, has Zilch's menu, for that window. Every o
 // that changes something.
 | {{ogz_keys_on <MenuClick>z+}} | On: the original Zilch's single keys, such as `j` and `k`, `/` and `\`, in control mode. |
 | {{ogz_keys_off <MenuClick>z\-}} | Off: the original Zilch's keys. |
-// Then line numbers and change marks, and Zilch.
+// Then line numbers, change marks and the insert line, and Zilch. A
+// toggle's entry in a menu says which way it goes: "Turn ... off".
 | {{toggle_line_numbers <MenuClick>n}} | Line numbers on or off, in every window. |
 | {{toggle_change_marks <MenuClick>g}} | Change marks on or off, in every window. |
+| {{toggle_insert_line <MenuClick>h}} | The insert line's highlight on or off. |
 | {{enter_calc_mode <MenuClick>c}} | The calculator. |
 | {{redraw <MenuClick>r}} | Redraw the screen. |
 | {{help <MenuClick>?}} | The help screen: every key and what it does. |

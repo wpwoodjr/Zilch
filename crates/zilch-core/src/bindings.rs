@@ -127,6 +127,10 @@ pub struct MapSettings {
     /// Inserting shows the rest of the line on the next row (`insert=split`,
     /// the original's insert mode).
     pub split: bool,
+    /// New: the cursor's line is shaded in the current window
+    /// (`line=tint`), to tell insert mode at a glance (the user's,
+    /// 2026-12-31).
+    pub line_tint: bool,
     pub exit: Exit,
     pub cursor: CursorShape,
     /// Whether a key that begins longer sequences opens a menu of those
@@ -143,6 +147,7 @@ impl MapSettings {
             views: false,
             indicator: String::new(),
             split: false,
+            line_tint: false,
             exit: Exit::Previous,
             cursor: CursorShape::Default,
             menu: false,
