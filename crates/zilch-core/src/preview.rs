@@ -1540,6 +1540,15 @@ impl Editor {
             .filter(|&s| self.buffers.contains_key(s))
     }
 
+    /// What previews and diffs from `b` are of: `b`, or if it's a diff or a
+    /// preview, its file or buffer; none from help or the buffer list.
+    pub(crate) fn source_of(&self, b: BufferId) -> Option<BufferId> {
+        match self.buffers[b].preview {
+            Some(_) => self.preview_source(b),
+            None => Some(b),
+        }
+    }
+
     /// Whether the current buffer is a preview of a buffer.
     pub(crate) fn in_preview(&self) -> bool {
         self.current_buffer_ref()
@@ -1593,26 +1602,13 @@ impl Editor {
     }
 }
 
-/// `xp`: opens a preview of the current buffer below its window and goes to
-/// it, at the same place; or closes it if it's open; in a preview, closes
-/// that.
-impl Editor {
-    /// Whether `preview` would close one: from a preview, or a pane that
-    /// has one open.
-    pub(crate) fn preview_closes(&self) -> bool {
-        self.in_preview()
-            || self
-                .all_windows()
-                .into_iter()
-                .any(|w| self.follows(w, self.current))
-    }
-}
-
+/// `bp`: opens a preview of the current buffer's file beside it and goes to
+/// it, at the same place.
 pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
-    let b = e.buffer_id();
-    if e.in_preview() {
-        return close_preview(e, e.current);
-    }
+    // Always of the file, from it or from one of its diffs or previews, and
+    // another each time, just to the right of the pane it's asked for from;
+    // `q` closes one (the user's, 2026-12-30: this closed it).
+    let b = e.source_of(e.buffer_id()).ok_or_else(CommandError::bell)?;
     let language = &e.languages[e.buffers[b].language];
     if !language.preview {
         let name = language.name.clone();
@@ -1625,24 +1621,17 @@ pub(crate) fn preview_command(e: &mut Editor) -> CommandResult {
             "{name} is too big to preview: over 15 MB."
         )));
     }
-    // This window's own: another onto the same file can have one too.
-    let mut all = e.all_windows().into_iter();
-    if let Some(w) = all.find(|&w| e.follows(w, e.current) && !e.is_diff_window(w)) {
-        return close_preview(e, w);
-    }
+    let after = to_source(e, b);
     let p = e.preview_buffer(b);
-    open_beside(e, p)
+    open_from(e, p, after)
 }
 
-/// New: `diff_with_file` opens a diff of the current buffer with its file
-/// beside it, as `preview` opens a preview, or closes this window's; in a
-/// diff, closes that.
+/// New: `diff_with_file` opens a new diff of the current buffer with its
+/// file beside it, as `preview` opens a preview; from a diff or a preview,
+/// of its file (`q` closes one; this did, the user's, 2026-12-30).
 pub(crate) fn diff_command(e: &mut Editor) -> CommandResult {
-    let here = e.buffer_id();
-    let b = match e.is_diff_window(e.current) {
-        true => e.preview_source(here).ok_or_else(CommandError::bell)?,
-        false => here,
-    };
+    // From a diff or a preview, of its file (a preview's said it had none).
+    let b = e.source_of(e.buffer_id()).ok_or_else(CommandError::bell)?;
     let buffer = &e.buffers[b];
     if buffer.path.is_none() {
         let name = buffer.name.clone();
@@ -1965,15 +1954,7 @@ fn open_diff(e: &mut Editor, source: BufferId, with: With) -> CommandResult {
     if matches!(with, With::Own | With::Git(_)) && e.buffers[source].path.is_none() {
         return Err(CommandError::bell());
     }
-    if e.buffers[e.windows[e.current].buffer].preview.is_some() {
-        // From a preview: the window it's beside, or its source here.
-        let here = e.current;
-        let mut all = e.all_windows().into_iter();
-        match all.find(|&x| e.follows(here, x) && e.windows[x].buffer == source) {
-            Some(x) => e.current = x,
-            None => e.show_buffer(here, source),
-        }
-    }
+    let after = to_source(e, source);
     // Beside others, all inline: side by side is for a single diff (the
     // user's, 2026-12-30). New ones on their own still open as the last
     // `bdt` left one.
@@ -1985,24 +1966,70 @@ fn open_diff(e: &mut Editor, source: BufferId, with: With) -> CommandResult {
     // Flipped as the others beside it are, else not (the user's, 2026-12-30).
     let flipped = (e.diffs_beside(e.current).iter()).any(|&w| e.is_flipped(e.windows[w].buffer));
     let d = e.diff_buffer_new(source, with, split, flipped, true);
-    open_beside(e, d)
+    open_from(e, d, after)
+}
+
+/// From a diff or a preview of `source`, to the window it's beside, showing
+/// `source`, or else `source` in its place: the pane asked from, if one of
+/// that window's, for the new one to go just to the right of (the user's,
+/// 2026-12-30: previews and diffs open to the right of the pane they're
+/// asked for from). From one in a window of its own (a narrow screen), the
+/// new one goes beside the file.
+fn to_source(e: &mut Editor, source: BufferId) -> Option<WindowId> {
+    let here = e.current;
+    if e.windows[here].buffer == source {
+        return None;
+    }
+    let mut all = e.all_windows().into_iter();
+    match all.find(|&x| e.follows(here, x)) {
+        Some(x) => {
+            e.current = x;
+            e.panes_of(x).contains(&here).then_some(here)
+        }
+        None => {
+            e.show_buffer(here, source);
+            None
+        }
+    }
+}
+
+/// Opens preview or diff `p` of the current window's buffer just to the
+/// right of `after`, if given, else beside it.
+fn open_from(e: &mut Editor, p: BufferId, after: Option<WindowId>) -> CommandResult {
+    match after {
+        Some(after) => open_after(e, p, after),
+        None => open_beside(e, p),
+    }
 }
 
 /// Shows preview buffer `p` of the current window's buffer beside it, and
 /// goes to it.
 fn open_beside(e: &mut Editor, p: BufferId) -> CommandResult {
-    // New: in a pane to the right of the source's, half its width; on a
-    // screen too narrow for that, a window below. A diff then makes all
-    // the window's panes as wide, as `pq` does, so more fit, the newest
-    // next to the source (the user's, 2026-12-30: a file has several).
+    open_after(e, p, e.current)
+}
+
+/// Preview or diff `p` of the current window's buffer, in a pane just to
+/// the right of `after`, the window or one of its panes.
+fn open_after(e: &mut Editor, p: BufferId, after: WindowId) -> CommandResult {
+    // New: in a pane just to the right of `after` (the source's, or a diff
+    // or preview beside it), half its width; on a screen too narrow for
+    // that, a window below. Then all the window's panes as wide, as `pq`
+    // does, so more fit (the user's, 2026-12-30: a file has several diffs,
+    // and a preview with them, the same).
     let source_window = e.current;
-    let diff = e.buffers[p].preview.as_ref().is_some_and(|p| p.is_diff());
-    let split = source_window;
-    let w = match e.split_pane(split) {
+    let w = match e.split_pane(after) {
         Ok(w) => w,
-        Err(_) => e
-            .split_with_room()
-            .map_err(|_| CommandError::msg("No room for a preview!"))?,
+        Err(_) => {
+            let w = e
+                .split_with_room()
+                .map_err(|_| CommandError::msg("No room for a preview!"))?;
+            // Only the new one there: the window below began as a copy of
+            // this one's panes, the new one in the first only.
+            for x in e.panes_of(w).into_iter().filter(|&x| x != w) {
+                e.close_pane(x);
+            }
+            w
+        }
     };
     e.show_one_buffer(w, p);
     e.current = source_window;
@@ -2011,7 +2038,7 @@ fn open_beside(e: &mut Editor, p: BufferId) -> CommandResult {
     e.windows[w].following.from = Some(source_window);
     // All the window's panes alike, as `pq`, spare columns to the left.
     let panes = e.panes_of(source_window);
-    if diff && panes.contains(&w) {
+    if panes.contains(&w) {
         let n = panes.len();
         let each = panes.iter().map(|&x| e.windows[x].width).sum::<usize>();
         for (k, &x) in panes.iter().enumerate() {
@@ -2052,7 +2079,7 @@ impl Editor {
     }
 }
 
-fn close_preview(e: &mut Editor, w: WindowId) -> CommandResult {
+pub(crate) fn close_preview(e: &mut Editor, w: WindowId) -> CommandResult {
     if e.panes_of(w).len() > 1 {
         e.close_pane(w);
         Ok(())

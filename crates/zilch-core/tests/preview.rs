@@ -135,12 +135,22 @@ fn xp_opens_a_preview_beside() {
     );
     assert_eq!(styled_from(&h, 31, 0, Kind::Heading), "Title");
     assert_eq!(styled_from(&h, 31, 3, Kind::Strong), "bold");
-    // Again: it closes, from either window, the cursor back in the source.
-    h.keys("bp");
-    assert!(!h.screen().contains("r.md preview"));
+    // `q` in it closes it, the cursor back in the source.
+    h.keys("q");
+    assert_eq!(previews_shown(&h.screen()), 0, "{}", h.screen());
     assert_eq!(h.cursor(), (0, 0));
+    // Again from the file: another (the user's, 2026-12-30: it closed the
+    // one there), here in a window below, as there's no room for a pane,
+    // which has only it.
     h.keys("bpppbp");
-    assert!(!h.screen().contains("r.md preview"));
+    assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
+    let below = h.rows()[h.mode_line_rows()[1]].clone();
+    assert!(
+        below.contains("r.md preview") && !below.contains('┴'),
+        "{below}"
+    );
+    h.keys("q");
+    assert_eq!(h.mode_line_rows().len(), 1, "{}", h.screen());
     assert_eq!(h.text(), DOC);
 }
 
@@ -208,7 +218,7 @@ fn a_preview_is_up_to_date_when_you_go_into_it() {
     h.keys("^M");
     assert_eq!(h.editor.cursor_position(), source);
     // Closed, changed, and opened again.
-    h.keys("bp`Oh <Esc>bp");
+    h.keys("pnq`Oh <Esc>bp");
     assert!(
         h.columns(32, 60).iter().any(|r| r.contains("Very Oh ")),
         "{:?}",
@@ -490,7 +500,7 @@ fn a_preview_follows_its_own_window_only() {
     h.keys("10xk");
     assert_eq!(h.rows()[bar + 1..28].to_vec(), below);
     // Closing one leaves the other.
-    h.keys("bp");
+    h.keys("pnq");
     assert_eq!(previews_shown(&h.screen()), 1);
 }
 
@@ -532,8 +542,15 @@ fn xp_leaves_other_windows_previews_alone() {
     h.keys("bp");
     assert_eq!(h.rows()[..bar], before);
     assert_eq!(previews_shown(&h.screen()), 1);
-    h.keys("bp");
-    assert_eq!(previews_shown(&h.screen()), 0);
+    // Another, from the file below, in a window below it, as there's no
+    // room for a pane: the one above left alone (the user's, 2026-12-30:
+    // this closed it).
+    h.keys("ppbp");
+    assert_eq!(h.mode_line_rows().len(), 3, "{}", h.screen());
+    assert_eq!(h.rows()[..bar], before);
+    h.keys("q");
+    assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
+    assert_eq!(previews_shown(&h.screen()), 1);
     assert_eq!(h.rows()[..bar], before);
 }
 
@@ -560,8 +577,13 @@ fn a_preview_in_a_window_of_its_own_goes_with_its_source() {
         "{part}: {}",
         h.screen()
     );
+    // Another, below, which `q` closes (the user's, 2026-12-30: this
+    // closed the one there).
+    let windows = h.mode_line_rows().len();
     h.keys("bp");
-    assert_eq!(h.mode_line_rows().len(), 2);
+    assert_eq!(h.mode_line_rows().len(), windows + 1);
+    h.keys("q");
+    assert_eq!(h.mode_line_rows().len(), windows);
 }
 
 /// Two previews of a file of different widths have a buffer each; the extra
@@ -949,7 +971,7 @@ fn a_file_has_several_diffs() {
     h.files.insert("b.txt".into(), b"one\nbee\n".to_vec());
     h.git.insert(("a.txt".into(), 0), b"one\n".to_vec());
     h.open("a.txt");
-    h.keys("bdsbdfb.txt\rbdg\r");
+    h.keys("bds^Mbdfb.txt\r^Mbdg\r");
     h.tick(2000);
     // Each a pane of its own, the newest next to the file (the user's,
     // 2026-12-30): git's, b.txt, the saved file.
@@ -1139,18 +1161,19 @@ fn a_buffer_compares_with_another_file() {
         "{}",
         h.screen()
     );
-    // From the diff, another beside it (the user's, 2026-12-30: it took
-    // its place).
+    // From the diff, another (the user's, 2026-12-30: it took its place);
+    // on this narrow screen, in a window below, with only it.
     h.files
         .insert("c.txt".into(), b"one\ntwo\nthree\n".to_vec());
     h.keys("bdfc.txt\r");
     assert!(h.screen().contains("- three"), "{}", h.screen());
     assert!(h.screen().contains("- 2"), "{}", h.screen());
-    assert_eq!(h.screen().matches('┴').count(), 2, "{}", h.screen());
+    assert_eq!(h.screen().matches('┴').count(), 1, "{}", h.screen());
+    assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
     // The same again: another, as the first may be stale; on this narrow
     // screen, in a window below.
     let before = h.screen().matches("- 2").count();
-    h.keys("bdfb.txt\r");
+    h.keys("^Mbdfb.txt\r");
     assert!(h.screen().matches("- 2").count() > before, "{}", h.screen());
     // Kept in the session, and made again.
     let mut n = restarted(&h, &["a.txt", "c.txt"]);
@@ -1232,10 +1255,10 @@ fn a_buffer_compares_with_git_s() {
     // Saved, it's still HEAD's.
     h.keys("^M^S");
     assert_eq!(h.columns(32, 60)[1], "+ two", "{}", h.screen());
-    // From the diff, another beside it; HEAD~2 is as good as 2.
+    // From the diff, another, here below; HEAD~2 is as good as 2.
     h.keys("pnbdgHEAD~2\r");
     assert!(h.screen().contains("- zero"), "{}", h.screen());
-    assert_eq!(h.screen().matches('┴').count(), 2, "{}", h.screen());
+    assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
     // Kept in the session, and made again.
     let mut n = restarted(&h, &["a.txt"]);
     n.tick(1000);
@@ -1250,7 +1273,7 @@ fn a_buffer_compares_with_git_s() {
         h.message()
     );
     // The two before left.
-    assert_eq!(h.screen().matches('┴').count(), 2, "{}", h.screen());
+    assert_eq!(h.mode_line_rows().len(), 2, "{}", h.screen());
     // Not of a buffer with no file.
     let mut none = Harness::empty(60, 20);
     none.keys("bdg");
@@ -1300,10 +1323,8 @@ fn a_preview_compares_its_file() {
     // file, in a window below.
     let screen = h.screen();
     assert!(screen.contains("~ # BA"), "{screen}");
-    assert!(
-        screen.contains(" R   Diff") && screen.contains("┴ Preview"),
-        "{screen}"
-    );
+    assert!(screen.contains("┴ Preview"), "{screen}");
+    assert_eq!(h.mode_line_rows().len(), 2, "{screen}");
 }
 
 /// The text tinted in the left pane (the file, beside a diff) in row `row`.
@@ -1700,4 +1721,145 @@ fn bdw_flips_a_window_s_diffs() {
     let last = h.mode_line_rows();
     let line = &h.rows()[last[last.len() - 1]];
     assert!(!line.contains("flipped"), "{line}");
+}
+
+/// A Diff command in a diff opens the new one just to its right, the old
+/// one left, which `q` closes (the user's, 2026-12-30); both then inline,
+/// and flipped as the old one was.
+#[test]
+fn a_diff_from_a_diff_goes_to_its_right() {
+    let mut h = Harness::empty(150, 12);
+    h.files.insert("a.txt".into(), b"one\ntwo\n".to_vec());
+    h.files.insert("b.txt".into(), b"one\nbee\n".to_vec());
+    h.files.insert("c.txt".into(), b"one\nsea\n".to_vec());
+    h.open("a.txt");
+    let row = |h: &Harness, r: usize| -> Vec<String> {
+        (h.rows()[r].split('│'))
+            .map(|p| p.trim().to_string())
+            .collect()
+    };
+    h.keys("bdfb.txt\rbdtbdw");
+    h.tick(1000);
+    assert_eq!(row(&h, 1), ["two", "bee"], "{}", h.screen());
+    // Another file's from the diff: to its right, both inline and flipped.
+    h.keys("bdfc.txt\r");
+    h.tick(1000);
+    assert_eq!(row(&h, 1), ["two", "- two", "- two"], "{}", h.screen());
+    assert_eq!(row(&h, 2)[1..], ["+ bee", "+ sea"], "{}", h.screen());
+    assert_eq!(h.screen().matches(", flipp").count(), 2, "{}", h.screen());
+    // From the first diff, the saved file's: between it and c.txt's.
+    h.keys("pnpnbds");
+    h.tick(1000);
+    assert_eq!(row(&h, 2)[1..], ["+ bee", "", "+ sea"], "{}", h.screen());
+    // The old one closed, from the new one beside it: the others stay.
+    h.keys("ppq");
+    assert_eq!(row(&h, 2)[1..], ["", "+ sea"], "{}", h.screen());
+}
+
+/// A preview beside diffs makes the window's panes as wide, as a diff does
+/// (the user's, 2026-12-30).
+#[test]
+fn a_preview_beside_diffs_makes_the_panes_as_wide() {
+    let mut h = Harness::empty(150, 12);
+    h.files.insert("a.md".into(), b"# one\n\ntwo\n".to_vec());
+    h.files.insert("b.md".into(), b"# one\n".to_vec());
+    h.open("a.md");
+    h.keys("bds^Mbdfb.md\r^Mbp");
+    h.tick(1000);
+    let bars: Vec<usize> = (h.rows()[0].chars().enumerate())
+        .filter(|(_, c)| *c == '│')
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(bars.len(), 3, "{}", h.screen());
+    let widths = [
+        bars[0],
+        bars[1] - bars[0] - 1,
+        bars[2] - bars[1] - 1,
+        149 - bars[2],
+    ];
+    assert!(
+        widths.iter().all(|&w| w.abs_diff(widths[3]) <= 1),
+        "{widths:?} {}",
+        h.screen()
+    );
+}
+
+/// A Diff command in a preview is of its file, the diff just to the
+/// preview's right, as a diff opens to the right of the pane it's asked
+/// for from (the user's, 2026-12-30); `bds` there said the preview had no
+/// file.
+#[test]
+fn a_diff_from_a_preview_goes_to_its_right() {
+    let mut h = Harness::empty(150, 10);
+    h.files.insert("a.md".into(), b"# one\n\ntwo\n".to_vec());
+    h.files.insert("b.md".into(), b"# one\n".to_vec());
+    h.open("a.md");
+    h.keys("bp");
+    let names = |h: &Harness| -> Vec<String> {
+        let row = h.mode_line_rows()[0];
+        (h.rows()[row].split('│'))
+            .map(|p| p.trim().to_string())
+            .collect()
+    };
+    h.keys("bds");
+    let n = names(&h);
+    assert!(n[1].contains("Preview"), "{n:?}");
+    assert!(n[2].contains("Diff with saved"), "{n:?}");
+    // From the preview again: another, just to its right.
+    h.keys("pp");
+    assert!(h.cursor().0 > 50 && h.cursor().0 < 100, "{}", h.screen());
+    h.keys("bdfb.md\r");
+    let n = names(&h);
+    assert!(n[1].contains("Preview"), "{n:?}");
+    assert!(n[2].contains("Diff with b.md"), "{n:?}");
+    assert!(n[3].contains("Diff with"), "{n:?}");
+}
+
+/// Previews and diffs are of the file, and open just to the right of the
+/// pane they're asked for from: the file, a preview or a diff; `bp` opens
+/// another each time, as `q` closes one; and the window's panes are then
+/// as wide (the user's, 2026-12-30).
+#[test]
+fn previews_and_diffs_open_to_the_right_of_the_pane_asked_from() {
+    let mut h = Harness::empty(200, 10);
+    h.files.insert("a.md".into(), b"# one\n\ntwo\n".to_vec());
+    h.open("a.md");
+    // What each pane shows, left to right, from the mode line.
+    let names = |h: &Harness| -> Vec<&'static str> {
+        let bar = h.rows()[h.mode_line_rows()[0]].clone();
+        (bar.split('┴').skip(1))
+            .map(|p| match p {
+                p if p.contains("Diff with saved") => "diff",
+                p if p.contains("Preview") => "preview",
+                _ => "?",
+            })
+            .collect()
+    };
+    let widths = |h: &Harness| -> Vec<usize> {
+        let row = h.rows()[0].clone();
+        let bars = row.chars().enumerate().filter(|(_, c)| *c == '│');
+        let mut at: Vec<usize> = bars.map(|(i, _)| i).collect();
+        at.insert(0, usize::MAX);
+        at.push(200);
+        at.windows(2).map(|w| w[1].wrapping_sub(w[0])).collect()
+    };
+    // A preview, then from it a diff, and from that a preview, each to the
+    // right of the one before, all as wide.
+    for keys in ["bp", "bds", "bp"] {
+        h.keys(keys);
+        h.tick(1000);
+    }
+    assert_eq!(names(&h), ["preview", "diff", "preview"], "{}", h.screen());
+    let w = widths(&h);
+    assert!(w.iter().all(|&x| x.abs_diff(w[0]) <= 1), "{w:?}");
+    // The diff is of the file, not of the preview it was asked from.
+    assert_eq!(h.columns(101, 150)[0].trim(), "# one", "{}", h.screen());
+    // From the file, next to it.
+    h.keys("ppppppbds");
+    h.tick(1000);
+    let n = names(&h);
+    assert_eq!(n, ["diff", "preview", "diff", "preview"], "{}", h.screen());
+    // `q` closes one, the others left.
+    h.keys("q");
+    assert_eq!(names(&h), ["preview", "diff", "preview"], "{}", h.screen());
 }

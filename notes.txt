@@ -28,6 +28,7 @@
 ### The screen, the mode line and the menus
 
 - a subtle highlight in gutter for changed rows since last save?
+- when you click out of a menu don't lose the click so that the click can activate another window
 
 ### Previews and pages
 
@@ -316,6 +317,13 @@
 - bdr from the file reads all its diffs again; in a diff, only that one - done (2026-12-30)
 - a diff with notes.tmp in 2 windows came back blank in the second after quitting - done (2026-12-30): its window's own copy, made before notes.tmp was read, now reads it for itself
 - would be cool to be able to switch diff / compare x on left to y on right, switch - done (2026-12-30): bdw flips the diffs beside a window, all of them and only them: from this file to what it's compared with, its lines red and the other's green; side by side, the older on the left; a new one beside them opens as they are, in a window with none not flipped; the session keeps it
+- bp should do a pq as well - done (2026-12-30): a preview, as a diff, makes the window's panes as wide
+- a Diff command in a diff pane (bdg HEAD, later bdg HEAD~1 or bdf there) - done (2026-12-30): the new diff opens just to the right of that one, which stays till q closes it
+- doing a diff from a preview puts it to the right - done (2026-12-30): diffs open just to the right of the pane asked from (the file, a diff or a preview), always of the source file; bds in a preview works now (it said the preview had no file)
+- previews and diffs open to the right of the pane they are asked for from, always of the source file - done (2026-12-30): bp from a diff or a preview too; on a narrow screen, the window below has only the new one (it was a copy of the window's panes)
+- bp should not close the preview, let q do that - done (2026-12-30): bp opens another each time
+- the buffer menu only differentiates buffers from files for its help text - done (2026-12-30): This file / This buffer (it said preview, help, buffer list)
+- always do a pq after opening a preview or a diff - done (2026-12-30): in a pane, the window's panes are made as wide
 
 ### Earlier
 

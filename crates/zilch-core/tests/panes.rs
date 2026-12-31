@@ -224,7 +224,9 @@ fn another_file_goes_in_the_current_pane_only() {
     h.keys("ppwcb.txt^M");
     assert_eq!(dividers(&h, 0).len(), 2);
     assert_eq!(h.text(), "b\n");
-    assert_eq!(h.columns(0, 28)[0], "# A");
+    // The panes as wide, as a preview makes them (the user's, 2026-12-30).
+    let first = dividers(&h, 0)[0];
+    assert_eq!(h.columns(0, first)[0], "# A", "{}", h.screen());
     // In that one too: nothing here shows it, but the preview stays till
     // it's closed.
     h.keys("ppwxb.txt^M");
@@ -358,8 +360,9 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
     h.click(18, split);
     h.keys("h");
     h.keys("ppbp");
-    // a.md | preview | a.md, the preview current.
-    assert_eq!(dividers(&h, 0), [25, 50]);
+    // a.md | preview | a.md, the preview current, all as wide (the user's,
+    // 2026-12-30).
+    assert_eq!(dividers(&h, 0), [33, 67]);
     let style_at = |h: &Harness, row: usize, col: usize| {
         let frame = h.editor.render();
         let span = frame.rows[row]
@@ -383,8 +386,8 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
         let first = button(h, 18, '—') as usize - 1;
         assert_eq!(bar(first - 1), bar(first + 3), "between the buttons");
         (
-            [divider(25), divider(50)],
-            [bar(15), bar(25), bar(40), bar(50), bar(70), bar(first - 1)],
+            [divider(33), divider(67)],
+            [bar(15), bar(33), bar(50), bar(67), bar(80), bar(first - 1)],
         )
     };
     // The dividers beside the preview, and its part of the mode line, with
@@ -399,8 +402,8 @@ fn the_mode_line_and_dividers_show_the_current_pane() {
     // A button, as names are in `default`.
     assert_eq!(style_at(&h, 18, preview), Style::ModeLineButton);
     // Clicking the mode line under a pane makes it current: the right one.
-    h.click(18, 70);
-    assert_eq!(h.cursor().0, 52);
+    h.click(18, 80);
+    assert_eq!(h.cursor().0, 69);
     assert_eq!(
         lit(&h),
         ([false, true], [false, false, false, true, true, true])
@@ -589,10 +592,11 @@ fn return_in_a_preview_goes_to_the_pane_it_follows() {
     // The right pane, a few lines down, previewed: left | right | preview.
     h.keys("6xj");
     h.keys("bp");
-    assert_eq!(dividers(&h, 0), [40, 60]);
+    // All as wide, as a preview makes them (the user's, 2026-12-30).
+    assert_eq!(dividers(&h, 0), [26, 53]);
     h.keys("^M");
     // Back in the right pane, at its place, not the leftmost one's.
-    assert_eq!(h.cursor(), (42, 6));
+    assert_eq!(h.cursor(), (28, 6));
 }
 
 #[test]

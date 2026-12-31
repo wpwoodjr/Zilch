@@ -2340,7 +2340,7 @@ fn which_names_have_menus() {
     h.click(row, col);
     assert_eq!(
         popped_up(&h),
-        Some(("This preview (Alt+Z b)".into(), "lspdk".into()))
+        Some(("This buffer (Alt+Z b)".into(), "lspdk".into()))
     );
     h.keys("<Esc><A-z>pcb.txt^M");
     assert!(!h.screen().contains("Preview"), "{}", h.screen());
@@ -2426,7 +2426,9 @@ fn the_name_of_a_buffer_with_no_file() {
     );
 }
 
-/// The name menu's preview entry says whether it opens one or closes it.
+/// The name menu's preview entry opens one, from the file or a preview:
+/// another each time, as `q` closes one (the user's, 2026-12-30: it said
+/// whether it opened one or closed it).
 #[test]
 fn the_name_menu_says_open_or_close() {
     let mut h = new_set("a.md");
@@ -2457,14 +2459,13 @@ fn the_name_menu_says_open_or_close() {
     assert!(h.rows()[h.mode_line_rows()[0]].contains("Preview"));
     // The file's, beside its preview, and the preview's.
     click_name(&mut h, "a.md");
-    assert_eq!(says(&h).as_deref(), Some("Close the preview"));
+    assert_eq!(says(&h).as_deref(), Some("Open a preview"));
     h.keys("<Esc>");
     click_name(&mut h, "Preview");
-    assert_eq!(says(&h).as_deref(), Some("Close the preview"));
-    h.keys("p");
-    assert_eq!(h.text(), "# A\n");
-    click_name(&mut h, "a.md");
     assert_eq!(says(&h).as_deref(), Some("Open a preview"));
+    h.keys("p");
+    h.finish_work();
+    assert_eq!(h.rows()[1].matches('═').count(), 2, "{}", h.screen());
 }
 
 /// `%click` keys open the menus of the current pane's buttons, beside them,

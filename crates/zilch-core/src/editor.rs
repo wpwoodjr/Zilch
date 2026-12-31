@@ -825,7 +825,7 @@ impl Editor {
     /// it was in one.
     pub(crate) fn close_shown(&mut self) -> Result<bool, CommandError> {
         if self.in_preview() {
-            crate::preview::preview_command(self)?;
+            crate::preview::close_preview(self, self.current)?;
             return Ok(true);
         }
         Ok(self.in_special() && self.leave_special())

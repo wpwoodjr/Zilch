@@ -1581,7 +1581,9 @@ fn the_buffer_list_has_its_own_menu() {
     };
     // Its own menu has what's for every buffer.
     let (file, list) = (menu("", "<A-z>b"), menu("^P", "<A-z>b"));
-    assert!(list.contains("This buffer list"), "{list}");
+    // Called a buffer, as it has no file (the user's, 2026-12-30: it was
+    // the buffer list).
+    assert!(list.contains("This buffer (Alt+Z b)"), "{list}");
     for text in ["Wrap long lines", "List the buffers"] {
         assert!(file.contains(text) && list.contains(text), "{text} {list}");
     }

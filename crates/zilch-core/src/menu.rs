@@ -456,23 +456,15 @@ impl Editor {
             // preview, nor a diff of what has no file, nor git's.
             let left_out = match action.name().as_str() {
                 "preview" => !self.can_preview(),
-                "diff_with_file" => self.buffers[self.buffer_id()].path.is_none(),
+                // Of a file: this one's, or a diff's or a preview's.
+                "diff_with_file" | "diff_with_git" => (self.source_of(self.buffer_id()))
+                    .is_none_or(|s| self.buffers[s].path.is_none()),
                 // With a diff here or beside it.
                 "toggle_diff_view" | "reread_diff" | "next_change" | "previous_change"
                 | "flip_diffs" => self.diff_window_for(self.current).is_none(),
                 // Not of help, nor another text built in.
                 "compare_with_file" | "compare_with_buffer" => {
-                    let b = self.buffer_id();
-                    self.buffers[b].preview.is_some() && self.preview_source(b).is_none()
-                }
-                // Of a file: this one's, or a diff's or a preview's.
-                "diff_with_git" => {
-                    let b = self.buffer_id();
-                    let source = match self.buffers[b].preview {
-                        Some(_) => self.preview_source(b),
-                        None => Some(b),
-                    };
-                    source.is_none_or(|s| self.buffers[s].path.is_none())
+                    self.source_of(self.buffer_id()).is_none()
                 }
                 "change_mappings" | "toggle_wrap" => self.in_preview(),
                 // Only the one that changes something.
@@ -683,12 +675,9 @@ impl Editor {
         let text = file.and_then(|f| f.describe(&name, keys));
         let text = text.unwrap_or_else(|| name.clone());
         let text = text.replace("{file}", self.file_or_buffer());
-        // Which it'll do, on a click's menu.
+        // Short, on a click's menu.
         if name == "preview" && begun_by_click(&self.prefix) {
-            return match self.preview_closes() {
-                true => "Close the preview.".into(),
-                false => "Open a preview.".into(),
-            };
+            return "Open a preview.".into();
         }
         // Shift+Left's says at its end that it selects, which the menu
         // hasn't room for.
@@ -988,23 +977,20 @@ impl Editor {
         ))
     }
 
-    /// What the current buffer is called in a menu: `file`, or `preview`,
-    /// `help` or `buffer list`, or `buffer` if it has no file.
+    /// What the current buffer is called in a menu: `file`, or `buffer` if
+    /// it has none, as previews, diffs, help and the buffer list are too
+    /// (the user's, 2026-12-30: they were called that).
     fn file_or_buffer(&self) -> &'static str {
-        let buffer = &self.buffers[self.buffer_id()];
-        match (&buffer.path, &buffer.preview) {
-            (_, Some(p)) if p.source_buffer().is_some() => "preview",
-            (_, Some(_)) if buffer.name == crate::windows::BUFFER_LIST => "buffer list",
-            (_, Some(_)) => "help",
-            (Some(_), _) => "file",
-            (None, _) => "buffer",
+        match self.buffers[self.buffer_id()].path {
+            Some(_) => "file",
+            None => "buffer",
         }
     }
 
     /// Whether the current buffer has a preview, or is one.
     fn can_preview(&self) -> bool {
-        let b = self.buffer_id();
-        self.in_preview() || self.languages[self.buffers[b].language].preview
+        let source = self.source_of(self.buffer_id());
+        source.is_some_and(|s| self.languages[self.buffers[s].language].preview)
     }
 
     /// Works out where the menu goes: with all its entries showing, if they
