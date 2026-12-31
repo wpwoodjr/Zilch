@@ -884,13 +884,24 @@ impl Editor {
             Some(&Key::Named(Named::Mouse(area, _))) => Some((area, self.current)),
             _ => menu.clicked.map(|_| (Area::Menu, self.current)),
         };
+        // The button it was opened from: that closes it, or clicks again.
         let at = self.menu_at(m.row, m.col);
-        if at.is_none() || at == opened_by {
+        if at.is_some() && at == opened_by {
             return false;
         }
+        // Anywhere else, it closes, and the click does what it does there
+        // (the user's, 2026-12-31: it was lost, so it took another click
+        // to go to another window); but a button with no menu, such as a
+        // `×`, isn't pressed by a click that only meant to close it.
+        let mut p = crate::mouse::Pointer {
+            row,
+            col,
+            ..Default::default()
+        };
+        let area = self.hit(&mut p);
         self.last_press = None;
         self.cancel_prefix();
-        true
+        at.is_some() || !area.is_button()
     }
 
     /// The mouse while the menu is up: the pointer selects, a click picks,

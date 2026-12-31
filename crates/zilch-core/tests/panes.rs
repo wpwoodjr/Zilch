@@ -438,7 +438,9 @@ fn the_current_pane_can_be_squashed_too() {
 
 #[test]
 fn clicking_a_divider_goes_to_its_window_s_last_pane() {
-    let mut h = editing(&harness::numbered_lines(40));
+    // All of it showing, so there's no scroll marker for a click there to
+    // take, as a click in its column does.
+    let mut h = editing(&harness::numbered_lines(5));
     let split = button(&h, 18, '│');
     h.click(18, split);
     h.keys("h");
@@ -794,4 +796,43 @@ fn a_narrow_pane_drops_its_gutter() {
     for row in &h.rows()[..12] {
         assert!(!row.chars().any(|c| c.is_ascii_digit()), "{}", h.screen());
     }
+}
+
+/// A divider is part of the scroll column of the pane to its left: first
+/// up or down, it drags its marker, first sideways, it's the divider, and a
+/// click takes the pane to that place (the user's, 2026-12-31).
+#[test]
+fn a_divider_is_part_of_the_scroll_column_to_its_left() {
+    let mut h = editing(&harness::numbered_lines(100));
+    let split = button(&h, 18, '│');
+    h.click(18, split);
+    h.keys("h");
+    let at = dividers(&h, 0)[0] as u16;
+    let left = |h: &Harness| h.columns(0, at as usize)[0].trim().to_string();
+    assert_eq!(left(&h), "line 1");
+    // Up or down: the left pane's marker, from the press.
+    h.mouse(Press, 2, at);
+    h.mouse(Drag, 9, at);
+    h.mouse(Release, 9, at);
+    let dragged = left(&h);
+    assert_ne!(dragged, "line 1", "{}", h.screen());
+    assert_eq!(dividers(&h, 0), [at as usize]);
+    // A click: there, and it's current (the user's, 2026-12-31).
+    h.click(3, at + 5);
+    assert!(h.cursor().0 > at, "{}", h.screen());
+    h.click(1, at);
+    let clicked = left(&h);
+    assert_ne!(clicked, dragged, "{}", h.screen());
+    assert!(h.cursor().0 < at, "{}", h.screen());
+    // Sideways: the divider moves, and the lines stay.
+    drag(&mut h, 5, at, at - 5);
+    assert_eq!(dividers(&h, 0), [at as usize - 5]);
+    let narrower = h.columns(0, at as usize - 5)[0].trim().to_string();
+    assert_eq!(narrower, clicked, "{}", h.screen());
+    // A click in the left pane's scroll column: there, and it's current.
+    h.click(3, at + 5);
+    assert!(h.cursor().0 > at - 5, "{}", h.screen());
+    h.click(12, at - 6);
+    assert_ne!(h.columns(0, at as usize - 5)[0].trim(), clicked);
+    assert!(h.cursor().0 < at - 5, "{}", h.screen());
 }

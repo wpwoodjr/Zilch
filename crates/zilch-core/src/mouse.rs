@@ -91,6 +91,8 @@ pub(crate) struct Pointer {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MarkerPress {
     pub moved: bool,
+    /// New: it took the marker to where it was pressed, off the marker.
+    pub jumped: bool,
     pub last_press: Option<(u64, u16, u16)>,
     pub clicks: u8,
 }
@@ -341,6 +343,8 @@ impl Editor {
             }
             _ => {}
         }
+        // A press off the scroll marker in its column, taking it there.
+        let mut jump = false;
         let event = match kind {
             MouseKind::Press => {
                 self.cancel_prefix();
@@ -372,13 +376,16 @@ impl Editor {
                     self.drag = match (pointer.window, pointer.pos, pointer.mode_line) {
                         _ if started.is_some() || area.is_button() => None,
                         (Some(pane), _, _) if area == Area::Divider => {
-                            self.pressed_divider = Some((pane, false));
+                            self.pressed_divider = Some((pane, false, row));
                             Some(Drag::Divider(pane))
                         }
                         (Some(pane), _, _) if area == Area::ScrollMarker => {
-                            let grab = self.on_scroll_marker(pane, row, col).unwrap_or(0);
+                            let on = self.on_scroll_marker(pane, row, col);
+                            jump = on.is_none();
+                            let grab = on.unwrap_or_else(|| self.marker_middle(pane));
                             self.pressed_marker = Some(MarkerPress {
                                 moved: false,
+                                jumped: jump,
                                 last_press: before.0,
                                 clicks: before.1,
                             });
@@ -419,6 +426,9 @@ impl Editor {
                     self.last_press = None;
                 }
                 let gesture = match (m.button, self.clicks) {
+                    // Off the marker, in its column: it goes there, and is
+                    // dragged from there.
+                    _ if jump => Gesture::Drag,
                     (Button::Middle, _) => Gesture::MiddleClick,
                     (Button::Right, _) => Gesture::RightClick,
                     (Button::Left, 1) => Gesture::Click,
@@ -479,9 +489,34 @@ impl Editor {
                         }
                     }
                 }
+                // New: first up or down, the scroll marker of the pane to its
+                // left, as part of its column; first sideways, the divider
+                // (the user's, 2026-12-31).
+                Some(Drag::Divider(pane))
+                    if self.windows.contains_key(pane)
+                        && let Some((_, false, from)) = self.pressed_divider
+                        && from != row
+                        && col == self.pane_left(pane) + self.windows[pane].width
+                        && self.marker_draggable(pane) =>
+                {
+                    let edge = col - 1;
+                    let grab = (self.on_scroll_marker(pane, from, edge))
+                        .unwrap_or_else(|| self.marker_middle(pane));
+                    self.drag = Some(Drag::ScrollMarker { pane, grab });
+                    self.drag_start = None;
+                    self.pressed_divider = None;
+                    self.pressed_marker = Some(MarkerPress {
+                        moved: true,
+                        jumped: false,
+                        last_press: None,
+                        clicks: 0,
+                    });
+                    pointer.window = Some(pane);
+                    Some((Area::ScrollMarker, Gesture::Drag))
+                }
                 Some(Drag::Divider(pane)) if self.windows.contains_key(pane) => {
                     pointer.window = Some(pane);
-                    if let Some((_, moved)) = &mut self.pressed_divider {
+                    if let Some((_, moved, _)) = &mut self.pressed_divider {
                         *moved = true;
                     }
                     Some((Area::Divider, Gesture::Drag))
@@ -596,6 +631,17 @@ impl Editor {
             self.fire_key(key);
             self.pointer = None;
         }
+        // A press in the marker's column that took it there makes its pane
+        // current, as a click on the divider does (the user's, 2026-12-31).
+        if jump
+            && let Some(w) = pointer.window
+            && w != self.current
+            && self.windows.contains_key(w)
+        {
+            self.seal_groups();
+            self.current = w;
+            self.open_current_window();
+        }
         if m.kind == MouseKind::Release {
             self.drag_start = None;
             self.drag = None;
@@ -607,6 +653,7 @@ impl Editor {
             // what's under it: the text, or a `$`.
             if let Some(press) = self.pressed_marker.take()
                 && !press.moved
+                && !press.jumped
             {
                 self.last_press = press.last_press;
                 self.clicks = press.clicks;
@@ -661,17 +708,19 @@ impl Editor {
     }
 
     /// Fills in where a press or the wheel is, and says which area it's in.
-    fn hit(&self, p: &mut Pointer) -> Area {
+    pub(crate) fn hit(&self, p: &mut Pointer) -> Area {
         match self.locate(p.row as u16, p.col as u16) {
             Some(Hit::Text(w, pos)) => {
                 p.window = Some(w);
                 p.pos = Some(pos);
-                if !self.past_marker && self.on_scroll_marker(w, p.row, p.col).is_some() {
-                    let drag = Key::Named(Named::Mouse(Area::ScrollMarker, Gesture::Drag));
-                    let map = self.map_of(self.windows[w].buffer);
-                    if self.bindings.lookup(map, &[drag]) != Lookup::Unbound {
-                        return Area::ScrollMarker;
-                    }
+                // On the marker, or (new, the user's, 2026-12-31) a blank
+                // cell of its column, which takes it there.
+                let on = self.on_scroll_marker(w, p.row, p.col).is_some();
+                if !self.past_marker
+                    && (on || self.in_marker_column(w, p.row, p.col))
+                    && self.marker_draggable(w)
+                {
+                    return Area::ScrollMarker;
                 }
                 self.dollar_at(w, p.row as u16, p.col as u16)
                     .unwrap_or(Area::Text)
@@ -714,6 +763,41 @@ impl Editor {
             }
             None => Area::MessageLine,
         }
+    }
+
+    /// Whether window or pane `w`'s map binds dragging its scroll marker.
+    fn marker_draggable(&self, w: WindowId) -> bool {
+        let drag = Key::Named(Named::Mouse(Area::ScrollMarker, Gesture::Drag));
+        let map = self.map_of(self.windows[w].buffer);
+        self.bindings.lookup(map, &[drag]) != Lookup::Unbound
+    }
+
+    /// Where to hold the marker of `w` that's taken to where it's clicked:
+    /// by its middle.
+    fn marker_middle(&self, w: WindowId) -> usize {
+        self.scroll_marker(w).map_or(0, |(_, rows)| rows / 2)
+    }
+
+    /// New: whether screen cell `row`, `col` is in `w`'s last column, off
+    /// its scroll marker, with nothing of the text in it: one with a
+    /// character in it is the text's (the user's, 2026-12-31).
+    fn in_marker_column(&self, w: WindowId, row: usize, col: usize) -> bool {
+        let right = self.pane_left(w) + self.windows[w].width;
+        if col + 1 != right || self.scroll_marker(w).is_none() {
+            return false;
+        }
+        let frame = self.render();
+        let Some(spans) = frame.rows.get(row).map(|r| &r.spans) else {
+            return false;
+        };
+        !spans.iter().any(|s| {
+            let n = s.text.chars().count();
+            (s.col as usize..s.col as usize + n).contains(&col)
+                && s.text
+                    .chars()
+                    .nth(col - s.col as usize)
+                    .is_some_and(|c| c != ' ')
+        })
     }
 
     /// The pane whose sideways marker is at column `col` of the mode line at
@@ -1241,7 +1325,7 @@ impl Editor {
     /// a pane squashed to nothing beside it opens, the one it's after first,
     /// and the window's last pane used is current.
     fn finish_divider_click(&mut self) {
-        let Some((pane, false)) = self.pressed_divider.take() else {
+        let Some((pane, false, row)) = self.pressed_divider.take() else {
             return;
         };
         if !self.windows.contains_key(pane) {
@@ -1255,6 +1339,28 @@ impl Editor {
             .find(|&p| self.windows[p].width == 0);
         if let Some(p) = squashed {
             self.open_pane(p, 1);
+        } else if self.marker_draggable(pane) && self.scroll_marker(pane).is_some() {
+            // New: the pane to its left to that place, as a click in its
+            // marker's column does (the user's, 2026-12-31).
+            let grab = self.marker_middle(pane);
+            self.drag = Some(Drag::ScrollMarker { pane, grab });
+            self.pointer = Some(Pointer {
+                row,
+                col: self.pane_left(pane) + self.windows[pane].width - 1,
+                window: Some(pane),
+                dragging: true,
+                ..Pointer::default()
+            });
+            let drag = Key::Named(Named::Mouse(Area::ScrollMarker, Gesture::Drag));
+            self.fire_key(drag);
+            (self.pointer, self.drag) = (None, None);
+            // And it's current (the user's, 2026-12-31).
+            if pane != self.current {
+                self.seal_groups();
+                self.current = pane;
+                self.open_current_window();
+            }
+            return;
         }
         // Its window's last pane used is current, as clicking its mode line
         // makes the one above current.

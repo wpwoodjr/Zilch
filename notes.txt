@@ -27,10 +27,7 @@
 
 ### The screen, the mode line and the menus
 
-- a subtle highlight in gutter for changed rows since last save?
-- when you click out of a menu don't lose the click so that the click can activate another window
-- clicking on the scroll column should bring the file to that location unless a char is in the scroll column (which would make it ambiguous)
-- can the scroll col's touch target include the pane separator when the first movement is upwards or downwards (sideways its a resize), or when it's just a click to change location?
+- a subtle highlight in gutter for changed rows since last save? Cheap version (2026-12-31): a hash per saved line (8 bytes a line, 2.4 MB for 100mb.md) rather than the saved copy, a line-only diff after a pause in typing (13-19 ms for 14mb.md, under 50 ms for 100mb.md, 6 lines changed), capped past some number of changes; in the scroll column always, line numbers on or off, the whole file's change marks as a diff's pane shows them (change_marks: green put in, red taken out, yellow both, by half rows), there when the marker is, a click on one going there; with line numbers on, the numbers of lines put in tinted green and changed ones softer, a deleted line an underline in red under the number of the line before it (the first line's number tinted at the top), a changed line keeping its tint beside a deletion mark; side by side with a diff (bdt), no tints in the line numbers, too confusing, and the diff's marks in the scroll column rather than these; a setting to turn it off (a key to choose)
 
 ### Previews and pages
 
@@ -39,6 +36,7 @@
 
 #### diffs
 
+- line numbers in a diff (2026-12-31): with line numbers on (zn, for all panes), side by side, the old side shows the old file's own numbers, so where the two sides' numbers part shows at a glance; inline, none, as now even with them on, as one column of the file's numbers repeats the file's beside it and two (old and new, as GitHub shows) take 6-8 columns of a half-screen pane the - + ~ marks already tell; see the gutter highlight under The screen, the mode line and the menus
 
 ### To be chunked
 
@@ -294,6 +292,9 @@
 - scroll bar up/down - done (2026-12-28): a scroll marker in each pane's last column, two rows (one in windows of 2 to 5 rows, none in one of 1), not in proportion, so as easy to take hold of in a big file; at the place down the column that matches the window's top line, or where lines wrap its top character (long-line.txt), at the top or bottom only when the start or end shows; a background only, so the $ or text there shows; only the marker is dragged, through the whole file, the cursor staying in the window; let go unmoved it's a click on what's under it ($ slides the lines); not there when the whole file shows. No toggle yet
 - scroll bar left/right? - done (2026-12-28): a sideways marker, four columns in the blank stretch of each pane's mode line between the name and the buttons, so it covers nothing; hidden if the stretch is under 8 columns; there only where lines don't wrap and one on screen is cut off or they're scrolled; placed by how far the lines are scrolled, by the widest line on screen; dragged along it scrolls the lines sideways, dragged up or down it moves the mode line (the first move decides); a click on it is a click on the mode line
 - how does Zilch display the end of file?  Is there a marker like ~ - answered (2026-12-28), left as it is: no marker, the rows past the end are blank, as in VS Code, nano and Emacs (vi shows ~); with line numbers on, the numbers stop at the last line (a file ending in a line break numbers the empty line after it too). Also: a line exactly as wide as the window shows a $ in code and wraps its last character in text, as the last column is kept for the cursor after a line's end and for the $, as in the original (sc_fill_window); left so, as showing it would make the screen jump as the cursor reaches its end
+- when you click out of a menu don't lose the click so that the click can activate another window - done (2026-12-31): it closes the menu and does what it does there; a click on a button with no menu (such as ×) only closes it
+- clicking on the scroll column should bring the file to that location unless a char is in the scroll column - done (2026-12-31): a press on a blank cell takes the marker there and drags it from there, and makes the pane current; the column's only character is a $ for a line cut off (lines that wrap stop a column short), which still slides the lines
+- can the scroll col's touch target include the pane separator - done (2026-12-31): a divider is part of the scroll column of the pane to its left: first up or down drags its marker, first sideways resizes, a click takes the pane there and makes it current (or opens a squashed pane, as before)
 
 ### Previews and pages
 
@@ -333,6 +334,7 @@
 - I confused it by running diff on the diff buffer to another file - done (2026-12-31): a diff asked for from a diff (or a preview) is always of the file, just to the right of the pane asked from
 - scrolling a diff seems to follow the 1/8 rule whereas scrolling its file is exact? - done (2026-12-31): yes, the file was let off by an eighth when the diff led it; and a cursor at a diff line's start (on its mark) went to the end of the line before, so the file kept a line short; now level both ways, a line taken out going to the start of the next
 - with notes.txt, Diff with saved and Diff with HEAD lined up, a click in Diff with saved lined it up but not Diff with HEAD - done (2026-12-31): a file's other diffs and previews go with it as one leads it, at once, even where the file doesn't scroll
+- wc window 1 and its previews and diffs lose contact with the file in window 2 - left as it was (2026-12-31): one with no file in its window goes with the window it was opened from, as one in a window of its own does for want of room for a pane, so window 2's (made by wh) go with window 1's file, but window 1's with none; the other way isn't as important
 - Read again -> Redo all diffs (from the file), Redo this diff (from a diff) - done (2026-12-31); Diff with another file and buffer cut to just that
 
 ### Earlier

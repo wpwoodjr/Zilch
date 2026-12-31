@@ -315,7 +315,7 @@ pub struct Editor {
     pub(crate) sizing_run: Option<Option<(crate::sizes::Axis, WindowId)>>,
     /// New: the pane whose divider the button went down on, and whether
     /// it's moved since.
-    pub(crate) pressed_divider: Option<(WindowId, bool)>,
+    pub(crate) pressed_divider: Option<(WindowId, bool, usize)>,
     /// New: a press on a scroll marker, whether it's been dragged, and the
     /// clicks counted before it, to be a click on what's under it if it
     /// isn't (marker.rs).

@@ -1988,3 +1988,43 @@ fn a_file_s_other_diffs_follow_it_as_one_leads_it() {
         assert_eq!(cols(&h, &git)[at].trim(), line, "{}", h.screen());
     }
 }
+
+/// A diff in a window made by splitting goes with the file in the window
+/// it was opened from while its own shows another, as one in a window of
+/// its own, for want of room for a pane, goes with the window it was
+/// opened from; and with its own again once that's back (the user's,
+/// 2026-12-31).
+#[test]
+fn a_diff_without_its_file_goes_with_the_window_it_came_from() {
+    let mut h = Harness::empty(100, 30);
+    let text: String = (0..100).map(|i| format!("line {i}\n")).collect();
+    h.files.insert("a.txt".into(), text.into_bytes());
+    h.files.insert("b.txt".into(), b"bee\n".to_vec());
+    h.open("a.txt");
+    h.keys("bds^Mwh");
+    h.tick(1000);
+    let bar = h.mode_line_rows()[0];
+    // The file's top row and its diff's, in window 1 or 2.
+    let tops = |h: &Harness, second: bool| -> (String, String) {
+        let row = &h.rows()[if second { bar + 1 } else { 0 }];
+        let (file, diff) = row.split_once('│').unwrap();
+        (file.trim().to_string(), diff.trim().to_string())
+    };
+    // Window 2's file elsewhere: its diff goes with window 1's.
+    h.keys("wcb.txt\rwp30xj");
+    h.tick(1000);
+    let (one, _) = tops(&h, false);
+    assert_ne!(one, "line 0");
+    // Give or take a line, as the windows' heights differ by one.
+    let n = |t: &str| t.trim_start_matches("line ").parse::<i64>().unwrap();
+    let (file, diff) = tops(&h, true);
+    assert_eq!(file, "bee");
+    assert!((n(&diff) - n(&one)).abs() <= 1, "{diff} {one}");
+    // Back: with its own again, not window 1's.
+    h.keys("wnwca.txt\r50xj");
+    h.tick(1000);
+    let (two, diff) = tops(&h, true);
+    assert_eq!(diff, two);
+    assert_ne!(two, one);
+    assert_eq!(tops(&h, false).0, one);
+}

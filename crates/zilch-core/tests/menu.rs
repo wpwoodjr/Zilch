@@ -188,12 +188,13 @@ fn the_mouse_picks_an_entry() {
     let col = h.rows()[row as usize].find("Line").unwrap() as u16;
     h.click(row, col);
     assert!(h.rows()[0].starts_with("  1 one"), "{}", h.screen());
-    // Elsewhere, it closes, and the cursor stays.
+    // Elsewhere, it closes, and the click does what it does there (the
+    // user's, 2026-12-31: it was lost): here, the cursor goes to it, past
+    // the line numbers.
     h.keys("<A-z>w");
-    let cursor = h.editor.cursor_position();
     h.click(1, 2);
     assert!(!is_up(&h));
-    assert_eq!(h.editor.cursor_position(), cursor);
+    assert_eq!(h.cursor(), (4, 1), "{}", h.screen());
 }
 
 /// A click on the `≡` near the end of a mode line opens the menu of everything

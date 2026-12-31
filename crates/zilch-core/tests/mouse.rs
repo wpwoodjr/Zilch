@@ -2503,13 +2503,36 @@ fn the_scroll_marker_shows_the_place_and_drags_through_the_file() {
     code.click(0, 9);
     assert_eq!(code.cursor().1, 0);
     assert_ne!(code.rows()[5], "012345678$", "{}", code.screen());
-    // The rest of the column is the text's: a drag there selects.
+    // A blank cell of the rest of the column takes the marker there, and
+    // drags it from there (the user's, 2026-12-31: it was the text's, and
+    // a drag selected); the cursor stays.
     let mut h = Harness::new(40, 12, &numbered_lines(100));
     h.mouse(Press, 5, 39);
-    h.mouse(Drag, 6, 39);
-    h.mouse(Release, 6, 39);
-    assert_eq!(h.rows()[0], "line 1");
-    assert_eq!(h.cursor(), (6, 6));
+    assert_eq!(marker_rows(&h), [4, 5], "{}", h.screen());
+    let jumped = h.rows()[0].clone();
+    assert_ne!(jumped, "line 1");
+    h.mouse(Drag, 7, 39);
+    h.mouse(Release, 7, 39);
+    assert_eq!(marker_rows(&h), [6, 7], "{}", h.screen());
+    h.mouse(Press, 2, 39);
+    h.mouse(Release, 2, 39);
+    assert_eq!(marker_rows(&h), [1, 2], "{}", h.screen());
+    let frame = h.editor.render();
+    let rows = frame.rows.iter();
+    assert!(
+        rows.flat_map(|r| &r.spans)
+            .all(|s| s.style != Style::Selected)
+    );
+    // One with a character in it is the text's: the column's only one is
+    // a `$` for a line cut off (lines that wrap stop a column short),
+    // which slides the lines.
+    let long = format!("{}\n", "x".repeat(60)).repeat(100);
+    let mut h = Harness::new(40, 12, &long);
+    h.keys("bw");
+    assert_eq!(h.rows()[5], "x".repeat(39) + "$");
+    h.click(5, 39);
+    assert!(h.rows()[5].starts_with('$'), "{}", h.screen());
+    assert_eq!(h.rows()[0], h.rows()[5], "{}", h.screen());
 }
 
 /// In a file that wraps, the scroll marker goes by characters, as a few
