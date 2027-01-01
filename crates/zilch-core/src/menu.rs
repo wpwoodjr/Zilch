@@ -323,7 +323,7 @@ impl Editor {
         if !self.input.is_empty() {
             return;
         }
-        let (typed, current) = (p.answer(), p.current);
+        let (typed, current, anywhere) = (p.answer(), p.current, p.anywhere);
         if !up {
             let entry = |text: &String| Entry {
                 keys: Vec::new(),
@@ -367,9 +367,16 @@ impl Editor {
         }
         let wanted = typed.trim().to_lowercase();
         let begins = |e: &Entry| e.text.to_lowercase().starts_with(&wanted);
+        let words: Vec<&str> = wanted.split_whitespace().collect();
+        let has = |e: &Entry| {
+            let text = e.text.to_lowercase();
+            words.iter().all(|w| text.contains(w))
+        };
         let found = match wanted.is_empty() {
             true => Some(current),
-            false => menu.entries.iter().position(begins),
+            false if !anywhere => menu.entries.iter().position(begins),
+            false if crate::preview::commits_back(&wanted).is_some() => None,
+            false => menu.entries.iter().position(has),
         };
         choices.typed = typed;
         choices.no_match = found.is_none();

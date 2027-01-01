@@ -32,6 +32,9 @@ pub struct Harness {
     pub git: HashMap<(String, usize), Vec<u8>>,
     /// Git's commits, HEAD first, back by first parents.
     pub git_log: Vec<String>,
+    /// The commits that changed a file, newest first, each with the file as
+    /// it was then: `bdg`'s menu. None, none to pick.
+    pub file_log: Vec<(zilch_core::GitLogEntry, Vec<u8>)>,
     /// Slices of work run by `resume`.
     pub slices: usize,
     /// When false, requests wait until `answer` is called.
@@ -71,6 +74,7 @@ impl Harness {
             checkpoints: HashMap::new(),
             git: HashMap::new(),
             git_log: vec!["c0".into()],
+            file_log: Vec::new(),
             slices: 0,
             answer_immediately: true,
             waiting: Vec::new(),
@@ -358,6 +362,29 @@ impl Harness {
                     message: format!("ambiguous argument 'HEAD~{back}'"),
                 }),
             },
+            Request::GitLog { id, .. } => Response::GitLog {
+                id,
+                result: Ok(self.file_log.iter().map(|(c, _)| c.clone()).collect()),
+            },
+            Request::ReadGitFileAt {
+                id,
+                commit,
+                in_repo,
+                ..
+            } => {
+                let at = |(c, _): &&(zilch_core::GitLogEntry, Vec<u8>)| {
+                    c.commit == commit && c.in_repo == in_repo
+                };
+                let result = self.file_log.iter().find(at).map(|(_, text)| text.clone());
+                Response::FileRead {
+                    id,
+                    result: result.ok_or(IoError {
+                        kind: IoErrorKind::Other,
+                        message: format!("path '{in_repo}' does not exist in '{commit}'"),
+                    }),
+                    stamp: None,
+                }
+            }
             Request::GitBack { id, commit, .. } => Response::GitBack {
                 id,
                 result: Ok(self.git_log.iter().position(|c| *c == commit)),

@@ -408,6 +408,11 @@ pub struct Prompt {
     /// Return alone gives. None: there's no menu.
     pub choices: Vec<String>,
     pub current: usize,
+    /// New: what's typed picks the first answer with each of its words
+    /// anywhere in it, not the first it begins, and a number picks none,
+    /// being an answer of its own (`bdg`'s commits; the user's,
+    /// 2027-01-01).
+    pub anywhere: bool,
     /// New: for a question for a file, the folder the list is of.
     pub folder: Option<Folder>,
     /// In a macro being remembered, where the keys that asked the question
@@ -709,6 +714,7 @@ impl Prompt {
             sampled: false,
             choices: Vec::new(),
             current: 0,
+            anywhere: false,
             folder: None,
             recorded: None,
             selected: String::new(),

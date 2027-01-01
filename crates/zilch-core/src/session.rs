@@ -142,6 +142,12 @@ pub enum Shows {
     /// New: the diff of a file's buffer with the file as git has it, this
     /// many commits back from HEAD.
     Git(String, usize),
+    /// New: the diff of a file's buffer from a commit that changed it, with
+    /// the file as it was just before (`bdg`'s menu, the user's,
+    /// 2027-01-01): the file, the commit and its message's first line, and
+    /// the commit before that changed the file and the file's path in the
+    /// repository then, if there was one.
+    From(String, String, String, Option<(String, String)>),
     /// New: a diff of a buffer with another where one or both has no file
     /// (`bdb`, the user's, 2026-12-30): each side a file or a buffer's name.
     Between(Side, Side),
@@ -626,6 +632,10 @@ impl Editor {
                         sb.swapped,
                     )
                 }),
+                Shows::From(p, ..) => self.buffer_for_file(p).map(|s| {
+                    let with = from_with(&sb.shows);
+                    self.diff_buffer(s, with, sb.side_by_side, sb.swapped)
+                }),
                 Shows::Between(source, other) => {
                     let found = |e: &Self, side: &Side| match side {
                         Side::File(p) => e.buffer_for_file(p),
@@ -775,6 +785,10 @@ impl Editor {
                 let with = self.with_for(source, other);
                 self.diff_buffer(source, with, split, flipped)
             }
+            Shows::From(p, ..) => {
+                let source = self.file_buffer(p, recover);
+                self.diff_buffer(source, from_with(shows), split, flipped)
+            }
             Shows::Buffer(n) => self.named_or_new(n),
             Shows::Between(source, other) => {
                 let source = match source {
@@ -896,6 +910,23 @@ impl Editor {
     }
 }
 
+/// What a session's diff from a commit compares with.
+fn from_with(shows: &Shows) -> crate::preview::With {
+    let Shows::From(_, commit, subject, before) = shows else {
+        return crate::preview::With::Own;
+    };
+    let entry = |commit: &str, subject: &str, in_repo: &str| crate::requests::GitLogEntry {
+        commit: commit.into(),
+        subject: subject.into(),
+        in_repo: in_repo.into(),
+    };
+    let from = crate::preview::FromCommit {
+        of: entry(commit, subject, ""),
+        before: before.as_ref().map(|(c, in_repo)| entry(c, "", in_repo)),
+    };
+    crate::preview::With::From(Box::new(from))
+}
+
 fn shows(e: &Editor, b: &Buffer) -> Shows {
     let source = b
         .preview
@@ -927,8 +958,18 @@ fn shows(e: &Editor, b: &Buffer) -> Shows {
     {
         return Shows::Between(side(s), with);
     }
+    let at = match b.preview.as_ref().and_then(|p| p.compared_with()) {
+        Some(With::From(from)) => Some(from),
+        _ => None,
+    };
     match (&b.path, source.and_then(|s| s.path.as_ref())) {
         (Some(p), _) => Shows::File(p.clone()),
+        (None, Some(p)) if let Some(from) = at => Shows::From(
+            p.clone(),
+            from.of.commit.clone(),
+            from.of.subject.clone(),
+            (from.before.as_ref()).map(|b| (b.commit.clone(), b.in_repo.clone())),
+        ),
         (None, Some(p)) if git.is_some() => Shows::Git(p.clone(), git.unwrap_or_default()),
         (None, Some(p)) if other.is_some() => Shows::Compare(p.clone(), other.unwrap_or_default()),
         (None, Some(p)) if b.preview.as_ref().is_some_and(|p| p.is_diff()) => {

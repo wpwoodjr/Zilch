@@ -1251,6 +1251,23 @@ fn service(editor: &mut Editor, screen: &mut Screen, out: &mut impl Write) -> io
                         .map(|out| String::from_utf8_lossy(&out).trim().to_string());
                     editor.handle_response(Response::GitCommit { id, result });
                 }
+                Request::GitLog { id, path } => {
+                    let result = git_log(&home(&path));
+                    editor.handle_response(Response::GitLog { id, result });
+                }
+                Request::ReadGitFileAt {
+                    id,
+                    path,
+                    commit,
+                    in_repo,
+                } => {
+                    let result = git(&home(&path), &["show", &format!("{commit}:{in_repo}")]);
+                    editor.handle_response(Response::FileRead {
+                        id,
+                        result,
+                        stamp: None,
+                    });
+                }
                 Request::GitBack { id, path, commit } => {
                     // Not past a thousand commits back.
                     let args = ["rev-list", "--first-parent", "--max-count=1000", "HEAD"];
@@ -1383,6 +1400,64 @@ fn file_stamp(path: &std::path::Path) -> io::Result<FileStamp> {
 fn git_show(path: &Path, back: usize) -> Result<Vec<u8>, IoError> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     git(path, &["show", &format!("HEAD~{back}:./{name}")])
+}
+
+/// The commits that changed the file at `path`, newest first, following it
+/// through renames: each with its message's first line and the file's path
+/// then from the top of the repository (`git log --follow --name-only`).
+/// Not past three hundred.
+fn git_log(path: &Path) -> Result<Vec<zilch_core::GitLogEntry>, IoError> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let args = [
+        "log",
+        "--follow",
+        "--max-count=300",
+        "--format=%x00%H%x09%s",
+        "--name-only",
+        "--",
+        &name,
+    ];
+    let out = git(path, &args)?;
+    Ok(parse_git_log(&String::from_utf8_lossy(&out)))
+}
+
+/// `git log`'s output as [`git_log`] asks for it: a NUL before each
+/// commit, its hash and subject split by a tab, then the file's name. One
+/// with no name (a merge) has the one after it, or else before.
+fn parse_git_log(out: &str) -> Vec<zilch_core::GitLogEntry> {
+    let mut log: Vec<zilch_core::GitLogEntry> = Vec::new();
+    for commit in out.split('\0').filter(|c| !c.trim().is_empty()) {
+        let mut lines = commit.lines();
+        let (hash, subject) = lines
+            .next()
+            .unwrap_or_default()
+            .split_once('\t')
+            .unwrap_or_default();
+        let in_repo = lines
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .unwrap_or_default();
+        log.push(zilch_core::GitLogEntry {
+            commit: hash.trim().to_string(),
+            subject: subject.trim().to_string(),
+            in_repo: in_repo.to_string(),
+        });
+    }
+    let mut known = String::new();
+    for c in log.iter_mut().rev() {
+        match c.in_repo.is_empty() {
+            true => c.in_repo = known.clone(),
+            false => known = c.in_repo.clone(),
+        }
+    }
+    let mut known = String::new();
+    for c in log.iter_mut() {
+        match c.in_repo.is_empty() {
+            true => c.in_repo = known.clone(),
+            false => known = c.in_repo.clone(),
+        }
+    }
+    log
 }
 
 /// Runs git with `args` in the folder of the file at `path`: what it
@@ -1915,6 +1990,34 @@ mod tests {
             String::from_utf8_lossy(&log).lines().next(),
             Some(head.as_str())
         );
+        // The commits that changed it, with its name in the repository
+        // then, at which it can be read.
+        let log = super::git_log(&toml).expect("its commits");
+        let last = log.first().expect("one at least");
+        assert_eq!(last.in_repo, "crates/zilch-term/Cargo.toml");
+        assert!(!last.subject.is_empty());
+        let at = format!("{}:{}", last.commit, last.in_repo);
+        let then = super::git(&toml, &["show", &at]).expect("then");
+        assert!(String::from_utf8_lossy(&then).contains("zilch-term"));
+    }
+
+    /// A merge has no name of the file: the one after it's, or before.
+    #[test]
+    fn git_log_gives_each_commit_the_file_s_name() {
+        let out = "\0c3\tRenamed\n\nb/new.rs\n\0c2\tMerge\n\0c1\tFirst: a\ttab\n\nold.rs\n";
+        let log = super::parse_git_log(out);
+        let got: Vec<_> = (log.iter())
+            .map(|c| (c.commit.as_str(), c.subject.as_str(), c.in_repo.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("c3", "Renamed", "b/new.rs"),
+                ("c2", "Merge", "old.rs"),
+                ("c1", "First: a\ttab", "old.rs"),
+            ]
+        );
+        assert!(super::parse_git_log("").is_empty());
     }
 
     #[test]

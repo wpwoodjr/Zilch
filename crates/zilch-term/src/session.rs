@@ -108,7 +108,11 @@ fn map_files(session: &mut Session, f: impl Fn(&str) -> String) {
         .chain(session.buffers.iter_mut().map(|b| &mut b.shows));
     for s in shows {
         match s {
-            Shows::File(p) | Shows::Preview(p) | Shows::Diff(p) | Shows::Git(p, _) => *p = f(p),
+            Shows::File(p)
+            | Shows::Preview(p)
+            | Shows::Diff(p)
+            | Shows::Git(p, _)
+            | Shows::From(p, ..) => *p = f(p),
             Shows::Compare(p, other) => (*p, *other) = (f(p), f(other)),
             Shows::Buffer(_) => {}
             Shows::Between(a, b) => {

@@ -30,11 +30,10 @@
 ### Pages
 
 - How to open a new page with another file?  EG open README.md in its own page?
-- wildcard matches should have a way to open them on same page
+- wildcard matches should have a way to open them on same page - if , after?  eg *map,
 
 #### diffs
 
-- For git diffs, simply looking at HEAD means that you're looking at a snapshot that may not have any differences.  Would be nice to have an option which looks at the last commit of the file with differences (maybe put (some of) the git comment in the mode line)
 
 ### To be chunked
 
@@ -346,6 +345,7 @@
 - wc window 1 and its previews and diffs lose contact with the file in window 2 - left as it was (2026-12-31): one with no file in its window goes with the window it was opened from, as one in a window of its own does for want of room for a pane, so window 2's (made by wh) go with window 1's file, but window 1's with none; the other way isn't as important
 - Read again -> Redo all diffs (from the file), Redo this diff (from a diff) - done (2026-12-31); Diff with another file and buffer cut to just that
 - line numbers in a diff - done (2026-12-31): with line numbers on, side by side, the old side has the old file's own numbers, so where the two sides' numbers part shows at a glance; inline, none, as one column would repeat the file's beside it and two take 6-8 columns the - + ~ marks already tell
+- For git diffs, simply looking at HEAD means that you're looking at a snapshot that may not have any differences.  Would be nice to have an option which let's you pick from commits where the file changed (based on commit comments?) (maybe put (some of) the git comment in the mode line) - done (2027-01-01): bdg's question has a menu of the commits that changed the file (following renames), newest first, by short hash and message, after HEAD: uncommitted changes; a commit picked compares with the file just before it, so it shows what that commit and those since changed (Enter: the last commit's). Typing words of a message or a hash picks the first that has them, and a number is still commits back from HEAD. The mode line says Diff from the commit and its message, cut to fit
 
 ### Earlier
 

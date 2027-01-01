@@ -121,6 +121,10 @@ pub(crate) enum Pending {
     DiffCommit {
         diff: BufferId,
     },
+    /// New: the commits that changed `source`'s file, for `bdg`'s menu.
+    GitLog {
+        source: BufferId,
+    },
     /// New: how far back from HEAD a diff's commit is now.
     DiffBack {
         diff: BufferId,
@@ -287,6 +291,9 @@ pub struct Editor {
     /// `true_colour_default` (the user's, 2027-01-01).
     pub true_colour_chosen: Option<bool>,
     pub true_colour_default: bool,
+    /// New: the commits that changed the file `bdg` last asked about, for
+    /// what's picked from them or typed (preview.rs).
+    pub(crate) git_commits: Vec<crate::requests::GitLogEntry>,
     /// New diffs side by side, as the last `bdt` left one (the user's,
     /// 2026-12-30); a session keeps it.
     pub diffs_side_by_side: bool,
@@ -517,6 +524,7 @@ impl Editor {
             insert_line: true,
             true_colour_chosen: None,
             true_colour_default: false,
+            git_commits: Vec::new(),
             diffs_side_by_side: false,
             last_diff: None,
             row_cache: Default::default(),
@@ -1376,6 +1384,7 @@ impl Editor {
             Response::FolderListed { id, result } => (id, Outcome::Listed(result)),
             Response::GitCommit { id, result } => (id, Outcome::Commit(result)),
             Response::GitBack { id, result } => (id, Outcome::Back(result)),
+            Response::GitLog { id, result } => (id, Outcome::Log(result)),
             Response::ClipboardRead { id, text } => (id, Outcome::Clipboard(text)),
             Response::CommandOutput { id, text } => {
                 self.command_output(id, &text);
@@ -2394,6 +2403,9 @@ impl Editor {
             }
             (Pending::DiffCommit { diff }, Outcome::Commit(result)) => {
                 self.diff_commit_read(diff, result);
+            }
+            (Pending::GitLog { source }, Outcome::Log(result)) => {
+                crate::preview::git_log_read(self, source, result);
             }
             (Pending::DiffBack { diff, commit }, Outcome::Back(result)) => {
                 self.diff_back_read(diff, &commit, result);
@@ -4374,7 +4386,12 @@ impl Editor {
                     true => ", swapped",
                     false => "",
                 };
-                format!("Diff with {}{flipped}", self.diff_name(d))
+                // From a commit, picked from `bdg`'s menu.
+                let with = match d.compared_with() {
+                    Some(crate::preview::With::From(_)) => "from",
+                    _ => "with",
+                };
+                format!("Diff {with} {}{flipped}", self.diff_name(d))
             }
             Some(_) if panes > 1 => "Preview".into(),
             _ => buffer.name.clone(),
@@ -4488,6 +4505,7 @@ enum Outcome {
     Read(Result<Vec<u8>, IoError>),
     Commit(Result<String, IoError>),
     Back(Result<Option<usize>, IoError>),
+    Log(Result<Vec<crate::requests::GitLogEntry>, IoError>),
     Written(Result<(), IoError>),
     Listed(Result<Vec<FolderEntry>, IoError>),
     Clipboard(Option<String>),

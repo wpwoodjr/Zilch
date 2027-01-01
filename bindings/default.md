@@ -403,7 +403,7 @@ A click on the mode's letter, first on a mode line, makes the file readonly from
 | {{diff_with_file <NameClick>ds}} | Diff with saved copy. |
 | {{compare_with_file <NameClick>df}} | Diff with another file. |
 | {{compare_with_buffer <NameClick>db}} | Diff with another buffer. |
-| {{diff_with_git <NameClick>dg}} | Diff with git. A number of commits back from HEAD, or Enter for HEAD. |
+| {{diff_with_git <NameClick>dg}} | Diff with git: from a commit that changed the file, picked or found by words of its message, to show what it and those since changed; or HEAD, or a number of commits back. |
 | {{next_change <NameClick>dn}} | Next change. |
 | {{previous_change <NameClick>dp}} | Previous change. |
 | {{reread_diff <NameClick>dr}} | Redo the diffs: from the file, all of them; from a diff, that one. |

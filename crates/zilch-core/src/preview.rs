@@ -150,7 +150,44 @@ pub(crate) enum With {
     /// (`bdg`; the user's, 2026-12-29): read when the diff opens, and again
     /// at `bdr`, as many back as at first.
     Git(usize),
+    /// New: its own file as it was just before a commit that changed it,
+    /// picked from `bdg`'s menu of them, so the diff shows what that commit
+    /// and those since changed (the user's, 2027-01-01): read when the diff
+    /// opens, and again at `bdr`.
+    From(Box<FromCommit>),
 }
+
+/// New: a commit a diff is from, and the one before it that changed the
+/// file, whose copy of it is the file just before: none, where the file
+/// began, all of it added.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FromCommit {
+    pub of: crate::requests::GitLogEntry,
+    pub before: Option<crate::requests::GitLogEntry>,
+}
+
+/// `bdg`'s menu's first entry, before the commits: HEAD, as a number of
+/// commits back.
+pub(crate) const UNCOMMITTED: &str = "HEAD: uncommitted changes";
+
+/// New: a commit as a diff's mode line and `bdg`'s menu name it: its short
+/// hash and its message's first line, cut to `most` columns.
+pub(crate) fn commit_name(c: &crate::requests::GitLogEntry, most: usize) -> String {
+    let short: String = c.commit.chars().take(7).collect();
+    let said = format!("{short} {}", c.subject);
+    match said.chars().count() > most {
+        true => format!(
+            "{}…",
+            said.chars()
+                .take(most.saturating_sub(1))
+                .collect::<String>()
+        ),
+        false => said,
+    }
+}
+
+/// How long a commit's name is on a diff's mode line.
+const COMMIT_NAME: usize = 32;
 
 /// New: the commit `back` commits before HEAD, as git names it.
 pub(crate) fn git_revision(back: usize) -> String {
@@ -367,6 +404,7 @@ impl Editor {
                 .get(o)
                 .map_or(String::new(), |o| o.name.clone()),
             &With::Git(back) => git_revision(back),
+            With::From(from) => commit_name(&from.of, COMMIT_NAME),
         }
     }
 
@@ -556,6 +594,27 @@ impl Editor {
             .as_ref()
             .and_then(|p| p.diff.as_ref());
         let own = || source.and_then(|s| self.buffers[s].path.clone());
+        // At a commit picked from the file's: by its name then.
+        if let (Some(With::From(from)), Some(path)) = (with.map(|d| &d.with), own()) {
+            let before = from.before.clone();
+            let name = crate::windows::name_for_path(&path).to_string();
+            let Some(c) = before else {
+                // Before it began: nothing, all added.
+                self.diff_base_read(d, &name, Ok(Vec::new()));
+                return;
+            };
+            let id = self.new_request_id();
+            let short: String = c.commit.chars().take(7).collect();
+            self.requests.push(crate::requests::Request::ReadGitFileAt {
+                id,
+                path,
+                commit: c.commit,
+                in_repo: c.in_repo,
+            });
+            let path = format!("{name} at {short}");
+            (self.pending).insert(id, crate::editor::Pending::DiffBase { diff: d, path });
+            return;
+        }
         let (path, back) = match with.map(|d| &d.with) {
             Some(With::Own) => (own(), None),
             Some(With::File(path)) => (Some(path.clone()), None),
@@ -1733,6 +1792,7 @@ pub(crate) fn reread_diff(e: &mut Editor) -> CommandResult {
             With::Own => "the saved file".to_string(),
             With::File(path) => crate::windows::name_for_path(path).to_string(),
             &With::Git(back) => format!("git's, at {}", git_revision(back)),
+            With::From(from) => format!("git's, from {}", commit_name(&from.of, 7)),
             With::Buffer(_) => e.diff_name(p),
         });
         e.read_diff_base(d);
@@ -1949,10 +2009,13 @@ pub(crate) fn compare_buffer_answer(
     open_diff(e, source, With::Buffer(other))
 }
 
-/// New: `diff_with_git` (`bdg`) asks how many commits back from HEAD to
-/// compare the current buffer with its file as git has it then, in a diff
-/// beside it, as `diff_with_file` compares it with the saved one (the
-/// user's, 2026-12-29). From a diff or a preview, of its buffer.
+/// New: `diff_with_git` (`bdg`) asks which commit to compare the current
+/// buffer with its file as git has it then, in a diff beside it, as
+/// `diff_with_file` compares it with the saved one (the user's,
+/// 2026-12-29). Where there are menus, one of the commits that changed the
+/// file, once git has listed them (the user's, 2027-01-01), which what's
+/// typed searches; or a number of commits back from HEAD. From a diff or a
+/// preview, of its buffer.
 pub(crate) fn git_command(e: &mut Editor) -> CommandResult {
     let b = e.buffer_id();
     let source = match e.buffers[b].preview {
@@ -1966,28 +2029,99 @@ pub(crate) fn git_command(e: &mut Editor) -> CommandResult {
         )));
     }
     e.ask(
-        "Compare with git, commits back from HEAD (0): ",
+        "Commit to compare with, or commits back [0]: ",
         crate::prompt::Purpose::DiffWithGit(source),
     );
+    e.git_commits.clear();
+    let id = e.new_request_id();
+    let path = e.buffers[source].path.clone().unwrap_or_default();
+    e.requests
+        .push(crate::requests::Request::GitLog { id, path });
+    (e.pending).insert(id, crate::editor::Pending::GitLog { source });
     Ok(())
 }
 
-/// How many commits back to compare `source` with: nothing is HEAD itself,
-/// and `HEAD~2` or `~2` are as good as `2`.
+/// The commits that changed `source`'s file: while `bdg`'s question is
+/// still asked, where there are menus, a menu of them, the newest first
+/// and selected, after HEAD for the changes not committed (the user's,
+/// 2027-01-01: the newest commit's copy is HEAD's, so a diff with it shows
+/// only those). With none, or no git, it's as it was: a number of commits
+/// back.
+pub(crate) fn git_log_read(
+    e: &mut Editor,
+    source: BufferId,
+    result: Result<Vec<crate::requests::GitLogEntry>, crate::requests::IoError>,
+) {
+    let Ok(log) = result else {
+        return;
+    };
+    let menus = (e.prompt.as_ref()).is_some_and(|p| e.bindings.settings(p.return_mode).menu);
+    let asked = |p: &crate::prompt::Prompt| matches!(p.purpose, crate::prompt::Purpose::DiffWithGit(s) if s == source);
+    if let Some(p) = e.prompt.as_mut().filter(|p| asked(p))
+        && menus
+        && !log.is_empty()
+    {
+        let commits = log.iter().map(|c| commit_name(c, usize::MAX));
+        p.choices = std::iter::once(UNCOMMITTED.to_string())
+            .chain(commits)
+            .collect();
+        (p.current, p.anywhere) = (1, true);
+    }
+    e.git_commits = log;
+}
+
+/// How many commits back from HEAD `typed` says: nothing is HEAD itself,
+/// and `HEAD~2` or `~2` are as good as `2`; not a commit's hash, of seven
+/// characters or more, even if all digits.
+pub(crate) fn commits_back(typed: &str) -> Option<usize> {
+    let typed = typed.trim();
+    let digits = match typed.get(..4) {
+        Some(head) if head.eq_ignore_ascii_case("HEAD") => &typed[4..],
+        _ => typed,
+    };
+    let digits = digits.strip_prefix('~').unwrap_or(digits);
+    match digits {
+        "" => Some(0),
+        _ if digits.len() >= 7 && digits.len() == typed.len() => None,
+        _ => digits.parse().ok(),
+    }
+}
+
+/// Which commit to compare `source` with: from one that changed its file,
+/// by its hash, the file as it was just before it; or as many as the answer
+/// says back from HEAD ([`commits_back`]).
 pub(crate) fn git_answer(e: &mut Editor, source: BufferId, answer: &str) -> CommandResult {
     let typed = answer.trim();
-    let digits = typed.strip_prefix("HEAD").unwrap_or(typed);
-    let digits = digits.strip_prefix('~').unwrap_or(digits);
-    let back = match digits {
-        "" => 0,
-        _ => digits
-            .parse()
-            .map_err(|_| CommandError::msg(format!("{typed} isn't a number of commits back.")))?,
-    };
     if !e.buffers.contains_key(source) || e.buffers[source].path.is_none() {
         return Err(CommandError::bell());
     }
-    open_diff(e, source, With::Git(back))
+    if typed == UNCOMMITTED {
+        return open_diff(e, source, With::Git(0));
+    }
+    if let Some(back) = commits_back(typed) {
+        return open_diff(e, source, With::Git(back));
+    }
+    let hash = typed
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    let found = (e.git_commits.iter()).position(|c| hash.len() >= 4 && c.commit.starts_with(&hash));
+    match found {
+        Some(i) => {
+            let from = FromCommit {
+                of: e.git_commits[i].clone(),
+                before: e.git_commits.get(i + 1).cloned(),
+            };
+            open_diff(e, source, With::From(Box::new(from)))
+        }
+        None => {
+            let name = e.buffers[source].name.clone();
+            Err(CommandError::msg(format!(
+                "{typed} isn't a commit that changed {name}, nor a number of commits back."
+            )))
+        }
+    }
 }
 
 /// Opens a new diff of `source` with `with` beside it, with any others
@@ -2002,7 +2136,8 @@ fn open_diff(e: &mut Editor, source: BufferId, with: With) -> CommandResult {
             "{name} is too big to compare: over 15 MB."
         )));
     }
-    if matches!(with, With::Own | With::Git(_)) && e.buffers[source].path.is_none() {
+    if matches!(with, With::Own | With::Git(_) | With::From(_)) && e.buffers[source].path.is_none()
+    {
         return Err(CommandError::bell());
     }
     let after = to_source(e, source);

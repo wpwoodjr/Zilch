@@ -313,6 +313,7 @@ fn restarted(h: &Harness, files: &[&str]) -> Harness {
         n.files.insert((*f).into(), h.files[*f].clone());
     }
     n.git = h.git.clone();
+    n.file_log = h.file_log.clone();
     n.editor
         .restore_session(&serde_json::from_str(&json).unwrap(), false);
     n.service();
@@ -1106,6 +1107,108 @@ fn a_diff_with_git_keeps_its_commit() {
     );
 }
 
+/// New: `bdg` offers the commits that changed the file, newest first, by
+/// hash and message, once git has listed them, after HEAD for what's not
+/// committed; what's typed picks the first whose message, or hash, has
+/// each word, and a number of commits back is as before. A commit picked
+/// compares with the file just before it, so the diff shows what it and
+/// those since changed, named `Diff from` it; before the first, the file
+/// wasn't, and a session keeps it (the user's, 2027-01-01).
+#[test]
+fn a_diff_with_git_picks_from_the_file_s_commits() {
+    use zilch_core::GitLogEntry;
+    let commit = |c: &str, subject: &str, in_repo: &str, text: &str| {
+        let entry = GitLogEntry {
+            commit: c.repeat(10),
+            subject: subject.into(),
+            in_repo: in_repo.into(),
+        };
+        (entry, text.as_bytes().to_vec())
+    };
+    let mut h = Harness::empty(120, 20);
+    h.files
+        .insert("a.txt".into(), b"one\ntwo\nthree\nfour\n".to_vec());
+    h.file_log = vec![
+        commit("cccc", "Add three", "a.txt", "one\ntwo\nthree\n"),
+        commit("bbbb", "Add two, to the end", "old/a.txt", "one\ntwo\n"),
+        commit("aaaa", "First: one", "old/a.txt", "one\n"),
+    ];
+    h.git
+        .insert(("a.txt".into(), 0), b"one\ntwo\nthree\n".to_vec());
+    h.git.insert(("a.txt".into(), 1), b"zero\n".to_vec());
+    h.open("a.txt");
+    h.keys("bdg");
+    let screen = h.screen();
+    assert!(
+        screen.contains("─ Commit to compare with, or commits back "),
+        "{screen}"
+    );
+    for entry in [
+        "HEAD: uncommitted changes",
+        "ccccccc Add three",
+        "bbbbbbb Add two, to the end",
+        "aaaaaaa First: one",
+    ] {
+        assert!(screen.contains(entry), "{entry}: {screen}");
+    }
+    // Enter: the newest, from just before it, renamed then.
+    h.keys("\r");
+    h.tick(2000);
+    let mode_line = |h: &Harness| h.rows()[18].clone();
+    assert!(
+        mode_line(&h).contains("Diff from ccccccc Add three "),
+        "{}",
+        h.screen()
+    );
+    let diff = |h: &Harness| h.columns(62, 120)[..4].to_vec();
+    assert_eq!(diff(&h), ["  one", "  two", "+ three", "+ four"]);
+    // HEAD, the first entry: only what's not committed.
+    h.keys("^[bdg<Up>\r");
+    h.tick(3000);
+    assert!(mode_line(&h).contains("Diff with HEAD "), "{}", h.screen());
+    assert_eq!(diff(&h), ["  one", "  two", "  three", "+ four"]);
+    // A word of its message: the first, before which the file wasn't.
+    h.keys("^[bdgfirst\r");
+    h.tick(4000);
+    assert!(
+        mode_line(&h).contains("Diff from aaaaaaa First: one "),
+        "{}",
+        h.screen()
+    );
+    assert_eq!(diff(&h), ["+ one", "+ two", "+ three", "+ four"]);
+    // Kept by a session.
+    let mut n = restarted(&h, &["a.txt"]);
+    n.tick(1000);
+    assert_eq!(n.columns(32, 60)[..2], ["+ one", "+ two"], "{}", n.screen());
+    // Its hash, and words anywhere in it: from before it, at its old name.
+    for typed in ["bbbb", "to add"] {
+        h.keys("^[bdg");
+        h.keys(typed);
+        h.keys("\r");
+        h.tick(5000);
+        assert!(
+            mode_line(&h).contains("Diff from bbbbbbb Add two"),
+            "{typed}: {}",
+            h.screen()
+        );
+        assert_eq!(diff(&h), ["  one", "+ two", "+ three", "+ four"], "{typed}");
+    }
+    // A number: commits back from HEAD, as before.
+    h.keys("^[bdg1\r");
+    h.tick(6000);
+    assert!(
+        mode_line(&h).contains("Diff with HEAD~1 "),
+        "{}",
+        h.screen()
+    );
+    // Nothing that is either.
+    h.keys("^[bdgnothing\r");
+    assert_eq!(
+        h.message(),
+        "nothing isn't a commit that changed a.txt, nor a number of commits back."
+    );
+}
+
 /// A session brings a diff back as a diff.
 #[test]
 fn a_restored_diff_is_a_diff() {
@@ -1242,7 +1345,8 @@ fn a_buffer_compares_with_git_s() {
     h.git.insert(("a.txt".into(), 2), b"zero\none\n".to_vec());
     h.keys("bdg");
     assert!(
-        h.screen().contains("commits back from HEAD (0):"),
+        h.screen()
+            .contains("Commit to compare with, or commits back [0]:"),
         "{}",
         h.screen()
     );
@@ -1265,7 +1369,10 @@ fn a_buffer_compares_with_git_s() {
     assert!(n.screen().contains("- zero"), "{}", n.screen());
     // Not a number, or not in git: no diff.
     h.keys("bdgx\r");
-    assert_eq!(h.message(), "x isn't a number of commits back.");
+    assert_eq!(
+        h.message(),
+        "x isn't a commit that changed a.txt, nor a number of commits back."
+    );
     h.keys("bdg5\r");
     assert!(
         h.message().contains("Can't read a.txt at HEAD~5"),

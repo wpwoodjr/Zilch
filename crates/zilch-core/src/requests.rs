@@ -40,6 +40,24 @@ pub enum Request {
         path: String,
         commit: String,
     },
+    /// New: the commits that changed the file at `path`, newest first,
+    /// following it back through renames, at most a few hundred (`git log
+    /// --follow`, in its folder), for `bdg`'s menu of them (the user's,
+    /// 2027-01-01). Answer with [`Response::GitLog`].
+    GitLog {
+        id: RequestId,
+        path: String,
+    },
+    /// New: the file `in_repo` (its path from the top of the repository,
+    /// as a [`GitLogEntry`] has it) as it was at `commit`, in the folder of
+    /// the file at `path` (`git show COMMIT:IN_REPO`), for a diff with it.
+    /// Answer with [`Response::FileRead`], as for [`Request::ReadGitFile`].
+    ReadGitFileAt {
+        id: RequestId,
+        path: String,
+        commit: String,
+        in_repo: String,
+    },
     /// Write a whole file safely (plan 3.9). Answer with [`Response::FileWritten`].
     WriteFile {
         id: RequestId,
@@ -147,6 +165,11 @@ pub enum Response {
         id: RequestId,
         result: Result<String, IoError>,
     },
+    /// The commits that changed the file, newest first.
+    GitLog {
+        id: RequestId,
+        result: Result<Vec<GitLogEntry>, IoError>,
+    },
     /// How many commits before HEAD it is, if it's among them.
     GitBack {
         id: RequestId,
@@ -212,6 +235,18 @@ pub enum IoErrorKind {
     /// The name is a folder.
     IsFolder,
     Other,
+}
+
+/// New: a commit that changed a file, for [`Response::GitLog`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitLogEntry {
+    /// The commit, in full.
+    pub commit: String,
+    /// The first line of its message.
+    pub subject: String,
+    /// The file's path then, from the top of the repository: it may have
+    /// been renamed since.
+    pub in_repo: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
