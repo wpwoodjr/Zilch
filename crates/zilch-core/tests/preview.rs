@@ -1520,16 +1520,18 @@ fn the_last_column_marks_where_the_changes_are() {
     let mut h = changed_hundred();
     h.keys("bds");
     // Inline: the diff's, yellow where a line changed, red where one was
-    // taken out, green where one was put in; the file's, none.
-    assert_eq!(marks(&h, 59), "mm.y....r.....g...", "{}", h.screen());
+    // taken out, green where one was put in; the file's, none. Each is
+    // where the marker's middle is with its change mid-window (the user's,
+    // 2027-01-01).
+    assert_eq!(marks(&h, 59), "mmy....r....g.....", "{}", h.screen());
     assert_eq!(marks(&h, 29), "mm................");
     // Side by side, the file's too.
     h.keys("bdt");
-    assert_eq!(marks(&h, 59), "mm.y....r.....g...", "{}", h.screen());
-    assert_eq!(marks(&h, 29), "mm.y....r.....g...", "{}", h.screen());
+    assert_eq!(marks(&h, 59), "mmy....r....g.....", "{}", h.screen());
+    assert_eq!(marks(&h, 29), "mmy....r....g.....", "{}", h.screen());
     // The marker goes over them.
     h.keys("^M<C-End>");
-    assert_eq!(marks(&h, 29), "...y....r.....g.mm", "{}", h.screen());
+    assert_eq!(marks(&h, 29), "..y....r....g...mm", "{}", h.screen());
     // With the whole file on screen, none: the tints show.
     let mut small = editing("b.txt", "one\ntwo\n");
     small.files.insert("b.txt".into(), b"one\n".to_vec());
@@ -1543,9 +1545,9 @@ fn the_last_column_marks_where_the_changes_are() {
 /// one, behind it, yellow then.
 #[test]
 fn change_marks_are_halves_of_a_row() {
-    // 18 rows for the diff's 101 lines: about 5.6 a row, 2.8 a half. Line
-    // 41 taken out, the top half of its row, and a line put in after 43,
-    // the bottom half. With `long`, the line on that row reaches the last
+    // 18 rows for the diff's 101 lines, on the marker's scale: 16 rows for
+    // its 83 places, about 2.6 lines a half. Line 42 taken out, the top
+    // half of row 7, and a line put in after 44, the bottom half. With `long`, the line on that row reaches the last
     // column, in the file and the buffer alike.
     let make = |long: bool| {
         let line = |i: usize| match (long, i) {
@@ -1555,8 +1557,8 @@ fn change_marks_are_halves_of_a_row() {
         let mut text = String::new();
         for i in 1..=100 {
             match i {
-                41 => {}
-                43 => text.push_str(&format!("{}put in\n", line(43))),
+                42 => {}
+                44 => text.push_str(&format!("{}put in\n", line(44))),
                 _ => text.push_str(&line(i)),
             }
         }

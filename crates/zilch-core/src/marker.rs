@@ -105,8 +105,9 @@ impl Editor {
 
     /// Each row of window `w`'s change marks, its top half and its bottom:
     /// where its diff's runs of changes are in the whole file, by lines, or
-    /// by characters where they wrap; a half with more than one kind
-    /// yellow. Empty where it has none.
+    /// by characters where they wrap, placed where the marker's middle is
+    /// when the change is in the middle of the window; a half with more
+    /// than one kind yellow. Empty where it has none.
     /// A file's own, since saved, where a diff's aren't (`changes.rs`).
     pub(crate) fn change_marks(&self, w: WindowId) -> Vec<(Option<Tint>, Option<Tint>)> {
         let win = &self.windows[w];
@@ -133,13 +134,26 @@ impl Editor {
             (false, true) => pos.min(text.len()),
             (false, false) => text.line_of(pos.min(text.len())),
         };
-        let most = match buffer.wrap {
-            true => text.len(),
-            false => text.line_count(),
-        }
-        .max(1);
+        // Where the marker's middle would be with the change in the middle
+        // of the window, on the marker's own scale (`scroll_marker_in`), so
+        // a change on screen is under it or by it (the user's, 2027-01-01:
+        // by the whole column's, one on screen could be a row off it).
+        let rows = if win.height >= ROWS + 4 { ROWS } else { 1 };
+        let span = win.height.saturating_sub(rows);
+        let (most, shown) = match buffer.wrap {
+            true => {
+                let top = buffer.pos(win.top);
+                let end = (self.segments(w).iter().flatten().last()).map_or(top, |s| s.end);
+                (text.len(), end.saturating_sub(top))
+            }
+            false => (text.line_count().saturating_sub(win.height), win.height),
+        };
+        let most = most.max(1);
         let halves = win.height * 2;
-        let half = |pos: usize| (measure(pos) * halves / most).min(halves - 1);
+        let half = |pos: usize| {
+            let top = measure(pos).saturating_sub(shown / 2).min(most);
+            (2 * top * span / most + rows).min(halves - 1)
+        };
         let mut marks = vec![None; halves];
         for &(ref r, tint) in hunks {
             let last = r.end.saturating_sub(1).max(r.start);

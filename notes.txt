@@ -17,6 +17,8 @@
 ### Merging the binding sets
 
 - finish up template questions and usability
+  - tabled (2027-01-01): insert-mode \ can't type a backslash (\n in a string is the fn template); options: templates on control mode's \ (insert-mode \ types itself), or \ types itself in strings and comments, or Alt+\ (^\ is delete_white_space)
+  - a menu of the language's templates after \, as other keys' menus; and "Esc: next part (2 more)" on the message line while parts are held
 - decide whether to keep Alt-X
 - ^S puts back control mode?
 
@@ -350,6 +352,7 @@
 - Read again -> Redo all diffs (from the file), Redo this diff (from a diff) - done (2026-12-31); Diff with another file and buffer cut to just that
 - line numbers in a diff - done (2026-12-31): with line numbers on, side by side, the old side has the old file's own numbers, so where the two sides' numbers part shows at a glance; inline, none, as one column would repeat the file's beside it and two take 6-8 columns the - + ~ marks already tell
 - For git diffs, simply looking at HEAD means that you're looking at a snapshot that may not have any differences.  Would be nice to have an option which let's you pick from commits where the file changed (based on commit comments?) (maybe put (some of) the git comment in the mode line) - done (2027-01-01): bdg's question has a menu of the commits that changed the file (following renames), newest first, by short hash and message, after HEAD: uncommitted changes; a commit picked compares with the file just before it, so it shows what that commit and those since changed (Enter: the last commit's). Typing words of a message or a hash picks the first that has them, and a number is still commits back from HEAD. The mode line says Diff from the commit and its message, cut to fit
+- notes.txt line 55 was replaced, but when I'm looking at the change at the bottom of the window (which has lines 27-60 on it), the HEAD diff's (inline diff) scroll bar is below the half block indicating the change; maybe the scroll bar should move by half blocks? - done (2027-01-01): the marks were on the whole column's scale, the marker on its own; each mark now goes where the marker's middle is with its change in the middle of the window, so one on screen is under the marker or by it (by characters where lines wrap); the marker can't move by half rows, being drawn as a background
 
 ### Earlier
 
