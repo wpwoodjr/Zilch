@@ -124,7 +124,7 @@ is on; otherwise Zilch skips them, and help leaves them out, text and all.
 Their rows take keys bound before them without an error, which is what
 they're for, and the section ends in the modes it began in, whatever its
 `%mode` lines say. `default` has one, `%when ogz`: the original Zilch's
-single keys, on with `zilch --ogz-keys` or `Alt+Z z +` (`ogz_keys_on`),
+single keys, on with `zilch --ogz-keys` or `Alt+Z o z +` (`ogz_keys_on`),
 and saved with the session.
 
 ```

@@ -18,26 +18,26 @@ fn off_unless_turned_on() {
     assert_eq!(h.message(), "Control mode: Esc to type.");
     assert_eq!(at(&h), 0);
     // The menu has only what turns them on.
-    h.keys("<A-z>z");
+    h.keys("<A-z>oz");
     let screen = h.screen();
     assert!(
-        screen.contains("Turn the original Zilch's keys on"),
+        screen.contains("Turn OG Zilch control mode keys on"),
         "{screen}"
     );
     assert!(!screen.contains("Back a character"), "{screen}");
     h.keys("<Esc>");
     // Off again does nothing, so a macro can be sure where it ends.
-    h.keys("<A-z>z-");
+    h.keys("<A-z>oz-");
     assert!(!h.editor.binding_option("ogz"));
 }
 
 #[test]
 fn on_the_keys_work_in_control_mode() {
     let mut h = Harness::new(60, 16, TEXT);
-    h.keys("<A-z>z+");
+    h.keys("<A-z>oz+");
     assert_eq!(
         h.message(),
-        "The original Zilch's keys are on: Alt+Z z lists them."
+        "The original Zilch's keys are on: Alt+Z o z lists them."
     );
     assert_eq!(h.editor.binding_warnings(), [] as [&str; 0]);
     h.keys("jj");
@@ -54,9 +54,9 @@ fn on_the_keys_work_in_control_mode() {
     h.keys("K^C");
     assert_eq!(h.clipboard.as_deref(), Some("one\n"));
     // In the menu too, the capital on its letter's line.
-    h.keys("<Esc><C-Home><A-z>zJ^C");
+    h.keys("<Esc><C-Home><A-z>ozJ^C");
     assert_eq!(h.clipboard.as_deref(), Some("one\n"));
-    h.keys("<A-z>z");
+    h.keys("<A-z>oz");
     assert!(
         h.screen()
             .contains("Down a line, to its start (shift selects)")
@@ -73,12 +73,12 @@ fn on_the_keys_work_in_control_mode() {
     h.keys("m");
     assert_eq!(at(&h), TEXT.find("\nthree").unwrap());
     // Again on does nothing; the menu has what turns them off, and the keys.
-    h.keys("<A-z>z+");
+    h.keys("<A-z>oz+");
     assert!(h.editor.binding_option("ogz"));
-    h.keys("<A-z>z");
+    h.keys("<A-z>oz");
     let screen = h.screen();
     assert!(
-        screen.contains("Turn the original Zilch's keys off"),
+        screen.contains("Turn OG Zilch control mode keys off"),
         "{screen}"
     );
     assert!(!screen.contains("keys on"), "{screen}");
@@ -105,7 +105,7 @@ fn on_the_keys_work_in_control_mode() {
     h.keys("<Esc>");
 
     // Off: the keys say control mode again.
-    h.keys("<A-z>z-");
+    h.keys("<A-z>oz-");
     assert_eq!(h.message(), "The original Zilch's keys are off.");
     h.keys("j");
     assert_eq!(h.message(), "Control mode: Esc to type.");
@@ -115,7 +115,7 @@ fn on_the_keys_work_in_control_mode() {
 #[test]
 fn and_in_readonly_mode_and_views() {
     let mut h = Harness::new(60, 16, TEXT);
-    h.keys("<A-z>z+br");
+    h.keys("<A-z>oz+br");
     h.keys("j");
     assert_eq!(at(&h), TEXT.find("two").unwrap());
     h.keys("c");
@@ -136,9 +136,9 @@ fn and_in_readonly_mode_and_views() {
 fn switching_keeps_the_modes() {
     let mut h = Harness::new(60, 16, TEXT);
     h.keys("<Esc>");
-    h.keys("<A-z>z+j");
+    h.keys("<A-z>oz+j");
     assert_eq!(h.text(), format!("j{TEXT}"));
-    h.keys("<A-z>z-");
+    h.keys("<A-z>oz-");
     h.keys("j");
     assert_eq!(h.text(), format!("jj{TEXT}"));
     h.keys("<F1>");
@@ -149,15 +149,28 @@ fn switching_keeps_the_modes() {
 #[test]
 fn a_session_keeps_them() {
     let mut h = Harness::new(60, 16, TEXT);
-    h.keys("<A-z>z+");
+    h.keys("<A-z>oz+");
     let session = h.editor.session().expect("a session");
     assert_eq!(session.binding_options, Some(vec!["ogz".to_string()]));
     let mut again = Harness::empty(60, 16);
     again.editor.restore_session(&session, false);
     assert!(again.editor.binding_option("ogz"));
     // One saved without them on turns them off.
-    h.keys("<A-z>z-");
+    h.keys("<A-z>oz-");
     let session = h.editor.session().expect("a session");
     again.editor.restore_session(&session, false);
     assert!(!again.editor.binding_option("ogz"));
+}
+
+/// With them on, `/` and `\` open the find box, but in it they type, and
+/// quote, as ever, not find again (the user's, 2027-01-01).
+#[test]
+fn slash_and_backslash_type_in_the_find_box() {
+    let mut h = Harness::new(60, 12, "one\na\\b\na/b\n");
+    h.editor.set_binding_option("ogz", true);
+    h.keys("/a/b");
+    assert!(h.rows()[0].starts_with("   a/b "), "{}", h.screen());
+    h.keys("<Esc>\\\\a\\\\\\\\b");
+    assert!(h.rows()[0].starts_with("   a\\b "), "{}", h.screen());
+    assert!(h.rows()[0].contains("1 of 1"), "{}", h.screen());
 }

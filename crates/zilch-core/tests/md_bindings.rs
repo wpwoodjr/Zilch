@@ -461,7 +461,7 @@ fn readonly_has_controls_keys_that_dont_change_text() {
     h.keys("wo");
     assert_eq!(h.mode_line_rows().len(), 1);
     // The calculator, which doesn't change the text, and back.
-    h.keys("zc1<Esc>");
+    h.keys("oc1<Esc>");
     assert!(!h.message().contains("isn't bound"), "{}", h.message());
     // Editing keys say how to leave.
     for k in ["^Z", "c", "^U", "<Backspace>"] {

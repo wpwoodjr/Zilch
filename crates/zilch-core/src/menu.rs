@@ -741,9 +741,10 @@ impl Editor {
                 ("wrapping", self.buffers[b].wrap, false)
             }
             "toggle_buffer_case" => ("upper case", self.buffers[b].upper_case, false),
+            "toggle_true_colour" => ("true colour", self.true_colour(), false),
             // Two commands, the one that changes something shown.
             "ogz_keys_on" | "ogz_keys_off" => (
-                "the original Zilch's keys",
+                "OG Zilch control mode keys",
                 self.binding_option("ogz"),
                 false,
             ),
@@ -1285,10 +1286,8 @@ impl Editor {
             }
         } else if menu.choices.is_some() {
             ""
-        } else if self.prefix.len() > 1 || self.menu_from.is_some() {
-            " Left goes back, Esc closes "
         } else {
-            " Arrows and Enter pick, Esc or Left closes "
+            keys_hint(self.prefix.len() > 1 || self.menu_from.is_some(), across)
         };
         put(p.top + 1 + p.rows, &border('└', hint, '┘', across));
         if menu.choices.is_some() || menu.unselected {
@@ -1396,6 +1395,21 @@ fn border(left: char, text: &str, right: char, width: usize) -> [(String, Style)
 }
 
 /// Keys that do the same: `0–9`, or `m 0`.
+/// What a menu of keys `across` wide says under it: how to pick and close,
+/// or in one opened from another, how to go back; shorter where that
+/// doesn't fit (the user's, 2027-01-01: the Zilch menu, of menus, is
+/// narrow).
+fn keys_hint(back: bool, across: usize) -> &'static str {
+    let long = match back {
+        true => " Left goes back, Esc closes ",
+        false => " Arrows and Enter pick, Esc or Left closes ",
+    };
+    match long.width() + 3 <= across {
+        true => long,
+        false => " Enter picks, Esc closes ",
+    }
+}
+
 fn label(keys: &[Key]) -> String {
     let next = |w: &[Key]| matches!(w, [Key::Char(a), Key::Char(b)] if *b as u32 == *a as u32 + 1);
     match keys {

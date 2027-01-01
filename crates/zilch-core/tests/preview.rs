@@ -2046,7 +2046,7 @@ fn side_by_side_the_old_side_has_its_line_numbers() {
     // Saved, line 2 isn't there, and line 6 is something else.
     let saved = lines(2).replace("line 6\n", "old 6\n");
     h.files.insert("a.txt".into(), saved.into_bytes());
-    h.keys("znbds^M");
+    h.keys("onbds^M");
     h.tick(1000);
     let sides = |h: &Harness| -> Vec<(String, String)> {
         let bar = h.mode_line_rows()[0];
@@ -2082,7 +2082,7 @@ fn side_by_side_the_old_side_has_its_line_numbers() {
     let level = ("20 line 20".to_string(), "19 line 20".to_string());
     assert_eq!(sides(&h)[row], level, "{}", h.screen());
     // Off: none on either side.
-    h.keys("zn");
+    h.keys("on");
     let plain = |t: &String| t.starts_with("line ");
     let rows = sides(&h);
     assert!(
@@ -2155,9 +2155,9 @@ fn with_no_line_numbers_change_marks_have_a_column() {
     let last = Style::LineNumberChange(Some(Tint::Changed), true);
     assert_eq!(row_start(&h, 3)[0], (0, " ".into(), last), "{}", h.screen());
     // Line numbers on: the column goes, and the marks are in the numbers.
-    h.keys("zn");
+    h.keys("on");
     assert_eq!(row_start(&h, 1)[0].1, "  2");
-    h.keys("zn");
+    h.keys("on");
     // Off: no column.
     h.editor.change_marks = false;
     assert!(h.rows()[0].starts_with("one"), "{}", h.screen());
@@ -2182,7 +2182,7 @@ fn a_file_marks_its_changes_since_saved() {
     h.open("a.txt");
     h.bind(&["toggle_change_marks <F5>"]);
     // Line 3 changed, a line put in after 4, line 7 taken out.
-    h.keys("zn2xj`X<Esc>2xj`new^M<Esc>2xj^D");
+    h.keys("on2xj`X<Esc>2xj`new^M<Esc>2xj^D");
     assert_eq!(number_marks(&h), "..........");
     h.tick(1000);
     assert_eq!(number_marks(&h), "..y.g._...", "{}", h.screen());
@@ -2199,7 +2199,7 @@ fn a_file_marks_its_changes_since_saved() {
     assert_eq!(number_marks(&h), "ry.g._....", "{}", h.screen());
     // In the scroll column, with line numbers off too: a line changed
     // half way down.
-    h.keys("zn50xj`Y<Esc>60xk");
+    h.keys("on50xj`Y<Esc>60xk");
     h.tick(3000);
     // (By characters, as it wraps, so it may fall in two halves.)
     let m = marks(&h, 39);
@@ -2210,7 +2210,7 @@ fn a_file_marks_its_changes_since_saved() {
     // Off, and on again.
     h.keys("<F5>");
     assert_eq!(marks(&h, 39), "mm........");
-    h.keys("<F5>zn");
+    h.keys("<F5>on");
     h.tick(4000);
     assert_eq!(number_marks(&h), "ry.g._....");
     // Side by side with a diff, none in the numbers (the diff in a window
@@ -2241,7 +2241,7 @@ fn a_recovered_file_marks_its_changes_from_the_saved() {
     h.editor.recover_files(&["f.txt".into()]);
     h.service();
     assert_eq!(h.message(), "Recovered f.txt from its checkpoint.");
-    h.keys("zn");
+    h.keys("on");
     h.tick(1000);
     assert_eq!(&number_marks(&h)[..5], ".y.g.", "{}", h.screen());
 }

@@ -125,7 +125,7 @@ fn code_doesnt_wrap_and_wu_turns_it_on() {
 fn line_numbers_on_a_lines_first_row() {
     let mut h = Harness::new(20, 6, "one two three four five six seven\nx\n");
     h.keys("<Down><A-6><Right>");
-    h.keys("zn");
+    h.keys("on");
     assert_eq!(h.message(), "Line numbers on.");
     assert_eq!(
         rows(&h),
@@ -141,7 +141,7 @@ fn line_numbers_on_a_lines_first_row() {
     // A click goes past the numbers.
     h.click(3, 4);
     assert_eq!(h.cursor(), (4, 3));
-    h.keys("zn");
+    h.keys("on");
     assert_eq!(h.message(), "Line numbers off.");
     assert_eq!(rows(&h)[0], "one two three four");
 }
@@ -152,7 +152,7 @@ fn a_sliding_line_keeps_its_number() {
     h.files
         .insert("m.rs".into(), b"let total = first + second;\n".to_vec());
     h.open("m.rs");
-    h.keys("zn");
+    h.keys("on");
     assert_eq!(rows(&h)[0], "  1 let total =$");
     h.keys("<End>");
     assert_eq!(rows(&h)[0], "  1 $econd;");
@@ -164,7 +164,7 @@ fn previews_have_no_numbers_and_dont_wrap() {
     let mut h = Harness::empty(40, 12);
     h.files.insert("a.md".into(), b"# A\n\nText.\n".to_vec());
     h.open("a.md");
-    h.keys("znbp");
+    h.keys("onbp");
     let r = rows(&h);
     assert!(r[0].starts_with("  1 # A"), "{r:?}");
     assert!(r.iter().any(|row| row == "A"), "{r:?}");
@@ -173,7 +173,7 @@ fn previews_have_no_numbers_and_dont_wrap() {
 #[test]
 fn a_session_keeps_wrapping_and_line_numbers() {
     let mut h = Harness::new(20, 6, "one two three four five six seven\n");
-    h.keys("bwzn");
+    h.keys("bwon");
     let s = h.editor.session().unwrap();
     let mut h2 = Harness::empty(20, 6);
     h2.files.insert(
@@ -212,7 +212,7 @@ fn a_slid_line_moves_only_when_the_cursor_leaves_it() {
 fn insert_mode_at_a_lines_start_numbers_it_once() {
     let mut h = Harness::new(20, 6, "first line\nsecond line\n");
     split_insert(&mut h);
-    h.keys("znxj`");
+    h.keys("onxj`");
     assert_eq!(
         rows(&h),
         ["  1 first line", "  2", "    second line", "  3"]

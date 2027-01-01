@@ -592,7 +592,7 @@ fn calc_line(h: &Harness) -> String {
 fn calculator_rpn() {
     // CALC.BND; WOOD/NEW.DOC:352-372.
     let mut h = two_files();
-    h.keys("zc");
+    h.keys("oc");
     assert_eq!(calc_line(&h), "Calc>  0");
     assert_eq!(h.cursor(), (8, 11));
     h.keys("12^M3+");
@@ -624,7 +624,7 @@ fn calculator_rpn() {
 #[test]
 fn calculator_errors_and_exit() {
     let mut h = two_files();
-    h.keys("zc5^M0/");
+    h.keys("oc5^M0/");
     assert_eq!(calc_line(&h), "Calc>  Error - clear");
     h.keys("1+");
     assert_eq!(calc_line(&h), "Calc>  Error - clear");
@@ -635,11 +635,11 @@ fn calculator_errors_and_exit() {
     assert_eq!(h.text(), "apple\nalpha\n");
     h.keys("xj");
     assert_eq!(h.cursor(), (0, 1));
-    h.keys("zc");
+    h.keys("oc");
     assert_eq!(calc_line(&h), "Calc>  42");
     h.keys("0i^[");
     assert_eq!(h.message(), "");
-    h.keys("zc");
+    h.keys("oc");
     assert_eq!(calc_line(&h), "Calc>  0");
 }
 
@@ -1622,7 +1622,7 @@ fn the_buffer_list_has_its_own_menu() {
         assert!(file.contains(text), "{text} {file}");
         assert!(!list.contains(text), "{text} {list}");
     }
-    let (file, list) = (menu("", "<A-z>"), menu("^P", "<A-z>"));
+    let (file, list) = (menu("", "<A-z>o"), menu("^P", "<A-z>o"));
     for text in ["calculator", "Redraw"] {
         assert!(file.contains(text) && list.contains(text), "{text} {list}");
     }
@@ -1677,4 +1677,24 @@ fn alt_backquote_toggles_the_log() {
         assert!(!log(&h), "{typing:?}: {}", h.screen());
         assert_eq!(h.text(), "apple\nalpha\n");
     }
+}
+
+/// New: `Alt+Z t` turns true colour on and off, over the front end's guess,
+/// and a session keeps what it chose; until then, the guess (the user's,
+/// 2027-01-01).
+#[test]
+fn true_colour_is_chosen_and_kept() {
+    let mut h = two_files();
+    assert!(!h.editor.true_colour());
+    h.editor.true_colour_default = true;
+    assert!(h.editor.true_colour());
+    assert!(h.editor.session().unwrap().true_colour.is_none());
+    h.keys("<A-z>ot");
+    assert!(!h.editor.true_colour());
+    assert_eq!(h.message(), "True colour off: the 256 colours.");
+    let mut n = round_trip(&h, 40, 12);
+    n.editor.true_colour_default = true;
+    assert!(!n.editor.true_colour());
+    n.keys("<A-z>ot");
+    assert!(n.editor.true_colour());
 }

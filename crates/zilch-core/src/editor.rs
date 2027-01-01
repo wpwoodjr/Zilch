@@ -282,6 +282,11 @@ pub struct Editor {
     /// New: the cursor's line shaded in a map with `line=tint`, insert
     /// mode in `default` (the user's, 2026-12-31).
     pub insert_line: bool,
+    /// New: every colour, not only the 256, as `toggle_true_colour` last
+    /// chose, kept in the session; until then the front end's own guess,
+    /// `true_colour_default` (the user's, 2027-01-01).
+    pub true_colour_chosen: Option<bool>,
+    pub true_colour_default: bool,
     /// New diffs side by side, as the last `bdt` left one (the user's,
     /// 2026-12-30); a session keeps it.
     pub diffs_side_by_side: bool,
@@ -510,6 +515,8 @@ impl Editor {
             line_numbers: true,
             change_marks: true,
             insert_line: true,
+            true_colour_chosen: None,
+            true_colour_default: false,
             diffs_side_by_side: false,
             last_diff: None,
             row_cache: Default::default(),
@@ -600,6 +607,11 @@ impl Editor {
     }
 
     /// Whether a bindings option (`%when NAME`) is on.
+    /// Whether the front end is to show every colour (`toggle_true_colour`).
+    pub fn true_colour(&self) -> bool {
+        self.true_colour_chosen.unwrap_or(self.true_colour_default)
+    }
+
     pub fn binding_option(&self, name: &str) -> bool {
         self.binding_options.iter().any(|o| o == name)
     }

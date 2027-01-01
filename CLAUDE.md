@@ -63,7 +63,7 @@ Keep tests quick: one that makes many editors can usually reuse a few.
   bindings-file notation (`h.keys("wkj`")`), answers its requests, and
   reads the screen. It loads `default`, and a file starts in its control
   mode, as in Zilch. It starts with line numbers off, as the older tests
-  were written without them (`zn` turns them on). `h.bind(&["next_screen
+  were written without them (`on` turns them on). `h.bind(&["next_screen
   <F5>"])` gives a command `default` leaves without a key one, for a test
   of it; `h.bind_markdown` adds maps (the original's split insert line).
 - Each highlighting engine's samples are in `tests/highlight.rs`, with a
@@ -85,9 +85,9 @@ Keep tests quick: one that makes many editors can usually reuse a few.
 ## Zilch's keys trip up test writing
 
 - A file starts in control mode, where letters don't type: `w` `p` `b`
-  `e` `z` `x` open menus (as `Alt+Z` with them, Zilch's menu, which has
-  every other; `z` is `Alt+Z` itself, `x` is Macros), `q`
-  exits, and digits are a repeat count. So `xj` is the start of the next
+  `e` `z` `x` `o` open menus (as `Alt+Z` with them, Zilch's menu, which
+  has every other; `z` is `Alt+Z` itself, `x` is Macros, `o` Other, with
+  the settings: `on` line numbers), `q` exits, and digits are a repeat count. So `xj` is the start of the next
   line, `wh` splits the window, `ba` saves as. Esc or `` ` `` go to insert mode.
 - In insert mode Esc ends a selection first, then goes back to control
   mode; `` ` `` types itself. In insert mode, menus need `Alt+Z` (`<A-z>xj`).

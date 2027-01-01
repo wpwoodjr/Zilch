@@ -1389,9 +1389,16 @@ impl Editor {
 
     /// In the box, a key that finds in the text (`find`, `find_previous`,
     /// `search_again` and its ways: `^F`, `^R`, F3, F2) steps through the
-    /// matches instead of doing what it would at a question.
+    /// matches instead of doing what it would at a question. Not a key
+    /// that types, such as `/` and `\` with the original Zilch's keys on,
+    /// which type, or quote, in the box (the user's, 2027-01-01).
     pub(crate) fn find_keys(&self, keys: &[crate::keys::Key]) -> Option<crate::bindings::Action> {
         self.find_window()?;
+        if let [key] = keys
+            && key.typed_char().is_some_and(|c| !c.is_control())
+        {
+            return None;
+        }
         let mode = self
             .prompt
             .as_ref()

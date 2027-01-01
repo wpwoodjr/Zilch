@@ -479,7 +479,7 @@ fn alt_q_writes_everything_and_exits() {
 #[test]
 fn write_all_modified_files() {
     let mut h = ten_rows("abc\n");
-    h.keys("`x<Esc>zm");
+    h.keys("`x<Esc>om");
     assert_eq!(h.files["test.txt"], b"xabc\n");
     assert!(!h.exited);
     // FILEIO.RAT:152-174.

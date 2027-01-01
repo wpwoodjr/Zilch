@@ -110,10 +110,18 @@ Options:
   --no-ogz-keys
         Whether most of the original Zilch's control-mode keys that default
         dropped are on, such as j and k, / and \\, where default leaves the
-        key free. Alt+Z z turns them on or off, and a session restored
+        key free. Alt+Z o z turns them on or off, and a session restored
         keeps what it was left with, whatever this says.
 
         DEFAULT_OGZ_KEYS
+
+  --truecolor
+  --no-truecolor
+        Whether to show every colour, not only the 256, for a terminal that
+        can but doesn't say so (COLORTERM=truecolor says so). Alt+Z o t turns
+        it on or off, and a session restored keeps what that chose.
+
+        DEFAULT_TRUECOLOR
 
   --macros FILE
         The keyboard macro file for xw, xg and start-up.
@@ -169,6 +177,8 @@ struct Options {
     /// The original Zilch's keys (`--ogz-keys`), where a session doesn't
     /// say.
     ogz_keys: bool,
+    /// Every colour (`--truecolor`), where a session doesn't say.
+    truecolor: bool,
     /// The macro file for `xw`, `xg` and start-up.
     macros: Option<std::path::PathBuf>,
     /// Keys to run at start-up.
@@ -219,6 +229,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
     let mut mouse = true;
     let mut menus = true;
     let mut ogz_keys = false;
+    let mut truecolor = false;
     let mut readonly = false;
     let mut initial_edit_mode = None;
     let mut window_lines = zilch_core::windows::WINDOW_LINES;
@@ -269,6 +280,10 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
             }
             "--ogz-keys" | "--no-ogz-keys" => {
                 ogz_keys = a == "--ogz-keys";
+                Some(None)
+            }
+            "--truecolor" | "--no-truecolor" => {
+                truecolor = a == "--truecolor";
                 Some(None)
             }
             "--macros" => {
@@ -335,6 +350,7 @@ fn parse_args(words: Vec<String>) -> Result<Options, String> {
         mouse,
         menus,
         ogz_keys,
+        truecolor,
         readonly,
         initial_edit_mode,
         window_lines,
@@ -444,7 +460,7 @@ fn tilde(path: &Path) -> String {
 }
 
 /// The settings the help gives defaults for, by their place in it.
-fn settings(o: &Options) -> [(&'static str, String); 11] {
+fn settings(o: &Options) -> [(&'static str, String); 12] {
     let flag = |on: bool, yes: &str, no: &str| if on { yes } else { no }.to_string();
     let file = |f: Option<String>| f.unwrap_or_else(|| "none".into());
     let bindings = match (&o.bindings, config_dir()) {
@@ -485,6 +501,10 @@ fn settings(o: &Options) -> [(&'static str, String); 11] {
         (
             "DEFAULT_OGZ_KEYS",
             flag(o.ogz_keys, "--ogz-keys", "--no-ogz-keys"),
+        ),
+        (
+            "DEFAULT_TRUECOLOR",
+            flag(o.truecolor, "--truecolor", "--no-truecolor"),
         ),
         ("DEFAULT_MACROS", file(o.macros.as_deref().map(tilde))),
         ("DEFAULT_INIT", file(o.init.clone())),
@@ -631,6 +651,9 @@ fn main() {
     }
     // The original Zilch's keys, unless the session restored says.
     editor.set_binding_option("ogz", options.ogz_keys);
+    // Every colour, as the terminal or the option says, unless the session
+    // restored says.
+    editor.true_colour_default = options.truecolor || terminal_says_truecolor();
     if let Some(mode) = &options.initial_edit_mode
         && let Err(e) = editor.set_initial_edit_mode(mode)
     {
@@ -1034,7 +1057,7 @@ fn run(editor: &mut Editor, options: &Options, warnings: &[String]) -> io::Resul
             editor.resume();
         }
         editor.place_windows();
-        if scheme::changed() {
+        if scheme::changed() | follow_true_colour(editor) {
             screen.invalidate();
         }
         screen.draw(&mut out, &editor.render())?;
@@ -1405,28 +1428,42 @@ fn io_error(e: io::Error) -> IoError {
 /// ignored by some terminals and misread by others (as blinking, say).
 fn has_256_colours() -> bool {
     static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ANSWER.get_or_init(|| {
-        let var = |name| std::env::var(name).unwrap_or_default().to_lowercase();
-        let (term, colorterm) = (var("TERM"), var("COLORTERM"));
-        cfg!(windows)
-            || colorterm.contains("truecolor")
-            || colorterm.contains("24bit")
-            || term.contains("256color")
-            || term.contains("direct")
-            || term.contains("kitty")
-    })
+    // Every colour has the 256 too.
+    truecolor()
+        || *ANSWER.get_or_init(|| {
+            let var = |name| std::env::var(name).unwrap_or_default().to_lowercase();
+            let (term, colorterm) = (var("TERM"), var("COLORTERM"));
+            cfg!(windows)
+                || colorterm.contains("truecolor")
+                || colorterm.contains("24bit")
+                || term.contains("256color")
+                || term.contains("direct")
+                || term.contains("kitty")
+        })
 }
 
 /// A colour, or the nearest of the 256 if the terminal doesn't say it has
 /// them all.
 /// Whether the terminal says it shows every colour (`COLORTERM`), not
 /// only 256.
+/// Every colour shown, as the editor says (`Editor::true_colour`): the
+/// terminal's `COLORTERM`, `--truecolor`, or `Alt+Z o t`.
+static TRUE_COLOUR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn truecolor() -> bool {
-    static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ALL.get_or_init(|| {
-        let colorterm = std::env::var("COLORTERM").unwrap_or_default();
-        colorterm.contains("truecolor") || colorterm.contains("24bit")
-    })
+    TRUE_COLOUR.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether the terminal says it shows every colour (`COLORTERM`).
+fn terminal_says_truecolor() -> bool {
+    let colorterm = std::env::var("COLORTERM").unwrap_or_default();
+    colorterm.contains("truecolor") || colorterm.contains("24bit")
+}
+
+/// Shows every colour or not, as the editor now says: whether that changed.
+fn follow_true_colour(editor: &Editor) -> bool {
+    let on = editor.true_colour();
+    TRUE_COLOUR.swap(on, std::sync::atomic::Ordering::Relaxed) != on
 }
 
 fn colour(c: scheme::Rgb) -> Color {

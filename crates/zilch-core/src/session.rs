@@ -57,6 +57,9 @@ pub struct Session {
     /// The insert line shaded (`toggle_insert_line`).
     #[serde(default = "yes")]
     pub insert_line: bool,
+    /// Every colour, if chosen (`toggle_true_colour`); else the terminal's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub true_colour: Option<bool>,
     /// The folder the list of files starts in.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub folder: String,
@@ -502,6 +505,7 @@ impl Editor {
             line_numbers: self.line_numbers,
             change_marks: self.change_marks,
             insert_line: self.insert_line,
+            true_colour: self.true_colour_chosen,
             folder: self.last_folder.clone(),
             binding_options: Some(self.binding_options().to_vec()),
             diffs_side_by_side: self.diffs_side_by_side,
@@ -530,6 +534,7 @@ impl Editor {
         self.line_numbers = session.line_numbers;
         self.change_marks = session.change_marks;
         self.insert_line = session.insert_line;
+        self.true_colour_chosen = session.true_colour;
         self.diffs_side_by_side = session.diffs_side_by_side;
         self.last_folder = session.folder.clone();
         if let Some(options) = &session.binding_options {

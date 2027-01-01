@@ -209,6 +209,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `toggle_line_numbers` | Line numbers on or off, in every window. Previews and diffs have none, but side by side, a diff's old side has the old file's. |
 | `toggle_change_marks` | Marks where files have changed since saved, or not, in every window: in the line numbers, green for a line put in, yellow for one changed, and a red line under a number for lines taken out after it; with line numbers off, in a column of their own before a file's text, and a space, there while the marks are on, on every row of a line; in the scroll column, where in the whole file, as a diff's. Side by side with a diff, the diff's instead. |
 | `toggle_insert_line` | The highlight on the cursor's line, in insert mode in `default` (a map with `line=tint`), but not in the Session log, on or off, in every window: a shade of the terminal's background, where its colours are known. |
+| `toggle_true_colour` | Every colour on or off, not only the 256: the diff's and the change marks' tints, the mode lines' greys and the menus' are the terminal theme's own, mixed, rather than the nearest of the 256. For a terminal that shows them without saying so (`COLORTERM=truecolor`, which turns it on till this is used); kept in the session; `zilch --truecolor` turns it on at the start. |
 | `next_page` | Next page (each page has its own windows). |
 | `previous_page` | Previous page. |
 | `switch_to_page` | Go to a page by number; a new page starts as a copy of this one. |

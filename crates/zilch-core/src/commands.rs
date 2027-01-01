@@ -438,12 +438,23 @@ commands! {
         });
         Ok(())
     };
+    // New (the user's, 2027-01-01): every colour, for a terminal that shows
+    // them without saying so (`COLORTERM`).
+    "toggle_true_colour", Ignore, |e| {
+        let on = !e.true_colour();
+        e.true_colour_chosen = Some(on);
+        e.set_message(match on {
+            true => "True colour: every colour.",
+            false => "True colour off: the 256 colours.",
+        });
+        Ok(())
+    };
     // New: the original Zilch's keys, `%when ogz` in `default` (the
     // user's, 2026-12-30). Two, not a toggle, so a macro knows where it
     // ends up.
     "ogz_keys_on", Ignore, |e| {
         e.set_binding_option("ogz", true);
-        e.set_message("The original Zilch's keys are on: Alt+Z z lists them.");
+        e.set_message("The original Zilch's keys are on: Alt+Z o z lists them.");
         Ok(())
     };
     "ogz_keys_off", Ignore, |e| {

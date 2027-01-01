@@ -65,7 +65,7 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 | {{delete_and_enter_insert_mode <Backspace> <S-Backspace>}} | |
 | {{delete_next_character_and_enter_insert_mode <Delete>}} | |
 | {{exit q}} | Exit Zilch, as `^Q` does. |
-| {{say_control_mode \42 \44-) \54 \56-/ :-< \76 \100-A C-D F-O R-V Y [-] _ a c-d f-o r-v y {-~ <NonASCII> <Tab>\|Typing}} | |
+| {{say_control_mode \42 \44-) \54 \56-/ :-< \76 \100-A C-D F-N R-V Y [-] _ a c-d f-n r-v y {-~ <NonASCII> <Tab>\|Typing}} | |
 %mode control readonly view
 | {{repeat_count 0-9}} | A repeat count for the next command, as `Alt` with a digit is everywhere. |
 | {{macro w = <SplitClick>}} | This window's menu. |
@@ -74,6 +74,7 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 | {{macro e = <MenuClick>e}} | The Editing menu. |
 | {{macro z = <A-z>}} | Zilch's menu. |
 | {{macro x = <MenuClick>x}} | The Macros menu. |
+| {{macro o = <MenuClick>o}} | The Other menu: other actions and settings. |
 // The original's keys for what isn't a menu's, as Alt with them.
 | {{next_page +}} | |
 | {{previous_page \-}} | |
@@ -327,7 +328,7 @@ For looking without changing: help, previews and the buffer list are in it. `q`,
 | | |
 |---|---|
 %mode readonly view
-| {{say_readonly \42 \44-) \54 \56-/ :-< \76 \100-A C-D F-L N-O R-V Y [-] _-a c-d f-l n-o r-v y {-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^\ ^D <C-S-k> ^K ^U ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
+| {{say_readonly \42 \44-) \54 \56-/ :-< \76 \100-A C-D F-L N R-V Y [-] _-a c-d f-l n r-v y {-~ <NonASCII> <Tab> <S-Tab> <Backspace> <S-Backspace> <Delete> <C-Backspace> <A-Backspace> ^H <C-Delete> <A-Delete> <A-(> ^\ ^D <C-S-k> ^K ^U ^Z ^Y <C-S-z> <C-/> ^_ <A-/> <A-Up> <A-Down> <A-S-Up> <A-S-Down> ^X ^V <Paste>\|Typing, and the other editing keys}} | Say how to leave readonly mode, or a preview or help. |
 %mode readonly
 %mode readonly view
 | {{close_view_or_exit q}} | |
@@ -491,11 +492,11 @@ In a diff, `-` marks lines taken out, `+` lines added and `~` lines changed, wit
 
 Neither is made of a file over 15 MB, and one closes if its file grows past that.
 
-With no diff open, a file marks where it's changed since saved, once typing pauses: with line numbers on, a line put in has its number tinted green and one changed yellow, and lines taken out leave a red line under the number before them; and its scroll column marks where in the whole file, as a diff's does. Side by side with a diff, the diff's marks are there instead, and the numbers have none. `Alt+Z g` turns them off and on.
+With no diff open, a file marks where it's changed since saved, once typing pauses: with line numbers on, a line put in has its number tinted green and one changed yellow, and lines taken out leave a red line under the number before them; and its scroll column marks where in the whole file, as a diff's does. Side by side with a diff, the diff's marks are there instead, and the numbers have none. `Alt+Z o g` turns them off and on.
 
 ## The ≡ menu
 
-The `≡` on a mode line, or `Alt+Z`, has Zilch's menu, for that window. Every other menu is in it, first, by the letters control mode has for them: `w` this window's, `p` this pane's and `b` this file's, the menus of the mode line's other buttons, then `e` Editing and `x` Macros, whose keys are in their own sections above, and `z` the original Zilch's keys, to turn them on or off. So `Alt+Z w n` goes to the next window, as `w n` does in control mode, and Left goes back from a menu to this one. Then what's useful with the mouse in hand. `Alt+Shift+Z` and `Alt+X` open it too, but in the find box, where `Alt+X` switches regular expressions.
+The `≡` on a mode line, or `Alt+Z`, has Zilch's menu, for that window. Every other menu is in it, first, by the letters control mode has for them: `w` this window's, `p` this pane's and `b` this file's, the menus of the mode line's other buttons, then `e` Editing and `x` Macros, whose keys are in their own sections above, and `o` Other, of other actions and settings: `z` the original Zilch's keys, to turn them on or off, then line numbers, change marks, the insert line's highlight and true colour, and what's useful with the mouse in hand. So `Alt+Z w n` goes to the next window, as `w n` does in control mode, and `Alt+Z o n` turns line numbers on or off, as `o n` does, and Left goes back from a menu to the one it's in. `Alt+Shift+Z` and `Alt+X` open it too, but in the find box, where `Alt+X` switches regular expressions.
 
 // The user's, 2026-12-29: the menus first, and no Ctrl+Alt keys of their
 // own. Alt+Z, Alt+Shift+Z and Alt+X to try them and keep one.
@@ -506,25 +507,28 @@ The `≡` on a mode line, or `Alt+Z`, has Zilch's menu, for that window. Every o
 // Menus within it, here in it (their keys are below).
 %menu <MenuClick>e Editing
 %menu <MenuClick>x Macros
-%menu <MenuClick>z Original Zilch compatibility
+// The rest in Other (the user's, 2027-01-01: they were in this one).
+%menu <MenuClick>o Other actions and settings
+%menu <MenuClick>oz Original Zilch compatibility
 // Both always bound, so a macro knows where it ends; the menu shows the one
 // that changes something.
-| {{ogz_keys_on <MenuClick>z+}} | On: the original Zilch's single keys, such as `j` and `k`, `/` and `\`, in control mode. |
-| {{ogz_keys_off <MenuClick>z\-}} | Off: the original Zilch's keys. |
+| {{ogz_keys_on <MenuClick>oz+}} | On: the original Zilch's single keys, such as `j` and `k`, `/` and `\`, in control mode. |
+| {{ogz_keys_off <MenuClick>oz\-}} | Off: the original Zilch's keys. |
 // Then line numbers, change marks and the insert line, and Zilch. A
 // toggle's entry in a menu says which way it goes: "Turn ... off".
-| {{toggle_line_numbers <MenuClick>n}} | Line numbers on or off, in every window. |
-| {{toggle_change_marks <MenuClick>g}} | Change marks on or off, in every window. |
-| {{toggle_insert_line <MenuClick>h}} | The insert line's highlight on or off. |
-| {{enter_calc_mode <MenuClick>c}} | The calculator. |
-| {{redraw <MenuClick>r}} | Redraw the screen. |
-| {{help <MenuClick>?}} | The help screen: every key and what it does. |
+| {{toggle_line_numbers <MenuClick>on}} | Line numbers on or off, in every window. |
+| {{toggle_change_marks <MenuClick>og}} | Change marks on or off, in every window. |
+| {{toggle_insert_line <MenuClick>oh}} | The insert line's highlight on or off. |
+| {{toggle_true_colour <MenuClick>ot}} | True colour on or off: every colour, for a terminal that shows them but doesn't say so. |
+| {{enter_calc_mode <MenuClick>oc}} | The calculator. |
+| {{redraw <MenuClick>or}} | Redraw the screen. |
+| {{help <MenuClick>o?}} | The help screen: every key and what it does. |
 // What's about every file (the user's, 2026-12-29: from the file's menu,
 // where they were e and !).
-| {{write_all_modified_files <MenuClick>m}} | Save every modified file. |
-| {{checkpoint_modified_files <MenuClick>!}} | Write checkpoints of the changed files now. |
-| {{write_all_modified_files_and_exit <MenuClick>s}} | Save all modified files and exit. |
-| {{exit <MenuClick>q}} | Exit Zilch, asking about changed files. |
+| {{write_all_modified_files <MenuClick>om}} | Save every modified file. |
+| {{checkpoint_modified_files <MenuClick>o!}} | Write checkpoints of the changed files now. |
+| {{write_all_modified_files_and_exit <MenuClick>os}} | Save all modified files and exit. |
+| {{exit <MenuClick>oq}} | Exit Zilch, asking about changed files. |
 | {{macro <A-Z> <A-x> = <A-z>}} | This menu. |
 
 ## Miscellaneous
@@ -639,14 +643,14 @@ Its second row is what replaces each match, starting with what replaced last; `T
 | {{calc_exit ^Q ` <Esc>}} | |
 
 // The original Zilch's single keys, where control mode leaves them free:
-// Alt+Z z + or --ogz-keys (the user's, 2026-12-30). Last, so they win
+// Alt+Z o z + or --ogz-keys (the user's, 2026-12-30). Last, so they win
 // over the say_ keys' ranges, and without an error. Not o t g, whose other
 // halves p e b open menus here, nor what has gone (~ ^U ^R ^E ^D ^A).
 %when ogz
 
 ## The original Zilch's keys
 
-On, with `Alt+Z z +` or `zilch --ogz-keys`: the original Zilch's single keys, in control mode where it leaves them free, and in readonly mode and views but for `c`. With Shift, the moves select. `Alt+Z z -` turns them off, and `Alt+Z z` lists them.
+On, with `Alt+Z o z +` or `zilch --ogz-keys`: the original Zilch's single keys, in control mode where it leaves them free, and in readonly mode and views but for `c`. With Shift, the moves select. `Alt+Z o z -` turns them off, and `Alt+Z o z` lists them.
 
 | | |
 |---|---|
@@ -677,27 +681,27 @@ On, with `Alt+Z z +` or `zilch --ogz-keys`: the original Zilch's single keys, in
 %mode control
 | {{find_to_replace c}} | |
 %mode control readonly view
-| {{previous_character <MenuClick>z\h}}{{select_previous_character <MenuClick>z\H\|}} | Back a character (shift selects). |
-| {{next_character <MenuClick>z\l}}{{select_next_character <MenuClick>z\L\|}} | Forward a character (shift selects). |
-| {{previous_line <MenuClick>z\k}}{{select_previous_line <MenuClick>z\K\|}} | Up a line, to its start (shift selects). |
-| {{next_line <MenuClick>z\j}}{{select_next_line <MenuClick>z\J\|}} | Down a line, to its start (shift selects). |
-| {{previous_line_and_hug_column <MenuClick>z\i}}{{select_previous_line_and_hug_column <MenuClick>z\I\|}} | Up a line (shift selects). |
-| {{next_line_and_hug_column <MenuClick>z\u}}{{select_next_line_and_hug_column <MenuClick>z\U\|}} | Down a line (shift selects). |
-| {{previous_section <MenuClick>z\f}}{{select_previous_section <MenuClick>z\F\|}} | Previous procedure (shift selects). |
-| {{next_section <MenuClick>z\v}}{{select_next_section <MenuClick>z\V\|}} | Next procedure (shift selects). |
-| {{ends_of_line <MenuClick>z\m}}{{select_ends_of_line <MenuClick>z\M\|}} | Begin/End of line (shift selects). |
-| {{previous_screen <MenuClick>z\y}}{{select_previous_screen <MenuClick>z\Y\|}} | Up a screen (shift selects). |
-| {{next_screen <MenuClick>z\n}}{{select_next_screen <MenuClick>z\N\|}} | Down a screen (shift selects). |
-| {{set_mark1 <MenuClick>z\< <MenuClick>z,}} | Set mark 1. |
-| {{set_mark2 <MenuClick>z> <MenuClick>z.}} | Set mark 2. |
-| {{macro <MenuClick>zs = <NameClick>km^C}} | Copy the text between the marks. |
-| {{start_remembering <MenuClick>z[}} | Start remembering keys. |
-| {{stop_remembering <MenuClick>z]}} | Stop remembering keys. |
-| {{display_window_status <MenuClick>z\%}} | Where the cursor is. |
-| {{toggle_session_shell <MenuClick>z$}} | The Session log and its shell, or back. |
-| {{find <MenuClick>z/}} | Find and replace. |
-| {{find_previous <MenuClick>z\\}} | Find and replace, looking back. |
-| {{write_current_buffer <MenuClick>z^T}} | Save this {file}. |
+| {{previous_character <MenuClick>oz\h}}{{select_previous_character <MenuClick>oz\H\|}} | Back a character (shift selects). |
+| {{next_character <MenuClick>oz\l}}{{select_next_character <MenuClick>oz\L\|}} | Forward a character (shift selects). |
+| {{previous_line <MenuClick>oz\k}}{{select_previous_line <MenuClick>oz\K\|}} | Up a line, to its start (shift selects). |
+| {{next_line <MenuClick>oz\j}}{{select_next_line <MenuClick>oz\J\|}} | Down a line, to its start (shift selects). |
+| {{previous_line_and_hug_column <MenuClick>oz\i}}{{select_previous_line_and_hug_column <MenuClick>oz\I\|}} | Up a line (shift selects). |
+| {{next_line_and_hug_column <MenuClick>oz\u}}{{select_next_line_and_hug_column <MenuClick>oz\U\|}} | Down a line (shift selects). |
+| {{previous_section <MenuClick>oz\f}}{{select_previous_section <MenuClick>oz\F\|}} | Previous procedure (shift selects). |
+| {{next_section <MenuClick>oz\v}}{{select_next_section <MenuClick>oz\V\|}} | Next procedure (shift selects). |
+| {{ends_of_line <MenuClick>oz\m}}{{select_ends_of_line <MenuClick>oz\M\|}} | Begin/End of line (shift selects). |
+| {{previous_screen <MenuClick>oz\y}}{{select_previous_screen <MenuClick>oz\Y\|}} | Up a screen (shift selects). |
+| {{next_screen <MenuClick>oz\n}}{{select_next_screen <MenuClick>oz\N\|}} | Down a screen (shift selects). |
+| {{set_mark1 <MenuClick>oz\< <MenuClick>oz,}} | Set mark 1. |
+| {{set_mark2 <MenuClick>oz> <MenuClick>oz.}} | Set mark 2. |
+| {{macro <MenuClick>ozs = <NameClick>km^C}} | Copy the text between the marks. |
+| {{start_remembering <MenuClick>oz[}} | Start remembering keys. |
+| {{stop_remembering <MenuClick>oz]}} | Stop remembering keys. |
+| {{display_window_status <MenuClick>oz\%}} | Where the cursor is. |
+| {{toggle_session_shell <MenuClick>oz$}} | The Session log and its shell, or back. |
+| {{find <MenuClick>oz/}} | Find and replace. |
+| {{find_previous <MenuClick>oz\\}} | Find and replace, looking back. |
+| {{write_current_buffer <MenuClick>oz^T}} | Save this {file}. |
 %mode control
-| {{find_to_replace <MenuClick>zc}} | Replace. |
+| {{find_to_replace <MenuClick>ozc}} | Replace. |
 %when

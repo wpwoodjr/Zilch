@@ -343,7 +343,7 @@ fn text_keeps_off_the_divider() {
     assert!(row.starts_with("line 1 "), "{row}");
     assert_eq!(&row[row.find('│').unwrap()..], "│ line 1");
     // With them, they're in its place.
-    h.keys("zn");
+    h.keys("on");
     let row = &h.rows()[0];
     assert!(row.starts_with("  1 line 1"), "{row}");
     assert_eq!(&row[row.find('│').unwrap()..], "│  1 line 1");
@@ -780,7 +780,7 @@ fn a_narrow_pane_drops_its_gutter() {
     let mut h = Harness::empty(60, 14);
     h.files.insert("a.md".into(), long.repeat(6).into_bytes());
     h.open("a.md");
-    h.keys("znbp");
+    h.keys("onbp");
     h.finish_work();
     let at = dividers(&h, 0)[0] as u16;
     // The preview to the right edge but one: a `$` on its rows of text.

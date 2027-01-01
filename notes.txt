@@ -34,6 +34,7 @@
 
 #### diffs
 
+- For git diffs, simply looking at HEAD means that you're looking at a snapshot that may not have any differences.  Would be nice to have an option which looks at the last commit of the file with differences (maybe put (some of) the git comment in the mode line)
 
 ### To be chunked
 
@@ -94,6 +95,7 @@
 - ogz screen and half screen commands - nowhere to put them? - done (2026-12-30): screens on y and n with the original Zilch's keys on; half screens left with no key, as g's other half, b, is the buffer menu
 - templates - how to use them? - done (2026-12-31): insert-mode \ and a key, as the original, for now (\\ types a backslash); a template starts from its line's indentation (where its text starts with text before the cursor, else where Tab would go), as default never moved the original's tab stop from 0, so one in an indented block came out wrong; a template is typing for undo
 - indenting leftovers - needed? - done (2026-12-31): no; the tab stop's seven commands went (tab_to_indent, get_current_indent, set_indent_at_current_column, in_increase_indent, in_decrease_indent, indent_line, exdent_line), with %tab_stop and the session's indent; default has Return, Tab and Shift+Tab, and Tab and Shift+Tab on a selection
+- Turn the original Zilch's keys on/off -> OG Zilch control mode keys on/off - done (2027-01-01): Alt+Z o z's entry says "Turn OG Zilch control mode keys on" (or off)
 
 ### Help and documentation
 

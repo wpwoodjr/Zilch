@@ -182,8 +182,8 @@ fn the_mouse_picks_an_entry() {
     h.click(row, col);
     assert!(!is_up(&h));
     assert_eq!(windows(&h), 2);
-    // Another entry.
-    h.keys("<A-z>");
+    // Another entry, in Other.
+    h.keys("<A-z>o");
     let row = row_of(&h, "Turn line numbers on");
     let col = h.rows()[row as usize].find("Turn").unwrap() as u16;
     h.click(row, col);
@@ -222,6 +222,8 @@ fn a_click_opens_it() {
     // Its own menu, for that window: the top one, whose cursor was at the
     // start.
     assert!(h.screen().contains("─ Zilch (Alt+Z) ─"), "{}", h.screen());
+    // Line numbers, from Other in it.
+    h.keys("o");
     let row = row_of(&h, "Turn line numbers on");
     let line = &h.rows()[row as usize];
     let col = line[..line.find("Turn line numbers").unwrap()]
@@ -424,24 +426,20 @@ fn the_command_line_says_whether() {
 /// A screen too small for them all shows a part at a time.
 #[test]
 fn a_small_screen_scrolls_it() {
-    let mut h = Harness::new(44, 10, "one\n");
-    h.keys("<A-z>");
+    let mut h = Harness::new(64, 10, "one\n");
+    h.keys("<A-z>o");
     // Not over its button, the mode line: it scrolls instead.
-    assert!(h.rows()[0].contains("(1–6 of 16)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(1–6 of 12)"), "{}", h.screen());
     h.keys("<End>");
-    assert!(h.rows()[0].contains("(13–16 of 16)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(7–12 of 12)"), "{}", h.screen());
     row_of(&h, "Exit Zilch");
     // The page keys go by as much as shows.
     h.keys("<PageUp>");
     assert!(h.rows()[9].starts_with("The calculator"), "{}", h.screen());
     h.keys("<PageUp><PageUp>");
-    assert!(h.rows()[9].starts_with("This window"), "{}", h.screen());
+    assert!(h.rows()[9].starts_with("Original Zilch"), "{}", h.screen());
     h.keys("<PageDown>");
-    assert!(
-        h.rows()[9].starts_with("Turn line numbers"),
-        "{}",
-        h.screen()
-    );
+    assert!(h.rows()[9].starts_with("Redraw"), "{}", h.screen());
     for row in 0..10 {
         h.mouse(Move, row, 43);
     }
@@ -449,7 +447,7 @@ fn a_small_screen_scrolls_it() {
     for _ in 0..7 {
         h.mouse(ScrollDown, 5, 5);
     }
-    assert!(h.rows()[0].contains("(7–12 of 16)"), "{}", h.screen());
+    assert!(h.rows()[0].contains("(7–12 of 12)"), "{}", h.screen());
     // No room at all.
     h.editor.handle_resize(3, 2);
     h.screen();
@@ -462,7 +460,7 @@ fn a_small_screen_scrolls_it() {
 #[test]
 fn the_wheel_and_the_pointer_share_the_selection() {
     let mut h = typing();
-    h.keys("<A-z>");
+    h.keys("<A-z>o");
     let row = row_of(&h, "c   The calculator");
     let left = h.rows()[row as usize].find('│').unwrap() as u16;
     let at = |n: u16| left + n;
@@ -478,14 +476,14 @@ fn the_wheel_and_the_pointer_share_the_selection() {
     assert!(h.rows()[23].starts_with("The help screen"));
     // Onto another, and back: it follows.
     h.mouse(Move, row - 1, at(20));
-    assert!(h.rows()[23].starts_with("Turn the insert line"));
+    assert!(h.rows()[23].starts_with("Turn true colour"));
     h.mouse(Move, row, at(20));
     assert!(h.rows()[23].starts_with("The calculator"));
     // Scrolling elsewhere, then onto that entry, selects it.
     h.mouse(ScrollUp, row - 2, at(3));
     h.mouse(Move, row - 2, at(4));
     h.mouse(Move, row - 1, at(4));
-    assert!(h.rows()[23].starts_with("Turn the insert line"));
+    assert!(h.rows()[23].starts_with("Turn true colour"));
 }
 
 /// Left from the first column goes back a level, as if the last key hadn't
@@ -541,6 +539,7 @@ fn left_goes_back_to_the_menu_an_entry_opened_it_from() {
         ('b', "This file (Alt+Z b)"),
         ('e', "Editing (Alt+Z e)"),
         ('x', "Macros (Alt+Z x)"),
+        ('o', "Other actions and settings (Alt+Z o)"),
     ] {
         h.keys(&format!("<A-z>{key}"));
         assert_eq!(title(&h).as_deref(), Some(menu));
@@ -559,7 +558,8 @@ fn left_goes_back_to_the_menu_an_entry_opened_it_from() {
     press_button(&mut h, 0, '≡');
     let place = popped_up_place(&h);
     let row = row_of(&h, "w… This window");
-    h.click(row, 30);
+    let col = h.rows()[row as usize].find("This window").unwrap() as u16;
+    h.click(row, col);
     h.finish_work();
     assert_eq!(title(&h).as_deref(), Some("This window (Alt+Z w)"));
     h.keys("<Left>");
@@ -2272,7 +2272,7 @@ fn menus_start_on_what_a_second_click_does() {
     };
     let row = h.mode_line_rows()[0] as u16;
     let cursor = h.cursor();
-    for (key, first) in [("<Down>", 'w'), ("<Up>", 'q'), ("<End>", 'q')] {
+    for (key, first) in [("<Down>", 'w'), ("<Up>", 'o'), ("<End>", 'o')] {
         press_button(&mut h, 0, '≡');
         assert!(popped_up(&h).is_some());
         assert_eq!(
@@ -2411,7 +2411,7 @@ fn the_star_saves() {
     }
     h.keys("a");
     assert!(h.screen().contains("Write"), "{}", h.screen());
-    h.keys("<Esc><A-z>m");
+    h.keys("<Esc><A-z>om");
     assert_eq!(h.files["b.txt"], b"zbee\n");
 }
 
@@ -2652,7 +2652,7 @@ fn the_marks_menu() {
         .insert("b.txt".into(), b"one\ntwo\nthree\n".to_vec());
     h.keys("<A-z>bv<A-z>");
     // The menus, then the rest; exit on `q`.
-    assert_eq!(popped_up(&h).unwrap().1, "wpbexznghcr?m!sq");
+    assert_eq!(popped_up(&h).unwrap().1, "wpbexo");
     h.keys("<Esc><A-z>bk");
     assert_eq!(
         popped_up(&h),
@@ -2683,7 +2683,7 @@ fn the_macros_menu() {
     h.keys("<A-z>bv<A-z>");
     // In the Zilch menu, on `x` (the user's, 2026-12-29), as from its key.
     let keys = popped_up(&h).unwrap().1;
-    assert_eq!(keys, "wpbexznghcr?m!sq");
+    assert_eq!(keys, "wpbexo");
     h.keys("x");
     assert_eq!(popped_up(&h).unwrap().0, "Macros (Alt+Z x)");
     h.keys("<Esc><A-z>x");
@@ -3101,9 +3101,9 @@ fn the_zilch_menu_has_the_menus_first() {
     let mut h = new_set("b.txt");
     for key in ["<A-z>", "<A-Z>", "<A-x>"] {
         h.keys(key);
-        let zilch = Some(("Zilch (Alt+Z)".into(), "wpbexznghcr?m!sq".into()));
+        let zilch = Some(("Zilch (Alt+Z)".into(), "wpbexo".into()));
         assert_eq!(popped_up(&h), zilch, "{key}: {}", h.screen());
-        // The six lead to menus (z, the original Zilch's keys).
+        // The six lead to menus (o, Other, with the rest).
         assert_eq!(h.screen().matches('…').count(), 6, "{}", h.screen());
         h.keys("<Esc>");
     }
@@ -3133,16 +3133,16 @@ fn the_zilch_menu_has_the_menus_first() {
 }
 
 /// New: a toggle's entry says which way it goes, "Turn ... on" or "off";
-/// `Alt+Z h` turns the insert line's highlight off and on (the user's,
+/// `Alt+Z o h` turns the insert line's highlight off and on (the user's,
 /// 2026-12-31).
 #[test]
 fn a_toggle_says_which_way_it_goes() {
     let mut h = Harness::new(100, 30, "one\ntwo\n");
-    h.keys("<A-z>");
+    h.keys("<A-z>o");
     let on = "Turn line numbers on, in every window";
     assert!(h.screen().contains(on), "{}", h.screen());
     assert!(h.screen().contains("Turn the insert line's highlight off"));
-    h.keys("n<A-z>");
+    h.keys("n<A-z>o");
     assert!(
         h.screen()
             .contains("Turn line numbers off, in every window")
@@ -3159,10 +3159,10 @@ fn a_toggle_says_which_way_it_goes() {
     };
     h.keys("`");
     assert_eq!(banded(&h), 1);
-    h.keys("<A-z>h");
+    h.keys("<A-z>oh");
     assert_eq!(banded(&h), 0);
     assert_eq!(h.message(), "The insert line isn't highlighted.");
-    h.keys("<A-z>");
+    h.keys("<A-z>o");
     assert!(h.screen().contains("Turn the insert line's highlight on"));
     // Not in control mode.
     h.keys("h<Esc>");

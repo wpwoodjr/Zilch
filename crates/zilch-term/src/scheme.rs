@@ -104,15 +104,11 @@ impl Rgb {
         16 + 36 * near(self.0) + 6 * near(self.1) + near(self.2)
     }
 
-    /// A tint of this background towards `to`, and the same of the 256
-    /// colours: the nearest of the cube's, keeping its hue, as the nearest
-    /// of all is a grey for a faint one (a quarter to green, on black, is
-    /// grey 233), further on until it isn't the background's.
-    fn tint(self, to: Rgb) -> (Rgb, u8) {
-        self.tint_at(to, 5)
-    }
-
-    /// The same, `twentieths` of the way.
+    /// A tint of this background `twentieths` of the way towards `to`, and
+    /// the same of the 256 colours: the nearest of the cube's, keeping its
+    /// hue, as the nearest of all is a grey for a faint one (a quarter to
+    /// green, on black, is grey 233), further on until it isn't the
+    /// background's.
     fn tint_at(self, to: Rgb, twentieths: u8) -> (Rgb, u8) {
         let own = [self.nearest(), self.nearest_in_cube()];
         let of_256 = (twentieths..=20)
@@ -179,8 +175,10 @@ impl Shades {
             .filter(|g| g.contrast(back) <= reads)
             .unwrap_or(back)
             .until(&[text], back, reads.min(4.0));
-        let (added, added_256) = back.tint(Rgb(0, 170, 0));
-        let (removed, removed_256) = back.tint(Rgb(220, 0, 0));
+        // Eight twentieths, and seven for red, which is the stronger: a
+        // quarter was too dark in every colour (the user's, 2027-01-01).
+        let (added, added_256) = back.tint_at(Rgb(0, 170, 0), 8);
+        let (removed, removed_256) = back.tint_at(Rgb(220, 0, 0), 7);
         // Yellow, for change marks, half way: a quarter is a dull olive on
         // a dark background, which looks grey (the user's, 2026-12-29).
         let (changed, changed_256) = back.tint_at(Rgb(240, 200, 0), 10);
