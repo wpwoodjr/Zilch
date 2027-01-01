@@ -153,7 +153,7 @@ pub enum Then {
 
 /// A command that reads the next key itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ReadNext {
+pub(crate) enum ReadNext {
     /// Insert-mode `\`: insert the next character as it is (the original's
     /// `mp_get_mapping` with no template for it). Rubout cancels.
     InsertLiteral,
@@ -231,7 +231,7 @@ pub struct Editor {
     /// `pu_last_key_struck`), for self-inserting commands.
     last_key: Key,
     pasted: String,
-    read_next: Option<ReadNext>,
+    pub(crate) read_next: Option<ReadNext>,
     pub(crate) prompt: Option<Prompt>,
     /// New: a command of the text's is working on the answer, in a buffer
     /// of its own (`run_on_answer`).
@@ -275,8 +275,10 @@ pub struct Editor {
     /// The languages, from mapping files; 0 is plain text.
     pub(crate) languages: Vec<crate::mappings::Language>,
     pub(crate) mapping_warnings: Vec<String>,
-    /// Templates' held-back parts, for Esc in insert mode.
-    pub(crate) held: Vec<crate::mappings::Held>,
+    /// Templates being filled in, the innermost last, for Tab.
+    pub(crate) snippets: Vec<crate::mappings::Snippet>,
+    /// A command selected a template's field: the selection stays after it.
+    pub(crate) keep_selection: bool,
     /// Where the last template began, for `\` Rubout.
     pub(crate) cancel_mark: Option<crate::mappings::CancelMark>,
     /// A mouse drag under way, and the last press, for double-clicks.
@@ -561,7 +563,8 @@ impl Editor {
             pointer: None,
             languages: Vec::new(),
             mapping_warnings: Vec::new(),
-            held: Vec::new(),
+            snippets: Vec::new(),
+            keep_selection: false,
             cancel_mark: None,
             search: String::new(),
             finder: None,
@@ -1659,6 +1662,7 @@ impl Editor {
     fn dispatch(&mut self, key: Key, origin: Origin) {
         if let Some(r) = self.read_next.take() {
             self.read_next_key(r, key, origin);
+            self.check_snippets();
             return;
         }
         // The menu of characters has every key, a macro's too.
@@ -1762,6 +1766,7 @@ impl Editor {
         self.message.clear();
         self.opened_several = false;
         self.one_step = !self.prefix_typed || count.is_some_and(|n| n > 1);
+        self.keep_selection = false;
         let result = self.run_action(&action, count);
         self.one_step = false;
         self.after_action(&action);
@@ -1815,9 +1820,15 @@ impl Editor {
             self.mark_entered_selection();
         }
         // Built in: other commands end the selection (selection.rs).
-        if select.is_none() && !crate::selection::keeps_selection(base) {
+        let keep = std::mem::take(&mut self.keep_selection);
+        if select.is_none() && !crate::selection::keeps_selection(base) && !keep {
             self.end_selection(self.current);
         }
+        // Undo may take out a template being filled in.
+        if matches!(base, "undo" | "redo") {
+            self.end_snippets();
+        }
+        self.check_snippets();
     }
 
     /// New (the user's, 2026-12-26): one of the text's commands, at a
@@ -2002,6 +2013,10 @@ impl Editor {
     }
 
     fn read_next_key(&mut self, r: ReadNext, key: Key, origin: Origin) {
+        // The menu after `\` goes with the key after it.
+        if r == ReadNext::InsertLiteral && self.templates_up() {
+            self.menu = None;
+        }
         let result = match (r, key) {
             // New (the user's, 2027-01-01): `\0` and octal digits type a
             // character by its code, and `\?` has a menu of them, as at a
@@ -3503,14 +3518,6 @@ impl Editor {
         self.hug = None;
     }
 
-    pub(crate) fn indent(&self) -> usize {
-        self.buffers[self.buffer_id()].indent
-    }
-
-    pub(crate) fn set_indent(&mut self, col: usize) {
-        self.current_buffer().indent = col;
-    }
-
     /// The buffer's language's step, else the editor's.
     pub(crate) fn indent_step(&self) -> usize {
         self.language().indent_step.unwrap_or(self.indent_step)
@@ -3610,6 +3617,14 @@ impl Editor {
         let text = &buffer.text;
         let dot = buffer.pos(win.dot);
         let scope = self.scope_in(w);
+        // A template's fields, as faint as where searches look; an empty
+        // one on the character after it.
+        let fields = self.fields_in(w);
+        let in_field = |pos: usize| {
+            fields
+                .iter()
+                .any(|&(a, z)| (a..z.max(a + 1)).contains(&pos))
+        };
         let dragged = self.selection(w);
         // The find box's match when it's empty (`^`, `\b`), as the cursor
         // is in the box: the character after it, as if it were the cursor.
@@ -3714,7 +3729,9 @@ impl Editor {
                         layout.set_selected(
                             marked || dragged.is_some_and(|(a, b)| pos >= a && pos < b),
                         );
-                        layout.set_scoped(scope.is_some_and(|(a, b)| pos >= a && pos < b));
+                        layout.set_scoped(
+                            scope.is_some_and(|(a, b)| pos >= a && pos < b) || in_field(pos),
+                        );
                         // Past those that end here, but not an empty one
                         // here, which shows on this character.
                         while found
@@ -3741,7 +3758,13 @@ impl Editor {
                 // At the end of its line, a space for it; for the others
                 // found there too.
                 let at_eol = text.eol(seg.start) == seg.end;
-                if empty_match == Some(seg.end) && at_eol {
+                if at_eol && fields.iter().any(|&(a, z)| a == z && a == seg.end) {
+                    layout.set_selected(false);
+                    layout.set_kind(None);
+                    layout.set_scoped(true);
+                    layout.push_spaces(1);
+                    layout.set_scoped(false);
+                } else if empty_match == Some(seg.end) && at_eol {
                     layout.set_selected(true);
                     layout.push_spaces(1);
                     layout.set_selected(false);

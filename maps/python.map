@@ -26,24 +26,47 @@
 %match          type \b[A-Z]\w*
 %match          function \b([A-Za-z_]\w*)[ \t]*\(
 
-# Blocks: type the first part, Esc for the body, Esc again to end it.
-[       :^M^E^[00^M^W
-i       ^Iif\40^[00:^M^E^[00^M^W
-z       ^Ielif\40^[00:^M^E^[00^M^W
-e       ^Ielse:^M^E^[00^M^W
-f       ^Ifor\40^[00\40in\40^[00:^M^E^[00^M^W
-x       ^Iwhile\40^[00:^M^E^[00^M^W
-w       ^Iwith\40^[00\40as\40^[00:^M^E^[00^M^W
-t       ^Itry:^M^E^[00^M^Wexcept\40^[00:^M^E^[00^M^W
-n       ^Idef\40^[00(^[00):^M^E^[00^M^W
-l       ^Iclass\40^[00:^M^E^[00^M^W
-m       if __name__ == "__main__":^M^E
+# Blocks: Tab goes to the next field, and past the last one.
+[       :
+            {{}}
+        {{}}
+i       if {{}}:
+            {{}}
+        {{}}
+z       elif {{}}:
+            {{}}
+        {{}}
+e       else:
+            {{}}
+        {{}}
+f       for {{}} in {{}}:
+            {{}}
+        {{}}
+x       while {{}}:
+            {{}}
+        {{}}
+w       with {{}} as {{}}:
+            {{}}
+        {{}}
+t       try:
+            {{}}
+        except {{}}:
+            {{}}
+        {{}}
+n       def {{}}({{}}):
+            {{}}
+        {{}}
+l       class {{}}:
+            {{}}
+        {{}}
+m       if __name__ == "__main__":
+            {{}}
 
 # Statements.
-r       ^Ireturn\40
-b       ^Ibreak
-c       ^Icontinue
-p       ^Iprint(^[00)
-@       import\40
-{       #\40
-\40     \40=\40
+r       return {{}}
+b       break
+c       continue
+p       print({{}})
+@       import {{}}
+{       # {{}}
+\40     = {{}}

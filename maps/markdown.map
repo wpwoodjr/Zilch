@@ -12,24 +12,28 @@
 %highlighter    markdown
 
 # Headings, lists and blocks.
-h       #\40
-1       #\40
-2       ##\40
-3       ###\40
-4       ####\40
-l       -\40
-n       1.\40
-x       - [ ]\40
-q       >\40
+h       # {{}}
+1       # {{}}
+2       ## {{}}
+3       ### {{}}
+4       #### {{}}
+l       - {{}}
+n       1. {{}}
+x       - [ ] {{}}
+q       > {{}}
 r       ---
-c       ```^[00^M^[00^M```
-t       | ^[00 | ^[00 |^M| --- | --- |^M|\40
+c       ```{{}}
+        {{}}
+        ```
+t       | {{}} | {{}} |
+        | --- | --- |
+        | {{}}
 
-# Inline: type the text, Esc to close it. (Not ` itself: \` types a
+# Inline: type the text, Tab to go past it. (Not ` itself: \` types a
 # backtick, as ` leaves insert mode.)
-b       **^[00**
-i       _^[00_
-d       `^[00`
-k       [^[00](^[00)
-g       ![^[00](^[00)
-{       <!--\40^[00\40-->
+b       **{{}}**
+i       _{{}}_
+d       `{{}}`
+k       [{{}}]({{}})
+g       ![{{}}]({{}})
+{       <!-- {{}} -->

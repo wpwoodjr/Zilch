@@ -4,19 +4,22 @@
 //! Everything about a language comes from its mapping file; nothing here
 //! knows any language. A file has settings (`%language`, `%extensions`,
 //! `%definition`, ...) and templates: a key, then the text that insert-mode
-//! `\` and that key inserts, written as typed in insert mode (`^I` tabs to
-//! the tab stop, `^M` is Return, `^E` and `^W` indent, `^P`...`^P` is a
-//! prompt) with `^[` marking a stop: what follows it is held back until the
-//! next Esc.
+//! `\` and that key inserts, written as it looks, over lines indented as
+//! they'll be, with `{{}}` for a field to fill in (`{{name}}` with a
+//! placeholder). New (the user's, 2027-01-01): the whole template goes in
+//! at once, and Tab goes from field to field, as snippets do in other
+//! editors; the original held back what followed each stop till the next
+//! Esc (`MAPPINGS.RAT:80-149`).
 
 use crate::bindings::parse_notation;
+use crate::buffer::PosId;
 use crate::column::column_of;
 use crate::commands::{CommandError, CommandResult};
 use crate::editor::Editor;
 use crate::keys::Key;
 use crate::prompt::Purpose;
 use regex::{Regex, RegexBuilder};
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// The built-in mapping files, plain text first.
@@ -40,24 +43,48 @@ pub const BUILT_IN: &[(&str, &str)] = &[
     ("markdown.map", include_str!("../../../maps/markdown.map")),
 ];
 
-/// One piece of a template.
+/// One piece of a template's line.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
     /// A character; upper-cased in an upper-case buffer unless written
     /// after `\`.
     Char(char, bool),
-    /// `^I`: to the tab stop, or a space if already past it.
-    Tab,
-    /// `^M`
-    Return,
-    /// `^E` (true) and `^W`: the tab stop a step in or out, and the line
-    /// indented to it, as in insert mode.
-    Indent(bool),
-    /// `^P`text`^P`: shown on the message line.
-    Prompt(String),
-    /// `^[`xy: a stop. x indents the line a step in (`+`) or out (`-`), y
-    /// then moves only the tab stop; `0` leaves it.
-    Stop(char, char),
+    /// `{{}}`, or `{{text}}` with a placeholder: a field, which Tab goes to.
+    Field(String),
+}
+
+/// A line of a template: how many steps in from its first line, and what's
+/// on it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub steps: usize,
+    pub items: Vec<Item>,
+}
+
+impl Line {
+    /// A field alone on its line: a body, where lines selected go.
+    fn is_body(&self) -> bool {
+        matches!(self.items[..], [Item::Field(_)])
+    }
+}
+
+/// How a template's first line reads in the menu after `\`: its fields
+/// as `…`, or their placeholders.
+pub fn first_line(template: &[Line]) -> String {
+    let Some(line) = template.first() else {
+        return String::new();
+    };
+    let mut s: String = (line.items.iter())
+        .map(|i| match i {
+            Item::Char(c, _) => c.to_string(),
+            Item::Field(p) if p.is_empty() => "…".into(),
+            Item::Field(p) => p.clone(),
+        })
+        .collect();
+    if template.len() > 1 {
+        s.push_str(" …");
+    }
+    s
 }
 
 #[derive(Debug)]
@@ -81,7 +108,9 @@ pub struct Language {
     pub definition: Option<Regex>,
     pub not_definition: Option<Regex>,
     /// By lower-case key.
-    pub templates: HashMap<char, Rc<[Item]>>,
+    pub templates: HashMap<char, Rc<[Line]>>,
+    /// Their keys in the file's order, for the menu after `\`.
+    pub template_keys: Vec<char>,
     /// `xp` shows it laid out as Markdown (`%preview markdown`).
     pub preview: bool,
     /// The engine that highlights it (`%highlighter NAME`).
@@ -116,6 +145,7 @@ impl Language {
             definition: None,
             not_definition: None,
             templates: HashMap::new(),
+            template_keys: Vec::new(),
             preview: false,
             highlighter: None,
             first_line: None,
@@ -152,10 +182,34 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
     let (mut definitions, mut not_definitions) = (Vec::new(), Vec::new());
     let mut rules = crate::rules::RulesBuilder::default();
     let mut use_rules = false;
+    // Templates, read once the settings are (their lines are indented by
+    // the step): and whether lines under the last go on it, and blank
+    // lines since, which are its if more of it follows.
+    let mut raw: Vec<Raw> = Vec::new();
+    let (mut open, mut blanks) = (false, 0);
     for (i, line) in source.lines().enumerate() {
         let mut warn = |m: String| warnings.push(format!("{file}:{}: {m}", i + 1));
         let line = line.strip_suffix('\r').unwrap_or(line);
-        if line.trim().is_empty() || line.starts_with('#') {
+        if line.starts_with([' ', '\t']) && !line.trim().is_empty() {
+            match raw.last_mut().filter(|_| open) {
+                Some(t) => {
+                    let text = line.trim_start_matches([' ', '\t']);
+                    let col = columns(&line[..line.len() - text.len()]);
+                    let blank = (i, None);
+                    t.rest.extend(std::iter::repeat_n(blank, blanks));
+                    t.rest.push((i, Some((col, text.to_string()))));
+                }
+                None => warn("a line starting with a space, but no template above it".into()),
+            }
+            blanks = 0;
+            continue;
+        }
+        if line.trim().is_empty() {
+            blanks += 1;
+            continue;
+        }
+        (open, blanks) = (false, 0);
+        if line.starts_with('#') {
             continue;
         }
         if let Some(setting) = line.strip_prefix('%') {
@@ -269,11 +323,23 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
             }
         };
         let text = text.trim_start_matches([' ', '\t']);
-        match parse_template(text) {
-            Ok(items) => {
-                lang.templates.insert(key, items.into());
+        let col = columns(&line[..line.len() - text.len()]);
+        raw.push(Raw {
+            key,
+            first: (i, col, text.to_string()),
+            rest: Vec::new(),
+        });
+        open = true;
+    }
+    let step = lang.indent_step.unwrap_or(2);
+    for t in raw {
+        match template(&t, step) {
+            Ok(lines) => {
+                if lang.templates.insert(t.key, lines.into()).is_none() {
+                    lang.template_keys.push(t.key);
+                }
             }
-            Err(e) => warn(e),
+            Err((i, e)) => warnings.push(format!("{file}:{}: {e}", i + 1)),
         }
     }
     if use_rules {
@@ -310,89 +376,134 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
     (lang, warnings)
 }
 
-/// A template's text: characters, `\` then a character (or one to three
-/// octal digits) for that character as it is, and `^` codes.
+/// A template as written: its key, its first line (its line number, the
+/// column its text starts at, and the text), and the lines under it, or
+/// none for a blank one.
+struct Raw {
+    key: char,
+    first: (usize, usize, String),
+    rest: Vec<(usize, Option<(usize, String)>)>,
+}
+
+/// How many columns `blanks` takes, with tabs every 8.
+fn columns(blanks: &str) -> usize {
+    blanks.chars().fold(
+        0,
+        |col, c| if c == '\t' { col / 8 * 8 + 8 } else { col + 1 },
+    )
+}
+
+/// A template's lines, each as many steps in as its indentation is past
+/// the first line's text; or a problem, and its line.
+fn template(t: &Raw, step: usize) -> Result<Vec<Line>, (usize, String)> {
+    let (i, first, ref text) = t.first;
+    let mut lines = vec![Line {
+        steps: 0,
+        items: parse_template(text).map_err(|e| (i, e))?,
+    }];
+    for (i, line) in &t.rest {
+        let Some((col, text)) = line else {
+            lines.push(Line {
+                steps: 0,
+                items: Vec::new(),
+            });
+            continue;
+        };
+        let Some(past) = col.checked_sub(first) else {
+            return Err((*i, "indented less than its template's first line".into()));
+        };
+        if past % step != 0 {
+            return Err((
+                *i,
+                format!(
+                    "indented {past} columns past its template's first line, not steps of {step}"
+                ),
+            ));
+        }
+        lines.push(Line {
+            steps: past / step,
+            items: parse_template(text).map_err(|e| (*i, e))?,
+        });
+    }
+    Ok(lines)
+}
+
+/// A template's line: characters, `\` then a character (or one to three
+/// octal digits) for that character as it is, and `{{}}` fields. Spaces at
+/// its end are dropped, as editors drop them: `\40` for one.
 pub fn parse_template(text: &str) -> Result<Vec<Item>, String> {
     let mut items = Vec::new();
-    let mut chars = text.chars().peekable();
+    let mut chars = text.trim_end_matches([' ', '\t']).chars().peekable();
+    let escaped = |d: char, chars: &mut std::iter::Peekable<std::str::Chars>| {
+        // One to three octal digits, as in a bindings file (\40).
+        let mut code = d.to_digit(8);
+        if code.is_some() {
+            for _ in 0..2 {
+                let Some(n) = chars.peek().and_then(|c| c.to_digit(8)) else {
+                    break;
+                };
+                code = code.map(|c| c * 8 + n);
+                chars.next();
+            }
+        }
+        code.and_then(char::from_u32).unwrap_or(d)
+    };
     while let Some(c) = chars.next() {
         match c {
             '\\' => {
                 let Some(d) = chars.next() else {
                     return Err("\\ at the end of a template".into());
                 };
-                // One to three octal digits, as in a bindings file (\40).
-                let mut code = d.to_digit(8);
-                if code.is_some() {
-                    for _ in 0..2 {
-                        let Some(n) = chars.peek().and_then(|c| c.to_digit(8)) else {
-                            break;
-                        };
-                        code = code.map(|c| c * 8 + n);
-                        chars.next();
-                    }
-                }
-                let c = code.and_then(char::from_u32).unwrap_or(d);
-                items.push(Item::Char(c, false));
+                items.push(Item::Char(escaped(d, &mut chars), false));
             }
-            '^' => match chars.next().map(|c| c.to_ascii_uppercase()) {
-                Some('I') => items.push(Item::Tab),
-                Some('M') => items.push(Item::Return),
-                Some('E') => items.push(Item::Indent(true)),
-                Some('W') => items.push(Item::Indent(false)),
-                Some('P') => {
-                    let mut prompt = String::new();
-                    loop {
-                        match chars.next() {
-                            Some('^')
-                                if chars.peek().is_some_and(|c| c.eq_ignore_ascii_case(&'P')) =>
-                            {
-                                chars.next();
-                                break;
-                            }
-                            Some(c) => prompt.push(c),
-                            None => return Err("^P without a closing ^P".into()),
+            '{' if chars.peek() == Some(&'{') => {
+                chars.next();
+                let mut placeholder = String::new();
+                loop {
+                    match chars.next() {
+                        Some('}') if chars.peek() == Some(&'}') => {
+                            chars.next();
+                            break;
                         }
+                        Some('\\') => match chars.next() {
+                            Some(d) => placeholder.push(escaped(d, &mut chars)),
+                            None => return Err("\\ at the end of a template".into()),
+                        },
+                        Some(c) => placeholder.push(c),
+                        None => return Err("{{ without a closing }}".into()),
                     }
-                    items.push(Item::Prompt(prompt));
                 }
-                Some('[') => {
-                    let mut code = || match chars.next() {
-                        Some(c @ ('+' | '-' | '0')) => Ok(c),
-                        _ => Err("^[ is followed by two of + - 0".to_string()),
-                    };
-                    let x = code()?;
-                    let y = code()?;
-                    items.push(Item::Stop(x, y));
-                }
-                Some(c) => return Err(format!("^{c} isn't a template code (^I ^M ^E ^W ^P ^[)")),
-                None => return Err("^ at the end of a template (\\^ for a ^)".into()),
-            },
+                items.push(Item::Field(placeholder));
+            }
             c => items.push(Item::Char(c, true)),
         }
     }
     Ok(items)
 }
 
-/// A template being inserted: what's left of it, and the tab stop to
-/// restore when the next part comes out.
+/// A template being filled in: where it is, its fields, and the one the
+/// cursor went to last.
 #[derive(Debug)]
-pub(crate) struct Held {
-    items: VecDeque<Item>,
-    tab_stop: Option<usize>,
+pub(crate) struct Snippet {
+    buffer: crate::buffer::BufferId,
+    start: PosId,
+    end: PosId,
+    fields: Vec<(PosId, PosId)>,
+    current: usize,
 }
 
-/// Where the last template began, for `\` Rubout.
-#[derive(Clone, Copy, Debug)]
+/// Where the last template began and ends, for `\` Rubout, and what it
+/// put lines around, to put back.
+#[derive(Clone, Debug)]
 pub(crate) struct CancelMark {
     buffer: crate::buffer::BufferId,
     at: usize,
-    tab_stop: usize,
-    held: usize,
+    end: PosId,
+    around: Option<String>,
 }
 
 /// Commands that keep a template cancellable: typing on, Rubout, Tab, the
-/// indent keys, and Esc while it inserts held-back parts.
+/// indent keys, and Esc while it ends a template.
 pub(crate) const KEEPS_CANCEL: &[&str] = &[
     "in_self_insert",
     "type_closing_bracket",
@@ -402,6 +513,15 @@ pub(crate) const KEEPS_CANCEL: &[&str] = &[
     "get_mapping",
     "end_selection_or_exit_insert_mode",
 ];
+
+/// What's selected when a template is asked for, to go in it.
+enum Around {
+    /// Whole lines: their indentation's column and text, in the first field
+    /// alone on its line.
+    Lines(Vec<(usize, String)>),
+    /// Part of a line, in the first field.
+    Part(String),
+}
 
 impl Editor {
     /// Adds a mapping file, replacing a language of the same name.
@@ -482,125 +602,390 @@ impl Editor {
         }
     }
 
-    /// Insert-mode `\` and a key (`MAPPINGS.RAT:9-53`).
+    /// Insert-mode `\` and a key (`MAPPINGS.RAT:9-53`): the template, all
+    /// of it, from its line's indentation, the cursor in its first field.
+    /// New: what's selected goes in it (the user's, 2027-01-01, as other
+    /// editors' "surround with"): whole lines in its body, a field alone on
+    /// its line, a step in; part of a line in its first field.
     pub(crate) fn get_mapping(&mut self, c: char) -> CommandResult {
         if c == '\x7f' {
             return self.cancel_mapping();
         }
         let key = c.to_lowercase().next().unwrap_or(c);
-        let Some(items) = self.language().templates.get(&key).cloned() else {
+        let Some(template) = self.language().templates.get(&key).cloned() else {
+            self.delete_selection();
             self.insert_text(&c.to_string());
             return Ok(());
         };
         let b = self.buffer_id();
-        // From the line's indentation, not a tab stop kept for the buffer
-        // (the user's, 2026-12-31: in `default` nothing moved it from 0).
-        let level = crate::indent::template_level(self);
-        self.set_indent(level);
+        let step = self.indent_step();
+        let upper = self.upper_case();
+        let (around, level, prefix) = self.take_around(&template, key);
+        let (around, taken) = match around {
+            Some((a, taken)) => (Some(a), Some(taken)),
+            None => (None, None),
+        };
+        // The field what's selected goes in: for lines, the first alone on
+        // its line.
+        let mut body = None;
+        let mut k = 0;
+        for line in template.iter() {
+            for item in &line.items {
+                if let Item::Field(_) = item {
+                    if body.is_none() && line.is_body() {
+                        body = Some(k);
+                    }
+                    k += 1;
+                }
+            }
+        }
+        let target = match &around {
+            Some(Around::Lines(_)) => body.or(Some(0)),
+            Some(Around::Part(_)) => Some(0),
+            None => None,
+        };
+        let filling = |around: &Option<Around>, col: usize, e: &Editor| match around {
+            Some(Around::Lines(lines)) => {
+                let least = lines.iter().map(|(c, _)| *c).min().unwrap_or(0);
+                let mut s = String::new();
+                for (n, (c, text)) in lines.iter().enumerate() {
+                    if n > 0 {
+                        s.push('\n');
+                        if !text.is_empty() {
+                            s.push_str(&e.fill_to(0, col + c - least));
+                        }
+                    }
+                    s.push_str(text);
+                }
+                s
+            }
+            Some(Around::Part(text)) => text.clone(),
+            None => String::new(),
+        };
+        let mut s = prefix;
+        let mut n = s.chars().count();
+        let mut fields = Vec::new();
+        for (i, line) in template.iter().enumerate() {
+            let col = level + line.steps * step;
+            if i > 0 {
+                s.push('\n');
+                n += 1;
+                if !line.items.is_empty() {
+                    let fill = self.fill_to(0, col);
+                    n += fill.chars().count();
+                    s.push_str(&fill);
+                }
+            }
+            for item in &line.items {
+                let text = match item {
+                    Item::Char(c, true) if upper => c.to_uppercase().collect(),
+                    Item::Char(c, _) => c.to_string(),
+                    Item::Field(_) if target == Some(fields.len()) => filling(&around, col, self),
+                    Item::Field(p) => p.clone(),
+                };
+                let start = n;
+                n += text.chars().count();
+                s.push_str(&text);
+                if let Item::Field(_) = item {
+                    fields.push((start, n));
+                }
+            }
+        }
+        let end = n;
+        if target.is_some() && fields.is_empty() {
+            s.push_str(&filling(&around, level, self));
+        }
+        // Lines it was put around keep their line break.
+        if let Some(taken) = &taken
+            && matches!(around, Some(Around::Lines(_)))
+            && taken.ends_with('\n')
+        {
+            s.push('\n');
+        }
+        let at = self.dot();
+        self.insert_text(&s);
+        let buffer = &mut self.buffers[b];
+        let end_id = buffer.new_position_after(at + end);
+        self.forget_cancel();
         self.cancel_mark = Some(CancelMark {
             buffer: b,
-            at: self.dot(),
-            tab_stop: self.indent(),
-            held: self.held.len(),
+            at,
+            end: end_id,
+            around: taken.map(|t| t.strip_suffix('\n').map_or(t.clone(), str::to_string)),
         });
+        let buffer = &mut self.buffers[b];
+        let fields: Vec<(PosId, PosId)> = (fields.iter())
+            .map(|&(a, z)| {
+                (
+                    buffer.new_position(at + a),
+                    buffer.new_position_after(at + z),
+                )
+            })
+            .collect();
+        // The cursor to the first field not filled, else past it all.
+        let next = (0..fields.len()).find(|&i| Some(i) != target);
+        let Some(next) = next else {
+            for (a, z) in fields {
+                buffer.remove_position(a);
+                buffer.remove_position(z);
+            }
+            self.set_dot(at + end);
+            return Ok(());
+        };
+        let start = buffer.new_position(at);
+        let end = buffer.new_position_after(at + end);
+        self.snippets.push(Snippet {
+            buffer: b,
+            start,
+            end,
+            fields,
+            current: next,
+        });
+        self.go_to_field(next);
+        Ok(())
+    }
+
+    /// Takes out what's selected, for a template to go around, and where
+    /// the template goes: its indentation and what goes before it, blanks
+    /// to its indentation or a space after text.
+    fn take_around(
+        &mut self,
+        template: &[Line],
+        key: char,
+    ) -> (Option<(Around, String)>, usize, String) {
+        let selected = self.selection(self.current).filter(|(a, z)| a < z);
+        let t = self.text();
+        if let Some((a, z)) = selected {
+            let bol = t.bol(a);
+            let blank = |s: String| s.trim_matches([' ', '\t']).is_empty();
+            let lines = blank(t.slice_string(bol..a))
+                && ((z == t.bol(z) && z > bol) || blank(t.slice_string(z..t.eol(z))));
+            if lines {
+                let end = if z == t.bol(z) { z } else { t.eol(z) };
+                let taken = t.slice_string(bol..end);
+                let mut lines: Vec<(usize, String)> = Vec::new();
+                for line in taken.strip_suffix('\n').unwrap_or(&taken).split('\n') {
+                    let text = line.trim_start_matches([' ', '\t']);
+                    let col = columns(&line[..line.len() - text.len()]);
+                    lines.push((col, text.trim_end_matches([' ', '\t']).to_string()));
+                }
+                let level = (lines.iter())
+                    .filter(|(_, l)| !l.is_empty())
+                    .map(|(c, _)| *c)
+                    .min()
+                    .unwrap_or(0);
+                for (c, l) in &mut lines {
+                    if l.is_empty() {
+                        *c = level;
+                    }
+                }
+                self.set_selection(bol, end);
+                self.delete_selection();
+                let prefix = self.fill_to(0, level);
+                return (Some((Around::Lines(lines), taken)), level, prefix);
+            }
+            let part = t.slice_string(a..z);
+            self.delete_selection();
+            let (level, prefix) = self.template_start(template, key);
+            return (Some((Around::Part(part.clone()), part)), level, prefix);
+        }
+        let (level, prefix) = self.template_start(template, key);
+        (None, level, prefix)
+    }
+
+    /// A template's indentation and what goes before it at the cursor: in
+    /// a line's blanks, blanks to where Tab would go; after text a space,
+    /// but after a space or an opening bracket, or before a space or what
+    /// follows on (`:`, `;`, `,`, `.` and closing brackets); `\{` to the
+    /// comment column (`MAPPINGS.RAT:32-43`).
+    fn template_start(&self, template: &[Line], key: char) -> (usize, String) {
+        let t = self.text();
+        let dot = self.dot();
+        let level = crate::indent::template_level(self);
+        let col = column_of(t, dot);
         if key == '{' {
-            // The comment column (MAPPINGS.RAT:32-43).
-            let col = column_of(self.text(), self.dot());
             let to = self.language().comment_column;
             let s = if col >= to {
                 " ".to_string()
             } else {
                 self.fill_to(col, to)
             };
-            self.insert_text(&s);
+            return (level, s);
         }
-        self.held.push(Held {
-            items: items.iter().cloned().collect(),
-            tab_stop: None,
+        let before = t.slice_string(t.bol(dot)..dot);
+        if before.trim_matches([' ', '\t']).is_empty() {
+            return (level, self.fill_to(col, level.max(col)));
+        }
+        let first = template.first().and_then(|l| match l.items.first() {
+            Some(Item::Char(c, _)) => Some(*c),
+            _ => None,
         });
-        self.next_part();
-        Ok(())
+        let last = before.chars().last();
+        // One that starts with a space (`\40:=`) has its own.
+        let joins = last.is_some_and(|c| c == ' ' || c == '\t' || "([{".contains(c))
+            || first.is_some_and(|c| " :;,.)]}".contains(c));
+        (level, if joins { String::new() } else { " ".into() })
     }
 
-    /// Whether templates have parts held back, for Esc.
-    pub(crate) fn has_held_parts(&self) -> bool {
-        !self.held.is_empty()
-    }
-
-    /// Inserts the next held-back part (`mp_pop`).
-    pub(crate) fn next_part(&mut self) {
-        let Some(mut part) = self.held.pop() else {
+    /// Goes to a template's field: selects what's in it, so typing
+    /// replaces it; at a template's end, its last, it's done with.
+    pub(crate) fn go_to_field(&mut self, i: usize) {
+        let Some(s) = self.snippets.last_mut() else {
             return;
         };
-        if let Some(t) = part.tab_stop {
-            self.set_indent(t);
+        s.current = i;
+        let b = &self.buffers[s.buffer];
+        let (a, z) = (b.pos(s.fields[i].0), b.pos(s.fields[i].1));
+        let done = i + 1 == s.fields.len() && z >= b.pos(s.end);
+        if a < z {
+            self.set_selection(a, z);
+            self.keep_selection = true;
+        } else {
+            self.set_dot(a);
         }
-        while let Some(item) = part.items.pop_front() {
-            match item {
-                Item::Char(c, convert) => {
-                    let s = if convert && self.upper_case() {
-                        c.to_uppercase().collect()
-                    } else {
-                        c.to_string()
-                    };
-                    self.insert_text(&s);
-                }
-                Item::Tab => {
-                    let col = column_of(self.text(), self.dot());
-                    let indent = self.indent();
-                    let s = if col <= indent {
-                        self.fill_to(col, indent)
-                    } else {
-                        " ".to_string()
-                    };
-                    self.insert_text(&s);
-                }
-                Item::Return => self.insert_text("\n"),
-                Item::Indent(more) => crate::commands::change_indent(self, more),
-                Item::Prompt(p) => self.message = p,
-                Item::Stop(x, y) => {
-                    if x != '0' {
-                        crate::commands::change_indent(self, x == '+');
-                    }
-                    let step = self.indent_step();
-                    match y {
-                        '+' => self.set_indent(self.indent() + step),
-                        '-' => self.set_indent(self.indent().saturating_sub(step)),
-                        _ => {}
-                    }
-                    if !part.items.is_empty() {
-                        part.tab_stop = Some(self.indent());
-                        self.held.push(part);
-                    }
-                    return;
-                }
-            }
+        if done {
+            self.end_snippet();
         }
     }
 
-    /// `\` Rubout: takes out the last template and what was typed since,
-    /// and its held-back parts (`mp_cancel`).
+    /// Tab and Shift+Tab in a template: its next field or the one before.
+    /// Past the last, to its end, and it's done; in one put in another's
+    /// field, to the outer's next. Whether there was one.
+    pub(crate) fn next_field(&mut self, forward: bool) -> bool {
+        self.check_snippets();
+        let Some(s) = self.snippets.last() else {
+            return false;
+        };
+        let i = s.current;
+        match forward {
+            true if i + 1 < s.fields.len() => self.go_to_field(i + 1),
+            true => {
+                let end = self.buffers[s.buffer].pos(s.end);
+                self.end_snippet();
+                match self.snippets.is_empty() {
+                    true => self.set_dot(end),
+                    false => return self.next_field(true),
+                }
+            }
+            false => self.go_to_field(i.saturating_sub(1)),
+        }
+        true
+    }
+
+    /// Ends the template being filled in, the innermost.
+    fn end_snippet(&mut self) {
+        let Some(s) = self.snippets.pop() else {
+            return;
+        };
+        if let Some(b) = self.buffers.get_mut(s.buffer) {
+            for (a, z) in s.fields {
+                b.remove_position(a);
+                b.remove_position(z);
+            }
+            b.remove_position(s.start);
+            b.remove_position(s.end);
+        }
+    }
+
+    /// Esc: ends the templates being filled in. Whether there were any.
+    pub(crate) fn end_snippets(&mut self) -> bool {
+        self.check_snippets();
+        let any = !self.snippets.is_empty();
+        while !self.snippets.is_empty() {
+            self.end_snippet();
+        }
+        any
+    }
+
+    /// After each command: the templates the cursor has left, or that are
+    /// out of insert mode or another buffer's, are done with; while one
+    /// is being filled in, the message line says how.
+    pub(crate) fn check_snippets(&mut self) {
+        while let Some(s) = self.snippets.last() {
+            let b = &self.buffers[s.buffer];
+            let dot = self.dot();
+            let inside = s.buffer == self.buffer_id()
+                && !matches!(
+                    self.mode,
+                    crate::bindings::Mode::Control | crate::bindings::Mode::ReadOnly
+                )
+                && (b.pos(s.start)..=b.pos(s.end)).contains(&dot);
+            if inside {
+                break;
+            }
+            self.end_snippet();
+        }
+        if let Some(s) = self.snippets.last()
+            && self.message.is_empty()
+            && self.prompt.is_none()
+        {
+            let more = s.fields.len() - s.current - 1;
+            self.message = match more {
+                0 => "Tab or Esc: done.".into(),
+                n => format!("Tab: next field ({n} more), Esc: done."),
+            };
+        }
+    }
+
+    /// The fields of the template being filled in, if it's in window `w`.
+    pub(crate) fn fields_in(&self, w: crate::window::WindowId) -> Vec<(usize, usize)> {
+        let Some(s) = self.snippets.last() else {
+            return Vec::new();
+        };
+        if w != self.current || self.windows[w].buffer != s.buffer {
+            return Vec::new();
+        }
+        let b = &self.buffers[s.buffer];
+        s.fields
+            .iter()
+            .map(|&(a, z)| (b.pos(a), b.pos(z)))
+            .collect()
+    }
+
+    /// `\` Rubout: takes out the last template and what was typed since
+    /// (`mp_cancel`), putting back what it went around.
     fn cancel_mapping(&mut self) -> CommandResult {
         let Some(mark) = self.cancel_mark.take() else {
             return Err(CommandError::msg("Can't cancel mapping!"));
         };
-        if mark.buffer != self.buffer_id() {
+        let b = self.buffer_id();
+        let end = self
+            .buffers
+            .get(mark.buffer)
+            .map(|buffer| buffer.pos(mark.end));
+        if let Some(buffer) = self.buffers.get_mut(mark.buffer) {
+            buffer.remove_position(mark.end);
+        }
+        if mark.buffer != b {
             return Err(CommandError::msg("Can't cancel mapping!"));
         }
-        self.held.truncate(mark.held);
-        let dot = self.dot();
-        if dot > mark.at {
-            self.delete(mark.at, dot);
+        while self
+            .snippets
+            .last()
+            .is_some_and(|s| self.buffers[s.buffer].pos(s.start) >= mark.at)
+        {
+            self.end_snippet();
+        }
+        let end = end.unwrap_or(mark.at).max(self.dot());
+        if end > mark.at {
+            self.delete(mark.at, end);
+        }
+        self.set_dot(mark.at);
+        if let Some(text) = mark.around.filter(|t| !t.is_empty()) {
+            self.insert_text(&text);
             self.set_dot(mark.at);
         }
-        self.set_indent(mark.tab_stop);
         Ok(())
     }
 
     /// Ends the chance to cancel: Return, a cursor move, leaving insert
     /// mode, or any other command.
     pub(crate) fn forget_cancel(&mut self) {
-        self.cancel_mark = None;
+        if let Some(mark) = self.cancel_mark.take()
+            && let Some(b) = self.buffers.get_mut(mark.buffer)
+        {
+            b.remove_position(mark.end);
+        }
     }
 
     /// The lines where `f` and `v` stop: for each definition, the first
@@ -741,30 +1126,23 @@ mod tests {
     #[test]
     fn templates() {
         assert_eq!(
-            parse_template("^Iif\\40(^[0+").unwrap(),
+            parse_template("if\\40{{}} {{cond}}\\{  ").unwrap(),
             [
-                Item::Tab,
                 Item::Char('i', true),
                 Item::Char('f', true),
                 Item::Char(' ', false),
-                Item::Char('(', true),
-                Item::Stop('0', '+'),
+                Item::Field(String::new()),
+                Item::Char(' ', true),
+                Item::Field("cond".into()),
+                Item::Char('{', false),
             ]
         );
         assert_eq!(
-            parse_template("a^Pwhat?^P\\^^M^E^W").unwrap(),
-            [
-                Item::Char('a', true),
-                Item::Prompt("what?".into()),
-                Item::Char('^', false),
-                Item::Return,
-                Item::Indent(true),
-                Item::Indent(false),
-            ]
+            parse_template("{{a\\}}}x").unwrap(),
+            [Item::Field("a}".into()), Item::Char('x', true)]
         );
-        assert!(parse_template("^[0").is_err());
-        assert!(parse_template("^X").is_err());
-        assert!(parse_template("x^").is_err());
+        assert!(parse_template("{{x").is_err());
+        assert!(parse_template("x\\").is_err());
         assert_eq!(
             parse_template("\\0401").unwrap(),
             [Item::Char(' ', false), Item::Char('1', true)]
@@ -777,8 +1155,8 @@ mod tests {
             "t.map",
             "# A test\n%language Test\n%extensions .tst T2\n%indent_step 4\n%indent_with spaces\n\
              %comment //\n%definition ^fn\\b\n%definition ^struct\\b\n\
-             i ^Iif ^[00\n\\# #include\n\\40 \\040=\\040\n%bogus\n%indent_step x\nxy z\n\
-             %comment_with\n",
+             i   if {{}} {\n        {{}}\n\n    }\n\\# #include\n\\40 \\040=\\040\n%bogus\n\
+             %indent_step x\nxy z\n%comment_with\n  stray\nw   a\n      b\n",
         );
         assert_eq!(lang.name, "Test");
         assert_eq!(lang.extensions, ["tst", "t2"]);
@@ -786,15 +1164,22 @@ mod tests {
         assert!(lang.is_comment("   // x") && !lang.is_comment("x // y"));
         assert!(lang.definition.as_ref().unwrap().is_match("a\nstruct S"));
         assert_eq!(lang.templates.len(), 3);
-        assert_eq!(lang.templates[&'#'][0], Item::Char('#', true));
-        assert_eq!(lang.templates[&' '].len(), 3);
+        let i = &lang.templates[&'i'];
+        let steps: Vec<usize> = i.iter().map(|l| l.steps).collect();
+        assert_eq!(steps, [0, 1, 0, 0]);
+        assert!(i[1].is_body() && i[2].items.is_empty());
+        assert_eq!(first_line(i), "if … { …");
+        assert_eq!(lang.templates[&'#'][0].items[0], Item::Char('#', true));
+        assert_eq!(lang.templates[&' '][0].items.len(), 3);
         assert_eq!(
             warnings,
             [
-                "t.map:12: unknown setting %bogus",
-                "t.map:13: %indent_step needs a number, not \"x\"",
-                "t.map:14: a template's key is one character, not \"xy\"",
-                "t.map:15: %comment_with needs an opening, and a closing if any",
+                "t.map:15: unknown setting %bogus",
+                "t.map:16: %indent_step needs a number, not \"x\"",
+                "t.map:17: a template's key is one character, not \"xy\"",
+                "t.map:18: %comment_with needs an opening, and a closing if any",
+                "t.map:19: a line starting with a space, but no template above it",
+                "t.map:21: indented 2 columns past its template's first line, not steps of 4",
             ]
         );
     }

@@ -131,6 +131,9 @@ struct Characters {
 /// The menu of characters' title, before what's typed.
 const CHARACTERS: &str = "Character";
 
+/// The title of the menu after insert-mode `\`.
+const TEMPLATES: &str = "Template (\\)";
+
 /// Where the menu is, inside its border: the entries go down the first
 /// column, then the next.
 #[derive(Clone, Copy, Debug, Default)]
@@ -455,6 +458,51 @@ impl Editor {
         });
         self.place_menu();
         Ok(())
+    }
+
+    /// New (the user's, 2027-01-01): after insert-mode `\`, as a key that
+    /// begins longer sequences has, a menu of what can follow: a backslash,
+    /// the menu of characters, one by its code, and the language's
+    /// templates, each by its first line.
+    pub(crate) fn open_templates(&mut self) {
+        if !(self.prefix_typed && self.menus_pop_up && self.bindings.settings(self.mode).menu) {
+            return;
+        }
+        let entry = |key: char, text: String| Entry {
+            keys: vec![Key::Char(key)],
+            label: key_label(&Key::Char(key)),
+            text,
+            shortcut: String::new(),
+            every: Vec::new(),
+            shifted: None,
+        };
+        let mut entries = vec![
+            entry('\\', "A backslash.".into()),
+            entry('?', "A character from a menu of them.".into()),
+            entry('0', "A character by its octal code: 0351 for é.".into()),
+        ];
+        let lang = self.language();
+        for &k in &lang.template_keys {
+            // Its first line as it is, not cut at a sentence's end (`1. …`).
+            let line = crate::mappings::first_line(&lang.templates[&k]);
+            entries.push(entry(k, line.replace(". ", ".\u{a0}")));
+        }
+        self.menu = Some(Menu {
+            title: TEMPLATES.to_string(),
+            entries,
+            selected: 0,
+            unselected: true,
+            clicked: None,
+            hovered: None,
+            place: Place::default(),
+            choices: None,
+        });
+        self.place_menu();
+    }
+
+    /// Whether the menu after insert-mode `\` is up.
+    pub(crate) fn templates_up(&self) -> bool {
+        (self.menu.as_ref()).is_some_and(|m| m.choices.is_none() && m.title == TEMPLATES)
     }
 
     /// Whether the menu of characters is up.
@@ -923,6 +971,22 @@ impl Editor {
     pub(crate) fn menu_key(&mut self, key: Key) -> bool {
         if self.menu.as_ref().is_some_and(|m| m.choices.is_some()) {
             return self.choice_key(key);
+        }
+        // Esc, Enter with nothing selected, or Left from the first column
+        // closes the menu after `\`, and the `\` is forgotten.
+        let (unselected, first) = (self.menu.as_ref()).map_or((false, false), |m| {
+            (m.unselected, m.selected < m.place.rows)
+        });
+        let closes = match key {
+            Key::Char('\x1b') => true,
+            Key::Char('\r') => unselected,
+            Key::Named(Named::Left) => first,
+            _ => false,
+        };
+        if self.templates_up() && closes {
+            self.menu = None;
+            self.read_next = None;
+            return true;
         }
         if self.switch_menu(key) {
             return true;

@@ -16,14 +16,9 @@ fn editing(name: &str, text: &str) -> Harness {
 }
 
 /// Keys for templates: F5 for `\` (which `default` has too, since
-/// 2026-12-31), F7 the original's `^Q` in insert mode (leaving it with the
-/// held-back parts kept), and F6 its `%`.
+/// 2026-12-31), and F6 the original's `%`.
 fn templates(h: &mut Harness) {
-    h.bind(&[
-        "get_mapping <F5>",
-        "display_window_status <F6>",
-        "exit_insert_mode_without_popping_mappings <F7>",
-    ]);
+    h.bind(&["get_mapping <F5>", "display_window_status <F6>"]);
 }
 
 /// The cursor's line, from the window's status.
@@ -36,52 +31,106 @@ fn line(h: &mut Harness) -> String {
 
 // ---- Templates ----------------------------------------------------------------
 
+/// New (the user's, 2027-01-01): a template goes in whole, the cursor in
+/// its first field, and Tab goes to the next, as other editors' snippets;
+/// the original held back what followed each stop till Esc
+/// (`MAPPINGS.RAT:80-149`).
 #[test]
-fn a_template_and_its_held_back_parts() {
-    // MAPPINGS.RAT:80-149: what follows a stop waits for Esc; the tab stop
-    // goes in and out with the block.
+fn a_template_goes_in_whole_and_tab_goes_from_field_to_field() {
     let mut h = editing("m.rs", "");
     h.keys("`<F5>ix > 1");
-    assert_eq!(h.text(), "if x > 1");
-    h.keys("^[y();");
-    assert_eq!(h.text(), "if x > 1 {\n    y();");
-    h.keys("^[");
+    assert_eq!(h.text(), "if x > 1 {\n    \n}");
+    assert_eq!(h.message(), "Tab: next field (1 more), Esc: done.");
+    h.keys("<Tab>y();");
     assert_eq!(h.text(), "if x > 1 {\n    y();\n}");
-    // Nothing is held back now: Esc leaves insert mode, so a key moves.
-    h.keys("^[xj");
-    assert_eq!(h.text(), "if x > 1 {\n    y();\n}");
+    assert_eq!(h.message(), "Tab or Esc: done.");
+    // Past the last, to its end, and done: Tab indents again.
+    h.keys("<Tab>^Mz");
+    assert_eq!(h.text(), "if x > 1 {\n    y();\n}\nz");
+    assert_eq!(h.message(), "");
+    // Shift+Tab goes back, selecting what's there, so typing replaces it.
+    let mut h = editing("m.rs", "");
+    h.keys("`<F5>ix<Tab>y<S-Tab>ok");
+    assert_eq!(h.text(), "if ok {\n    y\n}");
+    // Esc ends it, staying in insert mode; Esc again leaves.
+    h.keys("<Esc>!<Esc>xj");
+    assert_eq!(h.text(), "if ok! {\n    y\n}");
 }
 
 /// `\` in insert mode, as the original; a template starts from its line's
 /// indentation, so one in an indented block keeps to it, and one after
 /// text from where that line's text starts (the user's, 2026-12-31: it
-/// went from a tab stop `default` never moved from 0).
+/// went from a tab stop `default` never moved from 0), with a space.
 #[test]
 fn a_template_starts_from_its_line_s_indentation() {
     let mut h = editing("a.rs", "fn main() {\n    let x = 1;\n}\n");
-    h.keys("xj`<End>^M\\\\ix > 0<Esc>x += 1;<Esc>");
+    h.keys("xj`<End>^M\\\\ix > 0<Tab>x += 1;<Tab>");
     let block = "fn main() {\n    let x = 1;\n    if x > 0 {\n        x += 1;\n    }";
     assert_eq!(h.text(), format!("{block}\n}}\n"));
-    h.keys("\\\\ey();<Esc>");
+    h.keys("\\\\ey();<Tab>");
     let more = " else {\n        y();\n    }";
     assert_eq!(h.text(), format!("{block}{more}\n}}\n"));
 }
 
 #[test]
 fn templates_nest() {
+    // Tab past the inner's last field goes on to the outer's next.
     let mut h = editing("m.rs", "");
-    h.keys("`<F5>iok^[<F5>phi^[^[");
-    assert_eq!(h.text(), "if ok {\n    println!(\"hi\");\n}");
+    h.keys("`<F5>iok<Tab><F5>phi<Tab>z");
+    assert_eq!(h.text(), "if ok {\n    println!(\"hi\");\n}z");
 }
 
 #[test]
-fn go_indents_with_tabs_and_python_ends_blocks_with_esc() {
+fn go_indents_with_tabs_and_python_ends_blocks_with_tab() {
     let mut h = editing("m.go", "");
-    h.keys("`<F5>ix^[y()^[");
+    h.keys("`<F5>ix<Tab>y()<Tab>");
     assert_eq!(h.text(), "if x {\n\ty()\n}");
+    // Python's last field is the line after the block.
     let mut h = editing("m.py", "");
-    h.keys("`<F5>nf^[a^[pass^[x = 1");
+    h.keys("`<F5>nf<Tab>a<Tab>pass<Tab>x = 1");
     assert_eq!(h.text(), "def f(a):\n    pass\nx = 1");
+}
+
+/// New (the user's, 2027-01-01, as other editors' "surround with"): what's
+/// selected goes in the template.
+#[test]
+fn a_template_goes_around_what_s_selected() {
+    // Whole lines, in its body a step in, the cursor in its first field.
+    let mut h = editing("a.rs", "fn main() {\n    a();\n      b();\n}\n");
+    h.keys("xj`<S-Down><S-Down><F5>iok");
+    let wrapped = "fn main() {\n    if ok {\n        a();\n          b();\n    }\n}\n";
+    assert_eq!(h.text(), wrapped);
+    // Undo puts them back as they were, and `\` Rubout too.
+    h.keys("<Esc>^Z");
+    assert_eq!(h.text(), "fn main() {\n    a();\n      b();\n}\n");
+    h.keys("^Y");
+    assert_eq!(h.text(), wrapped);
+    let mut h = editing("a.rs", "a();\n");
+    h.keys("`<S-Down><F5>ix<F5>\\177");
+    assert_eq!(h.text(), "a();\n");
+    // Part of a line, in its first field, the cursor in the next.
+    let mut h = editing("a.rs", "");
+    h.keys("`y = x > 0<S-Left><S-Left><S-Left><S-Left><S-Left><F5>iz");
+    assert_eq!(h.text(), "y = if x > 0 {\n    z\n}");
+    // With its only field filled, past it.
+    let mut h = editing("a.md", "a word");
+    h.keys("`<End><C-S-Left><F5>b!");
+    assert_eq!(h.text(), "a **word**!");
+}
+
+#[test]
+fn a_field_s_placeholder_is_selected() {
+    let mut h = editing("m.rs", "");
+    let map = "%language Test\n%extensions tst\n%indent_step 4\n%indent_with spaces\n\
+               f   for {{item}} in {{iter}} {\n        {{}}\n    }\n";
+    h.editor.load_mapping("test.map", map);
+    assert!(h.editor.mapping_warnings().is_empty());
+    h.files.insert("a.tst".into(), Vec::new());
+    h.open("a.tst");
+    h.keys("`<F5>fx<Tab><Tab>");
+    assert_eq!(h.text(), "for x in iter {\n    \n}");
+    h.keys("<S-Tab>v");
+    assert_eq!(h.text(), "for x in v {\n    \n}");
 }
 
 #[test]
@@ -91,37 +140,26 @@ fn no_template_types_the_key() {
     h.keys("`<F5>i<F5>\\\\<F5>`");
     assert_eq!(h.text(), "i\\`");
     // And in a language, keys it has no template for; either case finds
-    // one (MAPPINGS.RAT: the search ignores case).
+    // one (MAPPINGS.RAT: the search ignores case), after text with a space.
     let mut h = editing("m.rs", "");
     h.keys("`<F5>j<F5>V");
-    // Past the tab stop, the template's tab is a space.
-    assert_eq!(h.text(), "j let ");
+    assert_eq!(h.text(), "j let  = ;");
 }
 
 #[test]
 fn cancel_takes_out_a_template() {
     // MAPPINGS.RAT:234-252: \ Rubout, until Return or a cursor move.
     let mut h = editing("m.rs", "");
-    h.keys("`ab<F5>ix^[y<F5>\\177");
+    h.keys("`ab<F5>ix<Tab>y<F5>\\177");
     assert_eq!(h.text(), "ab");
-    // Its held-back parts are gone: Esc leaves insert mode.
+    // It's done with: Esc leaves insert mode.
     h.keys("^[");
     h.keys("xj");
     assert_eq!(h.text(), "ab");
     let mut h = editing("m.rs", "");
     h.keys("`<F5>ix^M<F5>\\177");
     assert_eq!(h.message(), "Can't cancel mapping!");
-    assert_eq!(h.text(), "if x\n");
-}
-
-#[test]
-fn q_keeps_the_held_back_parts_for_later() {
-    // ZILCH.DOC:554-557 (the original's ^Z).
-    let mut h = editing("m.rs", "");
-    h.keys("`<F5>ix<F7>");
-    assert_eq!(h.text(), "if x");
-    h.keys("`^[");
-    assert_eq!(h.text(), "if x {\n    ");
+    assert_eq!(h.text(), "if x\n {\n    \n}");
 }
 
 #[test]
@@ -129,7 +167,7 @@ fn templates_follow_the_buffer_s_case() {
     // MAPPINGS.RAT:116-120: upper case, except after \ in the file.
     let mut h = editing("m.rs", "");
     h.keys("b\\^`<F5>v");
-    assert_eq!(h.text(), "LET ");
+    assert_eq!(h.text(), "LET  = ;");
 }
 
 #[test]
@@ -244,7 +282,7 @@ fn wm_changes_the_language() {
     assert_eq!(h.message(), "Language is still Text.");
     h.keys("bmgo^M");
     assert_eq!(h.message(), "Language is now Go.");
-    h.keys("`<F5>ix^[^[^[bmcobol^M");
+    h.keys("`<F5>ix^[^[bmcobol^M");
     assert_eq!(h.message(), "Unknown language: cobol");
     assert_eq!(h.text(), "if x {\n\t\n}");
 }
@@ -319,8 +357,8 @@ fn a_session_keeps_the_language() {
     h2.editor.restore_session(&s, false);
     h2.service();
     templates(&mut h2);
-    h2.keys("`<F5>ix^[y");
-    assert_eq!(h2.text(), "if x:\n    y");
+    h2.keys("`<F5>ix<Tab>y");
+    assert_eq!(h2.text(), "if x:\n    y\n");
 }
 
 #[test]
@@ -331,4 +369,23 @@ fn a_user_mapping_file_replaces_a_built_in_one() {
     assert!(h.editor.mapping_warnings().is_empty());
     h.keys("`<F5>i");
     assert_eq!(h.text(), "hello");
+}
+
+/// New (the user's, 2027-01-01): `\` has a menu of what can follow, as a
+/// key that begins longer sequences has.
+#[test]
+fn backslash_has_a_menu_of_templates() {
+    let mut h = editing("m.rs", "");
+    h.keys("`\\\\");
+    let screen = h.screen();
+    for row in ["Template (\\)", "A backslash", "if … { …", "struct … { …"] {
+        assert!(screen.contains(row), "{row}: {screen}");
+    }
+    // A key after it goes on as without it, and the menu goes.
+    h.keys("r");
+    assert_eq!(h.text(), "return ");
+    assert!(!h.screen().contains("Template"));
+    // Esc closes it, forgetting the `\`; picking an entry types its key.
+    h.keys("\\\\<Esc>x\\\\<Down><Down><Down><Down><Down>^M");
+    assert_eq!(h.text(), "return x if  {\n    \n}");
 }

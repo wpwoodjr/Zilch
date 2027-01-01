@@ -464,6 +464,18 @@ fn paste_reads_the_system_clipboard_where_it_can() {
     h.editor.set_clipboard_readable(true);
     h.keys("^C<Down>^V");
     assert_eq!(h.text(), "one\none\ntwo\n");
+    // Over a selection, which waits for the clipboard: a line selected,
+    // with its line break or without, is replaced.
+    h.keys("<S-Down>^V");
+    assert_eq!(h.text(), "one\none\none\n");
+    h.keys("<Up><S-End>^V");
+    assert_eq!(h.text(), "one\none\none\n");
+    h.keys("^Z^Z");
+    assert_eq!(h.text(), "one\none\ntwo\n");
+    // Lines selected and copied, the same.
+    h.keys("<C-Home><S-Down>^C<Down><S-End>^V");
+    assert_eq!(h.text(), "one\none\none\n");
+    h.keys("^Z");
     // Copied elsewhere: at the cursor, its line breaks Zilch's.
     h.clipboard = Some("x\r\ny".into());
     h.editor.handle_focus(false);

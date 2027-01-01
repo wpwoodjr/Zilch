@@ -110,6 +110,10 @@ fn reindent_to(e: &mut Editor, bol: usize, text_start: usize, col: usize) {
 /// should start, to there; else a tab, or spaces to the next step. With a
 /// selection, indents its lines.
 pub(crate) fn tab_to_expected_indent(e: &mut Editor) -> CommandResult {
+    // In a template, its next field.
+    if e.next_field(true) {
+        return Ok(());
+    }
     if indent_selection(e, true)? {
         return Ok(());
     }

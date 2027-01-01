@@ -71,25 +71,43 @@ far as the screen, are looked at again.
 
 ## Templates
 
-A template is a key, then spaces or tabs, then its text: what insert-mode
-`\` and that key insert (in either case). The text is as typed in insert
-mode, with these codes. A template starts from its line's indentation:
-where its text starts if there's text before the cursor, else where Tab
-would go (or the cursor, if further).
+A template is a key, then spaces or tabs, then its first line: what
+insert-mode `\` and that key insert (in either case). Lines under it that
+start with a space go on it, with any blank lines between them, so it's
+written as it will look:
 
-| Code | Meaning |
-|---|---|
-| `^I` | To the template's indentation, or a space if already past it |
-| `^M` | Return |
-| `^E` `^W` | The template's indentation a step in or out, and the line indented to it |
-| `^P`text`^P` | Show text on the message line |
-| `^[`xy | A stop: what follows is held back until the next Esc. x = `+` or `-` indents the line a step in or out, y = `+` or `-` then moves only the template's indentation; `0` leaves either alone |
-| `\`c | The character c as it is (not upper-cased by `w^`): `\^`, `\\` |
-| `\`ddd | The character with that octal code: `\40` is a space |
+```
+i       if {{}} {
+            {{}}
+        }
+f       for {{item}} in {{iter}} {
+            {{}}
+        }
+r       return {{}}
+```
 
-Write a space at the end of a template as `\40`, as editors often remove
-trailing spaces. Keys are written as in a bindings file: `\40` for Space,
-`\#` for `#`, `\%` for `%`. Lines starting with `#` are comments.
+- `{{}}` is a field, and `{{text}}` one with placeholder text. The whole
+  template goes in at once, the cursor in its first field; Tab goes to the
+  next, Shift+Tab back, and past the last, to the template's end. Going to
+  a field selects what's in it, so typing replaces a placeholder. Esc, or
+  moving out of the template, ends it. A field at the very end, last, is
+  just where the cursor goes.
+- Each line is as many steps in (`%indent_step` columns, tabs counting to
+  the next multiple of 8) as it's indented past the first line's text; the
+  template starts from the line's indentation: where its text starts if
+  there's text before the cursor, else where Tab would go (or the cursor,
+  if further).
+- After text, a space goes first, except after a space or an opening
+  bracket, or before what carries on (`:` `;` `,` `.` and closing
+  brackets), or a template that starts with a space of its own (`\40:=`).
+- A field alone on its line is the body: lines selected when `\` is typed
+  go there, a step in, and part of a line in the first field.
+- `\`c is the character c as it is (not upper-cased by `w^`): `\{`,
+  `\\`; `\`ddd the character with that octal code. Spaces at a line's end
+  are dropped, as editors drop them: `\40` for one.
+
+Keys are written as in a bindings file: `\40` for Space, `\#` for `#`,
+`\%` for `%`. Lines starting with `#` are comments.
 
 Entry `[` is what `\[` inserts (a block), and `\{` goes to the comment
 column before inserting entry `{`.

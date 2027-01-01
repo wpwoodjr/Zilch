@@ -69,9 +69,9 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `in_self_insert` | Type the key as it is. |
 | `paste` | Put in text pasted from the system, as one undo step. |
 | `newline_and_indent` | End the line and start a new one with the same indentation, a step more after an opening bracket or the like (the language's `%indent_after`). Between a pair, the closing one goes on a line of its own. |
-| `tab_to_expected_indent` | Before the line's text, to where the lines above say it should start; else the next tab stop. With a selection, indent its lines. |
+| `tab_to_expected_indent` | In a template, its next field. Before the line's text, to where the lines above say it should start; else the next tab stop. With a selection, indent its lines. |
 | `type_closing_bracket` | Type the character; a closing bracket that's first on its line goes under the line that opened it. |
-| `get_mapping` | Then a key: the language's template for that key, from the line's indentation; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Backspace takes out the template just inserted. `0` and octal digits type a character by its code, ended by the next key, which does its own job; `?` is a menu of characters (`bindings/characters.md`), as at a prompt. |
+| `get_mapping` | Then a key: the language's template for that key, all of it, from the line's indentation, the cursor in its first field; `tab_to_expected_indent` goes to the next field, `exdent_line_in_place` to the one before, and `end_selection_or_exit_insert_mode` ends it. With a selection, it goes in the template: whole lines in its body, a step in; part of a line in its first field. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Backspace takes out the template just inserted. `0` and octal digits type a character by its code, ended by the next key, which does its own job; `?` is a menu of characters (`bindings/characters.md`), as at a prompt. |
 
 ## Deleting and undoing
 
@@ -101,7 +101,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 | `select_all` | Select the whole file, the cursor staying where it is. |
 | `end_selection` | End the selection, leaving the cursor where it is. |
 | `end_selection_or_enter_insert_mode` | End the selection; with nothing selected, go to insert mode. |
-| `end_selection_or_exit_insert_mode` | End the selection; with nothing selected, leave insert mode, or go to a template's next part. |
+| `end_selection_or_exit_insert_mode` | End a template being filled in, or the selection; with neither, leave insert mode. |
 | `end_selection_or_close` | End the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
 | `copy` | Copy the selection, or with nothing selected the cursor's line (with a count, that many lines), to `Save` and the system clipboard. |
 | `cut` | Cut the selection, or the line (with a count, that many lines): copy it, then delete it. Lines cut one straight after another are collected, to put back together. |
@@ -124,7 +124,7 @@ A selection runs from where it began to where it was last extended, highlighted.
 
 | Command | Description |
 |---|---|
-| `exdent_line_in_place` | Exdent the line by 2, the cursor staying where it is in the text. With a selection, exdent each of its lines, keeping it. |
+| `exdent_line_in_place` | In a template, its field before. Exdent the line by 2, the cursor staying where it is in the text. With a selection, exdent each of its lines, keeping it. |
 
 ## Key maps
 
@@ -137,7 +137,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `delete_next_character_and_enter_insert_mode` | Delete the next character and enter insert mode. |
 | `delete_white_space` | Delete spaces and tabs around the cursor and enter insert mode. |
 | `enter_control_mode` | Control mode, keeping the selection, from insert mode or readonly mode (making the file writable), for a macro to get there wherever it starts. |
-| `exit_insert_mode_without_popping_mappings` | Leave insert mode, keeping a template's next parts for later. |
+| `exit_insert_mode_without_popping_mappings` | Leave insert mode, even with a template being filled in, or a selection. |
 | `enter_readonly_mode` | Readonly mode, for looking without changing. |
 | `exit_readonly_mode` | Leave readonly mode, to change the file again. |
 | `close_view` | Close help, the buffer list or a preview. A file stays in readonly mode. |

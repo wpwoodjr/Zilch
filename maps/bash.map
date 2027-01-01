@@ -20,18 +20,32 @@
 %match          function ^[ \t]*(?:function[ \t]+)?([\w.:-]+)[ \t]*\(\)
 %match          number \b[0-9]+\b
 
-# Blocks: type the first part, Esc for the next.
-i       ^Iif\40^[00; then^M^E^[00^M^Wfi
-z       ^Ielif\40^[00; then^M^E^[00^M^W
-e       ^Ielse^M^E^[00^M^W
-f       ^Ifor\40^[00\40in\40^[00; do^M^E^[00^M^Wdone
-x       ^Iwhile\40^[00; do^M^E^[00^M^Wdone
-q       ^Icase\40^[00\40in^M^E^[00)\40^[00\40;;^M^Wesac
-n       ^I^[00() {^M^E^[00^M^W}
+# Blocks: Tab goes to the next field, and past the last one.
+i       if {{}}; then
+          {{}}
+        fi
+z       elif {{}}; then
+          {{}}
+        {{}}
+e       else
+          {{}}
+        {{}}
+f       for {{}} in {{}}; do
+          {{}}
+        done
+x       while {{}}; do
+          {{}}
+        done
+q       case {{}} in
+          {{}}) {{}} ;;
+        esac
+n       {{}}() {
+          {{}}
+        }
 
 # Statements.
-r       ^Ireturn\40
-p       ^Iecho "^[00"
-v       ^Ilocal\40^[00=
-@       source\40
-{       #\40
+r       return {{}}
+p       echo "{{}}"
+v       local {{}}=
+@       source {{}}
+{       # {{}}

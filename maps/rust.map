@@ -33,29 +33,58 @@
 %match          function \b([A-Za-z_]\w*!)
 %match          function \b([A-Za-z_]\w*)[ \t]*\(
 
-# Blocks: type the first part, Esc for the next.
-[       \40{^M^E^[00^M^W}
-i       ^Iif\40^[00\40{^M^E^[00^M^W}
-z       \40else if\40^[00\40{^M^E^[00^M^W}
-e       \40else {^M^E^[00^M^W}
-f       ^Ifor\40^[00\40in\40^[00\40{^M^E^[00^M^W}
-x       ^Iwhile\40^[00\40{^M^E^[00^M^W}
-l       ^Iloop {^M^E^[00^M^W}
-q       ^Imatch\40^[00\40{^M^E^[00^M^W}
-n       ^Ifn\40^[00(^[00)^[00\40{^M^E^[00^M^W}
-s       ^Istruct\40^[00\40{^M^E^[00^M^W}
-u       ^Ienum\40^[00\40{^M^E^[00^M^W}
-t       ^Iimpl\40^[00\40{^M^E^[00^M^W}
-k       ^I#[test]^M^Ifn\40^[00() {^M^E^[00^M^W}
-m       ^Imod\40^[00\40{^M^E^[00^M^W}
+# Blocks: Tab goes to the next field, and past the last one.
+[       {
+            {{}}
+        }
+i       if {{}} {
+            {{}}
+        }
+z       else if {{}} {
+            {{}}
+        }
+e       else {
+            {{}}
+        }
+f       for {{}} in {{}} {
+            {{}}
+        }
+x       while {{}} {
+            {{}}
+        }
+l       loop {
+            {{}}
+        }
+q       match {{}} {
+            {{}}
+        }
+n       fn {{}}({{}}){{}} {
+            {{}}
+        }
+s       struct {{}} {
+            {{}}
+        }
+u       enum {{}} {
+            {{}}
+        }
+t       impl {{}} {
+            {{}}
+        }
+k       #[test]
+        fn {{}}() {
+            {{}}
+        }
+m       mod {{}} {
+            {{}}
+        }
 
 # Statements.
-r       ^Ireturn\40
-b       ^Ibreak;
-c       ^Icontinue;
-p       ^Iprintln!("^[00");
-a       ^Iassert_eq!(^[00,\40^[00);
-v       ^Ilet\40^[00\40=\40^[00;
-@       ^Iuse\40
-{       //\40
-\40     \40=\40
+r       return {{}}
+b       break;
+c       continue;
+p       println!("{{}}");
+a       assert_eq!({{}}, {{}});
+v       let {{}} = {{}};
+@       use {{}}
+{       // {{}}
+\40     = {{}}

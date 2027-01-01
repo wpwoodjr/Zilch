@@ -60,7 +60,12 @@ const KEEPS_SELECTION: &[&str] = &[
     "write_all_modified_files",
     "checkpoint_modified_files",
     "enter_insert_mode",
+    // It takes out the selection itself, once the system clipboard is
+    // read: the answer comes after the command.
+    "paste_copied",
     "exit_insert_mode_without_popping_mappings",
+    // What's selected goes in the template.
+    "get_mapping",
     "enter_control_mode",
     "enter_readonly_mode",
     "exit_readonly_mode",
@@ -589,9 +594,21 @@ impl Editor {
         }
         // A last line, with no line break, gets one to go above another or
         // between its copies.
-        let selected = self.selection(self.current).is_some_and(|(a, b)| a < b);
+        let selection = self.selection(self.current).filter(|(a, b)| a < b);
+        let selected = selection.is_some();
         if self.save_is_line && !text.ends_with('\n') && (!selected || count > 1) {
             text.push('\n');
+        }
+        // Over a line's text, up to its end, what ends a line (a copied
+        // line, or lines selected and copied) without that line break, as
+        // the line keeps its own.
+        let t = self.text();
+        if let Some((_, b)) = selection
+            && count == 1
+            && b == t.eol(b)
+            && t.char_at(b - 1) != Some('\n')
+        {
+            text.truncate(text.trim_end_matches('\n').len());
         }
         if text
             .len()

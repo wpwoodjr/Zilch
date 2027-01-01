@@ -182,8 +182,9 @@ commands! {
     };
     "tab_to_expected_indent", Repeat, crate::indent::tab_to_expected_indent;
     "type_closing_bracket", Repeat, crate::indent::type_closing_bracket;
-    // Esc: the next held-back part of a template, else control mode
-    // (INSERT.RAT:79-87).
+    // Leaves insert mode; a template being filled in is done with. (The
+    // original's `^Z` kept a template's held-back parts for the next Esc,
+    // ZILCH.DOC:554-557; none are held back now.)
     "exit_insert_mode_without_popping_mappings", Ignore, |e| leave_mode(e, Mode::Insert);
     // New (the user's, 2026-12-27): for a macro, control mode from wherever
     // it starts, keeping the selection: out of readonly mode (making the
@@ -196,6 +197,7 @@ commands! {
     };
     "get_mapping", Ignore, |e| {
         e.read_literal();
+        e.open_templates();
         Ok(())
     };
 
@@ -227,6 +229,9 @@ commands! {
     "end_selection_or_close", Ignore, Editor::end_selection_or_close;
     // New: Esc in `default`'s insert mode.
     "end_selection_or_exit_insert_mode", Ignore, |e| {
+        if !e.snippets.is_empty() {
+            return exit_insert_mode(e);
+        }
         if e.ends_selection()? {
             return Ok(());
         }
@@ -883,16 +888,16 @@ fn enter_insert_mode(e: &mut Editor) -> CommandResult {
     Ok(())
 }
 
-/// Esc: the next held-back part of a template, else control mode
+/// Esc: ends a template being filled in, and its field's selection, else
+/// control mode. New: the original's inserted a template's next part
 /// (`INSERT.RAT:79-87`).
 fn exit_insert_mode(e: &mut Editor) -> CommandResult {
-    if e.has_held_parts() {
-        e.next_part();
-        Ok(())
-    } else {
-        e.forget_cancel();
-        leave_mode(e, Mode::Insert)
+    if e.end_snippets() {
+        e.end_selection(e.current);
+        return Ok(());
     }
+    e.forget_cancel();
+    leave_mode(e, Mode::Insert)
 }
 
 /// Leaves `mode`, if in it (the original's `q_bi_in_mode` checks), for
@@ -1133,9 +1138,13 @@ pub(crate) fn indent_selection(e: &mut Editor, more: bool) -> Result<bool, Comma
 
 /// `exdent_line_in_place`: the line's indentation back a step, as other
 /// editors' Shift+Tab; the cursor stays with the text (or within what's
-/// left of the indentation), and the line's new indentation is the
-/// buffer's indent. With a selection, its lines.
+/// left of the indentation). With a selection, its lines; in a template
+/// being filled in, its field before.
 fn exdent_line_in_place(e: &mut Editor) -> CommandResult {
+    // In a template, its field before.
+    if e.next_field(false) {
+        return Ok(());
+    }
     if indent_selection(e, false)? {
         return Ok(());
     }
@@ -1145,7 +1154,6 @@ fn exdent_line_in_place(e: &mut Editor) -> CommandResult {
     let col = first_nonblank_column(e).saturating_sub(e.indent_step());
     let indent = e.fill_to(0, col);
     let n = indent.chars().count();
-    e.set_indent(col);
     e.set_dot(bol);
     e.delete(bol, text_start);
     e.insert_text(&indent);
@@ -1156,26 +1164,4 @@ fn exdent_line_in_place(e: &mut Editor) -> CommandResult {
     };
     e.set_dot(dot);
     Ok(())
-}
-
-/// Insert-mode `^E` and `^W`, also in templates: change the buffer's indent
-/// by the step and reindent this line to it (`INSERT.RAT`
-/// `in_increase_indent`).
-pub(crate) fn change_indent(e: &mut Editor, more: bool) {
-    let step = e.indent_step();
-    let indent = e.indent();
-    let col = if more {
-        indent + step
-    } else {
-        indent.saturating_sub(step)
-    };
-    e.set_indent(col);
-    let text_start = first_nonblank(e);
-    let bol = e.text().bol(text_start);
-    e.set_dot(bol);
-    e.delete(bol, text_start);
-    // A blank line gets the indentation too, ready for typing.
-    let s = e.fill_to(0, col);
-    e.insert_text(&s);
-    end_of_line(e);
 }

@@ -61,9 +61,10 @@ pub struct Buffer {
     pub format: FileFormat,
     pub load_state: LoadState,
     positions: SlotMap<PosId, usize>,
+    /// Positions that go after text put in at them, as the ends of a
+    /// template's fields (`mappings.rs`); the rest stay before it.
+    after: std::collections::HashSet<PosId>,
     pub undo: UndoLog,
-    /// The column to indent to, counting from 0 (the original's `bu_indent`).
-    pub indent: usize,
     /// Marks 1 and 2, which bound the region; unset until placed.
     pub marks: [Option<PosId>; 2],
     /// The saved location: cursor and top of window (`=`).
@@ -148,8 +149,8 @@ impl Buffer {
             format: FileFormat::default(),
             load_state: LoadState::Ready,
             positions: SlotMap::with_key(),
+            after: Default::default(),
             undo: UndoLog::default(),
-            indent: 0,
             marks: [None, None],
             saved_location: None,
             upper_case: false,
@@ -191,8 +192,16 @@ impl Buffer {
         self.positions.insert(pos)
     }
 
+    /// A position that goes after text put in at it.
+    pub fn new_position_after(&mut self, pos: usize) -> PosId {
+        let id = self.new_position(pos);
+        self.after.insert(id);
+        id
+    }
+
     pub fn remove_position(&mut self, id: PosId) {
         self.positions.remove(id);
+        self.after.remove(&id);
     }
 
     pub fn pos(&self, id: PosId) -> usize {
@@ -472,9 +481,10 @@ impl Buffer {
             Edit::Insert { at, ref text } => {
                 let n = text.chars().count();
                 self.text.insert(at, text);
-                // Positions at the insertion point stay before the new text.
-                for p in self.positions.values_mut() {
-                    if *p > at {
+                // Positions at the insertion point stay before the new text,
+                // but those that go after it.
+                for (id, p) in self.positions.iter_mut() {
+                    if *p > at || (*p == at && self.after.contains(&id)) {
                         *p += n;
                     }
                 }

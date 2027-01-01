@@ -95,7 +95,7 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 %mode insert
 | {{in_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
 // As the original (the user's, 2026-12-31, for now).
-| {{get_mapping \\}} | Then a key: the language's template for that key, from the line's indentation: type the first part, then `Esc` for each next part. With no template, the key as it is (`\\` types a backslash). `\[` is a block; `\{` a comment; `\` and `Backspace` takes out the template just inserted. `\0` and octal digits type a character by its code, `\0351` for `é`, ended by the next key; `\?` has a menu of characters, where typing words finds one (`e acute`, `arrow`) and `Enter` types it. |
+| {{get_mapping \\}} | Then a key: the language's template for that key, all of it, from the line's indentation, with the cursor in its first field: `Tab` goes to the next, `Shift+Tab` back, `Esc` ends it. With a selection, it goes in the template: select lines and `\i` for an `if` around them, or part of a line for its first field. With no template, the key as it is (`\\` types a backslash). `\[` is a block; `\{` a comment; `\` and `Backspace` takes out the template just inserted. `\0` and octal digits type a character by its code, `\0351` for `é`, ended by the next key; `\?` has a menu of characters, where typing words finds one (`e acute`, `arrow`) and `Enter` types it. |
 | {{type_closing_bracket \175 \51 \135}} | |
 | {{newline_and_indent <Enter> <S-Enter>}} | |
 | {{tab_to_expected_indent <Tab>}} | |
@@ -204,7 +204,7 @@ Shift with a key that moves the cursor selects text, as it moves. Moving without
 | {{select_ends_of_line <A-M>}} | |
 | {{select_all ^A}} | |
 %mode insert
-| {{end_selection_or_exit_insert_mode <Esc>}} | In insert mode, end the selection; with nothing selected, go back to control mode, or to a template's next part. |
+| {{end_selection_or_exit_insert_mode <Esc>}} | In insert mode, end a template being filled in, or the selection; with neither, go back to control mode. |
 %mode readonly view
 | {{end_selection_or_close <Esc>}} | In readonly mode, help and the buffer list, end the selection; with nothing selected, close help, the buffer list or a preview. A file stays in readonly mode. |
 %mode control insert readonly view

@@ -4,7 +4,7 @@
 
 ### Release
 
-- should release include a build
+- should release include a build for MAC, Windows, Linux ARM and X86?
 - new README.md with brief history, highlighted features list, and main differences from original, how to get it running
 - fuzz test?
 - default ogz on?
@@ -19,8 +19,6 @@
 - finish up template questions and usability
   - tabled (2027-01-01): insert-mode \ can't type a backslash (\n in a string is the fn template); options: templates on control mode's \ (insert-mode \ types itself), or \ types itself in strings and comments, or Alt+\ (^\ is delete_white_space)
   - a menu of the language's templates after \, as other keys' menus; and "Esc: next part (2 more)" on the message line while parts are held
-- decide whether to keep Alt-X
-- ^S puts back control mode?
 
 ### Help and documentation
 
@@ -35,7 +33,11 @@
 
 #### diffs
 
+- delete lines 22 and 23, their deletes show in diff above line 20
+
 ### To be chunked
+
+- highlighting a line then pasting doesn't replace the line
 
 ## Maybe someday
 
