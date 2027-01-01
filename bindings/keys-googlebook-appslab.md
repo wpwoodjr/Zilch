@@ -3,7 +3,6 @@
 - System: linux aarch64
 - Terminal: xterm-256color
 - Keys come by: the kitty protocol
-- Brought up to date with the bindings since: the results are from the run on this terminal
 - Bindings: default
 
 Keys `default` uses: 123 work, of 127 tried (there are 127).
@@ -16,7 +15,7 @@ These it uses don't work here, and the keys that do what they do:
 - Alt+- sends nothing (Previous page): - and Alt+Page Down work
 - Alt++ sends nothing (Next page): + and Alt+Page Up work
 - Insert sends nothing (Insert mode): ` works
-- Shift+Space sends nothing (Insert mode, typing a space): Space works; Up a window's height: Page Up works
+- Shift+Space sends nothing (Insert mode, typing a space): Space works; Up a window's height, less one line: Page Up works
 
 ## Keys `default` uses: Ctrl with a character
 
@@ -121,8 +120,8 @@ These it uses don't work here, and the keys that do what they do:
 | Right | works |  | Forward one character |
 | Home | works |  | The line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first |
 | End | works |  | End of the line; in a line that wraps, the end of the cursor's row first |
-| Page Up | works |  | Up a window's height |
-| Page Down | works |  | Down a window's height |
+| Page Up | works |  | Up a window's height, less one line |
+| Page Down | works |  | The cursor's line to the top of the window; at the top, the bottom line to the top |
 | Insert | sends nothing |  | Insert mode |
 | Delete | works |  | Delete the next character and enter insert mode |
 | Backspace | works |  | Delete the previous character and enter insert mode |
@@ -134,8 +133,8 @@ These it uses don't work here, and the keys that do what they do:
 | Shift+Right | works |  | Select: forward one character |
 | Shift+Home | works |  | Select: the line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first |
 | Shift+End | works |  | Select: end of the line; in a line that wraps, the end of the cursor's row first |
-| Shift+Page Up | works |  | Select: up a window's height |
-| Shift+Page Down | works |  | Select: down a window's height |
+| Shift+Page Up | works |  | Select: up a window's height, less one line |
+| Shift+Page Down | works |  | Select: the cursor's line to the top of the window; at the top, the bottom line to the top |
 | Shift+Backspace | works |  | Delete the previous character and enter insert mode |
 | Shift+Enter | works |  | Insert mode, starting a new line |
 | Shift+Tab | works |  | Exdent the line by 2, the cursor staying where it is in the text |
@@ -433,7 +432,3 @@ These it uses don't work here, and the keys that do what they do:
 | Ctrl+F10 | works |  |  |
 | Ctrl+F11 | works |  |  |
 | Ctrl+F12 | works |  |  |
-
-## The last things received
-
-- asked for Shift+Space, after 4396 ms: Char(' ')
