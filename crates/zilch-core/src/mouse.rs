@@ -224,6 +224,7 @@ impl Editor {
         if m.kind == MouseKind::Press {
             self.mouse_shift = None;
             self.end_sizing_run();
+            self.end_code();
         }
         if let Some((from, by)) = self.mouse_shift {
             if m.row >= from {

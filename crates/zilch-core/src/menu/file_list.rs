@@ -319,6 +319,7 @@ impl Editor {
                 }),
                 typed: answer,
                 no_match: false,
+                characters: None,
             }),
         });
         self.pick_again();

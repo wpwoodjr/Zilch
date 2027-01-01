@@ -1663,3 +1663,40 @@ fn alt_h_and_alt_e_go_to_the_file_s_ends() {
         assert_eq!(h.text(), text, "{mode}");
     }
 }
+
+/// New: `\0` and octal digits type a character by its code, in the text as
+/// at a prompt, ended by the next key, which does its own job; `\?` has a
+/// menu of characters, where typing words finds those whose names start
+/// with them, and Enter types the one selected, where `\?` was, a macro
+/// remembering it (the user's, 2027-01-01).
+#[test]
+fn characters_by_their_code_and_from_a_menu() {
+    let mut h = Harness::new(80, 24, "one\n");
+    h.keys("`\\\\0351");
+    assert_eq!(h.message(), "\\0351");
+    h.keys("x");
+    assert_eq!(h.text(), "éxone\n");
+    // The menu: words start words of the names.
+    h.keys("\\\\?");
+    assert!(h.screen().contains("─ Character "), "{}", h.screen());
+    assert!(h.screen().contains("é  e acute  \\0351"), "{}", h.screen());
+    h.keys("e acu");
+    assert!(h.screen().contains("─ Character: e acu "), "{}", h.screen());
+    assert!(!h.screen().contains("a acute"), "{}", h.screen());
+    h.keys("<Backspace><Backspace><Backspace>circ<Down>\r");
+    assert_eq!(h.text(), "éxÊone\n", "{}", h.screen());
+    // Esc types none.
+    h.keys("\\\\?arrow<Esc>");
+    assert_eq!(h.text(), "éxÊone\n");
+    assert!(!h.screen().contains("─ Character"), "{}", h.screen());
+    // At a prompt, in the field.
+    h.keys("^Fone<Tab>\\\\?right arrow\r");
+    assert!(h.rows()[1].contains('→'), "{}", h.screen());
+    h.keys("<Enter><Esc>");
+    assert_eq!(h.text(), "éxÊ→\n");
+    // Remembered in a macro as the character.
+    h.keys("<A-z>x[\\\\?euro\r<A-z>x]");
+    assert_eq!(h.text(), "éxÊ→€\n");
+    h.keys("<F4>");
+    assert_eq!(h.text(), "éxÊ→€€\n");
+}

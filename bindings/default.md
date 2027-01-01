@@ -95,7 +95,7 @@ Files and buffers start in control mode, `C` on the mode line (`zilch --initial-
 %mode insert
 | {{in_self_insert \40-~ <NonASCII> <S-Space>\|Any character}} | |
 // As the original (the user's, 2026-12-31, for now).
-| {{get_mapping \\}} | Then a key: the language's template for that key, from the line's indentation: type the first part, then `Esc` for each next part. With no template, the key as it is (`\\` types a backslash). `\[` is a block; `\{` a comment; `\` and `Backspace` takes out the template just inserted. |
+| {{get_mapping \\}} | Then a key: the language's template for that key, from the line's indentation: type the first part, then `Esc` for each next part. With no template, the key as it is (`\\` types a backslash). `\[` is a block; `\{` a comment; `\` and `Backspace` takes out the template just inserted. `\0` and octal digits type a character by its code, `\0351` for `é`, ended by the next key; `\?` has a menu of characters, where typing words finds one (`e acute`, `arrow`) and `Enter` types it. |
 | {{type_closing_bracket \175 \51 \135}} | |
 | {{newline_and_indent <Enter> <S-Enter>}} | |
 | {{tab_to_expected_indent <Tab>}} | |
@@ -547,7 +547,7 @@ The `≡` on a mode line, or `Alt+Z`, has Zilch's menu, for that window. Every o
 
 ## Prompts
 
-What's typed at a question is edited with the text's keys, as a line of a file is: the arrows, Home and End, the word keys, `Backspace` and `Delete`, `^D` (all of it), `^K` and `^U`; with Shift they select, and `^A` selects it all; typing or a paste replaces what's selected. `^C` copies what's selected, or with nothing selected cancels the question, as Esc does; `^X` cuts what's selected, or all of it. `Up` and `Down` bring back earlier answers. What to search for or replace can be of several lines: `\n` types a line break, shown as `<newline>`, and `\t` a tab. A key that isn't bound here rings the bell; `\` before a key types it as it is, and `\` with octal digits a character by its code (`\177`, shown as typed until another key ends it). A click in the answer puts the cursor there, and a drag selects; a click in the text cancels the question, and does what it does, and so does a key that opens a menu (`Alt+Z`): the question is cancelled, or the find box closed, and the menu opens.
+What's typed at a question is edited with the text's keys, as a line of a file is: the arrows, Home and End, the word keys, `Backspace` and `Delete`, `^D` (all of it), `^K` and `^U`; with Shift they select, and `^A` selects it all; typing or a paste replaces what's selected. `^C` copies what's selected, or with nothing selected cancels the question, as Esc does; `^X` cuts what's selected, or all of it. `Up` and `Down` bring back earlier answers. What to search for or replace can be of several lines: `\n` types a line break, shown as `<newline>`, and `\t` a tab. A key that isn't bound here rings the bell; `\` before a key types it as it is, and `\` with octal digits a character by its code (`\177`, or `\0351` for `é`, as in the text, shown as typed until another key ends it); `\?` has a menu of characters, as in the text. A click in the answer puts the cursor there, and a drag selects; a click in the text cancels the question, and does what it does, and so does a key that opens a menu (`Alt+Z`): the question is cancelled, or the find box closed, and the menu opens.
 
 %mode prompt
 

@@ -161,6 +161,9 @@ enum ReadNext {
     /// code: its value so far, and how many digits.
     PromptQuote,
     PromptOctal(u64, usize),
+    /// New: insert-mode `\0`: an octal code, as at a prompt (the user's,
+    /// 2027-01-01): its value so far, and how many digits.
+    TextOctal(u64, usize),
 }
 
 pub struct Editor {
@@ -1659,6 +1662,10 @@ impl Editor {
             self.read_next_key(r, key, origin);
             return;
         }
+        // The menu of characters has every key, a macro's too.
+        if self.characters_up() && self.character_key(key) {
+            return;
+        }
         // New (the user's, 2026-12-26): a key that opens a menu in the
         // text, with nothing at the question, cancels the question as Esc
         // does (closing the find box), and opens its menu.
@@ -1997,7 +2004,29 @@ impl Editor {
 
     fn read_next_key(&mut self, r: ReadNext, key: Key, origin: Origin) {
         let result = match (r, key) {
+            // New (the user's, 2027-01-01): `\0` and octal digits type a
+            // character by its code, and `\?` has a menu of them, as at a
+            // prompt; no language has a template on either.
+            (ReadNext::InsertLiteral, Key::Char('0')) => {
+                self.read_next = Some(ReadNext::TextOctal(0, 1));
+                self.message = "\\0".into();
+                Ok(())
+            }
+            (ReadNext::InsertLiteral, Key::Char('?')) => self.open_characters(),
             (ReadNext::InsertLiteral, Key::Char(c)) => self.get_mapping(c),
+            (ReadNext::TextOctal(n, k), Key::Char(c)) if c.is_digit(8) => {
+                let n = (n * 8 + u64::from(c.to_digit(8).unwrap_or(0))).min(0o77777777);
+                let k = (k + 1).min(9);
+                self.read_next = Some(ReadNext::TextOctal(n, k));
+                self.message = format!("\\{n:0k$o}");
+                Ok(())
+            }
+            (ReadNext::TextOctal(n, _), _) => {
+                let r = self.type_code(n, false);
+                self.dispatch(key, origin);
+                r
+            }
+            (ReadNext::PromptQuote, Key::Char('?')) => self.open_characters(),
             // `\@` has you type the answer (the user's, 2026-12-26), as the
             // original's `^@` key did; NUL is `\0`.
             (ReadNext::PromptQuote, Key::Char('@')) => {
@@ -2021,8 +2050,7 @@ impl Editor {
                 Ok(())
             }
             (ReadNext::PromptOctal(n, _), _) => {
-                let n = u32::try_from(n).unwrap_or(u32::MAX);
-                let r = self.prompt_insert(char::from_u32(n).unwrap_or('\u{FFFD}'));
+                let r = self.type_code(n, true);
                 // The key that ended the number is a command of its own.
                 self.dispatch(key, origin);
                 r
@@ -2757,6 +2785,37 @@ impl Editor {
         self.forget_pick();
         self.record_prompt();
         Ok(())
+    }
+
+    /// The character numbered `n`, `\351`, typed at the prompt or in the
+    /// text, before what ended the number, a command of its own (the
+    /// user's, 2027-01-01: a replace it ended, as typed after it, left ^Z
+    /// the field's).
+    fn type_code(&mut self, n: u64, prompt: bool) -> CommandResult {
+        let n = u32::try_from(n).unwrap_or(u32::MAX);
+        let c = char::from_u32(n).unwrap_or('\u{FFFD}');
+        if !prompt {
+            self.message.clear();
+            self.insert_text(&c.to_string());
+            return Ok(());
+        }
+        let r = self.prompt_insert(c);
+        self.track_prompt();
+        r
+    }
+
+    /// A press of the mouse ends a number being typed after `\`, as a key
+    /// does: a click on `Once` replaces with it.
+    pub(crate) fn end_code(&mut self) {
+        let (n, prompt) = match self.read_next {
+            Some(ReadNext::PromptOctal(n, _)) => (n, true),
+            Some(ReadNext::TextOctal(n, _)) => (n, false),
+            _ => return,
+        };
+        self.read_next = None;
+        if let Err(e) = self.type_code(n, prompt) {
+            self.fail(e);
+        }
     }
 
     pub(crate) fn prompt_mut(&mut self) -> Result<&mut Prompt, CommandError> {

@@ -460,6 +460,29 @@ fn all_goes_to_the_end_first_when_there_are_some_before() {
     assert_eq!(h.text(), "b1 b2 b3\n");
 }
 
+/// A character typed by its code, `\351`, that the replace ends is typed
+/// before it, so ^Z undoes the replace, as after any other typing (the
+/// user's, 2027-01-01: in a field starting with what replaced last, it
+/// undid the `é`).
+#[test]
+fn a_replace_that_ends_a_code_is_undone_first() {
+    for end in ["<Enter>", "Once"] {
+        let mut h = open("test test\n");
+        h.keys("^Ftest<Tab>tests<Enter>^Z<Esc>");
+        assert_eq!(h.text(), "test test\n");
+        // The `\` key, then the digits.
+        h.keys("^F<Tab>\\\\351");
+        match end {
+            "Once" => h.click(1, box_col(&h, 1, "Once") + 1),
+            _ => h.keys(end),
+        }
+        assert_eq!(h.text(), "é test\n", "{end}");
+        h.keys("^Z");
+        assert_eq!(h.text(), "test test\n", "{end}");
+        assert!(find_box(&h, 1).contains('é'), "{end}: {}", find_box(&h, 1));
+    }
+}
+
 #[test]
 fn once_and_all_replace_one_and_every_one() {
     let mut h = open("foo foo foo\n");

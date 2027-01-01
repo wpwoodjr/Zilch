@@ -71,7 +71,7 @@ Any command can be bound in any key map. Descriptions never name keys, since eve
 | `newline_and_indent` | End the line and start a new one with the same indentation, a step more after an opening bracket or the like (the language's `%indent_after`). Between a pair, the closing one goes on a line of its own. |
 | `tab_to_expected_indent` | Before the line's text, to where the lines above say it should start; else the next tab stop. With a selection, indent its lines. |
 | `type_closing_bracket` | Type the character; a closing bracket that's first on its line goes under the line that opened it. |
-| `get_mapping` | Then a key: the language's template for that key, from the line's indentation; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Backspace takes out the template just inserted. |
+| `get_mapping` | Then a key: the language's template for that key, from the line's indentation; type the first part, then leave insert mode for each next part. With no template, the key as it is, so a key bound to something else can still be typed. `[` is a block; `{` a comment; Backspace takes out the template just inserted. `0` and octal digits type a character by its code, ended by the next key, which does its own job; `?` is a menu of characters (`bindings/characters.md`), as at a prompt. |
 
 ## Deleting and undoing
 
@@ -284,7 +284,7 @@ Zilch uses key map 3 while it asks a question; these commands work only there.
 | `pr_next_line` | Recall a later answer. |
 | `pr_copy_or_abort` | Copy what's selected in the answer, or with nothing selected cancel the question. |
 | `pr_paste_copied` | Put in what was last copied, as `paste_copied` does, without its line breaks unless it's to search for or replace. |
-| `pr_special_character` | Type the next key as it is. |
+| `pr_special_character` | Type the next key as it is; octal digits, a character by its code; `?`, a menu of characters, as `get_mapping` in the text. |
 | `pr_complete` | Complete the answer: with the file or answer selected in the list, or else the first that begins what's typed, a folder then being listed. Where several can be named, select the file instead, or unselect it, as Ctrl+click does, the next name starting after it. Without a list, type a tab. |
 | `pr_undo` | Take back the last change to the answer: characters typed in a row are one. |
 | `pr_redo` | Put back the change last taken back. |

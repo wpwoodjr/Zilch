@@ -25,7 +25,7 @@ const TEXT: usize = 48;
 /// of them all.
 const KEYS: usize = 12;
 /// Something that can come next.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Entry {
     /// The keys that do it; the first is the one picked.
     keys: Vec<Key>,
@@ -114,7 +114,22 @@ struct Choices {
     /// It's a list of files, or of buffers: what's typed narrows it, and it
     /// puts what's picked in the prompt, rather than answering.
     files: Option<FileList>,
+    /// New: it's `\?`'s menu of characters, with no question.
+    characters: Option<Characters>,
 }
+
+/// New: `\?`'s menu of characters (characters.rs; the user's,
+/// 2027-01-01), in insert mode or at a prompt: what's typed is its own,
+/// narrowing it to those whose names have each word, and what's picked is
+/// typed where `\?` was.
+#[derive(Debug)]
+struct Characters {
+    typed: String,
+    all: Vec<Entry>,
+}
+
+/// The menu of characters' title, before what's typed.
+const CHARACTERS: &str = "Character";
 
 /// Where the menu is, inside its border: the entries go down the first
 /// column, then the next.
@@ -308,6 +323,10 @@ impl Editor {
     /// the prompt has them, its selection following what's typed. So a macro
     /// that gives the answer itself shows none.
     pub(crate) fn offer_choices(&mut self) {
+        // The menu of characters has no question.
+        if self.characters_up() {
+            return;
+        }
         let listed = self.prompt.as_ref().and_then(|p| p.folder.as_ref());
         if listed.is_some_and(|f| f.entries.is_some()) {
             self.offer_files();
@@ -352,6 +371,7 @@ impl Editor {
                     no_match: false,
                     asked: (start, end),
                     files: None,
+                    characters: None,
                 }),
             });
             self.place_menu();
@@ -395,8 +415,114 @@ impl Editor {
         }
     }
 
+    /// New: `\?`, in insert mode or at a prompt: the menu of characters.
+    pub(crate) fn open_characters(&mut self) -> crate::commands::CommandResult {
+        let entry = |c: &crate::characters::Character| Entry {
+            keys: Vec::new(),
+            label: String::new(),
+            text: c.shown(),
+            shortcut: String::new(),
+            every: Vec::new(),
+            shifted: None,
+        };
+        let all: Vec<Entry> = crate::characters::all().iter().map(entry).collect();
+        if all.is_empty() {
+            return Err(crate::commands::CommandError::bell());
+        }
+        let end = self.recording.as_ref().map_or(0, |r| r.len());
+        self.menu = Some(Menu {
+            title: CHARACTERS.to_string(),
+            entries: all.iter().map(Entry::clone).collect(),
+            selected: 0,
+            unselected: false,
+            clicked: None,
+            hovered: None,
+            place: Place::default(),
+            choices: Some(Choices {
+                typed: String::new(),
+                no_match: false,
+                asked: (end, end),
+                files: None,
+                characters: Some(Characters {
+                    typed: String::new(),
+                    all,
+                }),
+            }),
+        });
+        self.place_menu();
+        Ok(())
+    }
+
+    /// Whether the menu of characters is up.
+    pub(crate) fn characters_up(&self) -> bool {
+        (self.menu.as_ref())
+            .is_some_and(|m| m.choices.as_ref().is_some_and(|c| c.characters.is_some()))
+    }
+
+    /// A key while the menu of characters is up: all of them are its.
+    pub(crate) fn character_key(&mut self, key: Key) -> bool {
+        let Some(menu) = &mut self.menu else {
+            return false;
+        };
+        let Some(chars) = menu.choices.as_mut().and_then(|c| c.characters.as_mut()) else {
+            return false;
+        };
+        match key {
+            Key::Char('\x1b') => self.menu = None,
+            Key::Char('\r') => {
+                let at = menu.selected;
+                if at < menu.entries.len() {
+                    self.pick_character(at);
+                }
+            }
+            Key::Char('\x7f') => {
+                chars.typed.pop();
+                menu.narrow_characters();
+            }
+            Key::Char(c) if !c.is_control() => {
+                chars.typed.push(c);
+                menu.narrow_characters();
+            }
+            // With none listed, nothing to move to.
+            _ if menu.entries.is_empty() => {}
+            _ => {
+                if let Some(to) = menu.moved(key) {
+                    menu.selected = to;
+                }
+            }
+        }
+        true
+    }
+
+    /// The character of the entry `at` typed where `\?` was, as if typed
+    /// there; in a macro being remembered, instead of the `\?`.
+    fn pick_character(&mut self, at: usize) {
+        let Some(menu) = self.menu.take() else {
+            return;
+        };
+        let Some(c) = menu.entries.get(at).and_then(|e| e.text.chars().next()) else {
+            return;
+        };
+        if let Some(rec) = &mut self.recording {
+            let asked = [Key::Char('\\'), Key::Char('?')];
+            let ends = rec.len() >= 2
+                && (rec[rec.len() - 2..].iter())
+                    .zip(asked)
+                    .all(|(i, k)| matches!(i, Input::Key(key, _) if *key == k));
+            if ends {
+                rec.truncate(rec.len() - 2);
+            }
+        }
+        self.input
+            .push_back(Input::Key(Key::Char(c), Origin::Typed));
+        self.process_input();
+    }
+
     /// A key typed while a menu of answers is up, if it's the menu's.
     fn choice_key(&mut self, key: Key) -> bool {
+        if self.characters_up() {
+            return self.character_key(key);
+        }
         if self.files_listed() {
             return self.file_key(key);
         }
@@ -893,6 +1019,10 @@ impl Editor {
     }
 
     fn pick(&mut self, entry: usize) {
+        if self.characters_up() {
+            self.pick_character(entry);
+            return;
+        }
         if self.files_listed() {
             self.click_file(entry);
             return;
@@ -1291,6 +1421,12 @@ impl Editor {
                 h if h.width() + 2 >= across => file_list::HINT,
                 h => h,
             }
+        } else if menu
+            .choices
+            .as_ref()
+            .is_some_and(|c| c.characters.is_some())
+        {
+            " Type words to find one, Enter picks "
         } else if menu.choices.is_some() {
             ""
         } else {
@@ -1325,6 +1461,31 @@ impl Menu {
     }
 
     /// The entry an arrow, Home or End goes to.
+    /// The menu of characters, those whose entries have each word typed,
+    /// the first selected; its title says what's typed.
+    fn narrow_characters(&mut self) {
+        let Some(chars) = self.choices.as_ref().and_then(|c| c.characters.as_ref()) else {
+            return;
+        };
+        let wanted = chars.typed.to_lowercase();
+        let words: Vec<&str> = wanted.split_whitespace().collect();
+        // Each the start of a word of it: `e acu` isn't `a acute`.
+        let has = |e: &&Entry| {
+            let text = e.text.to_lowercase();
+            let theirs: Vec<&str> = text.split_whitespace().collect();
+            (words.iter()).all(|w| theirs.iter().any(|t| t.starts_with(w)))
+        };
+        self.entries = chars.all.iter().filter(has).cloned().collect();
+        self.title = match chars.typed.is_empty() {
+            true => CHARACTERS.to_string(),
+            false => format!("{CHARACTERS}: {}", chars.typed),
+        };
+        self.selected = 0;
+        if let Some(c) = &mut self.choices {
+            c.no_match = self.entries.is_empty();
+        }
+    }
+
     fn moved(&self, key: Key) -> Option<usize> {
         let (n, at, rows) = (self.entries.len(), self.selected, self.place.rows);
         Some(match key {

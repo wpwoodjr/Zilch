@@ -16,7 +16,6 @@
 
 ### Merging the binding sets
 
-- how to enter non-ascii chars
 - finish up template questions and usability
 - decide whether to keep Alt-X
 - ^S puts back control mode?
@@ -33,7 +32,6 @@
 - wildcard matches should have a way to open them on same page - if , after?  eg *map,
 
 #### diffs
-
 
 ### To be chunked
 
@@ -95,6 +93,7 @@
 - templates - how to use them? - done (2026-12-31): insert-mode \ and a key, as the original, for now (\\ types a backslash); a template starts from its line's indentation (where its text starts with text before the cursor, else where Tab would go), as default never moved the original's tab stop from 0, so one in an indented block came out wrong; a template is typing for undo
 - indenting leftovers - needed? - done (2026-12-31): no; the tab stop's seven commands went (tab_to_indent, get_current_indent, set_indent_at_current_column, in_increase_indent, in_decrease_indent, indent_line, exdent_line), with %tab_stop and the session's indent; default has Return, Tab and Shift+Tab, and Tab and Shift+Tab on a selection
 - Turn the original Zilch's keys on/off -> OG Zilch control mode keys on/off - done (2027-01-01): Alt+Z o z's entry says "Turn OG Zilch control mode keys on" (or off)
+- how to enter non-ascii chars - done (2027-01-01): \0 and octal digits type a character by its code, in insert mode as at a prompt (\0351 is é); \? opens a menu of characters from bindings/characters.md, where typing words finds one (e acute, arrow) and Enter types it, each showing its code
 
 ### Help and documentation
 
