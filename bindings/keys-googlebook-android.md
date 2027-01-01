@@ -3,7 +3,6 @@
 - System: linux aarch64
 - Terminal: xterm-256color
 - Keys come by: control characters and escape sequences
-- Brought up to date with the bindings since: the results are from the run on this terminal
 - Bindings: default
 
 Keys `default` uses: 105 work, of 127 tried (there are 127).
@@ -13,8 +12,8 @@ Of the 22 keys it uses that don't work here, 18 have another that does what they
 
 With no key that works here, 4 things:
 
-- Select: up a window's height (Shift+Page Up sends nothing)
-- Select: down a window's height (Shift+Page Down sends nothing)
+- Select: up a window's height, less one line (Shift+Page Up sends nothing)
+- Select: the cursor's line to the top of the window; at the top, the bottom line to the top (Shift+Page Down sends nothing)
 - So ^V won't put in an old copy (The terminal losing focus sends nothing)
 - Look at once for files changed outside Zilch (The terminal gaining focus sends nothing)
 
@@ -28,8 +27,8 @@ These it uses don't work here, and the keys that do what they do:
 - Ctrl+Shift+K sends nothing (Delete the line): Ctrl+D works
 - Ctrl+Shift+Z sends nothing (Redo): Ctrl+Y works
 - Insert sends nothing (Insert mode): ` works
-- Shift+Page Up sends nothing (Select: up a window's height): no other key
-- Shift+Page Down sends nothing (Select: down a window's height): no other key
+- Shift+Page Up sends nothing (Select: up a window's height, less one line): no other key
+- Shift+Page Down sends nothing (Select: the cursor's line to the top of the window; at the top, the bottom line to the top): no other key
 - Shift+Backspace arrives as Backspace (Delete the previous character and enter insert mode): Backspace works
 - Shift+Enter arrives as Enter (Insert mode, starting a new line): Enter works
 - Ctrl+Backspace arrives as Ctrl+H (Delete the previous word): Alt+Backspace and Ctrl+H work
@@ -41,7 +40,7 @@ These it uses don't work here, and the keys that do what they do:
 - Alt+Page Down arrives as Page Down (Previous page): - and Alt+- work
 - Ctrl+Shift+Left sends nothing (Select: back a word): Alt+Shift+Left works
 - Ctrl+Alt+Enter arrives as Alt+Enter (In the find box's replace field, replace every match, or every one in the selection): Alt+Enter works
-- Shift+Space sends nothing (Insert mode, typing a space): Space works; Up a window's height: Page Up works
+- Shift+Space sends nothing (Insert mode, typing a space): Space works; Up a window's height, less one line: Page Up works
 - The terminal losing focus sends nothing (So ^V won't put in an old copy): no other key
 - The terminal gaining focus sends nothing (Look at once for files changed outside Zilch): no other key
 
@@ -148,8 +147,8 @@ These it uses don't work here, and the keys that do what they do:
 | Right | works |  | Forward one character |
 | Home | works |  | The line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first |
 | End | works |  | End of the line; in a line that wraps, the end of the cursor's row first |
-| Page Up | works |  | Up a window's height |
-| Page Down | works |  | Down a window's height |
+| Page Up | works |  | Up a window's height, less one line |
+| Page Down | works |  | The cursor's line to the top of the window; at the top, the bottom line to the top |
 | Insert | sends nothing |  | Insert mode |
 | Delete | works |  | Delete the next character and enter insert mode |
 | Backspace | works |  | Delete the previous character and enter insert mode |
@@ -161,8 +160,8 @@ These it uses don't work here, and the keys that do what they do:
 | Shift+Right | works |  | Select: forward one character |
 | Shift+Home | works |  | Select: the line's first character that isn't a space or tab, or its start if already there; in a line that wraps, from a later row, that row's start first |
 | Shift+End | works |  | Select: end of the line; in a line that wraps, the end of the cursor's row first |
-| Shift+Page Up | sends nothing |  | Select: up a window's height |
-| Shift+Page Down | sends nothing |  | Select: down a window's height |
+| Shift+Page Up | sends nothing |  | Select: up a window's height, less one line |
+| Shift+Page Down | sends nothing |  | Select: the cursor's line to the top of the window; at the top, the bottom line to the top |
 | Shift+Backspace | arrives as Backspace | Backspace | Delete the previous character and enter insert mode |
 | Shift+Enter | arrives as Enter | Enter | Insert mode, starting a new line |
 | Shift+Tab | works |  | Exdent the line by 2, the cursor staying where it is in the text |
@@ -460,8 +459,3 @@ These it uses don't work here, and the keys that do what they do:
 | Ctrl+F10 | arrives as F10 | F(10) |  |
 | Ctrl+F11 | arrives as F11 | F(11) |  |
 | Ctrl+F12 | arrives as F12 | F(12) |  |
-
-## The last things received
-
-- asked for Alt+W, after 0 ms: FocusGained
-- asked for Alt+W, after 14054 ms: Char(' ')
