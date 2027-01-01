@@ -1130,7 +1130,12 @@ fn a_diff_with_git_picks_from_the_file_s_commits() {
         .insert("a.txt".into(), b"one\ntwo\nthree\nfour\n".to_vec());
     h.file_log = vec![
         commit("cccc", "Add three", "a.txt", "one\ntwo\nthree\n"),
-        commit("bbbb", "Add two, to the end", "old/a.txt", "one\ntwo\n"),
+        commit(
+            "bbbb",
+            "Add two, to the end, with a message longer than there is room for",
+            "old/a.txt",
+            "one\ntwo\n",
+        ),
         commit("aaaa", "First: one", "old/a.txt", "one\n"),
     ];
     h.git
@@ -1176,6 +1181,15 @@ fn a_diff_with_git_picks_from_the_file_s_commits() {
         h.screen()
     );
     assert_eq!(diff(&h), ["+ one", "+ two", "+ three", "+ four"]);
+    // The name is its hash, its message only on the mode line.
+    h.keys("^P");
+    assert!(h.screen().contains("a.txt diff aaaaaaa "), "{}", h.screen());
+    assert!(
+        !h.screen().contains("a.txt diff aaaaaaa First"),
+        "{}",
+        h.screen()
+    );
+    h.keys("q");
     // Kept by a session.
     let mut n = restarted(&h, &["a.txt"]);
     n.tick(1000);
@@ -1190,6 +1204,12 @@ fn a_diff_with_git_picks_from_the_file_s_commits() {
             mode_line(&h).contains("Diff from bbbbbbb Add two"),
             "{typed}: {}",
             h.screen()
+        );
+        // As much of its message as fits, after the name.
+        let line = mode_line(&h);
+        assert!(
+            line.contains("Diff from bbbbbbb Add two, to th…   ≡"),
+            "{line}"
         );
         assert_eq!(diff(&h), ["  one", "+ two", "+ three", "+ four"], "{typed}");
     }

@@ -4312,8 +4312,26 @@ impl Editor {
             } else {
                 String::new()
             };
-            let gap = left - format.width();
+            let mut gap = left - format.width();
             parts.extend(head);
+            // A diff from a commit: its message, as much as fits, a column
+            // from the name, and one from what's after.
+            if let Some(message) = self.commit_message(p)
+                && gap >= 6
+            {
+                // A name that's a button has a space each side already.
+                let lead = match self.names_are_buttons(p) {
+                    true => "",
+                    false => " ",
+                };
+                let room = gap - 1 - lead.len();
+                let shown = match message.width() > room {
+                    true => format!("{}…", cut(message, room - 1)),
+                    false => message.to_string(),
+                };
+                gap -= lead.len() + shown.width();
+                parts.push((format!("{lead}{shown}"), None, p));
+            }
             // New: the sideways marker, in the gap, a column from the name
             // and the encoding (marker.rs).
             let from = 1 + parts.iter().map(|t| t.0.width()).sum::<usize>();
@@ -4378,6 +4396,17 @@ impl Editor {
     /// `Preview` for a preview beside other panes, and for a diff what it's
     /// with, `Diff with b.txt` (`Diff` alone said nothing of it; the
     /// user's, 2026-12-29).
+    /// New: a diff from a commit's message, for the mode line after its
+    /// name, which is its hash (the user's, 2027-01-01: so a double-click
+    /// on the name is the name's).
+    fn commit_message(&self, p: WindowId) -> Option<&str> {
+        let buffer = &self.buffers[self.windows[p].buffer];
+        match buffer.preview.as_ref()?.compared_with()? {
+            crate::preview::With::From(from) => Some(&from.of.subject),
+            _ => None,
+        }
+    }
+
     fn pane_name(&self, p: WindowId, panes: usize) -> String {
         let buffer = &self.buffers[self.windows[p].buffer];
         match &buffer.preview {

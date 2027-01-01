@@ -186,9 +186,6 @@ pub(crate) fn commit_name(c: &crate::requests::GitLogEntry, most: usize) -> Stri
     }
 }
 
-/// How long a commit's name is on a diff's mode line.
-const COMMIT_NAME: usize = 32;
-
 /// New: the commit `back` commits before HEAD, as git names it.
 pub(crate) fn git_revision(back: usize) -> String {
     match back {
@@ -404,7 +401,8 @@ impl Editor {
                 .get(o)
                 .map_or(String::new(), |o| o.name.clone()),
             &With::Git(back) => git_revision(back),
-            With::From(from) => commit_name(&from.of, COMMIT_NAME),
+            // Its hash: the mode line has its message after it.
+            With::From(from) => from.of.commit.chars().take(7).collect(),
         }
     }
 
