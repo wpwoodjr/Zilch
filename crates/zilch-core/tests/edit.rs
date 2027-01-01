@@ -1699,4 +1699,19 @@ fn characters_by_their_code_and_from_a_menu() {
     assert_eq!(h.text(), "éxÊ→€\n");
     h.keys("<F4>");
     assert_eq!(h.text(), "éxÊ→€€\n");
+    // The user's, from the config folder: renamed, and added.
+    h.editor.load_characters(
+        "characters.md",
+        "| € | euro money |\n| ŵ | w circumflex welsh |\n",
+    );
+    h.keys("\\\\?money\r\\\\?welsh\r");
+    assert_eq!(h.text(), "éxÊ→€€€ŵ\n");
+    h.editor.load_characters("none.md", "nothing\n");
+    let warned = h.editor.mapping_warnings();
+    assert!(
+        warned
+            .iter()
+            .any(|w| w.starts_with("none.md: no characters")),
+        "{warned:?}"
+    );
 }

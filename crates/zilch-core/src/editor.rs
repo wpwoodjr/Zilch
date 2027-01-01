@@ -297,6 +297,8 @@ pub struct Editor {
     /// New: the commits that changed the file `bdg` last asked about, for
     /// what's picked from them or typed (preview.rs).
     pub(crate) git_commits: Vec<crate::requests::GitLogEntry>,
+    /// New: `\?`'s characters, built in and the user's (characters.rs).
+    pub(crate) characters: Vec<crate::characters::Character>,
     /// New diffs side by side, as the last `bdt` left one (the user's,
     /// 2026-12-30); a session keeps it.
     pub diffs_side_by_side: bool,
@@ -528,6 +530,7 @@ impl Editor {
             true_colour_chosen: None,
             true_colour_default: false,
             git_commits: Vec::new(),
+            characters: crate::characters::built_in(),
             diffs_side_by_side: false,
             last_diff: None,
             row_cache: Default::default(),

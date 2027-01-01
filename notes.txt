@@ -49,6 +49,10 @@
 
 - some kind of git integration, maybe on z menu, that shows the current git tree and modified files, let's you look at them with diff, etc?
 
+### VIM mode
+
+- a Vi (VIM?) binding
+
 ## To-done
 
 ### Merging the binding sets (merge-bindings branch, 2026-12-26)

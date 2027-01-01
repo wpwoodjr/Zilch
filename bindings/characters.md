@@ -7,7 +7,11 @@ types without the menu: `\0351` is `é`.
 
 A row is a character beyond ASCII and its name, the words it's found by;
 add rows to any table, or more tables.
-Zilch has this file built in, so a change shows once it's built again.
+Zilch has this file built in, so a change here shows once it's built again.
+Your own rows go in `characters.md` in the config folder
+(`~/.config/zilch/`, `%APPDATA%\zilch\` on Windows), in tables like these,
+read at start-up: a character that's here gets your name for it, in its
+place, and others go at the end.
 
 ## Accented letters
 

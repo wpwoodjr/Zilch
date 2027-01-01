@@ -159,7 +159,9 @@ Options:
         Show the version.
 
 Languages and their templates come from mapping files: built in, and any
-~/.config/zilch/maps/*.map (see maps/README.md).";
+~/.config/zilch/maps/*.map (see maps/README.md). The characters insert-mode
+\\? offers are built in, with any in ~/.config/zilch/characters.md (see
+bindings/characters.md).";
 
 struct Options {
     /// Show the help instead of starting.
@@ -701,6 +703,15 @@ fn main() {
                 Ok(source) => editor.load_mapping(&path.to_string_lossy(), &source),
                 Err(e) => eprintln!("zilch: can't read {}: {e}", path.display()),
             }
+        }
+    }
+    // The user's characters for \?'s menu, with the built-in ones.
+    if let Some(path) = config_dir().map(|d| d.join("characters.md"))
+        && path.is_file()
+    {
+        match std::fs::read_to_string(&path) {
+            Ok(source) => editor.load_characters(&path.to_string_lossy(), &source),
+            Err(e) => eprintln!("zilch: can't read {}: {e}", path.display()),
         }
     }
     let mut warnings = editor.binding_warnings().to_vec();

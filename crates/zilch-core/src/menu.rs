@@ -425,7 +425,7 @@ impl Editor {
             every: Vec::new(),
             shifted: None,
         };
-        let all: Vec<Entry> = crate::characters::all().iter().map(entry).collect();
+        let all: Vec<Entry> = self.characters.iter().map(entry).collect();
         if all.is_empty() {
             return Err(crate::commands::CommandError::bell());
         }

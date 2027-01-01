@@ -1,8 +1,9 @@
 //! New: the characters `\?` offers, in insert mode and at a prompt (the
-//! user's, 2027-01-01), from `bindings/characters.md`: a table's rows, each
-//! a character and its name.
+//! user's, 2027-01-01), from `bindings/characters.md`, built in, and the
+//! user's `characters.md` in the config folder, which the front end reads:
+//! a table's rows, each a character and its name.
 
-use std::sync::OnceLock;
+use crate::editor::Editor;
 
 const FILE: &str = include_str!("../../../bindings/characters.md");
 
@@ -21,10 +22,38 @@ impl Character {
     }
 }
 
-/// Every character in the file, in its order.
-pub fn all() -> &'static [Character] {
-    static ALL: OnceLock<Vec<Character>> = OnceLock::new();
-    ALL.get_or_init(|| parse(FILE))
+/// The built-in characters, in the file's order.
+pub fn built_in() -> Vec<Character> {
+    parse(FILE)
+}
+
+/// `more` with `list`: one already there has its new name, in its place,
+/// and the others go at the end.
+pub fn merge(list: &mut Vec<Character>, more: Vec<Character>) {
+    for c in more {
+        match list.iter_mut().find(|o| o.c == c.c) {
+            Some(o) => o.name = c.name,
+            None => list.push(c),
+        }
+    }
+}
+
+impl Editor {
+    /// New: the user's characters, `file` with `source` (`characters.md`
+    /// in the config folder), for `\?`'s menu, with the built-in ones: a
+    /// character already there is renamed, and others are added (the
+    /// user's, 2027-01-01). A file with none is warned of, as a mapping
+    /// file's mistakes are.
+    pub fn load_characters(&mut self, file: &str, source: &str) {
+        let more = parse(source);
+        if more.is_empty() {
+            (self.mapping_warnings).push(format!(
+                "{file}: no characters in it (a table's rows, each a character and its name)"
+            ));
+            return;
+        }
+        merge(&mut self.characters, more);
+    }
 }
 
 /// A table's rows whose first cell is one character: not its header, nor
@@ -62,6 +91,24 @@ mod tests {
         let got: Vec<_> = got.iter().map(|c| (c.c, c.name.as_str())).collect();
         assert_eq!(got, [('é', "e acute"), ('\u{a0}', "no-break space")]);
         assert_eq!(super::parse(table)[0].shown(), "é  e acute  \\0351");
-        assert!(super::all().len() > 100);
+        assert!(super::built_in().len() > 100);
+    }
+
+    #[test]
+    fn more_rename_or_are_added() {
+        let mut list = super::parse("| é | e acute |\n| ü | u umlaut |\n");
+        super::merge(
+            &mut list,
+            super::parse("| ü | u diaeresis |\n| ŵ | w circumflex |\n"),
+        );
+        let got: Vec<_> = list.iter().map(|c| (c.c, c.name.as_str())).collect();
+        assert_eq!(
+            got,
+            [
+                ('é', "e acute"),
+                ('ü', "u diaeresis"),
+                ('ŵ', "w circumflex")
+            ]
+        );
     }
 }
