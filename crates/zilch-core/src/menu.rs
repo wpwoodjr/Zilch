@@ -195,9 +195,13 @@ impl Editor {
         // With `--no-popup-menu`, only from a click, or a menu that's up.
         let wanted = self.menus_pop_up || self.clicked.is_some() || self.menu_from.is_some();
         if self.bindings.settings(self.mode).menu && wanted {
-            // A button's menu, from its key in the macro, by the button.
+            // A button's menu, from its key in the macro, by the button, if
+            // a click opened the menu it's from; else by the cursor (the
+            // user's, 2027-01-01).
             let button = match self.prefix.first() {
-                Some(&Key::Named(Named::Mouse(area, _))) => self.button_place(area),
+                Some(&Key::Named(Named::Mouse(area, _))) if self.menu_clicked.is_some() => {
+                    self.button_place(area)
+                }
                 _ => None,
             };
             self.open_menu(self.clicked.or(button));

@@ -1197,13 +1197,9 @@ impl Editor {
         let typed = origin == Origin::Typed;
         self.prefix_typed = typed;
         self.prefix = vec![click];
-        // Typed, it's by the button, as a click's is. (`clicked` is only for
-        // what a click began: a macro's key is no click.)
-        if let Key::Named(Named::Mouse(area, _)) = click
-            && typed
-        {
-            self.clicked = self.button_place(area);
-        }
+        // A key's menu opens by the cursor, not the button, as a click's
+        // does (the user's, 2027-01-01: until then typed, it was by the
+        // button); `clicked` is only for what a click began.
         self.prefix_changed(typed);
         if typed && switching && self.menu.is_none() {
             self.open_menu(self.clicked);

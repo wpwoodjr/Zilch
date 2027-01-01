@@ -190,11 +190,12 @@ fn the_mouse_picks_an_entry() {
     assert!(h.rows()[0].starts_with("  1 one"), "{}", h.screen());
     // Elsewhere, it closes, and the click does what it does there (the
     // user's, 2026-12-31: it was lost): here, the cursor goes to it, past
-    // the line numbers.
+    // the line numbers, to the end of the line: in the window below, as
+    // the menu is by the cursor, over the top one.
     h.keys("<A-z>w");
-    h.click(1, 2);
+    h.click(13, 75);
     assert!(!is_up(&h));
-    assert_eq!(h.cursor(), (4, 1), "{}", h.screen());
+    assert_eq!(h.cursor(), (7, 13), "{}", h.screen());
 }
 
 /// A click on the `≡` near the end of a mode line opens the menu of everything
@@ -427,8 +428,10 @@ fn the_command_line_says_whether() {
 #[test]
 fn a_small_screen_scrolls_it() {
     let mut h = Harness::new(64, 10, "one\n");
-    h.keys("<A-z>o");
-    // Not over its button, the mode line: it scrolls instead.
+    // From the button's click: not over its button, the mode line, it
+    // scrolls instead.
+    press_button(&mut h, 0, '≡');
+    h.keys("o");
     assert!(h.rows()[0].contains("(1–6 of 12)"), "{}", h.screen());
     h.keys("<End>");
     assert!(h.rows()[0].contains("(7–12 of 12)"), "{}", h.screen());
@@ -2500,19 +2503,32 @@ fn keys_open_the_buttons_menus() {
     h.click(row as u16, name as u16);
     assert_eq!(title(&h).as_deref(), Some("This file (Alt+Z b)"));
     h.keys("<Esc>");
-    // By the button: the name is near the left, the ≡ near the right.
-    let left = |h: &Harness| h.rows().iter().find_map(|r| r.find('┌'));
+    // By the cursor, not the button, from its column, below its line (the
+    // user's, 2027-01-01: they were by the buttons, the name near the
+    // left and the ≡ near the right).
+    let corner = |h: &Harness| {
+        (h.rows().iter().enumerate())
+            .find_map(|(row, r)| r.chars().position(|c| c == '┌').map(|col| (row, col)))
+    };
+    h.keys("<Down><Right><Right>");
+    let (col, row) = h.cursor();
     h.keys("<A-z>b");
-    let file = left(&h).unwrap();
+    let file = corner(&h);
+    assert_eq!(
+        file,
+        Some((row as usize + 1, col as usize)),
+        "{}",
+        h.screen()
+    );
     h.keys("<Esc><A-z>");
-    assert!(left(&h).unwrap() > file + 20);
+    assert_eq!(corner(&h), file, "{}", h.screen());
     // Another's letter goes to its menu, at once.
     h.keys("w");
     assert_eq!(title(&h).as_deref(), Some("This window (Alt+Z w)"));
     h.keys("<Esc>");
     // Saving from the name's menu; splitting the pane, and the name's
     // first entry lists the buffers.
-    h.keys("x<A-z>bs");
+    h.keys("<C-Home>x<A-z>bs");
     assert_eq!(h.files["a.md"], b"x# A\n");
     h.keys("<A-z>ph");
     assert_eq!(h.rows()[0].matches("x# A").count(), 2);
