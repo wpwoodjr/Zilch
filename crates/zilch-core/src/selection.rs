@@ -63,7 +63,7 @@ const KEEPS_SELECTION: &[&str] = &[
     // It takes out the selection itself, once the system clipboard is
     // read: the answer comes after the command.
     "paste_copied",
-    "exit_insert_mode_without_popping_mappings",
+    "exit_insert_mode",
     // What's selected goes in the template.
     "get_mapping",
     "enter_control_mode",

@@ -73,8 +73,11 @@ fn expected_column(e: &Editor, bol: usize, text_start: usize) -> Option<usize> {
 }
 
 /// Where a template starts its lines from (the user's, 2026-12-31): the
-/// line's indentation where it has text before the cursor; on a blank one,
-/// where Tab would take it, or the cursor's column if that's further.
+/// line's indentation where it has text before the cursor; else where Tab
+/// would go, or the cursor's column if that's further. Where blocks end by
+/// indentation (`%blocks_by_indentation`, the user's, 2027-01-01), the
+/// cursor's column: where Tab would go after a Python block is in it, so
+/// `else:` went under the `if`'s body; there Return and Shift+Tab choose.
 pub(crate) fn template_level(e: &Editor) -> usize {
     let t = e.text();
     let dot = e.dot();
@@ -84,6 +87,9 @@ pub(crate) fn template_level(e: &Editor) -> usize {
         return text_column(e, bol);
     }
     let col = column_of(t, dot);
+    if e.language().blocks_by_indentation {
+        return col;
+    }
     expected_column(e, bol, text_start).map_or(col, |want| want.max(col))
 }
 

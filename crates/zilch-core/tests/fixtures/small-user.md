@@ -32,7 +32,7 @@ Two modes: control mode for moving about, and insert mode for typing.
 | {{next_line <Down>}} | |
 | {{previous_character <Left>}} | |
 | {{next_character <Right>}} | |
-| {{exit_insert_mode_without_popping_mappings ^[}} | Back to control mode. |
+| {{exit_insert_mode ^[}} | Back to control mode. |
 
 %mode running
 

@@ -15,8 +15,9 @@ with the same `%language` replaces one, and others add languages.
 | `%first_line REGEX` | A file with no known extension is this language if its first line matches (`^#!.*\bpython`) |
 | `%indent_step N` | Columns for `^E ^W ^B ^V` and templates (else 2) |
 | `%indent_with tabs` or `spaces` | Tabs then spaces (the original), or spaces only |
+| `%blocks_by_indentation` | A block ends where its indentation does, with nothing to close it (Python): where Tab would go after a block is only as deep as a line can be, so a template on a blank line starts at the cursor, not there (Return and Shift+Tab choose) |
 | `%indent_after REGEX` | A line whose text up to the cursor matches this (`[{(\[][ \t]*$`) has the next line indented a step more by Return in `default`, and so does Tab there; not if the match starts in a comment or a string |
-| `%comment_column N` | Where `\{` goes, counting from 1 (else 41) |
+| `%comment_column N` | Where a comment after text goes, counting from 1 (else 41) |
 | `%comment REGEX` | A comment line starts with this, after its indentation |
 | `%comment_with OPEN [CLOSE]` | What `toggle_comment` puts before a line, and after it (`//`, `<!-- -->`) |
 | `%attached REGEX` | So does a line that goes with the definition below it (attributes, decorators) |
@@ -91,17 +92,35 @@ r       return {{}}
   next, Shift+Tab back, and past the last, to the template's end. Going to
   a field selects what's in it, so typing replaces a placeholder. Esc, or
   moving out of the template, ends it. A field at the very end, last, is
-  just where the cursor goes.
+  just where the cursor goes. A template put in another's field is still
+  in that field when Tab goes past its last, and the next Tab goes on;
+  Tab from a blank line at the end of a field with text before it (the
+  line after a Python block) takes the line out.
 - Each line is as many steps in (`%indent_step` columns, tabs counting to
   the next multiple of 8) as it's indented past the first line's text; the
   template starts from the line's indentation: where its text starts if
-  there's text before the cursor, else where Tab would go (or the cursor,
-  if further).
+  there's text before the cursor or after it (the cursor going there),
+  else where Tab would go, or the cursor if further (with
+  `%blocks_by_indentation`, the cursor's column). Text after the
+  cursor goes on the line after a template of lines, at its indentation,
+  or, where the last line is a field alone (Python's), after that field.
 - After text, a space goes first, except after a space or an opening
   bracket, or before what carries on (`:` `;` `,` `.` and closing
   brackets), or a template that starts with a space of its own (`\40:=`).
 - A field alone on its line is the body: lines selected when `\` is typed
-  go there, a step in, and part of a line in the first field.
+  go there, a step in, and part of a line in the first field; a
+  selection over more than one line, whole or not, is taken as whole
+  lines. A template
+  with no body over one whole line takes its text in the first field;
+  over several, it's refused. A comment over lines comments each, as
+  `toggle_comment` does; over part of a line it goes around it, as the
+  first `%block_comment` (or a `%comment_with` with a closing), or if the
+  language has neither, comments the line.
+- A field the cursor has just come to, selected or empty, is a block
+  (an empty one drawn as a space selected): Delete or Backspace takes it
+  out, what's in it and the field, leaving what's around it, so the
+  cursor is where something else can go (`if  {`), and Tab goes past it. Once it's typed in, they
+  delete characters as ever.
 - `\`c is the character c as it is (not upper-cased by `w^`): `\{`,
   `\\`; `\`ddd the character with that octal code. Spaces at a line's end
   are dropped, as editors drop them: `\40` for one.
@@ -109,5 +128,9 @@ r       return {{}}
 Keys are written as in a bindings file: `\40` for Space, `\#` for `#`,
 `\%` for `%`. Lines starting with `#` are comments.
 
-Entry `[` is what `\[` inserts (a block), and `\{` goes to the comment
-column before inserting entry `{`.
+By convention, in every language, entry `{` is a block and `/` a
+comment. A template whose first line starts as the language's comments
+do (`%comment`) is a comment: after text it goes at the line's end, at
+the comment column (`%comment_column`, or a space past it); on a blank
+line at the indent, as any template; before a line's text, on a line of
+its own above it.

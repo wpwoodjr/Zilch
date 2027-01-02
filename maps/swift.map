@@ -29,50 +29,50 @@
 %match          function \b([a-z_]\w*)[ \t]*\(
 
 # Blocks: Tab goes to the next field, and past the last one.
-[       {
+{       {
             {{}}
         }
-i       if {{}} {
+i       if {{condition}} {
             {{}}
         }
-z       else if {{}} {
+z       else if {{condition}} {
             {{}}
         }
 e       else {
             {{}}
         }
-g       guard {{}} else {
+g       guard {{condition}} else {
             {{}}
         }
-f       for {{}} in {{}} {
+f       for {{item}} in {{items}} {
             {{}}
         }
-x       while {{}} {
+x       while {{condition}} {
             {{}}
         }
-q       switch {{}} {
+q       switch {{value}} {
         {{}}
         }
-k       case {{}}:
+k       case {{value}}:
             {{}}
 t       do {
             {{}}
         } catch {
             {{}}
         }
-n       func {{}}({{}}){{}} {
+n       func {{name}}({{}}){{}} {
             {{}}
         }
-s       struct {{}} {
+s       struct {{Name}} {
             {{}}
         }
-l       class {{}} {
+l       class {{Name}} {
             {{}}
         }
-u       enum {{}} {
+u       enum {{Name}} {
             {{}}
         }
-y       protocol {{}} {
+y       protocol {{Name}} {
             {{}}
         }
 
@@ -81,7 +81,7 @@ r       return {{}}
 b       break
 c       continue
 p       print({{}})
-v       let {{}} = {{}}
+v       let {{name}} = {{value}}
 @       import {{}}
-{       // {{}}
+/       // {{}}
 \40     = {{}}

@@ -137,7 +137,7 @@ Each buffer has its own key map. A new one starts in the map a bindings file nam
 | `delete_next_character_and_enter_insert_mode` | Delete the next character and enter insert mode. |
 | `delete_white_space` | Delete spaces and tabs around the cursor and enter insert mode. |
 | `enter_control_mode` | Control mode, keeping the selection, from insert mode or readonly mode (making the file writable), for a macro to get there wherever it starts. |
-| `exit_insert_mode_without_popping_mappings` | Leave insert mode, even with a template being filled in, or a selection. |
+| `exit_insert_mode` | Leave insert mode, even with a template being filled in, or a selection. |
 | `enter_readonly_mode` | Readonly mode, for looking without changing. |
 | `exit_readonly_mode` | Leave readonly mode, to change the file again. |
 | `close_view` | Close help, the buffer list or a preview. A file stays in readonly mode. |

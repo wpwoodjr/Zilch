@@ -21,31 +21,34 @@
 %match          number \b[0-9]+\b
 
 # Blocks: Tab goes to the next field, and past the last one.
-i       if {{}}; then
+{       {
+          {{}}
+        }
+i       if {{condition}}; then
           {{}}
         fi
-z       elif {{}}; then
+z       elif {{condition}}; then
           {{}}
         {{}}
 e       else
           {{}}
         {{}}
-f       for {{}} in {{}}; do
+f       for {{name}} in {{words}}; do
           {{}}
         done
-x       while {{}}; do
+x       while {{condition}}; do
           {{}}
         done
-q       case {{}} in
-          {{}}) {{}} ;;
+q       case {{word}} in
+          {{pattern}}) {{}} ;;
         esac
-n       {{}}() {
+n       {{name}}() {
           {{}}
         }
 
 # Statements.
 r       return {{}}
 p       echo "{{}}"
-v       local {{}}=
+v       local {{name}}=
 @       source {{}}
-{       # {{}}
+/       # {{}}

@@ -23,33 +23,33 @@
 %match          function \b([A-Za-z_]\w*)[ \t]*\(
 
 # Blocks: Tab goes to the next field, and past the last one.
-[       {
+{       {
                 {{}}
         }
-i       if {{}} {
+i       if {{condition}} {
                 {{}}
         }
-z       else if {{}} {
+z       else if {{condition}} {
                 {{}}
         }
 e       else {
                 {{}}
         }
-f       for {{}} {
+f       for {{condition}} {
                 {{}}
         }
-q       switch {{}} {
+q       switch {{value}} {
         {{}}
         }
-k       case {{}}:
+k       case {{value}}:
                 {{}}
-n       func {{}}({{}}){{}} {
-                {{}}
-        }
-s       type {{}} struct {
+n       func {{name}}({{}}){{}} {
                 {{}}
         }
-y       type {{}} interface {
+s       type {{Name}} struct {
+                {{}}
+        }
+y       type {{Name}} interface {
                 {{}}
         }
 h       if err != nil {
@@ -61,7 +61,7 @@ r       return {{}}
 b       break
 c       continue
 p       fmt.Println({{}})
-@       import "{{}}"
-{       // {{}}
+@       import "{{package}}"
+/       // {{}}
 :       \40:= {{}}
 \40     = {{}}

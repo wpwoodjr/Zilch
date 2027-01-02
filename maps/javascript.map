@@ -28,42 +28,42 @@
 %match          function ([A-Za-z_$][\w$]*)[ \t]*\(
 
 # Blocks: Tab goes to the next field, and past the last one.
-[       {
+{       {
           {{}}
         }
-i       if ({{}}) {
+i       if ({{condition}}) {
           {{}}
         }
-z       else if ({{}}) {
+z       else if ({{condition}}) {
           {{}}
         }
 e       else {
           {{}}
         }
-f       for ({{}}) {
+f       for ({{const item of items}}) {
           {{}}
         }
-x       while ({{}}) {
+x       while ({{condition}}) {
           {{}}
         }
-q       switch ({{}}) {
+q       switch ({{value}}) {
           {{}}
         }
-k       case {{}}:
+k       case {{value}}:
           {{}}
           break;
 t       try {
           {{}}
-        } catch ({{}}) {
+        } catch ({{error}}) {
           {{}}
         }
-n       function {{}}({{}}) {
+n       function {{name}}({{}}) {
           {{}}
         }
 a       ({{}}) => {
           {{}}
         }
-l       class {{}} {
+l       class {{Name}} {
           {{}}
         }
 
@@ -72,7 +72,7 @@ r       return {{}}
 b       break;
 c       continue;
 p       console.log({{}});
-v       const {{}} = {{}};
-@       import { {{}} } from "{{}}";
-{       // {{}}
+v       const {{name}} = {{value}};
+@       import { {{name}} } from "{{module}}";
+/       // {{}}
 \40     = {{}}

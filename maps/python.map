@@ -4,6 +4,7 @@
 %indent_step    4
 %indent_with    spaces
 %indent_after   [:{(\[][ \t]*(#.*)?$
+%blocks_by_indentation
 %comment_column 41
 %comment        #
 %comment_with   #
@@ -27,36 +28,36 @@
 %match          function \b([A-Za-z_]\w*)[ \t]*\(
 
 # Blocks: Tab goes to the next field, and past the last one.
-[       :
+{       :
             {{}}
         {{}}
-i       if {{}}:
+i       if {{condition}}:
             {{}}
         {{}}
-z       elif {{}}:
+z       elif {{condition}}:
             {{}}
         {{}}
 e       else:
             {{}}
         {{}}
-f       for {{}} in {{}}:
+f       for {{item}} in {{items}}:
             {{}}
         {{}}
-x       while {{}}:
+x       while {{condition}}:
             {{}}
         {{}}
-w       with {{}} as {{}}:
+w       with {{expression}} as {{name}}:
             {{}}
         {{}}
 t       try:
             {{}}
-        except {{}}:
+        except {{Exception}}:
             {{}}
         {{}}
-n       def {{}}({{}}):
+n       def {{name}}({{}}):
             {{}}
         {{}}
-l       class {{}}:
+l       class {{Name}}:
             {{}}
         {{}}
 m       if __name__ == "__main__":
@@ -68,5 +69,5 @@ b       break
 c       continue
 p       print({{}})
 @       import {{}}
-{       # {{}}
+/       # {{}}
 \40     = {{}}

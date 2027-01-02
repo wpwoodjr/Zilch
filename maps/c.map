@@ -28,34 +28,34 @@
 %match          function \b([A-Za-z_]\w*)[ \t]*\(
 
 # Blocks: Tab goes to the next field, and past the last one.
-[       {
+{       {
             {{}}
         }
-i       if ({{}}) {
+i       if ({{condition}}) {
             {{}}
         }
-z       else if ({{}}) {
+z       else if ({{condition}}) {
             {{}}
         }
 e       else {
             {{}}
         }
-f       for ({{}}; {{}}; {{}}) {
+f       for ({{init}}; {{condition}}; {{step}}) {
             {{}}
         }
-x       while ({{}}) {
+x       while ({{condition}}) {
             {{}}
         }
 d       do {
             {{}}
-        } while ({{}});
-q       switch ({{}}) {
+        } while ({{condition}});
+q       switch ({{value}}) {
         {{}}
         }
-k       case {{}}:
+k       case {{value}}:
             {{}}
             break;
-n       {{}} {{}}({{}})
+n       {{int}} {{name}}({{void}})
         {
             {{}}
         }
@@ -63,7 +63,7 @@ m       int main(int argc, char *argv[])
         {
             {{}}
         }
-s       struct {{}} {
+s       struct {{name}} {
             {{}}
         };
 
@@ -72,8 +72,8 @@ r       return {{}}
 b       break;
 c       continue;
 p       printf("{{}}\\n");
-@       #include {{}}
-{       /* {{}} */
+@       #include {{<stdio.h>}}
+/       /* {{}} */
 \40     = {{}}
 +       += {{}}
 -       -= {{}}

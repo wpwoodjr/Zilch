@@ -34,47 +34,47 @@
 %match          function \b([A-Za-z_]\w*)[ \t]*\(
 
 # Blocks: Tab goes to the next field, and past the last one.
-[       {
+{       {
             {{}}
         }
-i       if {{}} {
+i       if {{condition}} {
             {{}}
         }
-z       else if {{}} {
+z       else if {{condition}} {
             {{}}
         }
 e       else {
             {{}}
         }
-f       for {{}} in {{}} {
+f       for {{item}} in {{items}} {
             {{}}
         }
-x       while {{}} {
+x       while {{condition}} {
             {{}}
         }
 l       loop {
             {{}}
         }
-q       match {{}} {
+q       match {{value}} {
             {{}}
         }
-n       fn {{}}({{}}){{}} {
+n       fn {{name}}({{}}){{}} {
             {{}}
         }
-s       struct {{}} {
+s       struct {{Name}} {
             {{}}
         }
-u       enum {{}} {
+u       enum {{Name}} {
             {{}}
         }
-t       impl {{}} {
+t       impl {{Type}} {
             {{}}
         }
 k       #[test]
-        fn {{}}() {
+        fn {{name}}() {
             {{}}
         }
-m       mod {{}} {
+m       mod {{name}} {
             {{}}
         }
 
@@ -83,8 +83,8 @@ r       return {{}}
 b       break;
 c       continue;
 p       println!("{{}}");
-a       assert_eq!({{}}, {{}});
-v       let {{}} = {{}};
+a       assert_eq!({{left}}, {{right}});
+v       let {{name}} = {{value}};
 @       use {{}}
-{       // {{}}
+/       // {{}}
 \40     = {{}}

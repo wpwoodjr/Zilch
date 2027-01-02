@@ -240,7 +240,7 @@ fn a_click_cancels_a_prompt() {
 #[test]
 fn a_click_in_another_window_leaves_insert_mode() {
     let mut h = Harness::new(40, 12, &numbered_lines(20));
-    h.bind_markdown("%mode insert\n{{exit_insert_mode_without_popping_mappings <LeaveWindow>}}\n");
+    h.bind_markdown("%mode insert\n{{exit_insert_mode <LeaveWindow>}}\n");
     h.keys("wh`");
     assert!(h.rows()[10].starts_with("<I> "), "{:?}", h.rows()[10]);
     h.click(2, 0);

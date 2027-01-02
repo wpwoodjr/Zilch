@@ -3627,10 +3627,13 @@ impl Editor {
         };
         let dragged = self.selection(w);
         // The find box's match when it's empty (`^`, `\b`), as the cursor
-        // is in the box: the character after it, as if it were the cursor.
+        // is in the box: the character after it, as if it were the cursor;
+        // and so the template's field the cursor is in, empty, as a field
+        // with text is selected.
         let empty_match = dragged
             .filter(|&(a, b)| a == b && self.find_window() == Some(w))
-            .map(|(a, _)| a);
+            .map(|(a, _)| a)
+            .or(self.empty_field_in(w));
         let segments = self.segments(w);
         // From the first row of text: the find box may take the rows above.
         let kinds = match (
@@ -3758,16 +3761,16 @@ impl Editor {
                 // At the end of its line, a space for it; for the others
                 // found there too.
                 let at_eol = text.eol(seg.start) == seg.end;
-                if at_eol && fields.iter().any(|&(a, z)| a == z && a == seg.end) {
+                if empty_match == Some(seg.end) && at_eol {
+                    layout.set_selected(true);
+                    layout.push_spaces(1);
+                    layout.set_selected(false);
+                } else if at_eol && fields.iter().any(|&(a, z)| a == z && a == seg.end) {
                     layout.set_selected(false);
                     layout.set_kind(None);
                     layout.set_scoped(true);
                     layout.push_spaces(1);
                     layout.set_scoped(false);
-                } else if empty_match == Some(seg.end) && at_eol {
-                    layout.set_selected(true);
-                    layout.push_spaces(1);
-                    layout.set_selected(false);
                 } else if at_eol && found.contains(&(seg.end, seg.end)) {
                     layout.set_selected(false);
                     layout.set_replaced(false);

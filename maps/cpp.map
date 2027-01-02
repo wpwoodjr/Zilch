@@ -29,39 +29,39 @@
 %match          function \b([A-Za-z_]\w*)[ \t]*\(
 
 # Blocks: Tab goes to the next field, and past the last one.
-[       {
+{       {
             {{}}
         }
-i       if ({{}}) {
+i       if ({{condition}}) {
             {{}}
         }
-z       else if ({{}}) {
+z       else if ({{condition}}) {
             {{}}
         }
 e       else {
             {{}}
         }
-f       for ({{}}) {
+f       for ({{auto& item : items}}) {
             {{}}
         }
-x       while ({{}}) {
+x       while ({{condition}}) {
             {{}}
         }
 d       do {
             {{}}
-        } while ({{}});
-q       switch ({{}}) {
+        } while ({{condition}});
+q       switch ({{value}}) {
         {{}}
         }
-k       case {{}}:
+k       case {{value}}:
             {{}}
             break;
 t       try {
             {{}}
-        } catch ({{}}) {
+        } catch ({{const std::exception& e}}) {
             {{}}
         }
-n       {{}} {{}}({{}})
+n       {{int}} {{name}}({{}})
         {
             {{}}
         }
@@ -69,19 +69,19 @@ m       int main(int argc, char *argv[])
         {
             {{}}
         }
-l       class {{}} {
+l       class {{Name}} {
         public:
             {{}}
         };
-s       struct {{}} {
+s       struct {{Name}} {
             {{}}
         };
-w       namespace {{}} {
+w       namespace {{name}} {
 
         {{}}
 
         }  // namespace
-g       template <typename {{}}>
+g       template <typename {{T}}>
         {{}}
 
 # Statements.
@@ -89,8 +89,8 @@ r       return {{}}
 b       break;
 c       continue;
 p       std::cout << {{}} << '\\n';
-@       #include <{{}}>
-{       // {{}}
+@       #include <{{iostream}}>
+/       // {{}}
 \40     = {{}}
 +       += {{}}
 -       -= {{}}

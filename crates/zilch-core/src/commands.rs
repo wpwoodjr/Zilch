@@ -182,10 +182,11 @@ commands! {
     };
     "tab_to_expected_indent", Repeat, crate::indent::tab_to_expected_indent;
     "type_closing_bracket", Repeat, crate::indent::type_closing_bracket;
-    // Leaves insert mode; a template being filled in is done with. (The
-    // original's `^Z` kept a template's held-back parts for the next Esc,
-    // ZILCH.DOC:554-557; none are held back now.)
-    "exit_insert_mode_without_popping_mappings", Ignore, |e| leave_mode(e, Mode::Insert);
+    // Leaves insert mode; a template being filled in is done with. Was
+    // `exit_insert_mode_without_popping_mappings`, the original's `^Z`,
+    // keeping a template's held-back parts for the next Esc
+    // (ZILCH.DOC:554-557); none are held back now (the user's, 2027-01-01).
+    "exit_insert_mode", Ignore, |e| leave_mode(e, Mode::Insert);
     // New (the user's, 2026-12-27): for a macro, control mode from wherever
     // it starts, keeping the selection: out of readonly mode (making the
     // file writable), then out of insert mode, where their `exit=` say.
@@ -230,12 +231,12 @@ commands! {
     // New: Esc in `default`'s insert mode.
     "end_selection_or_exit_insert_mode", Ignore, |e| {
         if !e.snippets.is_empty() {
-            return exit_insert_mode(e);
+            return end_template_or_exit_insert_mode(e);
         }
         if e.ends_selection()? {
             return Ok(());
         }
-        exit_insert_mode(e)
+        end_template_or_exit_insert_mode(e)
     };
     // New: Esc in `default`'s control mode (the user's, 2026-12-27).
     "end_selection_or_enter_insert_mode", Ignore, |e| {
@@ -839,7 +840,7 @@ fn goto_end_of_file(e: &mut Editor) -> CommandResult {
 /// Deletes the character after the cursor (KEY1.BND:483-487). Without
 /// cross-lines it won't delete the line break at the end of a line.
 fn delete_next_character(e: &mut Editor) -> CommandResult {
-    if e.delete_selection() {
+    if e.delete_field() || e.delete_selection() {
         return Ok(());
     }
     let dot = e.dot();
@@ -865,7 +866,7 @@ fn ends_of_line(e: &mut Editor) -> CommandResult {
 /// Deletes the character before the cursor; without cross-lines, not a line
 /// break (`KEY1.BND:455-459`, `INSERT.RAT:149-173`).
 fn delete_previous_character(e: &mut Editor) -> CommandResult {
-    if e.delete_selection() {
+    if e.delete_field() || e.delete_selection() {
         return Ok(());
     }
     let dot = e.dot();
@@ -891,7 +892,7 @@ fn enter_insert_mode(e: &mut Editor) -> CommandResult {
 /// Esc: ends a template being filled in, and its field's selection, else
 /// control mode. New: the original's inserted a template's next part
 /// (`INSERT.RAT:79-87`).
-fn exit_insert_mode(e: &mut Editor) -> CommandResult {
+fn end_template_or_exit_insert_mode(e: &mut Editor) -> CommandResult {
     if e.end_snippets() {
         e.end_selection(e.current);
         return Ok(());

@@ -9,6 +9,11 @@
 - fuzz test?
 - default ogz on?
 
+### Cleanup
+
+- OGZ on or off?
+- --no-defaults option to not use user-set defaults; zilch --no-defaults --help would show all default values
+
 ### Testing on other devices
 
 - run terminal tests
@@ -59,6 +64,10 @@
 - less
 
 ## To-done
+
+### Cleanup
+
+- cursor in front of if template body block - done (2027-01-01): the field the cursor has just come to is a block, drawn selected (an empty one as a space); Delete or Backspace takes it out, placeholder and field, leaving the spaces around it, and Tab goes past it; once it's typed in they delete characters as ever
 
 ### Merging the binding sets (merge-bindings branch, 2026-12-26)
 

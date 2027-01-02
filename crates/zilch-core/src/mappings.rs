@@ -96,7 +96,7 @@ pub struct Language {
     pub indent_step: Option<usize>,
     /// Indent with tabs and spaces (the original), or spaces only.
     pub tabs: bool,
-    /// Where `\{` goes, counting from 0.
+    /// Where a comment after text goes, counting from 0.
     pub comment_column: usize,
     /// Matched at a line's first non-blank character.
     pub comment: Option<Regex>,
@@ -126,6 +126,14 @@ pub struct Language {
     /// New: a line whose text up to the cursor matches this has the next
     /// indented a step more by `newline_and_indent` (`%indent_after`).
     pub indent_after: Option<Regex>,
+    /// New: a block ends where its indentation does, with nothing to close
+    /// it (`%blocks_by_indentation`, Python's): where Tab would go after a
+    /// block is only as deep as the line can be, so a template on a blank
+    /// line starts at the cursor, not there.
+    pub blocks_by_indentation: bool,
+    /// The first `%block_comment`'s opening and closing, for a comment
+    /// put around part of a line.
+    pub block_comment: Option<(String, String)>,
     /// New: what `goto_opening_bracket` and `goto_closing_bracket` go by (`%brackets`), each pair
     /// opening then closing.
     pub brackets: Vec<(char, char)>,
@@ -152,6 +160,8 @@ impl Language {
             wrap: false,
             wrap_indent: None,
             indent_after: None,
+            blocks_by_indentation: false,
+            block_comment: None,
             brackets: vec![('(', ')'), ('[', ']'), ('{', '}')],
         }
     }
@@ -222,6 +232,12 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                     None
                 }
             };
+            if name == "block_comment"
+                && lang.block_comment.is_none()
+                && let [open, close, ..] = value.split_whitespace().collect::<Vec<_>>()[..]
+            {
+                lang.block_comment = Some((open.into(), close.into()));
+            }
             match rules.setting(name, value) {
                 Ok(true) => continue,
                 Ok(false) => {}
@@ -261,6 +277,13 @@ pub fn parse(file: &str, source: &str) -> (Language, Vec<String>) {
                         _ => warn("%comment_with needs an opening, and a closing if any".into()),
                     }
                 }
+                "blocks_by_indentation" => match value {
+                    "" | "on" => lang.blocks_by_indentation = true,
+                    "off" => lang.blocks_by_indentation = false,
+                    _ => warn(format!(
+                        "%blocks_by_indentation is on or off, not \"{value}\""
+                    )),
+                },
                 "wrap" => match value {
                     "on" => lang.wrap = true,
                     "off" => lang.wrap = false,
@@ -489,7 +512,12 @@ pub(crate) struct Snippet {
     start: PosId,
     end: PosId,
     fields: Vec<(PosId, PosId)>,
+    /// Fields Delete or Backspace took out: Tab goes past them.
+    gone: Vec<bool>,
     current: usize,
+    /// The buffer's `edits` when the cursor came to the field: until it
+    /// changes, the field is a block, which Delete and Backspace take out.
+    arrived: u64,
 }
 
 /// Where the last template began and ends, for `\` Rubout, and what it
@@ -617,10 +645,14 @@ impl Editor {
             self.insert_text(&c.to_string());
             return Ok(());
         };
+        if let Some(done) = self.around_specially(&template) {
+            self.forget_cancel();
+            return done;
+        }
         let b = self.buffer_id();
         let step = self.indent_step();
         let upper = self.upper_case();
-        let (around, level, prefix) = self.take_around(&template, key);
+        let (around, level, prefix) = self.take_around(&template);
         let (around, taken) = match around {
             Some((a, taken)) => (Some(a), Some(taken)),
             None => (None, None),
@@ -681,6 +713,7 @@ impl Editor {
                     Item::Char(c, true) if upper => c.to_uppercase().collect(),
                     Item::Char(c, _) => c.to_string(),
                     Item::Field(_) if target == Some(fields.len()) => filling(&around, col, self),
+                    Item::Field(p) if upper => p.to_uppercase(),
                     Item::Field(p) => p.clone(),
                 };
                 let start = n;
@@ -692,6 +725,22 @@ impl Editor {
             }
         }
         let end = n;
+        // What's after the cursor goes on the line after a template of
+        // lines, at its indentation, but after one whose last line is a
+        // field (Python's), where the cursor goes on from the block.
+        // A comment before a line's text goes on a line of its own.
+        let last_open = template.last().is_some_and(Line::is_body);
+        let lines = template.len() > 1 || self.is_comment(&template);
+        if around.is_none() && lines && !last_open {
+            let (t, dot) = (self.text(), self.dot());
+            let after = t.slice_string(dot..t.eol(dot));
+            if !after.trim_matches([' ', '\t']).is_empty() {
+                let blanks = after.chars().take_while(|&c| c == ' ' || c == '\t').count();
+                self.delete(dot, dot + blanks);
+                s.push('\n');
+                s.push_str(&self.fill_to(0, level));
+            }
+        }
         if target.is_some() && fields.is_empty() {
             s.push_str(&filling(&around, level, self));
         }
@@ -738,8 +787,10 @@ impl Editor {
             buffer: b,
             start,
             end,
+            gone: vec![false; fields.len()],
             fields,
             current: next,
+            arrived: 0,
         });
         self.go_to_field(next);
         Ok(())
@@ -748,19 +799,12 @@ impl Editor {
     /// Takes out what's selected, for a template to go around, and where
     /// the template goes: its indentation and what goes before it, blanks
     /// to its indentation or a space after text.
-    fn take_around(
-        &mut self,
-        template: &[Line],
-        key: char,
-    ) -> (Option<(Around, String)>, usize, String) {
+    fn take_around(&mut self, template: &[Line]) -> (Option<(Around, String)>, usize, String) {
         let selected = self.selection(self.current).filter(|(a, z)| a < z);
         let t = self.text();
         if let Some((a, z)) = selected {
             let bol = t.bol(a);
-            let blank = |s: String| s.trim_matches([' ', '\t']).is_empty();
-            let lines = blank(t.slice_string(bol..a))
-                && ((z == t.bol(z) && z > bol) || blank(t.slice_string(z..t.eol(z))));
-            if lines {
+            if self.selected_lines().is_some() {
                 let end = if z == t.bol(z) { z } else { t.eol(z) };
                 let taken = t.slice_string(bol..end);
                 let mut lines: Vec<(usize, String)> = Vec::new();
@@ -786,34 +830,46 @@ impl Editor {
             }
             let part = t.slice_string(a..z);
             self.delete_selection();
-            let (level, prefix) = self.template_start(template, key);
+            let (level, prefix) = self.template_start(template);
             return (Some((Around::Part(part.clone()), part)), level, prefix);
         }
-        let (level, prefix) = self.template_start(template, key);
+        let (level, prefix) = self.template_start(template);
         (None, level, prefix)
     }
 
     /// A template's indentation and what goes before it at the cursor: in
-    /// a line's blanks, blanks to where Tab would go; after text a space,
+    /// a line's blanks before its text, where the text starts; in a blank
+    /// line, blanks to where Tab would go; after text a space,
     /// but after a space or an opening bracket, or before a space or what
-    /// follows on (`:`, `;`, `,`, `.` and closing brackets); `\{` to the
-    /// comment column (`MAPPINGS.RAT:32-43`).
-    fn template_start(&self, template: &[Line], key: char) -> (usize, String) {
-        let t = self.text();
-        let dot = self.dot();
+    /// follows on (`:`, `;`, `,`, `.` and closing brackets); a comment
+    /// after text at the line's end, at the comment column (the original's
+    /// `\{`, `MAPPINGS.RAT:32-43`; any comment's since 2027-01-01, the
+    /// user's, as `\/`, and at the line's end).
+    fn template_start(&mut self, template: &[Line]) -> (usize, String) {
+        // In a line's blanks before its text, where the text starts.
+        let (t, dot) = (self.text(), self.dot());
+        let text_start = crate::commands::first_nonblank(self);
+        if dot <= text_start && text_start < t.eol(dot) {
+            self.set_dot(text_start);
+            return (column_of(self.text(), text_start), String::new());
+        }
         let level = crate::indent::template_level(self);
-        let col = column_of(t, dot);
-        if key == '{' {
+        let before = t.slice_string(t.bol(dot)..dot);
+        let blank = before.trim_matches([' ', '\t']).is_empty();
+        if !blank && self.is_comment(template) {
+            let eol = t.eol(dot);
+            let col = column_of(t, eol);
             let to = self.language().comment_column;
             let s = if col >= to {
                 " ".to_string()
             } else {
                 self.fill_to(col, to)
             };
+            self.set_dot(eol);
             return (level, s);
         }
-        let before = t.slice_string(t.bol(dot)..dot);
-        if before.trim_matches([' ', '\t']).is_empty() {
+        let col = column_of(t, dot);
+        if blank {
             return (level, self.fill_to(col, level.max(col)));
         }
         let first = template.first().and_then(|l| match l.items.first() {
@@ -827,6 +883,84 @@ impl Editor {
         (level, if joins { String::new() } else { " ".into() })
     }
 
+    /// Whether what's selected is taken as whole lines: from a line's
+    /// blanks to a line's end or the next line's start, or over more than
+    /// one line, whole or not (the user's, 2027-01-01: text over lines is
+    /// a body, not a condition). How many, if so.
+    fn selected_lines(&self) -> Option<usize> {
+        let (a, z) = self.selection(self.current).filter(|(a, z)| a < z)?;
+        let t = self.text();
+        let bol = t.bol(a);
+        let blank = |s: String| s.trim_matches([' ', '\t']).is_empty();
+        let ends = z == t.bol(z) && z > bol;
+        let last = if ends { z - 1 } else { z };
+        let n = t.line_of(last) - t.line_of(a) + 1;
+        let whole = blank(t.slice_string(bol..a)) && (ends || blank(t.slice_string(z..t.eol(z))));
+        (whole || n > 1).then_some(n)
+    }
+
+    /// A template over a selection that doesn't go in a field (the user's,
+    /// 2027-01-01): a comment over whole lines comments each, as
+    /// `toggle_comment` does; over part of a line, it goes around it in
+    /// place, as the language's `%block_comment` (or a `%comment_with`
+    /// with a closing), else the line is commented. A one-line template
+    /// (with no field alone on a line) over one whole line takes its
+    /// text, and over several is refused. `None` when it goes in a
+    /// field, as usual.
+    fn around_specially(&mut self, template: &[Line]) -> Option<CommandResult> {
+        let (a, z) = self.selection(self.current).filter(|(a, z)| a < z)?;
+        let lines = self.selected_lines();
+        if self.is_comment(template) {
+            if lines.is_some() {
+                return Some(crate::lines::toggle_comment(self));
+            }
+            let lang = self.language();
+            let closed = (lang.comment_with.clone()).filter(|(_, close)| !close.is_empty());
+            let Some((open, close)) = lang.block_comment.clone().or(closed) else {
+                return Some(crate::lines::toggle_comment(self));
+            };
+            let text = self.text().slice_string(a..z);
+            self.delete_selection();
+            self.insert_text(&format!("{open} {text} {close}"));
+            return Some(Ok(()));
+        }
+        if template.iter().any(Line::is_body) {
+            return None;
+        }
+        match lines? {
+            1 => {
+                // Its text alone, as part of a line.
+                let t = self.text();
+                let start = (a..t.eol(a))
+                    .find(|&i| !matches!(t.char_at(i), Some(' ' | '\t')))
+                    .unwrap_or(a);
+                let line = t.slice_string(start..t.eol(start));
+                let end = start + line.trim_end_matches([' ', '\t']).chars().count();
+                self.set_selection(start, end);
+                None
+            }
+            _ => Some(Err(crate::commands::CommandError::msg(
+                "That template has no place for lines.",
+            ))),
+        }
+    }
+
+    /// Whether a template is a comment: its first line starts as the
+    /// language's comments do (`%comment`).
+    fn is_comment(&self, template: &[Line]) -> bool {
+        let Some(re) = &self.language().comment else {
+            return false;
+        };
+        let text: String = (template.first().into_iter())
+            .flat_map(|l| &l.items)
+            .filter_map(|i| match i {
+                Item::Char(c, _) => Some(*c),
+                Item::Field(_) => None,
+            })
+            .collect();
+        re.is_match(&text)
+    }
+
     /// Goes to a template's field: selects what's in it, so typing
     /// replaces it; at a template's end, its last, it's done with.
     pub(crate) fn go_to_field(&mut self, i: usize) {
@@ -836,12 +970,17 @@ impl Editor {
         s.current = i;
         let b = &self.buffers[s.buffer];
         let (a, z) = (b.pos(s.fields[i].0), b.pos(s.fields[i].1));
-        let done = i + 1 == s.fields.len() && z >= b.pos(s.end);
+        let last = !(i + 1..s.fields.len()).any(|j| !s.gone[j]);
+        let done = last && z >= b.pos(s.end);
         if a < z {
             self.set_selection(a, z);
             self.keep_selection = true;
         } else {
             self.set_dot(a);
+        }
+        let edits = self.buffers[self.buffer_id()].edits;
+        if let Some(s) = self.snippets.last_mut() {
+            s.arrived = edits;
         }
         if done {
             self.end_snippet();
@@ -850,24 +989,49 @@ impl Editor {
 
     /// Tab and Shift+Tab in a template: its next field or the one before.
     /// Past the last, to its end, and it's done; in one put in another's
-    /// field, to the outer's next. Whether there was one.
+    /// field, that's still the outer's, whose next the Tab after goes to (a
+    /// `let` in a body leaves the body only at the next Tab). Whether there
+    /// was one.
     pub(crate) fn next_field(&mut self, forward: bool) -> bool {
-        self.check_snippets();
+        self.prune_snippets();
         let Some(s) = self.snippets.last() else {
             return false;
         };
         let i = s.current;
+        // Going on from a blank line at the end of a field with text before
+        // it, the line after a block (Python's), the line goes.
+        let b = &self.buffers[s.buffer];
+        let (a, z) = (b.pos(s.fields[i].0), b.pos(s.fields[i].1));
+        let (t, dot) = (self.text(), self.dot());
+        let (bol, eol) = (t.bol(dot), t.eol(dot));
+        let blank = t
+            .slice_string(bol..eol)
+            .trim_matches([' ', '\t'])
+            .is_empty();
+        if forward && blank && z == eol && a < bol && bol > 0 {
+            self.delete(bol - 1, eol);
+        }
+        // The field left stops being selected: Tab keeps a selection, to
+        // indent it, so an empty field, or the end, would keep it (the
+        // user's, 2027-01-01: typing there replaced the field left).
+        self.end_selection(self.current);
+        let Some(s) = self.snippets.last() else {
+            return false;
+        };
+        let next = match forward {
+            true => (i + 1..s.fields.len()).find(|&j| !s.gone[j]),
+            false => (0..i).rev().find(|&j| !s.gone[j]),
+        };
         match forward {
-            true if i + 1 < s.fields.len() => self.go_to_field(i + 1),
+            _ if let Some(j) = next => self.go_to_field(j),
+            false if s.gone[i] => {}
             true => {
                 let end = self.buffers[s.buffer].pos(s.end);
                 self.end_snippet();
-                match self.snippets.is_empty() {
-                    true => self.set_dot(end),
-                    false => return self.next_field(true),
-                }
+                self.set_dot(end);
             }
-            false => self.go_to_field(i.saturating_sub(1)),
+            // None before: this one again.
+            false => self.go_to_field(i),
         }
         true
     }
@@ -889,7 +1053,7 @@ impl Editor {
 
     /// Esc: ends the templates being filled in. Whether there were any.
     pub(crate) fn end_snippets(&mut self) -> bool {
-        self.check_snippets();
+        self.prune_snippets();
         let any = !self.snippets.is_empty();
         while !self.snippets.is_empty() {
             self.end_snippet();
@@ -901,6 +1065,23 @@ impl Editor {
     /// out of insert mode or another buffer's, are done with; while one
     /// is being filled in, the message line says how.
     pub(crate) fn check_snippets(&mut self) {
+        self.prune_snippets();
+        if let Some(s) = self.snippets.last()
+            && self.message.is_empty()
+            && self.prompt.is_none()
+        {
+            let more = (s.current + 1..s.fields.len())
+                .filter(|&j| !s.gone[j])
+                .count();
+            self.message = match more {
+                0 => "Tab or Esc: done.".into(),
+                n => format!("Tab: next field ({n} more), Esc: done."),
+            };
+        }
+    }
+
+    /// The templates the cursor has left are done with.
+    fn prune_snippets(&mut self) {
         while let Some(s) = self.snippets.last() {
             let b = &self.buffers[s.buffer];
             let dot = self.dot();
@@ -915,16 +1096,6 @@ impl Editor {
             }
             self.end_snippet();
         }
-        if let Some(s) = self.snippets.last()
-            && self.message.is_empty()
-            && self.prompt.is_none()
-        {
-            let more = s.fields.len() - s.current - 1;
-            self.message = match more {
-                0 => "Tab or Esc: done.".into(),
-                n => format!("Tab: next field ({n} more), Esc: done."),
-            };
-        }
     }
 
     /// The fields of the template being filled in, if it's in window `w`.
@@ -936,10 +1107,57 @@ impl Editor {
             return Vec::new();
         }
         let b = &self.buffers[s.buffer];
-        s.fields
-            .iter()
-            .map(|&(a, z)| (b.pos(a), b.pos(z)))
+        (s.fields.iter().zip(&s.gone))
+            .filter(|(_, gone)| !**gone)
+            .map(|(&(a, z), _)| (b.pos(a), b.pos(z)))
             .collect()
+    }
+
+    /// The field the cursor has come to, while it's as it came to it (the
+    /// user's, 2027-01-01): selected, or empty with the cursor in it. It's
+    /// a block, drawn selected, which Delete and Backspace take out.
+    fn block_field(&self) -> Option<(usize, usize)> {
+        let s = self.snippets.last()?;
+        let b = &self.buffers[s.buffer];
+        if self.buffer_id() != s.buffer || s.gone[s.current] || b.edits != s.arrived {
+            return None;
+        }
+        let (a, z) = s.fields[s.current];
+        let (a, z) = (b.pos(a), b.pos(z));
+        let selected = self.selection(self.current).filter(|(a, z)| a < z);
+        let here = match a < z {
+            true => selected == Some((a, z)),
+            false => selected.is_none() && self.dot() == a,
+        };
+        here.then_some((a, z))
+    }
+
+    /// Where the field the cursor has come to is, if it's empty and still
+    /// a block: drawn as a space selected, as one with text is.
+    pub(crate) fn empty_field_in(&self, w: crate::window::WindowId) -> Option<usize> {
+        if w != self.current {
+            return None;
+        }
+        self.block_field().filter(|(a, z)| a == z).map(|(a, _)| a)
+    }
+
+    /// Delete and Backspace on a field that's a block: take it out, what's
+    /// in it and the field, and nothing around it, so the cursor is where
+    /// something else can be typed (`if | {`, the user's, 2027-01-01). Tab
+    /// goes past it after. Whether there was one.
+    pub(crate) fn delete_field(&mut self) -> bool {
+        let Some((a, z)) = self.block_field() else {
+            return false;
+        };
+        self.end_selection(self.current);
+        if a < z {
+            self.delete(a, z);
+        }
+        self.set_dot(a);
+        if let Some(s) = self.snippets.last_mut() {
+            s.gone[s.current] = true;
+        }
+        true
     }
 
     /// `\` Rubout: takes out the last template and what was typed since
